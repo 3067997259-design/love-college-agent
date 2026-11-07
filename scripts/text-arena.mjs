@@ -24,6 +24,7 @@ import { registerHooks } from 'node:module'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { prepareDshProfile } from '../dsh/profile.mjs'
+import { startWireForensics } from './wire-forensics.mjs'
 
 registerHooks({
   resolve(specifier, context, nextResolve) {
@@ -65,6 +66,8 @@ const { values: args } = parseArgs({
     timeout: { type: 'string', default: '120000' },
     tools: { type: 'boolean', default: false },
     'tools-from': { type: 'string' },
+    wire: { type: 'boolean', default: false },
+    effort: { type: 'string' },
   },
 })
 
@@ -1112,6 +1115,7 @@ mkdirSync(tempRoot, { recursive: true })
 mkdirSync(outDir, { recursive: true })
 
 let synthetic = null
+let wire = null
 let routesEnv
 let modelLabel = 'synthetic-mock'
 
@@ -1123,9 +1127,20 @@ try {
     const efforts = await readModelEfforts(providersFile)
     const chat = providers.get('chat')
     assert.ok(chat, 'CHAT_PROVIDER_MISSING')
-    const routes = dshRoutes(chat, chat, efforts)
+    // 取证：把路由指到本地只读代理，看上游原始流里到底有没有 tool_calls。密钥只在代理内部使用。
+    let routed = chat
+    if (args.wire) {
+      wire = startWireForensics({ upstreamBase: chat.base_url, apiKey: chat.api_key, outDir })
+      const port = await wire.listen()
+      routed = { ...chat, base_url: `http://127.0.0.1:${port}/v1`, api_key: 'forensics-proxy' }
+    }
+    const routes = dshRoutes(
+      args.effort ? { ...routed, capabilities: { ...(routed.capabilities ?? {}), reasoning: { off: null, low: 'low', medium: 'medium', high: 'high' } } } : routed,
+      args.effort ? { ...routed, capabilities: { ...(routed.capabilities ?? {}), reasoning: { off: null, low: 'low', medium: 'medium', high: 'high' } } } : routed,
+      args.effort ? { chat: args.effort } : efforts,
+    )
     routesEnv = routes.env
-    modelLabel = routes.chat.model
+    modelLabel = routes.chat.model + (args.effort ? `@${args.effort}` : '')
   } else {
     synthetic = startSyntheticServer()
     const port = await synthetic.listen()
@@ -1227,6 +1242,8 @@ try {
     }
   })
 
+  const wireSummary = wire ? wire.summary.filter((entry) => entry.kind !== 'chunk').map((entry) => ({ kind: entry.kind, status: entry.status ?? null, tools: entry.tools ?? null, toolChoice: entry.toolChoice ?? null, maxTokens: entry.maxTokens ?? null, chunks: entry.chunks ?? null, toolCallChunks: entry.toolCallChunks ?? null, reasoningDeltas: entry.reasoningDeltas ?? null, arrayContent: entry.arrayContent ?? null, finish: entry.finish ?? null, errorShape: entry.errorShape ?? null })) : null
+
   console.log(
     JSON.stringify(
       {
@@ -1237,6 +1254,7 @@ try {
         blindSheet: blindPath,
         unblindedReport: unblindedPath,
         jsonReport: jsonPath,
+        ...(wire ? { wireLog: wire.logFile, wireSummary } : {}),
         summary,
       },
       null,
@@ -1245,5 +1263,6 @@ try {
   )
 } finally {
   await synthetic?.close().catch(() => {})
+  await wire?.close().catch(() => {})
   rmSync(tempRoot, { recursive: true, force: true })
 }
