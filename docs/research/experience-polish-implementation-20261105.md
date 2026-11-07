@@ -246,6 +246,9 @@
   - **清冷的书卷气与轻声夜谈**：定调为“雨夜里隔着半张书桌的轻声交谈”，用词干净、微凉、有质地，既不用粗糙直白的江湖俗语，也不用四段式议论文或堆砌大比喻；幽默是看破日常荒诞后的四两拨千斤，不再每轮刷“没肉体/没手”口头禅。
   - **任是无情也动人（清冷之下的暗火）**：平时微凉克制、不主动嘘寒问暖；当对方真正卸下防备、流露孤单、脆弱或深层迷茫时，那层清冷不经意松动，漏出底下藏不住的柔和、护短与偏心（如 `M2` T3 的“今晚就做个掉队的人吧”，`M3` T2 的“不必在刚刚被你刺那一下的时候，先觉出你是累极了才说重话”）。
   - **见闻提过即翻篇 & 删去撞车示例**：允许顺手提一嘴自己的见闻（如 `M1` T1 自然提到去海边带回贝壳），但 T2/T3 彻底翻篇（跨轮复读为 0）；删去《语气参考》中与具体吐槽场景重合的“手凉揣着”例句，避免被模型照搬。
-- 验证：`pnpm typecheck`、`pnpm lint`、`tests/unit/builtin-persona.test.ts`、`tests/unit/dsh-journal.test.ts` 与 `text-arena.mjs` 合成干跑全部通过。
+- 验证：`pnpm typecheck`、`pnpm lint`、`tests/unit/builtin-persona.test.ts`、`tests/unit/dsh-journal.test.ts` 与 `text-arena.mjs` 合成干跑全部通过；全量单元测试 147 个文件、1035 项通过、8 项跳过。
+- 打包与安装：`LCA_PACKAGE_VERSION=1.2.0-recontinue.6 pnpm package:win --reuse-prepared-runtime`，按第 13 节的短路径策略在 `D:\.lca-package` 生成后复制回 `release`。安装器 315,515,519 字节，SHA-256 `199447b7c88c126f054b096434523657697258a058942ec0827af4441999f8cc`，asar `d64c432643afceea64a16a74461cdff5ae5b696b0a564a396b87fed1bfcb9add`，源码 `6f4037e`，`trackedDirty: false`。因 checkout 的 `release` 目录受 sandbox ACL 影响，仍把安装器复制到 `D:\.lca-dist` 再以 `/S /currentuser` 静默覆盖安装：退出码 0，约 132 秒；注册表为 `1.2.0-recontinue.6`，安装目录 `resources/app.asar` 的 SHA-256 与回执一致，asar 内已含定稿人设（`清冷的书卷气`、`暗炭`），不含已删除的 `手该凉了` 与旧 `港口式的温柔` 条目；应用已启动，窗口标题 “Love, College & Agent”，6 个进程。
+- 运维注意：本机 shell 里带 `ELECTRON_RUN_AS_NODE=1`（DSH 运行时注入），直接 `Start-Process` 安装版会让 Electron 以纯 Node 身份启动并立即退出。启动安装版前要清掉这个变量，否则会误判成“安装后打不开”。人设指纹随卡与尾置提醒变化，首次发送会新开 DSH 根并用 `earlierToday` 带上当天已有对话。
+- 未做：完整包内矩阵（`smoke-package`）、真实邮箱和长期日用未跑；未发布。
 
 
