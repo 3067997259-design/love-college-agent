@@ -264,4 +264,23 @@
 - 验证：新增 `tests/unit/tool-schema.test.ts`（补 `type`、嵌套对象/数组/非字符串枚举、不改调用方声明，以及对仓库内所有声明式工具 JSON 的递归校验）。真实回归用 `scripts/smoke-real-model.mjs`：修复后源码版与**安装版**各通过一次（`assistantReply: true`），证明带 59 个工具的整轮请求已被供应商接受。`pnpm typecheck`、`pnpm lint`、全量单元测试 148 个文件、1039 项通过、8 项跳过。
 - 安装包 `1.2.0-recontinue.7`：安装器 315,515,389 字节，SHA-256 `9e5fb31d0be84dea24c58b23f10c91886846c88788936bd63ae0ffb4bf7a055d`，asar `5945b648ce2ee0d65481f116c7057b4259e98523463855ca48f295994d23007a`，源码 `f6f6d13`，`trackedDirty: false`；`/S /currentuser` 覆盖安装退出码 0（约 124 秒），注册表与安装目录 asar 与回执一致，应用已启动。
 
+## 16. 供应商的块协议文本被当成她的话（2026-11-07 夜）
+
+维护者贴出截图：她在书页里“说”了一整段
+
+```
+[{"type":"thought","thought":""},{"type":"tool_call","id":"call_4b846b80…","name":"lca_life_schedule","args":{"schedule":"rest"}}]
+```
+
+- 定位：解压 DSH 会话日志后，助手消息的正文就是一个 `text` 块，其内容是上面这段 JSON 字符串，`finish` 为 `stop`、`turn/end` 为 `completed`。也就是说供应商没有走原生 function calling，而是按自己的块协议（`thought` / `tool_call`）把工具调用写进了**普通文本**，DSH 只当它是一句话；`tool/call` 事件不存在，`lca_life_schedule` **没有执行**。
+- 为什么以前没暴露：bridge 只对以 `{` 开头的回复做门牌协议缓冲与校验（`stateReply`），`[` 开头的数组直接当正文发出；流式增量也只在 `{` 开头时压住。这一路因此既没解析也没屏蔽。
+- 修法（[content.js](../../dsh/lca-bridge/content.js)）：
+  - 解析块数组（允许外层 `{content:[...]}` 和代码围栏包裹）：`text` 块拼成她真正说的话；`thought`/`thinking`/`reasoning` 丢弃；`tool_use`/`tool_call` 计数但不显示。
+  - 整条只有思考或工具指令时判为 `protocol`：不发 `message`，改发 `state-notice{reason:'protocol'}`，主进程记录 `invalid-model-output` 类旁白“这次的返回是模型自己的内部格式，没有当成她的话显示。可以重试上一条”，`sourceMessageId` 仍指向你的那条消息，所以重试按钮能带回原请求。全程不声称工具执行过。
+  - 流式增量：`{` 或 `[` 开头都先压住，等最终文本判定后再发布，避免先漏一段 JSON。
+  - 普通对话、引用的 JSON（`{"answer":42}`、`[1,2,3]`）、以及末尾夹带协议的长文本都不受影响——只有“整条都是已知块类型”才按协议处理。
+- 验证：`pnpm typecheck`、`pnpm lint` 通过；149 个测试文件 1046 项通过、8 项跳过。新增 `tests/unit/dsh-content.test.ts`（6 项），`tests/unit/dsh-journal.test.ts` 增加“protocol 旁白且不记录她的消息”用例；`scripts/dsh-bridge-check.mjs` 增加两个跑真实 DSH 运行时的场景：`content-protocol`（协议不显示、工具未执行、回合正常结束）与 `content-speech`（只显示 text 块、思考隐藏）。
+- 安装包 `1.2.0-recontinue.8`：安装器 315,516,844 字节，SHA-256 `62d7c62d6d93e6871cdae2094ad01ef4d282c5d97d38bda8212481d223cefb8c`，asar `8ecee7d2f646766aa8370f68b9d166d6dc8d2a14f7f61255e264a6133c49bd02`，源码 `53b55aa`，`trackedDirty: false`；已静默覆盖安装并启动，`resources/lca-bridge` 内已带 `content.js`。
+- 未决：文本格式的工具调用目前**只屏蔽、不执行**。统计本机该供应商全部 DSH 会话，`tool/call` 事件为 0，说明还没有任何一次原生工具调用成功过；她能否真正用工具（排行程、跑命令、读写项目文件）仍待验证。若要补上执行，需要在 bridge 里把文本工具调用转成一次有上限的纠正回合，让模型改用工具接口重新发起——这会改变回合数量与预算，需要维护者拍板。
+
 
