@@ -147,6 +147,28 @@ const SCENARIOS = {
     script({ model, notes }) { notes.models.push(model); return { finish: 'length', text: '{"lca_state":{"mode":"work","token":"length-token"},"reply":"稍等。"}' } },
     check: (seen, notes) => ({ noSwitch: notes.models.join() === 'mock-chat' && seen.states.length === 0, warned: seen.stateNotices.length === 1, noRetry: notes.requests === 1 }),
   },
+  // Some providers answer in their own block protocol instead of native function calling. DSH reads that
+  // as plain text, so the book must not print it as her words and never claim the tool ran.
+  'content-protocol': {
+    trusted: true, answer: 'allowed-once', turns: ['[[T1]] set my schedule to rest'],
+    script() { return { text: JSON.stringify([{ type: 'thought', thought: '' }, { type: 'tool_call', id: 'call_protocol', name: 'lca_get_timer', args: {} }]) } },
+    check: (seen) => ({
+      noticedAsProtocol: seen.stateNotices.join() === 'protocol',
+      nothingShown: seen.messages.every((text) => !text || (!text.includes('tool_call') && !text.includes('thought'))),
+      toolCallNotExecuted: resultOf(seen, 'call_protocol') === undefined,
+      turnCompleted: seen.turnEnds.join() === 'completed',
+    }),
+  },
+  'content-speech': {
+    trusted: true, answer: 'allowed-once', turns: ['[[T1]] set my schedule to rest'],
+    script() { return { text: JSON.stringify([{ type: 'thought', thought: '' }, { type: 'text', text: '已经把今天的作息改成休息了。' }]) } },
+    check: (seen) => ({
+      spokeOnlyTheText: seen.messages.filter(Boolean).join() === '已经把今天的作息改成休息了。',
+      thinkingHidden: seen.messages.every((text) => !text.includes('thought')),
+      noProtocolNotice: seen.stateNotices.length === 0,
+      turnCompleted: seen.turnEnds.join() === 'completed',
+    }),
+  },
   'state-degraded': {
     trusted: true, answer: 'allowed-once', work: 'mock-work', state: { mode: 'quiet', token: 'degraded-token' }, turns: ['[[T1]] read the page and run a command'],
     script({ model, lastTool, notes }) {

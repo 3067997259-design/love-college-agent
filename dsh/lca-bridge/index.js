@@ -8,6 +8,7 @@ import { resolve } from 'node:path'
 import { installModelSelection } from '@deepseek-ai/dsh-agent'
 import { buildForkSeed, SessionLogOffset } from '@deepseek-ai/dsh-session'
 import { planRecontinue } from './recontinue.js'
+import { contentReply } from './content.js'
 import { SessionPersistenceNotFoundError } from '@deepseek-ai/dsh-session-persistence'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { ReasoningEffortId, createUserMessage } from '@deepseek-ai/dsh-llm'
@@ -440,8 +441,9 @@ export function apply(ctx) {
     if (frame.type === 'start') streamText.set(root, '')
     if (frame.type === 'chunk' && frame.chunk.type === 'text-delta' && frame.chunk.text) {
       const text = (streamText.get(root) ?? '') + frame.chunk.text; streamText.set(root, text)
-      // Buffer JSON-shaped replies until validated; a broken stream must not reveal control tokens.
-      if (!text.trimStart().startsWith('{')) send({ t: 'delta', sessionId: root, text: frame.chunk.text })
+      // Buffer JSON-shaped replies until validated; a broken stream must not reveal control tokens
+      // or a provider's text-mode block protocol.
+      if (!/^[[{]/.test(text.trimStart())) send({ t: 'delta', sessionId: root, text: frame.chunk.text })
     }
   })
 
@@ -474,7 +476,15 @@ export function apply(ctx) {
       case 'assistant/message': {
         const toolCalls = (data.message.content ?? []).filter((block) => block.type === 'tool-call').map((block) => ({ id: String(block.id), name: block.name }))
         if (data.usage) lastUnits.set(sessionId, unitsOf(data.usage))
-        const reply = stateReply(texts(data.message.content))
+        // A provider that answers in its own block protocol leaves DSH with plain text. Thinking blocks
+        // and text-mode tool calls are not conversation: say so instead of printing them as her words.
+        const content = contentReply(texts(data.message.content))
+        if (content.kind === 'protocol') {
+          send({ t: 'state-notice', sessionId, reason: 'protocol', toolCalls: content.toolCalls })
+          send({ t: 'message', sessionId, turn: data.turn, step: data.step, text: '', toolCalls, usage: plain(data.usage) })
+          break
+        }
+        const reply = stateReply(content.text)
         if (reply.kind !== 'text') {
           const finish = data.stream?.findLast((entry) => entry.type === 'chunk' && entry.chunk.type === 'finish')?.chunk.reason
           if (reply.kind === 'state' && !toolCalls.length && finish?.kind === 'stop' && reply.state.token === states.get(sessionId)?.token) {

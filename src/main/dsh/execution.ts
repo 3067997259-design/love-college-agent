@@ -478,6 +478,13 @@ export function createDshExecution(options: {
       case 'retry': if (turn) turn.partial = ''; break
       case 'state-notice': {
         if (!turn || turn.asks.signal.aborted) break
+        // A provider answered in its own block protocol (thinking / text-mode tool call): DSH read it as
+        // ordinary text, so nothing she said exists and the tool call was never executed. Never show it.
+        if (event.reason === 'protocol') {
+          record({ ...failureNarration(store, turn.lcaTurnId, 'invalid-model-output', turn.toolsExecuted),
+            text: '这次的返回是模型自己的内部格式，没有当成她的话显示。可以重试上一条。' })
+          options.changed('message'); break
+        }
         record({ ...failureNarration(store, turn.lcaTurnId, 'invalid-model-output', turn.toolsExecuted),
           text: event.reason === 'invalid' ? '这次状态指令格式不完整或已失效，门牌没有改变。可以手动切换后再发送任务。' : '这次状态切换没有生效；保留了当前门牌、专注计时和权限。可以手动切换。' })
         options.changed('message'); break

@@ -677,6 +677,22 @@ describe('DSH work in the LCA journal', () => {
     f.journal.close()
   })
 
+  it('says a provider block protocol was not her words, and records no assistant message for it', async () => {
+    const f = setup()
+    f.execution.send('把日程改成休息', 'r-1', 'h-1')
+    await f.opened()
+    f.emit({ t: 'turn-start', turn: 1, preset: 'workspace-write' })
+    f.emit({ t: 'state-notice', reason: 'protocol', toolCalls: 1 } as unknown as DshEvent)
+    f.emit({ t: 'message', text: '', toolCalls: [] })
+    f.emit({ t: 'turn-end', turn: 1, reason: { kind: 'completed' } })
+    const rows = f.store.records()
+    expect(rows.some((row) => row.type === 'assistant/message')).toBe(false)
+    const narrator = rows.findLast((row) => row.type === 'narrator/failure')
+    expect(narrator?.type === 'narrator/failure' ? narrator.text : '').toContain('模型自己的内部格式')
+    expect(narrator?.type === 'narrator/failure' ? narrator.failure.code : '').toBe('invalid-model-output')
+    f.journal.close()
+  })
+
   it('names your request, not your answer to her question, as the message to send again after a failure', async () => {
     const f = setup()
     f.execution.send('PARENT_REQUEST', 'r-1', 'h-1')
