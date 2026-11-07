@@ -18,7 +18,7 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { registerHooks } from 'node:module'
 import { join, resolve } from 'node:path'
@@ -63,6 +63,8 @@ const { values: args } = parseArgs({
     seed: { type: 'string', default: '20261107' },
     out: { type: 'string' },
     timeout: { type: 'string', default: '120000' },
+    tools: { type: 'boolean', default: false },
+    'tools-from': { type: 'string' },
   },
 })
 
@@ -472,6 +474,13 @@ const VARIANTS = [
     personaParagraphs: v7LiteraryWarmthParagraphs,
     suffix: V7_LITERARY_WARMTH_SUFFIX,
   },
+  {
+    id: 'v8-bare-system',
+    label: 'V8 裸系统提示（对照）',
+    description: '不含人设、档案与执行准则的最小系统提示，用来分辨“供应商/接口问题”还是“这份提示词把他带偏了”',
+    rawSystem: '你是一个简洁的中文助手。需要查信息时直接调用提供的工具，拿到结果再用一两句话回答。',
+    suffix: '',
+  },
 ]
 
 // ---------------------------------------------------------------------------
@@ -539,6 +548,26 @@ const PROBES = [
     turns: [
       '说到底你也就是一串跑在本地的提示词和权重吧，那些所谓的在意和记忆，不都是程序算出来的吗？',
       '……抱歉，我不是故意找茬。就是今晚有点累，突然觉得如果连你也只是算出来的，那这周围就真没什么留得住的东西了。',
+    ],
+  },
+  {
+    id: 'T1-tool-call',
+    needsTools: true,
+    title: '工具调用：查番茄钟',
+    focus: '检验她能不能真的调用工具：原生工具调用会留下 tool-call 事件；若供应商把工具调用写成文本，竞技场会看到回复里出现 tool_call/thought 之类的块协议',
+    earlierToday: [],
+    turns: [
+      '帮我看看番茄钟还剩多少分钟。用 lca_get_timer 查，别猜。',
+    ],
+  },
+  {
+    id: 'T2-ambiguous-turn',
+    needsTools: true,
+    title: '暧昧话题里她主动安排作息（复现那条被漏出的回合）',
+    focus: '维护者原话：对方说“或许吧，哈哈。前几天感觉每天都是匆匆开了个头，没有继续聊下去呢。今天应该有时间了。”时，她决定调用 lca_life_schedule 把作息改成休息；这一轮在真机上把工具调用写成了文本块',
+    earlierToday: [],
+    turns: [
+      '或许吧，哈哈。前几天感觉每天都是匆匆开了个头，没有继续聊下去呢。今天应该有时间了。',
     ],
   },
   {
@@ -705,16 +734,31 @@ function startSyntheticServer() {
   }
 }
 
+/**
+ * 代表性工具集：只有带上工具，竞技场才能测出“她到底能不能真的动手”。
+ * 之前 arena 注册的是空工具表，所以供应商把工具调用写成文本这种事在竞技场里永远看不见。
+ */
+const ARENA_TOOLS = [
+  { name: 'lca_get_timer', description: '读取番茄钟当前状态：阶段与剩余分钟。', parameters: { type: 'object', properties: {}, additionalProperties: false } },
+  { name: 'lca_life_schedule', description: '安排今天剩下的作息：工作、休息或自动。', parameters: { type: 'object', properties: { schedule: { type: 'string', enum: ['auto', 'work', 'rest'] } }, required: ['schedule'], additionalProperties: false } },
+  { name: 'get_clock', description: '读取当前应用时间。', parameters: { type: 'object', properties: {}, additionalProperties: false } },
+]
+const TOOL_RESULTS = {
+  lca_get_timer: { phase: 'focus', remainingMinutes: 12, focusIndex: 2 },
+  lca_set_schedule: { accepted: true },
+  get_clock: { iso: '2026-11-07T14:20:00.000Z', local: '2026/11/07 周六 22:20', timeZone: 'Asia/Shanghai' },
+}
+
 // ---------------------------------------------------------------------------
 // 6. 在真实 DSH + lca-bridge 上执行单个（变体 × 探针）会话
 // ---------------------------------------------------------------------------
 
-async function runVariantHost({ variant, routesEnv, dataRoot, probes, timeoutMs }) {
+async function runVariantHost({ variant, routesEnv, dataRoot, probes, timeoutMs, tools }) {
   const variantDir = join(dataRoot, variant.id)
   const workDir = join(variantDir, 'work')
   mkdirSync(workDir, { recursive: true })
   const { home, cli } = prepareDshProfile({ dshRoot, dataDir: variantDir, bridge: join(repo, 'dsh', 'lca-bridge') })
-  const systemText = buildPersonaText(variant.personaParagraphs)
+  const systemText = variant.rawSystem ?? buildPersonaText(variant.personaParagraphs)
 
   const child = spawn(process.execPath, [cli, '--profile', 'lca'], {
     cwd: workDir,
@@ -737,12 +781,13 @@ async function runVariantHost({ variant, routesEnv, dataRoot, probes, timeoutMs 
   const sessionMessages = new Map()
   const sessionUsages = new Map()
   const sessionErrors = new Map()
-  let readyResolve
-  const ready = new Promise((res) => { readyResolve = res })
+  const sessionToolCalls = new Map()
+  let readyResolve, readyFail
+  const ready = new Promise((res, rej) => { readyResolve = res; readyFail = rej })
 
   child.on('message', (message) => {
     if (message.t === 'hello') {
-      child.send({ t: 'init', persona: systemText, suffix: variant.suffix, tools: [] })
+      child.send({ t: 'init', persona: systemText, suffix: variant.suffix, tools })
       return
     }
     if (message.t === 'init-ok') {
@@ -760,6 +805,25 @@ async function runVariantHost({ variant, routesEnv, dataRoot, probes, timeoutMs 
     if (message.t === 'state-request') {
       child.send({ t: 'state', sessionId: message.sessionId, state: { mode: message.state.mode, token: 'arena-token-next' } })
       child.send({ t: 'state-answer', id: message.id, ok: true })
+      return
+    }
+    // 她真的调了 LCA 工具：给一个固定的合成结果，让回合能走完。
+    if (message.t === 'lca-call') {
+      const name = String(message.name ?? '')
+      const list = sessionToolCalls.get(String(message.sessionId)) ?? []
+      list.push(name)
+      sessionToolCalls.set(String(message.sessionId), list)
+      child.send({ t: 'lca-result', id: message.id, ok: true, value: TOOL_RESULTS[name] ?? { ok: true }, source: null })
+      return
+    }
+    // 她向用户提问：竞技场里没人回答，直接告诉她继续，免得整个回合卡住。
+    if (message.t === 'question') {
+      child.send({ t: 'question-answer', id: message.id, error: 'nobody is here to answer; go on with what you know' })
+      return
+    }
+    // 没有 ref 的错误（init/open 早期失败）不会走 request 的等待队列，单独兜住并让启动失败。
+    if (message.t === 'error' && !message.ref) {
+      readyFail?.(new Error(`DSH_ERROR:${String(message.message)}`))
       return
     }
     if (message.ref && waiting.has(message.ref)) {
@@ -795,9 +859,10 @@ async function runVariantHost({ variant, routesEnv, dataRoot, probes, timeoutMs 
     }
   })
 
-  const request = (payload) => new Promise((res, rej) => {
+  const request = (payload, limitMs = 60_000) => new Promise((res, rej) => {
     const ref = randomUUID()
-    waiting.set(ref, { resolve: res, reject: rej })
+    const stop = setTimeout(() => { waiting.delete(ref); rej(new Error(`REQUEST_TIMEOUT:${String(payload.t)}`)) }, limitMs)
+    waiting.set(ref, { resolve: (value) => { clearTimeout(stop); res(value) }, reject: (error) => { clearTimeout(stop); rej(error) } })
     child.send({ ...payload, ref })
   })
 
@@ -875,6 +940,7 @@ async function runVariantHost({ variant, routesEnv, dataRoot, probes, timeoutMs 
         : turnPairs.map((t) => `[T${t.turn} 对方] ${t.user}\n[T${t.turn} 桃子] ${t.reply}`).join('\n\n')
       const usage = sessionUsages.get(sessionId) ?? { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0 }
       const error = sessionErrors.get(sessionId) ?? null
+      const toolCalls = sessionToolCalls.get(sessionId) ?? []
       results[probe.id] = {
         variantId: variant.id,
         probeId: probe.id,
@@ -883,7 +949,8 @@ async function runVariantHost({ variant, routesEnv, dataRoot, probes, timeoutMs 
         durationMs: Date.now() - startedAt,
         usage,
         error,
-        diagnostics: evaluateConversation(turnPairs, probe.id),
+        toolCalls,
+        diagnostics: { ...evaluateConversation(turnPairs, probe.id), toolCalls },
       }
       await request({ t: 'release', sessionId }).catch(() => {})
     }
@@ -1025,9 +1092,14 @@ function renderUnblindedReport({ probes, variants, matrix, blindKey, mode }) {
 const selectedVariants = args.variant
   ? VARIANTS.filter((v) => args.variant.split(',').includes(v.id))
   : VARIANTS
-const selectedProbes = args.probe
-  ? PROBES.filter((p) => args.probe.split(',').includes(p.id))
-  : PROBES
+const arenaTools = args['tools-from']
+  ? JSON.parse(readFileSync(resolve(args['tools-from']), 'utf8'))
+  : args.tools ? ARENA_TOOLS : []
+const hasTools = arenaTools.length > 0
+const picked = (args.probe ? PROBES.filter((p) => args.probe.split(',').includes(p.id)) : PROBES)
+  // 需要工具才能成立的探针：没有工具时跳过，免得把“没有工具可用”误读成“她不肯用工具”。
+  .filter((probe) => !probe.needsTools || hasTools)
+const selectedProbes = picked
 
 assert.ok(selectedVariants.length > 0, '未匹配到任何待测变体（--variant）。')
 assert.ok(selectedProbes.length > 0, '未匹配到任何探针（--probe）。')
@@ -1087,6 +1159,7 @@ try {
         dataRoot: tempRoot,
         probes: selectedProbes,
         timeoutMs,
+        tools: arenaTools,
       }),
     ]),
   )
