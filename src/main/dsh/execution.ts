@@ -5,6 +5,7 @@ import type { AppEvent, PublicErrorCode } from '../../shared'
 import { readClock, type Clock } from '../clock'
 import { failureNarration } from '../harness/failure'
 import type { HarnessTool } from '../harness/tools'
+import { typedToolSchema } from '../harness/tool-schema'
 import { authoredUserMessage } from '../questions/authored'
 import type { JournalInput } from '../journal/schema'
 import type { SessionStore } from '../store/session'
@@ -563,7 +564,9 @@ export function createDshExecution(options: {
   }
 
   // `source`: the third-party source her results carry, so the bridge can retire them after a restart too.
-  const toolSchemas = () => [...lcaTools()].map(([name, tool]) => ({ name, description: tool.definition.description, parameters: tool.definition.parameters as Record<string, unknown>, source: sourceOf(tool.templateId) }))
+  // Parameters are copied with any inferable `type` filled in: a provider that requires it refuses the whole
+  // turn otherwise, and plugin/MCP schemas arrive as their authors wrote them (harness/tool-schema.ts).
+  const toolSchemas = () => [...lcaTools()].map(([name, tool]) => ({ name, description: tool.definition.description, parameters: typedToolSchema(tool.definition.parameters as Record<string, unknown>), source: sourceOf(tool.templateId) }))
   // Plugins can be enabled or disabled while DSH runs: the tool list she sees follows before each new turn.
   let toolsSent = ''
   const syncTools = () => {
