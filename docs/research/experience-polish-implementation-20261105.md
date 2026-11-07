@@ -298,4 +298,20 @@
 - 因此 `recontinue.8` 的屏蔽是必要的兜底，但“她能不能干活”并不取决于它：正常回合的工具调用是通的。剩下的取舍是：要不要在检测到这种文本工具调用时自动补一次纠正回合（把被吞掉的工具意图救回来），还是只提示用户重试。
 - 竞技场自身也补了一个教训：它原先 `tools: []`，所以这类问题在竞技场里永远看不见——现在 `--tools` / `--tools-from` 能带真工具跑，`T1` 还兼作“这个供应商到底会不会用工具”的探针。
 
+## 18. 抓包取证：上游到底有没有给 `tool_calls`（2026-11-07 深夜）
+
+要分清“上游没给工具调用”还是“DSH 适配层没接住”，只能看原始流。新增 [wire-forensics.mjs](../../scripts/wire-forensics.mjs)：一个只读监听代理，排在 DSH 与中转之间，原样转发请求和 SSE 流，只记**结构**（请求里的模型、`max_tokens`、`tool_choice`、`reasoning_effort`、工具数与工具名指纹；响应里每个 chunk 的字段名、`content` 是字符串还是数组、是否出现 `tool_calls`、`finish_reason`）。正文、密钥、URL 一概不落盘，也不打印；上游密钥只在代理进程内使用，DSH 那边拿到的只是占位值。
+
+竞技场加了 `--wire`（把路由指到代理）和 `--effort`（临时声明 thinking 档位并选择），三次真实取证（共 5 次上游请求）：
+
+| 取证 | 请求侧 | 上游响应 | 结果 |
+| --- | --- | --- | --- |
+| T1 查番茄钟（默认档） | `tools: 59`、`max_tokens: 128000`、无 `tool_choice`、无 `reasoning_effort` | 200 / `text/event-stream`；出现 2 个带 `tool_calls` 的 chunk（id、name、args 齐全），`finish: tool_calls`；第二次请求带工具结果后 `finish: stop` | 原生工具调用在**线上是完整存在的**，适配层也接住了 |
+| T1（`reasoning_effort: high`） | 同上，多一个 `reasoning_effort: high` | 第一条响应拖到 **154 秒**、只 2 个 chunk 且其中一个是错误帧；DSH 自动重试，第三次才正常拿到 `tool_calls` | 中转在 thinking 档位下会不稳定；LCA 目前不声明档位（“服务商默认”）反而是更稳的配置 |
+| T2 原话复跑（`reasoning_effort: high`） | 同上 | 200，8 个 chunk，全是文本增量，`finish: stop`，**没有** `tool_calls` | 模型这轮选择只说话，不调工具；仍然没有复现块协议 |
+
+- 全程 `arrayContent: 0`、`reasoningDeltas: 0`：一次都没有出现“content 是块数组”或“thought 部件”，也就是说**没能复现那次泄漏**。四次尝试里上游都是规范的 OpenAI 流。
+- 结论：`api.omniakey.com` 正常时确实按 OpenAI 规范返回 `tool_calls`；那次把 `thought` + `functionCall` 写成文本属于**偶发**（第三方 API 侧），不是稳定缺失，也无法按需触发。`recontinue.8` 的屏蔽仍是必要的兜底，但“她不会用工具”这个判断不成立。
+- 取证工具留着：以后再遇到奇怪返回，用 `node scripts/text-arena.mjs --live --wire …` 跑一次就能拿到上游原始形状。未做：在应用自身里常驻这种记录（会把每次模型响应的结构写进用户档案，属于隐私与体积问题，暂不默认开启）。
+
 

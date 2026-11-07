@@ -16,6 +16,7 @@
 - 安装包 `1.2.0-recontinue.8`：安装器 315,516,844 字节，SHA-256 `62d7c62d6d93e6871cdae2094ad01ef4d282c5d97d38bda8212481d223cefb8c`，asar `8ecee7d2f646766aa8370f68b9d166d6dc8d2a14f7f61255e264a6133c49bd02`，源码 `53b55aa`，工作区干净；已静默覆盖安装（退出码 0，约 120 秒），注册表与安装目录 asar 一致，`resources/lca-bridge` 里带 `content.js`；应用已启动。
 - 待定：这类文本格式的工具调用目前只屏蔽、不执行。这台机器上该供应商的历史会话里**一次原生工具调用都没有出现过**，所以“她能不能真的用工具”还需要单独验证；若要让她真正执行，需要在 bridge 里把文本工具调用改成一次受上限约束的“重新用工具接口发起”的纠正回合，属于行为改变，等维护者定。
 - 后续追查（详见[实施记录第 17 节](docs/research/experience-polish-implementation-20261105.md)）：LCA 的 chat 槽位指向 `api.omniakey.com`，而 DSH 桌面端这一轮用的是另一家中转 `pro.gemai.cc`，只是模型同名。给竞技场补上工具模式后实测：`api.omniakey.com` 的原生工具调用是**通的**——3 个工具、真会话里的 27 个 `lca_*` 工具，甚至裸系统提示，都能正常调用并拿到结果。所以“这个供应商不会用工具”的判断是错的，那一轮属于中转偶发把 Gemini 的 `thought` + `functionCall` 部件序列化成文本。屏蔽仍然必要，但它不是她能不能干活的前提。
+- 抓包取证（详见[实施记录第 18 节](docs/research/experience-polish-implementation-20261105.md)）：新增只读监听代理 `scripts/wire-forensics.mjs`，排在 DSH 与中转之间记录流的结构（字段名、`content` 是字符串还是数组、有无 `tool_calls`、`finish_reason`），不落正文与密钥。三次取证共 5 次上游请求：正常时上游确实按 OpenAI 规范返回 `tool_calls`，适配层也接住了；把 thinking 档位开到 high 时中转变得不稳（一次响应拖到 154 秒并返回错误帧，DSH 自动重试后正常）。四次尝试都没能复现那次块协议泄漏，`content` 从没出现过块数组——判定为第三方偶发，无法按需触发。竞技场因此新增 `--wire` / `--effort`，下次再出现可以现场抓。
 
 ## 人设与提示词精修 — 未发布
 
