@@ -251,4 +251,17 @@
 - 运维注意：本机 shell 里带 `ELECTRON_RUN_AS_NODE=1`（DSH 运行时注入），直接 `Start-Process` 安装版会让 Electron 以纯 Node 身份启动并立即退出。启动安装版前要清掉这个变量，否则会误判成“安装后打不开”。人设指纹随卡与尾置提醒变化，首次发送会新开 DSH 根并用 `earlierToday` 带上当天已有对话。
 - 未做：完整包内矩阵（`smoke-package`）、真实邮箱和长期日用未跑；未发布。
 
+## 15. 供应商“测试连接通过、聊天全失败”：工具 schema 缺 `type`（2026-11-07）
+
+维护者换供应商后报告：设置页显示“已经连接”、测试连接 4.4 秒通过，但每一条消息都停在“网络连接没有完成，这次回复停下来了”。
+
+- 定位：LCA 只记录关闭后的失败词汇，`turn/end` 里是 `connection-failed`、没有 HTTP 状态码，所以书页看不出真实原因。解压 DSH 自己的会话日志（`dsh-home/sessions/**/session.v4.jsonl.zstd`，zstd 多帧需按 magic `28 B5 2F FD` 逐帧解压）后查到供应商原话：`Unable to submit request because 'lca_propose_gift' functionDeclaration 'parameters.motif' schema didn't specify the schema type field`（`PI_AI_ERROR`）。该供应商把 OpenAI 兼容请求转成 Gemini，Gemini 要求每个字段显式声明 `type`。
+- 为什么测试连接是通的：设置页的“测试连接”走 bridge 的 `probeRoute`，只发一条 `Reply with OK only.` 的纯文本请求，**不带工具**；真实回合要带全部 59 个工具，所以同样的路由一测就通、一说就崩。这也是 Text Arena 没发现它的原因：arena 注册的 `tools: []`。
+- 根因：[gifts/service.ts](../../src/main/gifts/service.ts) 的 `propose_gift` 里 `objectId`、`motif` 只写了 `enum` 没写 `type`。其余 57 个工具都有 `type`（对 DSH 实际发出的工具清单逐个递归校验得出）。
+- 修复分两层：
+  1. 直接补上 `type: 'string'`；
+  2. 新增 [tool-schema.ts](../../src/main/harness/tool-schema.ts)：在把工具交给 DSH 前复制一份参数 schema，按 `enum`/`const` 的实际取值类型（以及 `properties`/`items` 结构）补全缺失的 `type`，已经声明的不覆盖、未知关键字也不删。这样插件与 Student Hub 这类第三方 MCP 工具带进来的无类型 `enum` 也不会再整轮失败。
+- 验证：新增 `tests/unit/tool-schema.test.ts`（补 `type`、嵌套对象/数组/非字符串枚举、不改调用方声明，以及对仓库内所有声明式工具 JSON 的递归校验）。真实回归用 `scripts/smoke-real-model.mjs`：修复后源码版与**安装版**各通过一次（`assistantReply: true`），证明带 59 个工具的整轮请求已被供应商接受。`pnpm typecheck`、`pnpm lint`、全量单元测试 148 个文件、1039 项通过、8 项跳过。
+- 安装包 `1.2.0-recontinue.7`：安装器 315,515,389 字节，SHA-256 `9e5fb31d0be84dea24c58b23f10c91886846c88788936bd63ae0ffb4bf7a055d`，asar `5945b648ce2ee0d65481f116c7057b4259e98523463855ca48f295994d23007a`，源码 `f6f6d13`，`trackedDirty: false`；`/S /currentuser` 覆盖安装退出码 0（约 124 秒），注册表与安装目录 asar 与回执一致，应用已启动。
+
 
