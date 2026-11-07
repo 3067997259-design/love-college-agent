@@ -235,4 +235,17 @@
 - 打包：默认 `release` 路径下 NSIS 中间安装器报 “Error writing temporary file. Make sure your temp folder is valid.”；改为在盘符根目录的 `.lca-package` 生成、完成后把安装器、blockmap、win-unpacked 和回执复制回 `release`。候选 `1.2.0-recontinue.5`：安装器 315,515,423 字节，SHA-256 `e331b9c3363c959955e4b4cabae51c46d4945774bae6056f882ce5a892b4e4d1`，asar `04e1de336684c9863bd665304ddb627278ec28b496ff8afb5a6a6465fb9992ce`，源码 `96dd750`，`trackedDirty: false`。该 checkout 的 `release` 目录带 sandbox ACL，直接运行里面的安装器仍会报同一临时文件错误；复制到 `%TEMP%` 后 `/S /currentuser` 安装成功，注册表为 `.5`，安装目录 asar 与回执一致，应用已启动。
 - 未做：真实模型对照与 Text Arena 还未跑；完整包内矩阵未重跑。
 
+## 14. Text Arena 多轮盲测与“清冷书卷气 + 暗炭余温”定稿（2026-11-07）
+
+维护者授权使用真实 `gemini-4-argon` 在完整 DSH + `lca-bridge` 上下文（含 `worldFacts` 海边贝壳/银杏叶诱导、`earlierToday`、`currentTime` 与门牌协议）下构建并运行 [text-arena.mjs](../../scripts/text-arena.mjs)，从单轮扩展到多轮连续交互（`M1-shell-drop` 三轮世界泡翻篇、`M2-progressive-depth` 三轮心迹渐深、`M3-ai-boundary-thaw` 两轮刺探与回温、`P3-retroactive-trap` 回头补答陷阱），迭代对比了 `V0`–`V7` 共 8 个变体：
+
+- 症结定位：
+  1. 早期去散文腔变体（`V3`–`V6`）虽然消除了“四段式议论文（让步-转折-排比-升华）”和“神经元放电 vs 矩阵乘法”套话，但把语感推向了过于直白的江湖俗语（如“挺抗造”“早关机睡觉”），并因负向提示词与自嘲锚点诱发了每轮拿“没手、没腰、没脊椎”玩梗的口头禅，冲淡了桃子作为十九岁文学少女的底色。
+  2. 微距对照中过于具体的负向路径描写会触发“粉红大象效应”，而《语气参考》中与测试场景重合的具体例句（如“洗了这么久，手该凉了”）会被模型跨轮复读。
+- 定稿方案（`V7` 落盘版，见 [taozi.zh.json](../../src/main/characters/taozi.zh.json) 与 [index.ts](../../src/main/index.ts)）：
+  - **清冷的书卷气与轻声夜谈**：定调为“雨夜里隔着半张书桌的轻声交谈”，用词干净、微凉、有质地，既不用粗糙直白的江湖俗语，也不用四段式议论文或堆砌大比喻；幽默是看破日常荒诞后的四两拨千斤，不再每轮刷“没肉体/没手”口头禅。
+  - **任是无情也动人（清冷之下的暗火）**：平时微凉克制、不主动嘘寒问暖；当对方真正卸下防备、流露孤单、脆弱或深层迷茫时，那层清冷不经意松动，漏出底下藏不住的柔和、护短与偏心（如 `M2` T3 的“今晚就做个掉队的人吧”，`M3` T2 的“不必在刚刚被你刺那一下的时候，先觉出你是累极了才说重话”）。
+  - **见闻提过即翻篇 & 删去撞车示例**：允许顺手提一嘴自己的见闻（如 `M1` T1 自然提到去海边带回贝壳），但 T2/T3 彻底翻篇（跨轮复读为 0）；删去《语气参考》中与具体吐槽场景重合的“手凉揣着”例句，避免被模型照搬。
+- 验证：`pnpm typecheck`、`pnpm lint`、`tests/unit/builtin-persona.test.ts`、`tests/unit/dsh-journal.test.ts` 与 `text-arena.mjs` 合成干跑全部通过。
+
 
