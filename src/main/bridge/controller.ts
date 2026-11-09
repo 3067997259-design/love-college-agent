@@ -24,6 +24,8 @@ import type { ModelSettingsService } from '../config/model-settings'
 import { memorySettingsCommands, type MemorySettingsService } from '../config/memory-settings'
 import type { ExtensionsService } from '../dsh/extensions'
 import type { ExtensionPorts } from '../extensions/ports'
+import type { ArtifactHub } from '../artifacts/hub'
+import type { ArtifactProviderCommand } from '../../shared/artifact-providers'
 import type { SkillsService } from '../dsh/skills'
 import type { CollaborationPort } from '../dsh/collaboration'
 import { agentAddressSchema } from '../dsh/identity'
@@ -207,6 +209,7 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
   let memorySettings: MemorySettingsService | undefined
   let extensions: ExtensionsService | undefined
   let extensionPorts: ExtensionPorts | undefined
+  let artifactHub: ArtifactHub | undefined
   let skills: SkillsService | undefined
   let collaboration: CollaborationPort | undefined
   let projects: ProjectsService | undefined
@@ -336,6 +339,7 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
     if (memorySettings) snapshot.memorySettings = memorySettings.view()
     if (extensions) snapshot.extensions = extensions.view()
     if (extensionPorts) snapshot.extensionPorts = extensionPorts.view()
+    if (artifactHub) snapshot.artifactProviders = artifactHub.view()
     if (skills) snapshot.skills = skills.view()
     if (collaboration) snapshot.collaboration = collaboration.view(); else delete snapshot.collaboration
     if (projects) snapshot.work = projects.view(); else delete snapshot.work
@@ -360,6 +364,7 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
     if (command.type.startsWith('recontinue.') && surface !== 'book') return reject(command.requestId, 'permission-denied')
     if (recontinue?.busy()) return reject(command.requestId, 'unavailable')
     if (/^(extension\.|skills\.|agent\.|team\.)/.test(command.type) && surface !== 'book') return reject(command.requestId, 'permission-denied')
+    if ((command.type.startsWith('provider.') || command.type === 'artifact.hide' || command.type === 'artifact.show') && surface !== 'book') return reject(command.requestId, 'permission-denied')
     if (surface === 'diagnostics' || (command.type === 'window.mini.hover' || command.type === 'window.mini.move' || command.type === 'window.mini.moveBy') && surface !== 'mini') return reject(command.requestId, 'permission-denied')
     if (command.type.startsWith('onboarding.') && surface !== 'book') return reject(command.requestId, 'permission-denied')
     if (command.type === 'context.reveal' && surface !== 'book') return reject(command.requestId, 'permission-denied')
@@ -515,6 +520,10 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
     } else if (windows && command.type.startsWith('window.')) {
       try { const error = windows.dispatch(command, surface); ack = error ? reject(command.requestId, error) : { protocolVersion: PROTOCOL_VERSION, requestId: command.requestId, epoch: snapshot.epoch, status: 'accepted' }; publish('mode', command.requestId) }
       catch { ack = reject(command.requestId, 'internal') }
+    } else if (command.type.startsWith('provider.') || command.type === 'artifact.hide' || command.type === 'artifact.show') {
+      const input = Object.fromEntries(Object.entries(command).filter(([key]) => !['protocolVersion', 'requestId', 'epoch'].includes(key))) as ArtifactProviderCommand
+      const error = !artifactHub || !client ? 'permission-denied' : artifactHub.command(input, client)
+      ack = error ? reject(command.requestId, 'permission-denied') : { protocolVersion: PROTOCOL_VERSION, requestId: command.requestId, epoch: snapshot.epoch, status: 'accepted' }; publish('connection', command.requestId)
     } else if (command.type === 'extension.event.presented' || command.type === 'extension.decision.presented' || command.type === 'extension.decision.choose' || command.type === 'extension.decision.reconcile' || command.type === 'extension.schedule.focus') {
       const error = !extensionPorts || !client ? 'permission-denied' : command.type === 'extension.event.presented' ? extensionPorts.presented(command.viewToken, client)
         : command.type === 'extension.decision.presented' ? extensionPorts.decisionPresented(command.viewToken, client)
@@ -579,6 +588,7 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
     voice?.stateChanged()
     questions?.stateChanged()
     continuousWork?.stateChanged()
+    artifactHub?.stateChanged()
     requests.set(command.requestId, { signature, ack })
     if (requests.size > 1000) requests.delete(requests.keys().next().value!)
     return structuredClone(ack)
@@ -587,10 +597,11 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
   let ticking = false
   const tick = () => { if (!ticking) return; publish('timer'); stopTimer = clock.after(1000, tick) }
   return {
-    getSnapshot: (client?: string) => ({ ...structuredClone(snapshot), ...(extensionPorts ? { extensionPorts: extensionPorts.view(client) } : {}) }), dispatch,
-    clientSnapshot: (value: AppSnapshot, client?: string) => ({ ...value, ...(extensionPorts ? { extensionPorts: extensionPorts.view(client) } : {}) }),
+    getSnapshot: (client?: string) => ({ ...structuredClone(snapshot), ...(extensionPorts ? { extensionPorts: extensionPorts.view(client) } : {}), ...(artifactHub ? { artifactProviders: artifactHub.view(client) } : {}) }), dispatch,
+    clientSnapshot: (value: AppSnapshot, client?: string) => ({ ...value, ...(extensionPorts ? { extensionPorts: extensionPorts.view(client) } : {}), ...(artifactHub ? { artifactProviders: artifactHub.view(client) } : {}) }),
     readExtensionOriginal: (token: unknown, client: string) => extensionPorts?.readUser(token, client) ?? Promise.resolve({ ok: false as const, error: 'unavailable' as const }),
-    releaseClient: (client: string) => extensionPorts?.releaseClient(client),
+    readArtifact: (input: unknown, client: string) => artifactHub?.readUser(input, client) ?? { ok: false as const, error: 'unavailable' as const },
+    releaseClient: (client: string) => { extensionPorts?.releaseClient(client); artifactHub?.releaseClient(client) },
     attachRuntime: (port: RuntimePort) => { runtime = port; publish('connection') },
     attachResources: (port: ResourceBudget) => { resources = port; publish('connection') },
     attachQuestions: (port: QuestionService) => { questions = port; publish('task') },
@@ -635,6 +646,7 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
     attachMemorySettings: (port: MemorySettingsService) => { memorySettings = port; publish('connection') },
     attachExtensions: (port: ExtensionsService) => { extensions = port; publish('connection') },
     attachExtensionPorts: (port: ExtensionPorts) => { extensionPorts = port; publish('connection') },
+    attachArtifactHub: (port: ArtifactHub) => { artifactHub = port; publish('connection') },
     attachSkills: (port: SkillsService) => { skills = port; publish('connection') },
     attachCollaboration: (port?: CollaborationPort) => { collaboration = port; publish('task') },
     attachProjects: (port: ProjectsService) => { projects = port; publish('task') },

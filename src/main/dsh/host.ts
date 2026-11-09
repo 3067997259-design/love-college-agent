@@ -28,6 +28,8 @@ import { extensionRuntimeControlSchema, extensionRuntimeReplySchema } from '../.
 import type { ExtensionRuntimeBinding } from '../../shared/extension-runtime'
 import { extensionDigest } from '../../../dsh/lca-bridge/v2-files.js'
 import type { ExtensionCallContext } from '../extensions/ports'
+import { artifactPortReplySchema, artifactPortRequestSchema } from '../../shared/artifact-providers'
+import type { ArtifactPortReply, ArtifactPortRequest } from '../../shared/artifact-providers'
 
 /**
  * DSH host launcher (spike). Runs the forked DSH runtime as an Electron-Node child with LCA's `lca`
@@ -61,6 +63,7 @@ export interface DshHostOptions {
   extensionOwner?: { userId: string; characterId: string }
   onExtensionChanged?(states: ExtensionLifecycle[]): void
   onExtensionCall?(request: ExtensionPortRequest, context: ExtensionCallContext): Promise<ExtensionPortReply>
+  onArtifactCall?(request: ArtifactPortRequest, context: ExtensionCallContext): Promise<ArtifactPortReply>
   persona: string; suffix?: string; tools: readonly DshTool[]
   onEvent(event: DshEvent): void
   /** Before each model step of her family: may it run (resource ledger)? */
@@ -194,6 +197,27 @@ export function startDshHost(options: DshHostOptions) {
       void options.onExtensionCall(input, { lease: structuredClone(binding.lease), current: () => current() === binding }).then((value) => {
         if (!current()) { answer({ ok: false, error: 'stale-generation' }); return }
         const reply = extensionPortReplySchema.safeParse(value); answer(reply.success ? reply.data : { ok: false, error: 'invalid' })
+      }, () => answer({ ok: false, error: current() ? 'internal' : 'stale-generation' }))
+      return
+    }
+    if (message.t === 'artifact-port-call') {
+      const parsed = artifactPortRequestSchema.safeParse(message.request)
+      const answer = (value: ArtifactPortReply) => send({ t: 'artifact-port-reply', id: message.id, value })
+      if (!parsed.success) { answer({ ok: false, error: 'invalid' }); return }
+      const input = parsed.data
+      const current = () => {
+        const binding = extensionGrants.get(input.instance.instanceId)
+        return binding && binding.instance.generation === input.instance.generation && binding.instance.pluginId === input.instance.pluginId
+          && binding.lease.bindingId === input.bindingId && binding.lease.id === input.capabilityLease && binding.lease.expiresAtMs > options.clock.nowMs()
+          && extensionStates.get(input.instance.instanceId)?.admitsCalls ? binding : undefined
+      }
+      const binding = current(), required = input.method === 'artifacts.offer' ? 'artifacts.publish' : 'providers.register'
+      if (!binding) { answer({ ok: false, error: 'lease-revoked' }); return }
+      if (!binding.lease.capabilities.includes(required) || !options.onArtifactCall) { answer({ ok: false, error: 'unsupported-capability' }); return }
+      if (input.requestHash !== extensionDigest({ protocolVersion: 1, pluginId: input.instance.pluginId, bindingId: input.bindingId, method: input.method, conversation: input.conversation, payload: input.payload })) { answer({ ok: false, error: 'integrity-mismatch' }); return }
+      void options.onArtifactCall(input, { lease: structuredClone(binding.lease), current: () => current() === binding }).then(value => {
+        if (!current()) { answer({ ok: false, error: 'stale-generation' }); return }
+        const reply = artifactPortReplySchema.safeParse(value); answer(reply.success ? reply.data : { ok: false, error: 'invalid' })
       }, () => answer({ ok: false, error: current() ? 'internal' : 'stale-generation' }))
       return
     }
@@ -371,6 +395,28 @@ export function startDshHost(options: DshHostOptions) {
         const control = extensionRuntimeControlSchema.parse(input.input)
         // Only the main boot handshake mints prepare/active grants. Ordinary management can observe/revoke/use them.
         if (control.action === 'prepare' || control.action === 'activate') return { items: [], bridge: { states: [...extensionStates.values()], handshake: null, reply: null, error: 'permission-denied' } }
+        if (control.action === 'artifact-request') {
+          const input = control.request, grant = extensionGrants.get(input.instance.instanceId)
+          const reject = (error: import('../../shared/extension-contract').ExtensionError): DshExtensionReply => ({ items: [], bridge: { states: [...extensionStates.values()], handshake: null, reply: null, artifactReply: null, error } })
+          if (!grant || grant.lease.id !== input.capabilityLease || grant.lease.bindingId !== input.bindingId || extensionDigest(grant.instance) !== extensionDigest(input.instance)
+            || grant.lease.expiresAtMs <= options.clock.nowMs() || !extensionStates.get(input.instance.instanceId)?.admitsCalls) return reject('lease-revoked')
+          if (!grant.lease.capabilities.includes(input.method === 'artifacts.read' ? 'artifacts.publish' : 'providers.register')) return reject('unsupported-capability')
+          let payload: unknown = input.payload
+          if (input.method === 'artifacts.read') {
+            if (extensionDigest(input.payload.grant.scope) !== extensionDigest(grant.lease.scope)) return reject('scope-mismatch')
+          } else if (input.method === 'provider.start') {
+            const { requestHash: _hash, ...task } = input.payload.request; void _hash
+            const { inputGrantId: _inputGrant, ...semanticInput } = input.payload.input; void _inputGrant
+            if (extensionDigest(task.scope) !== extensionDigest(grant.lease.scope) || extensionDigest(semanticInput) !== task.inputHash) return reject('integrity-mismatch')
+            payload = task
+          }
+          if (input.requestHash !== extensionDigest({ protocolVersion: 1, pluginId: input.instance.pluginId, bindingId: input.bindingId, method: input.method, conversation: input.conversation, payload })) return reject('integrity-mismatch')
+          const answer = await request({ t: 'extensions', input: { action: 'bridge', input: control } }, 10000)
+          if (extensionGrants.get(input.instance.instanceId) !== grant || !extensionStates.get(input.instance.instanceId)?.admitsCalls || grant.lease.expiresAtMs <= options.clock.nowMs()) return reject('lease-revoked')
+          const bridge = extensionRuntimeReplySchema.parse((answer.value as DshExtensionReply).bridge)
+          if (bridge.reply !== null) return reject('invalid')
+          return { items: [], bridge }
+        }
         if (control.action === 'request') {
           const grant = extensionGrants.get(control.request.instance.instanceId)
           if (!grant || grant.lease.id !== control.request.capabilityLease || grant.instance.generation !== control.request.instance.generation

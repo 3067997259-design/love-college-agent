@@ -1,0 +1,256 @@
+{
+  "batch": "IM02",
+  "date": "2026-11-10",
+  "status": "accepted-by-execution-model-self-review",
+  "base": "90d211bb2927af678d031ca1f49cac00d82466ac",
+  "runtime": "0.2.2-rc.1",
+  "sourceHashes": [
+    {
+      "path": "src/main/artifacts/managed-store.ts",
+      "sha256": "a504c44d188f196c01c597613c547c79f386829b0d3371de88e697ef6b68d2dc"
+    },
+    {
+      "path": "src/main/artifacts/facts.ts",
+      "sha256": "b1ca37888d4a6a9b0553a604b082bdc60663238b6a9b0fe44fc2d85468da8560"
+    },
+    {
+      "path": "src/main/artifacts/budget.ts",
+      "sha256": "32bc508ebfe6e08527f702d773b876fa7fd579263142c8996ff4692c8504f244"
+    },
+    {
+      "path": "src/main/artifacts/ledger.ts",
+      "sha256": "f3e0f6cfb7fb0565a50ad5971528e64e0383f897cf57f71ae5b9143ecd6bddbf"
+    },
+    {
+      "path": "src/main/artifacts/hub.ts",
+      "sha256": "460d17c45590e25ee2b5df9cbd013aed5a23a3c6c2778aff070aa4c83de195c1"
+    },
+    {
+      "path": "src/main/bridge/controller.ts",
+      "sha256": "64f2e7aefb8e5d06c224ec16421025f971d072dbf2bffb3c0be402b4e8adb9c8"
+    },
+    {
+      "path": "src/main/bridge/ipc.ts",
+      "sha256": "924af768347d7aac004f62766cbc1881d1966800df43e8b94781532dc4b8d104"
+    },
+    {
+      "path": "src/main/bridge/v12-commands.ts",
+      "sha256": "e61f22ff6c38f3a54de2c2722abf670e51347468150b54d4a559115d32288679"
+    },
+    {
+      "path": "src/main/dsh/host.ts",
+      "sha256": "64c48134794373371128083f8746cde7c1fc79842deacca37cee7e8737849b77"
+    },
+    {
+      "path": "src/main/dsh/execution.ts",
+      "sha256": "7a52716cb5701746e04790ec43d06be9b9d75762678927e610b89033183b9d0e"
+    },
+    {
+      "path": "src/main/dsh/extension-package.ts",
+      "sha256": "2ef139a2be03c8315b9c01108e45b7847c5bd3c029be2086239cc0bd8656c650"
+    },
+    {
+      "path": "src/main/extensions/ports.ts",
+      "sha256": "50994b03f3d0099edc2956df828094c22ac3d94a04ae7d90af694a6e36ac06e2"
+    },
+    {
+      "path": "src/main/index.ts",
+      "sha256": "6016147d237d841ad89129ee01dcaba450db45fe86b5ec15c2e32c14407e2b60"
+    },
+    {
+      "path": "src/preload/index.ts",
+      "sha256": "6d4953d50d169977be02242b28a6616baf22689a6c25a758c091279ac685ecf0"
+    },
+    {
+      "path": "src/renderer/src/plugins/ArtifactPanel.tsx",
+      "sha256": "80308ed075fac7ece8344cf2b3a29f15bee9f4398145fc5fcf6ed9e4a65b1f2b"
+    },
+    {
+      "path": "src/renderer/src/plugins/PluginCenter.tsx",
+      "sha256": "ddac94ebf6d4831cfa204faafb93384a69564dbd4a9dea8db118fe036d43199b"
+    },
+    {
+      "path": "src/renderer/src/plugins/plugins.css",
+      "sha256": "e04a7053ba0fb8c521e6b674455fd6e4b9f1b683d8a5e0e93a2034e79910df20"
+    },
+    {
+      "path": "dsh/lca-bridge/index.js",
+      "sha256": "5da4c53e50e35c929a8367d327a54276bd135f7b5fab6166dfde5ee9512a6b56"
+    },
+    {
+      "path": "dsh/lca-bridge/v2-service.js",
+      "sha256": "993b04fa48a13ce759e9d7a701b721eae059473d096542f857bd0bf0e052281d"
+    },
+    {
+      "path": "scripts/artifact-providers-check.mjs",
+      "sha256": "dea74fb5db04cbb0615e17f24645197570c7ee92f38226e127f67f38ef72c75e"
+    },
+    {
+      "path": "scripts/smoke-artifact-providers.mjs",
+      "sha256": "0803f7d42a0cd3ad728d7366fc99de67479c353cb419ae819acf6dcc5a97be73"
+    },
+    {
+      "path": "scripts/fixtures/artifact-providers-probe.ts",
+      "sha256": "282615a182e44d0fe86e9ef53230eaef3f5dd871705b4dd4298548c171aa9842"
+    },
+    {
+      "path": "scripts/fixtures/artifact-provider-adapter.mjs",
+      "sha256": "db0053bb81e223a1bc5b873f711e5477212d98c45baa05283f3bf0872913c092"
+    },
+    {
+      "path": "scripts/fixtures/artifact-provider-package.mjs",
+      "sha256": "e401c55522ef90fd2853be216569137daedd0d0b3051a1a299cf8b0231099c91"
+    },
+    {
+      "path": "scripts/fixtures/artifact-provider-package.d.mts",
+      "sha256": "0afb6e04640549668dbe86c0f045bbaab1d7f61b9af4a38c5fc0ac3b7a5a88cd"
+    },
+    {
+      "path": "tests/unit/artifact-hub.test.ts",
+      "sha256": "49f4e91a44cb11f800e6f8f5179ea7519af22943a1924f601a87d965f9faae96"
+    },
+    {
+      "path": "tests/unit/artifact-budget.test.ts",
+      "sha256": "ff6db8c646f74bac1358d9d949a941c8e9e3319652a56828cf67d0ba8266199f"
+    },
+    {
+      "path": "tests/unit/managed-artifact-store.test.ts",
+      "sha256": "6294bab0ad4f10b116ea993a1133b65f5a8078985624d1975890d441430cc2f2"
+    },
+    {
+      "path": "package.json",
+      "sha256": "8b93adb8c69e8192917cbbf1258630c43af4b373e9f5f6c9bf5fa1784d29ef96"
+    },
+    {
+      "path": "tsconfig.node.json",
+      "sha256": "7ba7bbb1867b9b004b995f5b130b5214205f14076178e84a496a23bc586fe549"
+    }
+  ],
+  "checks": {
+    "fullUnit": {
+      "log": "test-results/world-goals/IM02/unit-all-initial.txt",
+      "scope": "before final task-only refinements; final 24 targeted tests cover those changes",
+      "passed": 1229,
+      "skipped": 8,
+      "passedFiles": 165,
+      "skippedFiles": 2
+    },
+    "finalCore": {
+      "passed": 24,
+      "files": 3,
+      "log": "test-results/world-goals/IM02/core-final-clock.txt"
+    },
+    "typecheck": {
+      "log": "test-results/world-goals/IM02/typecheck-reviewed.txt",
+      "exit": 0
+    },
+    "lint": {
+      "fullLog": "test-results/world-goals/IM02/lint-all.txt",
+      "exit": 0,
+      "finalDeltaLog": "test-results/world-goals/IM02/lint-reviewed.txt"
+    },
+    "providers": {
+      "evidence": {
+        "checks": [
+          "native-cross-process-quota-admits-exactly-once",
+          "real-cordis-two-provider-registration-and-file-import-without-generation",
+          "file-and-png-generated-through-private-production-transport",
+          "book-token-isolation-and-no-private-input-in-facts-or-snapshot",
+          "verified-cache-does-not-dispatch-again",
+          "lost-start-reply-reconciles-original-operation-without-new-charge-or-start",
+          "two-client-cancel-is-once-and-does-not-refund-sent-task",
+          "disable-revokes-provider-but-preserves-verified-user-file",
+          "restart-rebinds-selection-and-reuses-verified-stable-cache",
+          "cold-restart-never-replays-start-and-queries-under-fresh-lease"
+        ],
+        "transportMethods": [
+          "artifacts.read",
+          "provider.start",
+          "artifacts.read",
+          "provider.start",
+          "artifacts.read",
+          "provider.start",
+          "provider.status",
+          "artifacts.read",
+          "provider.start",
+          "provider.cancel",
+          "provider.start",
+          "provider.status",
+          "artifacts.read"
+        ],
+        "starts": 5,
+        "modelRequests": 0,
+        "externalServiceRequests": 0,
+        "electron": "44.7.0",
+        "runtime": "0.2.2-rc.1"
+      },
+      "root": "D:\\.lca-cache\\tmp\\lca-artifact-providers-ak4DDl"
+    },
+    "book": {
+      "evidence": {
+        "checks": [
+          "book-installs-two-local-providers-and-imports-files-with-zero-generation-budget",
+          "explicit-book-selection-does-not-generate",
+          "private-book-read-renders-text-without-putting-bytes-in-snapshot",
+          "verified-png-decodes-at-its-actual-size",
+          "hide-revokes-old-token-and-show-retains-original-bytes",
+          "provider-disable-preserves-user-file-preview"
+        ],
+        "data": "D:\\.lca-cache\\data\\artifacts-6df9aea9-375b-4f80-958b-ad4dfbc6712a",
+        "profile": "D:\\.lca-cache\\data\\artifacts-6df9aea9-375b-4f80-958b-ad4dfbc6712a\\developer\\20f4b2b6-816e-4add-ac3e-0e9888e37e66",
+        "generationTasks": 0,
+        "realModelRequests": 0,
+        "externalServiceRequests": 0
+      },
+      "scope": "actual rendering; subsequent changes concern task deadline, query limits, and failed-import deduplication",
+      "root": "test-results/artifact-providers-ui-6df9aea9-375b-4f80-958b-ad4dfbc6712a"
+    },
+    "priorPorts": {
+      "localScriptedModelCalls": 11,
+      "realModelCalls": 0,
+      "checks": 14,
+      "root": "D:\\.lca-cache\\tmp\\lca-extension-ports-runtime-Jn3Wmr",
+      "externalServiceCalls": 0
+    },
+    "priorLifecycle": {
+      "modelCalls": 0,
+      "checks": 12,
+      "preservedProgramFiles": 13352,
+      "root": "D:\\.lca-cache\\tmp\\lca-v2-runtime-CUH14A"
+    }
+  },
+  "screenshots": [
+    {
+      "path": "test-results/artifact-providers-ui-6df9aea9-375b-4f80-958b-ad4dfbc6712a/document-preview.png",
+      "sha256": "a3c4cccc9e9b43ace702b287f66cbd9703bff7bbc6fb06dace2fed6f6ab043dd",
+      "visuallyReviewed": true
+    },
+    {
+      "path": "test-results/artifact-providers-ui-6df9aea9-375b-4f80-958b-ad4dfbc6712a/png-preview.png",
+      "sha256": "0629e4a7810648b7ce2ff9ff7d1510f9c525d2d91055541036dafc9b63f95434",
+      "visuallyReviewed": true
+    },
+    {
+      "path": "test-results/artifact-providers-ui-6df9aea9-375b-4f80-958b-ad4dfbc6712a/disabled-provider-file.png",
+      "sha256": "5491e5e4851913f0fdf53a3d48dd69a9763ec7f62c12363fe51c72c31a0dac38",
+      "visuallyReviewed": false
+    }
+  ],
+  "failures": [
+    "runtime-initial.txt: reservation fsync preceded captured task creation time; preserved WZMtIN",
+    "book-initial.txt: management settling incorrectly blocked already-active import; preserved 3876cc51-c023-4d26-ba70-72495ca64490",
+    "core-after-wiring.txt: command acknowledgement was mistaken for asynchronous completion in three tests",
+    "initial type/lint failures retained in test-results/world-goals/IM02"
+  ],
+  "limitations": [
+    "production generation budget defaults to zero",
+    "no real model or external generation service",
+    "UTF-8 documents and restricted 8-bit non-interlaced non-indexed PNG only",
+    "text generation input only; no reference-artifact input",
+    "private-save integration deferred to IM04/SH05/QA01",
+    "shared Cordis is not an OS sandbox",
+    "ordinary provider worldId remains null until concrete IM03 scope binding",
+    "no Windows install upgrade, second-machine, longitudinal-use, art adoption, or release evidence"
+  ],
+  "independentReview": null
+}

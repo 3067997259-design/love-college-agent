@@ -42,6 +42,9 @@ import { dshLocations } from './dsh/locations'
 import { startDshHost, type DshHost } from './dsh/host'
 import { createExtensions, type ExtensionsService, type ExtensionRuntime } from './dsh/extensions'
 import { createExtensionPorts, type ExtensionPorts } from './extensions/ports'
+import { createArtifactHub, type ArtifactHub } from './artifacts/hub'
+import { openArtifactBudget } from './artifacts/budget'
+import { openResourceMutex } from './resources/sqlite-mutex'
 import { extensionTools } from './extensions/tools'
 import { readExtensionCatalog } from './dsh/extension-catalog'
 import { continuationPolicy } from './recontinue/policy'
@@ -174,6 +177,8 @@ let questions: ReturnType<typeof createQuestions> | undefined
 let extensionHost: DshHost | undefined
 let extensions: ExtensionsService | undefined
 let extensionPorts: ExtensionPorts | undefined
+let artifactHub: ArtifactHub | undefined
+let artifactMutex: ReturnType<typeof openResourceMutex> | undefined
 let skills: SkillsService | undefined
 let dshExecution: DshExecution | undefined
 let recontinue: import('./recontinue/service').RecontinueService | undefined
@@ -693,9 +698,10 @@ void app.whenReady().then(async () => {
           workExperiences.consumed(eventId)
           continuousWork?.consumedDelivery(eventId)
         }),
-        disconnected: () => { extensionPorts?.disconnected(); if (worker) worker.settled(true); else { extensions?.disconnected(); skills?.disconnected() } },
-        extensionChanged: (states) => { extensions?.lifecycle(states); extensionPorts?.lifecycle(states) },
+        disconnected: () => { extensionPorts?.disconnected(); artifactHub?.disconnected(); if (worker) worker.settled(true); else { extensions?.disconnected(); skills?.disconnected() } },
+        extensionChanged: (states) => { extensions?.lifecycle(states); extensionPorts?.lifecycle(states); artifactHub?.lifecycle(states) },
         extensionCall: (input, context) => extensionPorts?.publish(input, context) ?? Promise.resolve({ ok: false, error: 'unavailable' }),
+        artifactCall: (input, context) => artifactHub?.publish(input, context) ?? Promise.resolve({ ok: false, error: 'unavailable' }),
         routes: dshRoutes(chat, (scriptedEndpoint ? undefined : providers.get('work')) ?? chat, efforts),
         project: () => worker?.work.projectPath ?? projects.current(), persona,
         // After DSH's first-party guidance: the reminder that keeps her in character outranks the coding-agent style.
@@ -801,6 +807,7 @@ void app.whenReady().then(async () => {
       },
       quiesce: async ids => {
         extensionPorts?.retireConversation()
+        artifactHub?.retireConversation()
         pendingReveal = undefined; voice?.interrupt(); memory?.foreground(); diary?.foreground(); lifeWork?.foreground(); optical?.foreground()
         await Promise.all([memory?.idle(), diary?.idle(), lifeWork?.idle(), optical?.idle(), continuousWork?.quiesceForRecontinue(ids)])
       }, changed: () => controller?.refresh('message') })
@@ -815,9 +822,10 @@ void app.whenReady().then(async () => {
       // Extension setup is available before a model is configured. This host opens no agent session.
       const start = () => extensionHost = startDshHost({ clock: systemClock, dshRoot, bridge: dshBridge, dataDir, workspace: projects.current(), routes: null, guardedRoots,
         extensionOwner: { userId: store!.scope.userId, characterId: store!.scope.characterId },
-        onExtensionChanged: (states) => { extensions?.lifecycle(states); extensionPorts?.lifecycle(states) },
+        onExtensionChanged: (states) => { extensions?.lifecycle(states); extensionPorts?.lifecycle(states); artifactHub?.lifecycle(states) },
         onExtensionCall: (input, context) => extensionPorts?.publish(input, context) ?? Promise.resolve({ ok: false, error: 'unavailable' }),
-        persona: '', tools: [], onEvent: (event) => { if (event.t === 'host-unavailable') { extensions?.disconnected(); extensionPorts?.disconnected(); skills?.disconnected() } },
+        onArtifactCall: (input, context) => artifactHub?.publish(input, context) ?? Promise.resolve({ ok: false, error: 'unavailable' }),
+        persona: '', tools: [], onEvent: (event) => { if (event.t === 'host-unavailable') { extensions?.disconnected(); extensionPorts?.disconnected(); artifactHub?.disconnected(); skills?.disconnected() } },
         onCall: async () => { throw new Error('DSH_NO_AGENT') }, onApproval: async () => 'rejected' })
       const restart = async () => { await extensionHost?.close(); return start() }
       if (extensionHost?.available() === false) await restart()
@@ -845,8 +853,28 @@ void app.whenReady().then(async () => {
       request: async input => { if (dshExecution) return dshExecution.requestExtension(input)
         const result = await extensionHost?.extensions({ action: 'bridge', input: { action: 'request', request: input } }); return result?.bridge?.reply ?? { kind: 'error', error: result?.bridge?.error ?? 'unavailable' } },
       deliver: input => dshExecution?.deliverExtension(input) ?? Promise.resolve(false),
-      cancelDelivery: id => dshExecution?.cancelExtension(id), retireSources: () => dshExecution?.cancelExtension(), changed: () => controller?.refresh('connection') })
+      cancelDelivery: id => dshExecution?.cancelExtension(id), retireSources: () => { dshExecution?.cancelExtension(); artifactHub?.stateChanged() }, changed: () => controller?.refresh('connection') })
     controller.attachExtensionPorts(extensionPorts)
+    try {
+      const root = join(prepared.developer ? dataDir : dataRoot, 'runtime-resources', 'artifact-providers')
+      artifactMutex = openResourceMutex(root)
+      const budget = openArtifactBudget({ root, clock, atomic: artifactMutex.atomic })
+      artifactHub = createArtifactHub({ dataDir, clock, budget,
+        scope: () => { const catalog = readExtensionCatalog(dataDir); return catalog.owner && catalog.owner.userId === store!.scope.userId && catalog.owner.characterId === store!.scope.characterId
+          ? { owner: { ...catalog.owner, profileId: catalog.profileId, dataRootId: catalog.dataRootId }, worldId: null, projectId: null } : null },
+        conversation: () => dshExecution?.extensionConversation() ?? { sessionId: store!.scope.sessionId, revision: continuationPolicy(store!.records()).revision, turnId: 'idle' },
+        // Cordis admission/lease gates extension changes. Its management operation may still be
+        // settling when an already-active adapter publishes a file; that is not a revoked grant.
+        blocked: () => !!backup?.isBusy() || !!recontinue?.busy() || !!modelSettings?.isBusy(),
+        quiet: () => { const state = store!.projection(); return state.lightsOut || state.sleeping || state.mode === 'quiet' || state.pomodoro.phase === 'focus' || !!minecraft?.active() },
+        safeText: text => privateCredentials.reduce((clean, value) => value ? clean.replaceAll(value, '[密钥已遮盖]') : clean, redactSecrets(text)),
+        sourceAllowed: (scope, source) => extensionPorts?.sourceCurrent(scope, source) ?? false,
+        fallbackAllowed: () => false, // IM03 will bind adopted world assets; no adapter can nominate one.
+        request: async input => { if (dshExecution) return dshExecution.requestArtifact(input)
+          const result = await extensionHost?.extensions({ action: 'bridge', input: { action: 'artifact-request', request: input } }); return result?.bridge?.artifactReply ?? { kind: 'error', error: result?.bridge?.error ?? 'unavailable' } },
+        changed: () => controller?.refresh('connection') })
+      controller.attachArtifactHub(artifactHub)
+    } catch { console.error('ARTIFACT_HOST_UNAVAILABLE') }
     extensions = createExtensions({ dataDir, dshRoot, clock: systemClock, blocked: () => !!skills?.busy(), withRuntime: withExtensionRuntime, approve: approveExtension,
       choose: async () => { const selected = await dialog.showOpenDialog({ title: '选择 DSH 本地扩展目录', properties: ['openDirectory'] }); return selected.canceled ? null : selected.filePaths[0] ?? null },
       chooseConfig: async () => { const selected = await dialog.showOpenDialog({ title: '导入扩展配置（内容仅由主进程读取）', properties: ['openFile'], filters: [{ name: '扩展配置', extensions: ['json'] }] }); return selected.canceled ? null : selected.filePaths[0] ?? null },
@@ -952,6 +980,7 @@ app.on('before-quit', (event) => {
     // Her DSH session stops first: from here it records nothing, so what DSH sends while it stops never reaches the
     // journal closed below. The quit does not wait for DSH to exit; it exits on the shutdown message or when we go.
     extensionPorts?.close()
+    artifactHub?.close()
     extensions?.close()
     skills?.close()
     void extensionHost?.close()
@@ -968,7 +997,9 @@ app.on('before-quit', (event) => {
     const closeMemory = memorySettings?.close().then(() => memory?.close()).then(() => memoryMirror?.close()) ?? memory?.close()
     scheduler?.dispose()
     const closeGame = (async () => { await minecraft?.close(); await minecraftChat?.end(); await mcp?.close() })()
+    // All provider admissions have already closed synchronously; the private byte channel cannot spend after this.
+    artifactMutex?.close(); artifactMutex = undefined
     // Keep the development clock alive until every service has finished its cancellation/release RPCs.
     void Promise.all([closeExecution, closeCampus, closeDocuments, closeMemory, closeGame, gifts?.close(), backup?.close(), modelSettings?.close(), diary?.close(), character?.close(), photos?.close(), lifeWork?.close(), optical?.close(), voice?.close()]).then(() => runtime?.close()).then(() => mcpFixture?.close()).then(() => scriptedEndpoint?.close()).catch(() => { console.error('Shutdown interrupted; durable data preserved.') }).finally(() => { controller?.dispose(); bridge?.dispose(); memoryRepository?.close(); documentVault?.close(); vault?.close(); store?.close(); resourceBudget?.close(); storageClosed = true; app.quit() })
-  } else if (!storageClosed) { scheduler?.dispose(); controller?.dispose(); bridge?.dispose(); store?.close(); resourceBudget?.close(); storageClosed = true }
+  } else if (!storageClosed) { artifactHub?.close(); artifactMutex?.close(); artifactMutex = undefined; scheduler?.dispose(); controller?.dispose(); bridge?.dispose(); store?.close(); resourceBudget?.close(); storageClosed = true }
 })

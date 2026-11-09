@@ -17,6 +17,7 @@ export function registerAppBridge(controller: ReturnType<typeof createAppControl
   ipcMain.handle(IPC_CHANNELS.snapshot, (event) => { const surface = assertTrusted(event); return controller.getSnapshot(surface === 'book' ? client(event) : undefined) })
   ipcMain.handle(IPC_CHANNELS.command, (event, input: unknown) => { const surface = assertTrusted(event); return controller.dispatch(input, surface, surface === 'book' ? client(event) : undefined) })
   ipcMain.handle(IPC_CHANNELS.extensionOriginal, (event, token: unknown) => { if (assertTrusted(event) !== 'book') throw new Error('Restricted user read.'); return controller.readExtensionOriginal(token, client(event)) })
+  ipcMain.handle(IPC_CHANNELS.artifact, (event, input: unknown) => { if (assertTrusted(event) !== 'book') throw new Error('Restricted user read.'); return controller.readArtifact(input, client(event)) })
   const readEvidence = createUserEvidenceReader(evidenceLookup)
   const assertUserSurface = (event: IpcMainInvokeEvent) => { if (assertTrusted(event) === 'diagnostics') throw new Error('Restricted diagnostics window.') }
   ipcMain.handle(IPC_CHANNELS.evidence, (event, reference: unknown) => { assertUserSurface(event); return readEvidence(reference, controller.getSnapshot().scope) })
@@ -34,6 +35,6 @@ export function registerAppBridge(controller: ReturnType<typeof createAppControl
   })
   return {
     attach: (window: BrowserWindow, surface: WindowSurface = 'book') => { const id = 'book:' + window.webContents.id; windows.set(window, surface); window.once('closed', () => { windows.delete(window); controller.releaseClient(id) }) },
-    dispose: () => { unsubscribe(); for (const channel of [IPC_CHANNELS.snapshot, IPC_CHANNELS.command, IPC_CHANNELS.extensionOriginal, IPC_CHANNELS.evidence, IPC_CHANNELS.files, IPC_CHANNELS.session, IPC_CHANNELS.diagnostics, IPC_CHANNELS.diary, IPC_CHANNELS.heartFlow, IPC_CHANNELS.opticalMemory, IPC_CHANNELS.voice, IPC_CHANNELS.connectionTest, IPC_CHANNELS.memberSteps]) ipcMain.removeHandler(channel); windows.clear() },
+    dispose: () => { unsubscribe(); for (const channel of [IPC_CHANNELS.snapshot, IPC_CHANNELS.command, IPC_CHANNELS.extensionOriginal, IPC_CHANNELS.artifact, IPC_CHANNELS.evidence, IPC_CHANNELS.files, IPC_CHANNELS.session, IPC_CHANNELS.diagnostics, IPC_CHANNELS.diary, IPC_CHANNELS.heartFlow, IPC_CHANNELS.opticalMemory, IPC_CHANNELS.voice, IPC_CHANNELS.connectionTest, IPC_CHANNELS.memberSteps]) ipcMain.removeHandler(channel); windows.clear() },
   }
 }

@@ -41,6 +41,7 @@ export function createExtensionPorts(options: {
   const operations = new Map<string, Extract<ExtensionFact, { type: 'publication' }>['receipt']>()
   const dedupe = new Map<string, string>()
   const sourceHashes = new Map<string, string>()
+  const sourceOwners = new Map<string, ExtensionFactBinding>()
   const active = new Map<string, ExtensionCallContext>(), tokens = new Map<string, { client: string; kind: 'event' | 'original'; key: string; version: number; generation: number; conversation: Conversation; expires: number }>()
   const reads = new Map<string, { abort: AbortController; binding: ExtensionFactBinding; source: ExtensionOriginal['source']; conversation: Conversation | null }>()
   const batches = new Map<string, { keys: string[]; versions: number[]; binding: ExtensionFactBinding; conversation: Conversation }>()
@@ -52,7 +53,7 @@ export function createExtensionPorts(options: {
       const value = row.publication
       const sources = value.kind === 'original' ? [value.original.source] : value.kind === 'event' ? value.event.sources : value.kind === 'retire' ? value.sources
         : value.kind === 'decision' ? [value.decision.source] : value.kind === 'schedule' ? value.snapshot.items.map(item => item.source) : []
-      for (const source of sources) sourceHashes.set(key(row.binding, sourceKey(source)), source.sha256)
+      for (const source of sources) { sourceHashes.set(key(row.binding, sourceKey(source)), source.sha256); sourceOwners.set(extensionDigest([row.binding.scope, source.bindingId]), row.binding) }
       if (value.kind === 'event') { const id = key(row.binding, value.event.id), old = events.get(id)
         dedupe.set(key(row.binding, value.event.dedupeKey), extensionDigest(value.event))
         events.set(id, { binding: row.binding, event: value.event, book: old?.event.version === value.event.version ? old.book : 'queued', model: old?.event.version === value.event.version ? old.model : 'queued' }) }
@@ -227,6 +228,11 @@ export function createExtensionPorts(options: {
   }
   const service = {
     publish,
+    /** Main-private provenance check for derived artifacts; this grants no original-body read. */
+    sourceCurrent(scope: ExtensionScope, source: ExtensionOriginal['source']) {
+      const binding = sourceOwners.get(extensionDigest([scope, source.bindingId]))
+      return !closed && !!binding && sourceHashes.get(key(binding, sourceKey(source))) === source.sha256 && !isRetired(binding, [source])
+    },
     lifecycle(states: readonly ExtensionLifecycle[]) { for (const [id, auth] of active) if (!states.some(state => same(state.instance, auth.lease.instance) && state.admitsCalls)) { active.delete(id); options.retireSources() } invalidate(); options.changed() },
     disconnected() { active.clear(); tokens.clear(); options.retireSources(); invalidate(); options.changed() },
     view(client?: string): ExtensionPortsView {

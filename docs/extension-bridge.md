@@ -1,10 +1,10 @@
 # 扩展桥 v1 合同
 
-状态：EX03 接入本地包生命周期与配置；EX04 接入事件、用户原文与受限模型提取；EX05 接入版本化决定、日程和本地番茄关联，2026-11-10。当前支持 `tools`、`events.publish`、`originals.provide`、`decisions.publish`、`decisions.resolve`、`schedules.publish` 与受限的 `service.read` / `service.describe`；其他能力显式拒绝。方向以[扩展总图](research/extension-map-20261109.md)为准，施工见[执行路径](research/world-bubble-goal-execution-path-20261109.md)。
+状态：EX03 接入本地包生命周期与配置；EX04 接入事件、用户原文与受限模型提取；EX05 接入版本化决定、日程和本地番茄关联；IM02 接入独立制品 / 供应者家族，2026-11-10。当前支持 `tools`、`events.publish`、`originals.provide`、`decisions.publish`、`decisions.resolve`、`schedules.publish`、`artifacts.publish`、`providers.register` 与受限的 `service.read` / `service.describe`；其他能力显式拒绝。制品格式、默认零生产额度和私有读取见[制品与供应者](artifact-providers.md)。方向以[扩展总图](research/extension-map-20261109.md)为准，施工见[执行路径](research/world-bubble-goal-execution-path-20261109.md)。
 
 合同源为 [extension-contract.ts](../src/shared/extension-contract.ts) 与 [extension-ports.ts](../src/shared/extension-ports.ts)。主进程拥有身份、权限、Clock / Scheduler、事实日志、隐私和安全投影。代码只在既有 DSH / Cordis 中运行；共享 DSH 子进程不是安全沙箱，协议限制不能阻止同进程恶意 Node 代码绕过服务。不得据此声称操作系统级网络、文件或密钥隔离。
 
-EX03-I1 补充 [extension-runtime.ts](../src/shared/extension-runtime.ts)：现有 DSH 管理 IPC 的 `action: bridge` 只接受 inspect / prepare / activate / revoke / request。安装请求可附主进程已核验的 v2 包描述和完整 / adapter 指纹；目录字段仅限这个主进程内部通道，不进入 AppCommand 或模型参数。原管理请求、原 v1 返回字段保持兼容。
+EX03-I1 补充 [extension-runtime.ts](../src/shared/extension-runtime.ts)：现有 DSH 管理 IPC 的 `action: bridge` 接受 inspect / prepare / activate / revoke / request，IM02-I1 另加有限 `artifact-request` 私有家族。安装请求可附主进程已核验的 v2 包描述和完整 / adapter 指纹；目录字段仅限这个主进程内部通道，不进入 AppCommand 或模型参数。原管理请求、原 v1 返回字段保持兼容。
 
 DSH 的 `ctx.lca.register(adapter)` 从调用它的 Cordis fiber 取得所有者，不接收 pluginId / scope 参数来授予权限。adapter.prepare 只返回版本 / 能力与健康读取结果，adapter.activate 得到主进程绑定的配置、作用域、signal 和受限调用方法；配置必须逐字段匹配清单，active lease 必须覆盖 required 且不得超出声明。`stage` 暂存同步贡献注册，全部成功才开放 active 准入；`own` 将已经建立的资源清理交给 Cordis，失败或撤销时逆序回收。这些回调和 AbortSignal 只存在于进程内，不能序列化成插件清单、IPC 或存档。EX03 才实现和验证该 API。
 
@@ -35,7 +35,7 @@ DSH 的 `ctx.lca.register(adapter)` 从调用它的 Cordis fiber 取得所有者
 }
 ```
 
-`dsh.directory` 内必须存在 `package.json` 和 `cordis.patch.yml`，包名和 DSH 版本需一致。第一版依赖固定到精确三段版本，不接受 `latest`、任意范围、未知下载或安装脚本。能力分 required / optional，重复或未声明接入点的能力拒绝；缺 required 拒绝激活，optional 的未支持项必须报告，不能静默 no-op。`artifacts` / `providers` 是同一个产物与供应者接入点的两个能力类别，具体方法在 IM01 定义前不可启用。
+`dsh.directory` 内必须存在 `package.json` 和 `cordis.patch.yml`，包名和 DSH 版本需一致。第一版依赖固定到精确三段版本，不接受 `latest`、任意范围、未知下载或安装脚本。能力分 required / optional，重复或未声明接入点的能力拒绝；缺 required 拒绝激活，optional 的未支持项必须报告，不能静默 no-op。`artifacts` / `providers` 是同一个产物与供应者接入点的两个能力类别，IM01 定义、IM02 启用；声明供应者不自动选择或生成。
 
 `service` 仅描述已单独配置的连接，不包含启动命令、URL 或凭据；连接值由主进程配置流程处理。`configSchema` 是 string / boolean / integer / choice 有限表单，不解释任意 JSON Schema、模板或脚本；secret 值只由主进程读取，普通投影只有字段说明。任何配置修改都改变审核版本，不能沿用旧激活授权。
 

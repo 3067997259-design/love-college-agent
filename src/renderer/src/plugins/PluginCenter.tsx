@@ -4,6 +4,7 @@ import { sendCommand, type CommandBody } from '../book/command'
 import { MinecraftControls } from '../tools/MinecraftControls'
 import { QuestionControls } from '../book/QuestionControls'
 import { ExtensionPanel } from './ExtensionPanel'
+import { ArtifactPanel } from './ArtifactPanel'
 import { SkillsPanel } from './SkillsPanel'
 import { SettingsIssue, settingStatus } from '../tools/SettingsIssue'
 import copy from '../voice/plugins.zh.json'
@@ -198,6 +199,7 @@ export function PluginCenter({ snapshot, bridge }: { snapshot: AppSnapshot; brid
           {notice && <p className="plugin-notice" role="status">{notice}</p>}
           <div className="plugin-scroll">
             <ExtensionPanel snapshot={snapshot} bridge={bridge} search={search} />
+            <ArtifactPanel snapshot={snapshot} bridge={bridge} search={search} />
             <h3 className="plugin-section">书房伴随能力</h3>
             <ul className="plugin-list">{visible(builtinRows).map(renderRow)}</ul>
             <h3 className="plugin-section">{copy.installedPlugins}</h3>

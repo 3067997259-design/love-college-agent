@@ -315,3 +315,12 @@
 /* 运行包里未启用的可选组件：默认收起，和正在运行的核心组件分开，避免一屏“已停用”。 */
 .extension-core-disabled { margin: 6px 0 0; font-size: var(--fs-sm); }
 .extension-core-disabled > summary { cursor: pointer; color: var(--graphite); }
+
+.artifact-panel { margin-top: 18px; border-top: 1px solid var(--pencil); padding-top: 10px; }
+.artifact-provider { display: grid; gap: 5px; margin: 10px 0; color: var(--graphite); font-size: var(--fs-sm); }
+.artifact-provider select { max-width: 100%; padding: 6px; color: var(--graphite); background: var(--paper); border: 1px solid var(--pencil); border-radius: 5px; }
+.artifact-card, .artifact-task { margin: 10px 0; padding: 10px; border: 1px solid var(--pencil); border-radius: 7px; overflow-wrap: anywhere; font-size: var(--fs-sm); }
+.artifact-task p { margin: 6px 0; line-height: 1.5; }
+.artifact-tasks > summary { cursor: pointer; margin: 10px 0; }
+.artifact-preview pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 270px; overflow: auto; font: 14px/1.6 var(--font-body); user-select: text; }
+.artifact-preview img { display: block; max-width: 100%; max-height: 280px; object-fit: contain; margin: 8px auto; }

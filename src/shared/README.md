@@ -17,7 +17,7 @@
 
 capabilities 的 fake 仅用于明确标记的合成场景，不代表真实调用成功。未知或未实现的命令明确拒绝，不返回占位成功。共享接口变更先单独提交，再更新消费方。
 
-IM01 的 `artifact-providers.ts` 声明受控制品、供应者注册 / 选择、额度、任务、私有字节与恢复合同，详见[制品与供应者](../../docs/artifact-providers.md)。`artifactProviders` 快照、`readArtifact` 和对应命令均为可选接口，尚未接运行时；旧礼物 / 语音协议不迁移。元数据和 accepted 不等于已有制品，表现性结果固定不能改变世界事实。
+IM01 的 `artifact-providers.ts` 声明受控制品、供应者注册 / 选择、额度、任务、私有字节与恢复合同，详见[制品与供应者](../../docs/artifact-providers.md)。IM02 已消费可选 `artifactProviders` 快照、`readArtifact` 和书页控制命令，并接 IM02-I1 的独立私有封套；默认生产额度为 0，没有 renderer prompt / 预算写入命令。旧礼物 / 语音协议不迁移。元数据和 accepted 不等于已有制品，表现性结果固定不能改变世界事实；预留 MIME 不全等于宿主已开放格式。
 
 ## 显示与时间
 

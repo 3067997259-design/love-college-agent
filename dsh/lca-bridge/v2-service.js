@@ -15,7 +15,7 @@ const frozen = (value) => {
 }
 
 /** A Cordis service backed by its calling fiber and child effects; no new code loader or execution loop. */
-export function createExtensionBridge(ctx, Service, { call, changed = () => {}, watchdogMs = 5000, affectedSessions = () => 0 }) {
+export function createExtensionBridge(ctx, Service, { call, artifactCall, changed = () => {}, watchdogMs = 5000, affectedSessions = () => 0 }) {
   const registrations = new Map(), entries = new Map()
   const snapshot = () => [...entries.values()].map((entry) => copy(entry.state))
   const notify = (entry) => { entry.state.revision++; changed(snapshot()) }
@@ -133,6 +133,17 @@ export function createExtensionBridge(ctx, Service, { call, changed = () => {}, 
             entry.fiber = entry.registration.owner.plugin({ name: 'lca-extension-activation', apply(child) {
               child.effect(() => () => cleanup(entry))
               return entry.registration.adapter.activate({ instance: frozen(copy(binding.instance)), bindingId: binding.lease.bindingId, scope: frozen(copy(binding.lease.scope)), config: frozen(copy(binding.config)), signal: entry.abort.signal,
+                artifacts: artifactCall ? { async call(submission) {
+                  assertCurrent(entry)
+                  const capability = submission.method === 'artifacts.offer' ? 'artifacts.publish' : ['providers.register', 'providers.withdraw'].includes(submission.method) ? 'providers.register' : null
+                  if (!capability || !binding.lease.capabilities.includes(capability)) throw new Error('unsupported-capability')
+                  const envelope = { protocolVersion: 1, instance: copy(binding.instance), bindingId: binding.lease.bindingId, capabilityLease: binding.lease.id,
+                    operationId: submission.operationId, conversation: submission.conversation, method: submission.method, payload: submission.payload }
+                  envelope.requestHash = extensionDigest({ protocolVersion: 1, pluginId: binding.instance.pluginId, bindingId: envelope.bindingId, method: envelope.method, conversation: envelope.conversation, payload: envelope.payload })
+                  entry.state.resources.calls++; notify(entry)
+                  try { const value = await bounded(artifactCall(envelope), watchdogMs); assertCurrent(entry); return value }
+                  finally { entry.state.resources.calls--; notify(entry) }
+                } } : undefined,
                 stage(kind, register) { assertCurrent(entry, 'activating'); resourceAllowed(entry, kind); if (typeof register !== 'function') throw new Error('invalid'); entry.stages.push({ kind, register }) },
                 own(kind, dispose) { if (!['activating', 'active'].includes(entry.state.phase)) throw new Error('inactive'); return own(entry, kind, dispose) },
                 async call(submission) {
@@ -157,15 +168,17 @@ export function createExtensionBridge(ctx, Service, { call, changed = () => {}, 
             return reply(entry.state.error)
           }
         }
-        if (input.action === 'request') {
+        if (input.action === 'request' || input.action === 'artifact-request') {
           const request = input.request, entry = entries.get(request.instance.instanceId)
           if (!entry || !sameInstance(entry.binding.instance, request.instance) || entry.binding.lease.id !== request.capabilityLease || entry.binding.lease.bindingId !== request.bindingId) throw new Error('stale-generation')
           assertCurrent(entry)
-          if (!entry.registration.adapter.request) throw new Error('unsupported-capability')
+          const handler = input.action === 'artifact-request' ? entry.registration.adapter.artifacts : entry.registration.adapter.request
+          if (!handler) throw new Error('unsupported-capability')
+          if (input.action === 'artifact-request' && !entry.binding.lease.capabilities.includes(request.method === 'artifacts.read' ? 'artifacts.publish' : 'providers.register')) throw new Error('unsupported-capability')
           entry.state.resources.calls++; notify(entry)
           try {
-            const value = await bounded(entry.registration.adapter.request(copy(request), entry.abort.signal), watchdogMs)
-            assertCurrent(entry); return reply(null, { reply: value })
+            const value = await bounded(handler.call(entry.registration.adapter, copy(request), entry.abort.signal), watchdogMs)
+            assertCurrent(entry); return reply(null, input.action === 'artifact-request' ? { artifactReply: value } : { reply: value })
           } finally { entry.state.resources.calls--; notify(entry) }
         }
         throw new Error('invalid')

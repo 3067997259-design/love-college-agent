@@ -27,6 +27,7 @@ import type { RecontinueCandidateView, RecontinueFork } from '../../shared/recon
 import { continuationPolicy } from '../recontinue/policy'
 import type { WorldLifeActionContext } from '../../shared/world-visits'
 import type { ExtensionHostRequest } from '../../shared/extension-ports'
+import type { ArtifactHostRequest } from '../../shared/artifact-providers'
 
 /**
  * `seen`: the conversation of this turn, in order, as she saw it: your lines and her replies, never tool traffic.
@@ -151,6 +152,7 @@ export function createDshExecution(options: {
   disconnected?(): void
   extensionChanged?: DshHostOptions['onExtensionChanged']
   extensionCall?: DshHostOptions['onExtensionCall']
+  artifactCall?: DshHostOptions['onArtifactCall']
   changed(reason: AppEvent['reason']): void
   /**
    * Real time for watching the DSH process (killing it when a shutdown stalls). The business clock may be frozen in
@@ -617,6 +619,7 @@ export function createDshExecution(options: {
     extensionOwner: { userId: store.scope.userId, characterId: store.scope.characterId },
     onExtensionChanged: options.extensionChanged,
     onExtensionCall: options.extensionCall,
+    onArtifactCall: options.artifactCall,
     persona: options.persona(), suffix: options.suffix(), tools: (() => { const schemas = toolSchemas(); toolsSent = JSON.stringify(schemas); return schemas })(),
     onEvent, onCall: call, onApproval: approve, onAdmit: admitStep, onQuestion: question, onState: requestState })
   let opening: Promise<Live> | undefined
@@ -885,6 +888,10 @@ export function createDshExecution(options: {
       kick()
     },
     extensionConversation: () => ({ sessionId: store.scope.sessionId, revision: continuationPolicy(store.records()).revision, turnId: turn?.lcaTurnId ?? 'idle' }),
+    requestArtifact: async (input: ArtifactHostRequest) => {
+      const result = await ensureHost(resolve(options.project())).extensions({ action: 'bridge', input: { action: 'artifact-request', request: input } })
+      return result.bridge?.artifactReply ?? { kind: 'error' as const, error: result.bridge?.error ?? 'unavailable' as const }
+    },
     requestExtension: async (input: ExtensionHostRequest) => {
       const result = await ensureHost(resolve(options.project())).extensions({ action: 'bridge', input: { action: 'request', request: input } })
       return result.bridge?.reply ?? { kind: 'error' as const, error: result.bridge?.error ?? 'unavailable' as const }
