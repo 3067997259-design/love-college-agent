@@ -1,0 +1,115 @@
+import type { Daypart, GiftObjectId, LifeWorkView } from './state'
+
+export const WORLD_AUTHORITIES = ['local-rule', 'external-observation', 'work-receipt', 'presentation'] as const
+export type WorldAuthority = typeof WORLD_AUTHORITIES[number]
+export const LOCAL_WORLD_ID = 'local' as const
+/** IDs are data, not a list of installed places. Validate format at the boundary, membership in main. */
+export type WorldId = string
+export type WorldPlaceId = string
+export type WorldSouvenirId = string
+export type WorldArtDaypart = Exclude<Daypart, 'morning'>
+
+/** The sole compatibility table. New records always use the canonical IDs. */
+export const LEGACY_WORLD_IDS = {
+  places: {
+    coast: 'lca.place.coast', swing: 'lca.place.swing', bookstore: 'lca.place.bookstore',
+    cafe: 'lca.place.cafe', rooftop: 'lca.place.rooftop', store: 'lca.place.store', shore: 'lca.place.coast',
+  },
+  souvenirs: { shell: 'lca.place.coast.shell', leaf: 'lca.place.swing.leaf' },
+} as const
+
+export function canonicalPlaceId(id: string): WorldPlaceId {
+  return Object.hasOwn(LEGACY_WORLD_IDS.places, id) ? LEGACY_WORLD_IDS.places[id as keyof typeof LEGACY_WORLD_IDS.places] : id
+}
+export function canonicalSouvenirId(id: string): WorldSouvenirId {
+  return Object.hasOwn(LEGACY_WORLD_IDS.souvenirs, id) ? LEGACY_WORLD_IDS.souvenirs[id as keyof typeof LEGACY_WORLD_IDS.souvenirs] : id
+}
+
+export interface WorldPackSource { kind: 'pack'; packId: string; packVersion: string }
+export interface WorldProvenance { worldId: WorldId; authority: WorldAuthority; source: WorldPackSource }
+export interface WorldText { zh: string }
+export interface WorldSouvenirDefinition { id: WorldSouvenirId; name: WorldText; sketch: GiftObjectId }
+export interface WorldPlaceDefinition {
+  id: WorldPlaceId
+  name: WorldText
+  note: WorldText
+  walk: boolean
+  art?: Record<WorldArtDaypart, string>
+  souvenirs: WorldSouvenirDefinition[]
+}
+/** Only the content manifest is executable by the 0A parser; dsh/service arrive in later contracts. */
+export interface WorldContentManifest {
+  lca: 2
+  id: string
+  version: string
+  uses: ['world']
+  content: { places: string[]; assets: string }
+}
+export interface WorldAwayArt {
+  key: string
+  focus: string
+  align: 'xMidYMid' | 'xMaxYMid' | 'xMinYMid'
+  lighting: 'ambient' | 'baked-night'
+}
+export type WorldAssetDefinition = Omit<WorldAwayArt, 'key'> & { id: string; sha256: string } & (
+  | { builtin: string; file?: never }
+  | { file: string; builtin?: never }
+)
+export interface WorldAssets { assets: WorldAssetDefinition[] }
+
+/** Deliberately omits pack files, hashes and executable content. */
+export interface WorldSouvenirView { id: WorldSouvenirId; name: string; sketch: GiftObjectId }
+export interface WorldPlaceView {
+  id: WorldPlaceId
+  worldId: WorldId
+  name: string
+  note: string
+  souvenirs: readonly WorldSouvenirView[]
+  hasArt: boolean
+}
+export interface WorldView { places: readonly WorldPlaceView[] }
+
+/** Canonical persisted contracts. The legacy LifeView stays available until consumers migrate. */
+export interface WorldOutingRecord extends WorldProvenance {
+  id: string
+  place: WorldPlaceId
+  startsAtMs: number
+  returnsAtMs: number
+  acquiredAtMs: number
+  /** A planned souvenir, not proof that it was acquired. */
+  item: WorldSouvenirId | null
+  status: 'proposed' | 'away' | 'returned' | 'cut_short' | 'cancelled'
+  settledAtMs: number | null
+  offline: boolean
+}
+export interface WorldItemRecord extends WorldProvenance {
+  id: string
+  outingId: string
+  dayKey: string
+  place: WorldPlaceId
+  /** Kept as kind for journal compatibility; new values are souvenir IDs, not sketch names. */
+  kind: WorldSouvenirId
+  acquiredAtMs: number
+  display: 'desk' | 'drawer'
+}
+export interface WorldLifeState {
+  dayKey: string
+  userSchedule: 'auto' | 'work' | 'rest'
+  locationId: 'room' | WorldPlaceId
+  settledUntilMs: number
+  agenda: { kind: 'read' | 'write' | 'walk'; atMs: number; state: 'planned' | 'settled' | 'skipped' }[]
+  outings: WorldOutingRecord[]
+  items: WorldItemRecord[]
+}
+export interface WorldLifeView extends Omit<WorldLifeState, 'agenda' | 'outings' | 'items'> {
+  agenda: Readonly<WorldLifeState['agenda']>
+  outings: readonly WorldOutingRecord[]
+  items: readonly WorldItemRecord[]
+  work?: LifeWorkView
+}
+export type WorldOutingInput = Omit<WorldOutingRecord, keyof WorldProvenance> & Partial<WorldProvenance>
+export type WorldItemInput = Omit<WorldItemRecord, keyof WorldProvenance> & Partial<WorldProvenance>
+export interface WorldLifeInput extends Omit<WorldLifeState, 'outings' | 'items'> {
+  outings: WorldOutingInput[]
+  items: WorldItemInput[]
+}

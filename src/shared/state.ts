@@ -3,6 +3,7 @@ import type { CollaborationView } from './collaboration'
 import type { ContinuousWorksView } from './continuity'
 import type { ExtensionsView } from './extensions'
 import type { SkillsView } from './skills'
+import type { WorldAwayArt, WorldView } from './world'
 import type { MemoryEngineStatus, MemoryFactView, MemoryReviewView, MemorySettingsView, RootCompactionOutcome } from './continuity'
 export const PROTOCOL_VERSION = 1 as const
 export const EXPRESSION_IDS = ['calm', 'smile', 'think', 'worried'] as const
@@ -46,6 +47,8 @@ export interface CompanionView {
   pose: string
   expression: string
   daypart: Daypart
+  /** Main-owned world projection. Absent on older fixtures; null means no outside art. */
+  awayArt?: WorldAwayArt | null
   /** Meaningful only while the mail capability is ready. Failure is not zero new mail. */
   mailboxUnseen: number
 }
@@ -500,6 +503,8 @@ export interface AppSnapshot {
   notifications?: NotificationsView
   diary?: DiaryView
   life?: LifeView
+  /** Registered safe metadata; never pack paths, hashes or executable definitions. */
+  world?: WorldView
   /** Old heart-flow sessions, readable as history (the user settings page). */
   legacyFlows?: readonly LegacyFlowSessionView[]
   protocolVersion: typeof PROTOCOL_VERSION

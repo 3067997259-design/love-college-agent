@@ -1,0 +1,156 @@
+[
+  {
+    "dayKey": "2026-10-17",
+    "userSchedule": "rest",
+    "locationId": "coast",
+    "settledUntilMs": 1792228200000,
+    "agenda": [],
+    "outings": [
+      {
+        "id": "out-coast",
+        "place": "coast",
+        "startsAtMs": 1792220400000,
+        "returnsAtMs": 1792232700000,
+        "acquiredAtMs": 1792230000000,
+        "item": "shell",
+        "status": "away",
+        "settledAtMs": null,
+        "offline": false
+      }
+    ],
+    "items": [
+      {
+        "id": "item-leaf",
+        "outingId": "out-swing",
+        "dayKey": "2026-10-16",
+        "place": "swing",
+        "kind": "leaf",
+        "acquiredAtMs": 1792141500000,
+        "display": "desk"
+      }
+    ]
+  },
+  {
+    "dayKey": "2026-10-17",
+    "userSchedule": "rest",
+    "locationId": "room",
+    "settledUntilMs": 1792235400000,
+    "agenda": [
+      {
+        "kind": "read",
+        "atMs": 1792199400000,
+        "state": "settled"
+      },
+      {
+        "kind": "walk",
+        "atMs": 1792219800000,
+        "state": "settled"
+      },
+      {
+        "kind": "write",
+        "atMs": 1792248000000,
+        "state": "planned"
+      }
+    ],
+    "outings": [
+      {
+        "id": "out-coast",
+        "place": "coast",
+        "startsAtMs": 1792220400000,
+        "returnsAtMs": 1792232700000,
+        "acquiredAtMs": 1792230000000,
+        "item": "shell",
+        "status": "returned",
+        "settledAtMs": 1792232700000,
+        "offline": false
+      },
+      {
+        "id": "legacy-short-swing",
+        "place": "swing",
+        "startsAtMs": 1792218000000,
+        "returnsAtMs": 1792221600000,
+        "acquiredAtMs": 1792220160000,
+        "item": "leaf",
+        "status": "cut_short",
+        "settledAtMs": 1792218600000,
+        "offline": false
+      }
+    ],
+    "items": [
+      {
+        "id": "item-leaf",
+        "outingId": "out-swing",
+        "dayKey": "2026-10-16",
+        "place": "swing",
+        "kind": "leaf",
+        "acquiredAtMs": 1792141500000,
+        "display": "desk"
+      },
+      {
+        "id": "item-shell",
+        "outingId": "out-coast",
+        "dayKey": "2026-10-17",
+        "place": "coast",
+        "kind": "shell",
+        "acquiredAtMs": 1792230000000,
+        "display": "desk"
+      }
+    ]
+  },
+  {
+    "dayKey": "2026-10-18",
+    "userSchedule": "rest",
+    "locationId": "room",
+    "settledUntilMs": 1792235400000,
+    "agenda": [
+      {
+        "kind": "read",
+        "atMs": 1792199400000,
+        "state": "settled"
+      },
+      {
+        "kind": "walk",
+        "atMs": 1792219800000,
+        "state": "settled"
+      },
+      {
+        "kind": "write",
+        "atMs": 1792248000000,
+        "state": "planned"
+      }
+    ],
+    "outings": [
+      {
+        "id": "legacy-offline-bookstore",
+        "place": "bookstore",
+        "startsAtMs": 1792310400000,
+        "returnsAtMs": 1792314000000,
+        "acquiredAtMs": 1792312560000,
+        "item": null,
+        "status": "returned",
+        "settledAtMs": 1792314000000,
+        "offline": true
+      }
+    ],
+    "items": [
+      {
+        "id": "item-leaf",
+        "outingId": "out-swing",
+        "dayKey": "2026-10-16",
+        "place": "swing",
+        "kind": "leaf",
+        "acquiredAtMs": 1792141500000,
+        "display": "desk"
+      },
+      {
+        "id": "item-shell",
+        "outingId": "out-coast",
+        "dayKey": "2026-10-17",
+        "place": "coast",
+        "kind": "shell",
+        "acquiredAtMs": 1792230000000,
+        "display": "desk"
+      }
+    ]
+  }
+]
