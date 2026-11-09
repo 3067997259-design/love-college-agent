@@ -165,6 +165,8 @@ EX04 的实际限制与实现：
 
 番茄只保存 binding / item / plan / block / version 与本地标题快照，使用核心已有确认和开始流程。插件停用后已开始的本地计时继续；计时结束不自动产生远端完成 / 提交事实。重新连接后写回进度需要新的具体选择。
 
+EX05-I1 的 `PomodoroPlanView.external` 为宿主绑定的可选来源快照，保留完整日程标题（最多 2,000 字符）；核心计时器的短 label 独立显示，不替代完整来源。`PomodoroPlanInput` 不含该字段，renderer / 模型不能自报来源关联；旧投影可缺省。此处仅接口，消费与持久化由 EX05 实现。
+
 普通 `extensionPorts` 快照只含有界内容与受控 token，不包含 capabilityLease、选择凭据、原文、连接值、私有路径或远端任意 RPC。书页由 LCA 渲染，插件不传 HTML、组件、脚本或 DOM 操作。token 校验属于主进程，schema 并不能证明用户确实看见或选择。
 
 ## 验证与后续

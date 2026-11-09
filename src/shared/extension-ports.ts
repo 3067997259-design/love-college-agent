@@ -110,7 +110,8 @@ export const extensionScheduleSnapshotSchema = z.strictObject({
 export type ExtensionScheduleSnapshot = z.infer<typeof extensionScheduleSnapshotSchema>
 export const extensionFocusLinkSchema = z.strictObject({
   bindingId: extensionIdSchema, itemId: extensionIdSchema, version: extensionVersionSchema,
-  planId: extensionIdSchema, blockId: extensionIdSchema, title: extensionLabelSchema,
+  /** Preserve the exact schedule title; the core timer's short label is a separate display field. */
+  planId: extensionIdSchema, blockId: extensionIdSchema, title,
 })
 export type ExtensionFocusLink = z.infer<typeof extensionFocusLinkSchema>
 

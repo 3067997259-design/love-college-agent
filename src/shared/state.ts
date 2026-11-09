@@ -2,6 +2,7 @@
 import type { CollaborationView } from './collaboration'
 import type { ContinuousWorksView } from './continuity'
 import type { ExtensionsView } from './extensions'
+import type { ExtensionFocusLink } from './extension-ports'
 import type { SkillsView } from './skills'
 import type { WorldAwayArt, WorldLifeView, WorldOutingRecord, WorldPlaceId, WorldView } from './world'
 import type { MemoryEngineStatus, MemoryFactView, MemoryReviewView, MemorySettingsView, RootCompactionOutcome } from './continuity'
@@ -90,6 +91,8 @@ export interface PomodoroPlanView extends PomodoroPlanInput {
   createdAtMs: number
   status: 'proposed' | 'confirmed' | 'finished'
   source: 'user' | 'assistant'
+  /** Main-bound immutable schedule snapshot. Not accepted in user/model plan input or an external write grant. */
+  external?: ExtensionFocusLink
 }
 export interface PluginView {
   id: string

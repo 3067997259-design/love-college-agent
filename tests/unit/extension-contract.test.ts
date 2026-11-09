@@ -9,11 +9,11 @@ import {
 import type { ExtensionCallEnvelope, ExtensionCodeManifest, ExtensionScope } from '../../src/shared/extension-contract'
 import {
   extensionBookCommandSchema, extensionChoiceProofSchema, extensionDecisionSchema, extensionDeliveryReceiptSchema,
-  extensionEventSchema, extensionHostRequestSchema, extensionOriginalChunkSchema, extensionOriginalGrantSchema, extensionOriginalSchema,
+  extensionEventSchema, extensionFocusLinkSchema, extensionHostRequestSchema, extensionOriginalChunkSchema, extensionOriginalGrantSchema, extensionOriginalSchema,
   extensionPortReplySchema, extensionPortRequestSchema, extensionScheduleItemSchema, extensionScheduleSnapshotSchema,
 } from '../../src/shared/extension-ports'
-import type { ExtensionBookCommand, ExtensionEvent } from '../../src/shared/extension-ports'
-import type { AppCommand, AppSnapshot } from '../../src/shared'
+import type { ExtensionBookCommand, ExtensionEvent, ExtensionFocusLink } from '../../src/shared/extension-ports'
+import type { AppCommand, AppSnapshot, PomodoroPlanInput, PomodoroPlanView } from '../../src/shared'
 
 const hash = 'a'.repeat(64)
 const content = { lca: 2, id: 'acme.place', version: '1.0.0', uses: ['world'], content: { places: ['place.json'], assets: 'assets.json' } }
@@ -181,5 +181,15 @@ describe('host choice and schedule contracts', () => {
     expect(extensionScheduleSnapshotSchema.safeParse({ ...snapshot, complete: false }).success).toBe(false)
     expect(extensionScheduleSnapshotSchema.safeParse({ ...snapshot, complete: false, previousCursor: 'cursor-1' }).success).toBe(true)
     expect(extensionScheduleSnapshotSchema.safeParse({ ...snapshot, tombstones: [{ id: item.id, version: 8 }] }).success).toBe(false)
+  })
+  it('preserves full titles on main-bound focus links without making plan inputs an authorization path', () => {
+    const link = { bindingId: 'binding', itemId: 'item', version: 3, planId: 'plan', blockId: 'block', title: '题'.repeat(2000) }
+    expect(extensionFocusLinkSchema.parse(link)).toEqual(link)
+    expect(extensionFocusLinkSchema.safeParse({ ...link, title: '题'.repeat(2001) }).success).toBe(false)
+    expect(extensionFocusLinkSchema.safeParse({ ...link, title: 'title\nsecond line' }).success).toBe(false)
+    expect(extensionFocusLinkSchema.safeParse({ ...link, onPomodoroEnd: 'complete' }).success).toBe(false)
+    expectTypeOf<PomodoroPlanView['external']>().toEqualTypeOf<ExtensionFocusLink | undefined>()
+    expectTypeOf<'external' extends keyof PomodoroPlanInput ? true : false>().toEqualTypeOf<false>()
+    expect(extensionBookCommandSchema.safeParse({ type: 'extension.schedule.focus', viewToken: 'opaque-token', external: link }).success).toBe(false)
   })
 })
