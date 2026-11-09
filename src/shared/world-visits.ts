@@ -5,6 +5,9 @@ export const WORLD_VISIT_RULE_VERSION = '1.0.0' as const
 export const WORLD_DECISION_REASONS = ['free-time', 'invitation', 'working', 'sleeping', 'lights-out', 'already-away', 'pending-plan', 'already-visited', 'outside-hours', 'no-destination'] as const
 export type WorldDecisionReason = typeof WORLD_DECISION_REASONS[number]
 
+/** Host-only call context, carried separately from AppCommand/tool arguments. Never persisted/replayed. */
+export interface WorldLifeActionContext { turnId: string }
+
 /** A content pool is declarative data. Cooldowns count departed visits to this place, not proposals. */
 export interface WorldPoolEntry { id: string; weight: number; cooldownVisits: number }
 export interface WorldDetailTemplate extends WorldPoolEntry { text: WorldText }
