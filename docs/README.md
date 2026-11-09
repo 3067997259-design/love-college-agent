@@ -9,6 +9,7 @@
 | 原文发给谁、数据保存与恢复 | [隐私与数据](privacy-and-data.md) |
 | 校园助手、MCP 与本地插件 | [插件与校园助手](plugins.md) |
 | 扩展总图：内核、DSH、Student Hub、世界泡与花语乡各放在哪（方向） | [扩展总图](research/extension-map-20261109.md) |
+| 世界泡与扩展的串行施工、单批提交与 review（执行排程） | [完整 /goal 路径](research/world-bubble-goal-execution-path-20261109.md)、[世界泡总计划](research/world-bubble-master-plan-20261109.md)、[0A 具体执行计划](research/world-bubble-0a-access-point-20261109.md) |
 | Student Hub 深度集成、可选插件与旧校园数据迁移（提案） | [集成方案](research/student-hub-deep-integration-plan-20261109.md) |
 | 插件是否值得迁入、怎么适配、哪些流程不能随插件改变 | [插件迁入评估规格](plugin-migration-spec.md)、[评审模板](templates/plugin-migration-review.md) |
 | 可插拔插件协议与世界泡生态接入（设计提案） | [通用扩展运行时](research/plugin-world-runtime-proposal-20261109.md)、[Coopanion 与世界泡](research/coopanion-world-bubble-integration-20261109.md) |

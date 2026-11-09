@@ -2,6 +2,8 @@
 
 状态：执行计划，2026-11-09，未开始。总体安排见[世界泡总计划](world-bubble-master-plan-20261109.md)。
 
+分批执行见[完整 /goal 路径](world-bubble-goal-execution-path-20261109.md)：WB01–WB05 分别对应本文第 5 节的五个提交，每个 goal 只完成一批。具体施工和验收要求仍以本文为准；该路径补充单批回执、交接及后续阶段的排程。
+
 ## 0. 给执行者
 
 - 先读 [AGENTS.md](../../AGENTS.md)。这一阶段需要的决定都写在本计划里。[扩展总图](extension-map-20261109.md)和 [Place Pack 讨论稿](world-image-workflow-proposal-20261109.md)只是来由，读不读都不影响执行。

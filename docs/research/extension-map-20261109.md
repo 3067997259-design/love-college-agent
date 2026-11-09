@@ -2,6 +2,8 @@
 
 状态：方向文件，2026-11-09，未实现。本文定下各部分的归属和先后。细节参考同日的三份提案：[通用扩展运行时](plugin-world-runtime-proposal-20261109.md)、[Coopanion 与世界泡](coopanion-world-bubble-integration-20261109.md)、[Student Hub 深度集成](student-hub-deep-integration-plan-20261109.md)。世界泡生图见 [Place Pack 讨论稿](world-image-workflow-proposal-20261109.md)。第 6 节列出对这几份提案的调整。
 
+串行实施见[完整 /goal 执行路径](world-bubble-goal-execution-path-20261109.md)：按本文有效方向和世界泡总计划安排单批提交、前置依赖和验收；第 7 节“以后”事项仍单列，不自动进入主线。
+
 ## 1. 结论
 
 - **内核只管她。** 人设、记忆、相处节奏（番茄、安静、熄灯）、Clock / Scheduler、额度与权限、事实日志和书页归 LCA 主进程。学校、小镇、地点、生图和礼物的制作方都在内核之外。
