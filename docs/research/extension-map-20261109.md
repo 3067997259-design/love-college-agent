@@ -2,6 +2,8 @@
 
 状态：方向文件，2026-11-09，未实现。本文定下各部分的归属和先后。细节参考同日的三份提案：[通用扩展运行时](plugin-world-runtime-proposal-20261109.md)、[Coopanion 与世界泡](coopanion-world-bubble-integration-20261109.md)、[Student Hub 深度集成](student-hub-deep-integration-plan-20261109.md)。世界泡生图见 [Place Pack 讨论稿](world-image-workflow-proposal-20261109.md)。第 6 节列出对这几份提案的调整。
 
+实施补记（2026-11-10）：下文“现状”和第 9 节是设计时的核对快照。0A/0B 及 EX01 已在独立分支完成源码合成验收；EX01 还完成固定 DSH `0.2.2-rc.1` 的包内定向验证，见[执行台账](world-goals/README.md)与 [EX01 回执](world-goals/EX01-receipt.md)。DSH 使用官方 npm 锁定制品，不涉及另一仓库的 fork 变基。通用桥、Student Hub 新接法及远端试运行仍待后续批次。
+
 串行实施见[完整 /goal 执行路径](world-bubble-goal-execution-path-20261109.md)：按本文有效方向和世界泡总计划安排单批提交、前置依赖和验收；第 7 节“以后”事项仍单列，不自动进入主线。
 
 ## 1. 结论

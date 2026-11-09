@@ -146,7 +146,7 @@ export function apply(ctx) {
   let picked = null
   const pick = async () => { if (routes) picked = { chat: await usable(routes.chat), work: await usable(routes.work) } }
   const selectionOf = (route) => ({ provider: route.provider, model: route.model, ...(route.effort ? { reasoningEffort: ReasoningEffortId(route.effort) } : {}) })
-  const models = new Map() // root session id -> { selection, role: 'chat' | 'work' }
+  const models = new Map() // root session id -> { role: 'chat' | 'work' }
   const foregroundNative = new Set(['ask_user_question', 'read', 'read_image', 'glob', 'grep', 'working_directory', 'web_search', 'web_fetch', 'skill'])
   const states = new Map(), stateRequests = new Map(), stateReplies = new Map(), continued = new Set(), streamText = new Map()
   const choose = (sessionId, role) => {
@@ -155,7 +155,7 @@ export function apply(ctx) {
     const lane = rootPolicies.get(sessionId)?.role
     if (lane) role = lane === 'worker' ? 'work' : 'chat'
     entry.role = role
-    entry.selection.current = selectionOf(picked[role])
+    live.get(sessionId).handle.agent.model.select(selectionOf(picked[role]))
   }
   const updateState = (sessionId, state) => {
     if (!validState(state)) return
@@ -233,19 +233,16 @@ export function apply(ctx) {
     if (Array.isArray(allowedTools)) rootTools.set(String(id), new Set(allowedTools))
     const resident = live.get(String(id))
     if (resident && canonical(resident.cwd) !== canonical(cwd)) throw new Error('DSH_PROJECT_MISMATCH')
-    const selection = models.get(String(id))?.selection ?? { current: chat, assembled: undefined }
-    selection.current = chat
-    selection.assembled = undefined
     bindings.set(String(id), { protocolVersion: 2, runtimeId: binding.runtimeId, projectId: binding.projectId, cwd: canonical(binding.cwd) })
     safety.bind(String(id), trusted)
     const setup = (agentCtx) => {
-      installModelSelection(agentCtx, selection)
+      installModelSelection(agentCtx)
       if (sessionPersona) agentCtx.systemPrompt.section({ name: 'deployment:persona-prefix', order: ctx.systemPrompt.getSectionOrder('DEPLOYMENT_PERSONA_PREFIX'), text: sessionPersona, interpolate: false })
       if (sessionSuffix) agentCtx.systemPrompt.section({ name: 'deployment:persona-suffix', order: ctx.systemPrompt.getSectionOrder('DEPLOYMENT_PERSONA_SUFFIX'), text: sessionSuffix, interpolate: false })
       agentCtx.systemPrompt.section({ name: 'deployment:lca-state', order: ctx.systemPrompt.getSectionOrder('DEPLOYMENT_PERSONA_SUFFIX') + 1,
         text: () => statePrompt(states.get(String(id)), models.get(String(id))?.role ?? 'chat', rootPolicies.get(String(id))?.role), interpolate: false })
     }
-    const agentOptions = { provider: chat.provider, model: chat.model }
+    const agentOptions = { ...chat }
     let seed
     if (fork) {
       const source = live.get(fork.sourceId)
@@ -273,7 +270,7 @@ export function apply(ctx) {
     if (fork && !await ctx.sessions.flush(handle.agent.session)) { await handle.dispose(); throw new Error('RECONTINUE_NOT_DURABLE') }
     live.set(String(id), { handle, cwd })
     if (!originOf(handle.agent)) { live.delete(String(id)); bindings.delete(String(id)); await handle.dispose(); throw new Error('DSH_PROJECT_MISMATCH') }
-    models.set(String(id), { selection, role: 'chat' })
+    models.set(String(id), { role: 'chat' })
     choose(String(id), 'chat')
     safety.ensure(handle.agent)
     collaboration.notify()
@@ -459,11 +456,10 @@ export function apply(ctx) {
     // Surface replacements (compaction, pruning, retirement) rewrite history; they are not new activity.
     if (event.surfaceOp?.op === 'replace') return
     switch (event.type) {
-      // The door sign chooses the initial route. Native-tool handoff remains a fallback.
+      // Route selection is recorded before followup wakes DSH; session/event observers cannot append.
       case 'turn/start': {
         turns.set(sessionId, data.turn); stateRequests.delete(sessionId); continued.delete(sessionId); streamText.delete(sessionId)
         const queued = eventStarts.get(sessionId) ?? 0
-        choose(sessionId, queued === 0 && states.get(sessionId)?.mode === 'work' ? 'work' : 'chat')
         if (queued > 0) { eventStarts.set(sessionId, queued - 1); eventTurns.set(sessionId, data.turn) } else eventTurns.delete(sessionId)
         send({ t: 'turn-start', sessionId, turn: data.turn, preset: presetOf(session), sourcePolicy: 2 })
         // An original you asked to see rides in this turn's opening message: the turn is degraded, and the next one retires it.
@@ -579,6 +575,9 @@ export function apply(ctx) {
           // A third-party original rides in this message (you asked to see it): the turn it opens is degraded.
           const degrade = Array.isArray(message.degrade) ? message.degrade.filter((source) => SOURCES.has(source)) : []
           const event = message.origin === 'event'
+          // DSH 0.2.2 records model selection through agent.model. Choose before it prepares
+          // the first step, outside a session/event callback. Steering keeps the active route.
+          if (message.mode === 'followup') choose(message.sessionId, !event && states.get(message.sessionId)?.mode === 'work' ? 'work' : 'chat')
           const authorizationId = safety.begin(agent, message.mode === 'followup')
           const input = createUserMessage({ content: [...reference, { type: 'text', text: message.text }], source: { kind: event ? 'lca-event' : 'user', lcaProvenance: { authorizationId, sources: degrade }, ...(reference.length ? { lcaReferences: true } : {}), ...(typeof message.eventId === 'string' ? { lcaEventId: message.eventId } : {}), ...(Number.isSafeInteger(message.workRevision) ? { lcaWorkRevision: message.workRevision } : {}), ...(Array.isArray(message.eventIds) ? { lcaEventIds: message.eventIds } : {}) } })
           if (event && message.mode === 'followup') eventStarts.set(message.sessionId, (eventStarts.get(message.sessionId) ?? 0) + 1)

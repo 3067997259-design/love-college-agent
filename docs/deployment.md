@@ -78,7 +78,7 @@ pnpm package:win
 pnpm test:package --unpacked-only
 ```
 
-`pnpm package:win` 先运行 `scripts/prepare-dsh-runtime.mjs`：按 `dsh/runtime/package-lock.json` 安装固定版本的 DeepSeek Harness（`npm ci`，不跑安装脚本），裁掉 LCA 用不到的部分（Office 转换与语音的平台二进制、DSH 自带的网页界面、source map 与类型声明），并为每个随附的包生成 `dsh/runtime/THIRD_PARTY_NOTICES.txt`。运行时约 120 MB，和 LCA 的桥接插件一起作为附加资源放在 asar 外面（`resources/dsh-runtime`、`resources/lca-bridge`），因为 DSH 以子进程运行，要读真实文件。开发时同样先运行一次这个脚本；要改用 fork 的构建产物，设置 `DSH_ROOT`。
+`pnpm package:win` 先运行 `scripts/prepare-dsh-runtime.mjs`：按 `dsh/runtime/package-lock.json` 安装固定版本的 DeepSeek Harness（`npm ci`，不跑安装脚本），裁掉 LCA 用不到的部分（Office 转换与语音的平台二进制、DSH 自带的网页界面、source map 与类型声明），并为每个随附的包生成 `dsh/runtime/THIRD_PARTY_NOTICES.txt`。当前实验分支固定 DSH `0.2.2-rc.1` / Cordis `4.1.0`，裁剪后的模块约 147 MiB；和 LCA 的桥接插件一起作为附加资源放在 asar 外面（`resources/dsh-runtime`、`resources/lca-bridge`），因为 DSH 以子进程运行，要读真实文件。开发时同样先运行一次这个脚本；要改用 fork 的构建产物，设置 `DSH_ROOT`，其公开 API 须与固定版本兼容。升级与包内证据见 [EX01 回执](research/world-goals/EX01-receipt.md)，不能据此认为已更新日用安装或发布版本。
 
 安装器由 `package.json` 版本命名，输出到 `release/Love-College-Agent-<version>-Setup.exe`。当前为 Windows x64 NSIS、未签名；创建桌面和开始菜单快捷方式，安装后不自动启动，卸载不自动删除用户数据。
 

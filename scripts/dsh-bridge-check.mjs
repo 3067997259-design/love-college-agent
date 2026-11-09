@@ -498,7 +498,9 @@ async function run(name) {
   clearTimeout(timer); server.close()
   if (scenario.skip?.(seen)) return { name, ok: true, skipped: 'the OS sandbox ran the command here', seen }
   notes.requests = requests
-  const checks = scenario.check(seen, notes, work)
+  let checks
+  try { checks = scenario.check(seen, notes, work) }
+  catch (error) { checks = { verifierCompleted: false }; seen.checkError = String(error) }
   const ok = Object.values(checks).every(Boolean) && !seen.timeout && !seen.error
   if (!ok && stderr) seen.stderr = stderr.split('\n').filter((line) => /error|warn/i.test(line)).slice(-20)
   return { name, ok, checks, ...(ok ? {} : { seen, notes }), ...(scenario.probe ? { probed: seen.probed } : {}), modelRequests: requests, exitCode: code }
@@ -509,6 +511,7 @@ const reports = []
 for (const name of names) {
   if (!SCENARIOS[name]) throw new Error(`unknown scenario ${name}`)
   reports.push(await run(name))
+  writeFileSync(join(dataDir, 'report.json'), JSON.stringify(reports, null, 2))
 }
 console.log(JSON.stringify(reports, null, 2))
 writeFileSync(join(dataDir, 'report.json'), JSON.stringify(reports, null, 2))

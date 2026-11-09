@@ -22,6 +22,7 @@ import { openWorkStore } from '../../src/main/work/store'
 import { workTools, workCompletionTools, checkpointContext, workContext } from '../../src/main/work/tools'
 import { workExperience } from '../../src/main/work/experience'
 import { seenFragments } from '../../src/main/memory/seen'
+import { authoredUserMessage } from '../../src/main/questions/authored'
 import type { WorkRecord } from '../../src/main/work/journal'
 import type { HarnessTool } from '../../src/main/harness/tools'
 import type { AppCommand } from '../../src/shared'
@@ -158,7 +159,7 @@ async function run() {
     routes, source: 'fake' as const, launch: host.launch, persona: () => 'A scripted continuous collaborator.', suffix: () => '', ask: async () => null, admit: () => null }
   const service = createContinuousWork({ root: join(root, 'continuous-work'), owner, clock, available: () => true, held: () => false, safeText: text => text,
     project: id => { const key = id === 'current' ? selected : id; return key === 'A' || key === 'B' ? { id: key, path: projects[key] } : null },
-    decision: id => { const row = store.records().find(row => row.type === 'user/message' && row.id === id); return row?.type === 'user/message' ? { id, text: row.text, atMs: row.atMs } : null },
+    decision: id => authoredUserMessage(store.history?.() ?? store.records(), id),
     observed: experience.observed,
     deliverCheckpoint: (work, checkpoint) => experience.deliver(work, checkpoint, (text, eventId) => foreground.postEvent('work', text, eventId)),
     createRuntime: (context: WorkRuntimeContext) => {

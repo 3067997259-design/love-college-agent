@@ -74,10 +74,9 @@
 - id: skill-filesystem
   disabled: true
 
-# Preserve spawn/fork; LCA routes the three shared control names over both services.
+# Preserve spawn/fork; LCA routes the shared controls over both services.
+# DSH 0.2.2 includes list_agents in this control bundle (the old separate row is gone).
 - id: tool-subagent-control
-  disabled: true
-- id: tool-subagent-list-agents
   disabled: true
 - insert:
     - id: agent-team
