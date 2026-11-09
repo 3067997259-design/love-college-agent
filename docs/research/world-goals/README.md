@@ -23,7 +23,9 @@
 | EX04-I2 | 适配器取得宿主 bindingId 的接口完成 | [回执](EX04-I2-receipt.md) |
 | EX04 | 持久事件、节奏门、受限原文、DSH 家族与实际书页合成验收、工程自审完成 | [回执](EX04-receipt.md)、[证据](../evidence/world-ex04-20261110.json) |
 | EX05-I1 | 番茄关联的完整日程来源接口完成 | [回执](EX05-I1-receipt.md) |
-| EX05、IM01–IM02、SH01–SH05 | 待执行；下一批 EX05 | 决定 / 日程、供应者与校园闭环 |
+| EX05 | 决定 / 日程 / 本地专注和双包组合完成，工程自审通过 | [回执](EX05-receipt.md)、[证据](../evidence/world-ex05-20261110.json) |
+| IM01 | 受控制品、供应者与任务接口完成；尚未启用消费方 | [回执](IM01-receipt.md)、[合同](../../artifact-providers.md) |
+| IM02、SH01–SH05 | 待执行；下一批 IM02 | 供应者宿主与校园闭环 |
 | WB09–WB12、IM03–IM04、AN01–AN04 | 待执行 | 仍需相应产品/美术/具体调用决定 |
 | PK01–PK02、CP 六批、BL01–BL02、QA01 | 待执行 | 顺序 9–12 |
 

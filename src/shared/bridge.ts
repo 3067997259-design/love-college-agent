@@ -11,6 +11,8 @@ export interface AppBridge {
   readEvidence(evidenceRef: string): Promise<EvidenceView>
   /** User-only, current book-client token; never a model input or general source-read capability. */
   readExtensionOriginal?(viewToken: string): Promise<import('./extension-ports').ExtensionOriginalView>
+  /** User-only, current book-client grant; fixed bounded chunk. IM01 declares, IM02 implements. */
+  readArtifact?(viewToken: string, offset: number): Promise<import('./artifact-providers').ArtifactUserRead>
   /** User drop/chooser only. Preload resolves native File handles; paths never return to renderer.
    * Optional solely for older UI fixtures. Real preload supplies this method. */
   importFiles?(files: readonly File[], epoch: string): Promise<FileImportAck>
@@ -35,6 +37,7 @@ export const IPC_CHANNELS = {
   command: 'lca:command',
   evidence: 'lca:user-evidence',
   extensionOriginal: 'lca:user-extension-original',
+  artifact: 'lca:user-artifact',
   files: 'lca:user-files',
   session: 'lca:user-session',
   diagnostics: 'lca:diagnostics',

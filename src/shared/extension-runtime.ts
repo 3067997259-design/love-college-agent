@@ -77,6 +77,8 @@ export interface ExtensionActivation {
   stage(kind: ExtensionResourceKind, register: () => (() => void | Promise<void>)): void
   own(kind: ExtensionResourceKind, dispose: () => void | Promise<void>): ExtensionContributionHandle
   call(input: ExtensionPortSubmission): Promise<ExtensionPortReply>
+  /** Separate bounded artifact/provider family. Absent until its host implementation is enabled. */
+  readonly artifacts?: { call(input: import('./artifact-providers').ArtifactPortSubmission): Promise<import('./artifact-providers').ArtifactPortReply> }
 }
 export interface ExtensionAdapter {
   /** Metadata/health only. No scan, model, write, autonomous timer or external registration. */
@@ -85,6 +87,7 @@ export interface ExtensionAdapter {
   activate(input: ExtensionActivation): void | Promise<void>
   /** Optional only when no relevant incoming capability is required. Missing handlers reject explicitly. */
   request?(input: ExtensionHostRequest, signal: AbortSignal): Promise<ExtensionHostReply>
+  artifacts?(input: import('./artifact-providers').ArtifactHostRequest, signal: AbortSignal): Promise<import('./artifact-providers').ArtifactHostReply>
 }
 /** ctx.lca in the pinned DSH Cordis runtime. The service derives ownership from the calling fiber. */
 export interface ExtensionCordisService {

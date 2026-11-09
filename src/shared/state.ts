@@ -559,6 +559,8 @@ export interface AppSnapshot {
   /** Main-owned, persisted per private profile/owner. Booth always projects completed. */
   onboarding?: OnboardingView
   gifts?: GiftsView
+  /** Optional until IM02: bounded metadata only; no input text, output bytes, paths or credentials. */
+  artifactProviders?: import('./artifact-providers').ArtifactProvidersView
 }
 export interface CharacterPackView {
   activeId: string

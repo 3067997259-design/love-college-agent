@@ -14,6 +14,7 @@ export type AppCommand = CommandEnvelope & (
   | CollaborationCommand
   | ExtensionCommand
   | import('./extension-ports').ExtensionBookCommand
+  | import('./artifact-providers').ArtifactProviderCommand
   | SkillCommand
   | ContinuousWorkCommand
   | MemorySettingsCommand
