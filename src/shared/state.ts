@@ -496,6 +496,8 @@ export interface AppSnapshot {
   recontinue?: import('./recontinue').RecontinueView
   /** Absent until the 1.2 adapters are available; absence never means an empty ready catalog. */
   extensions?: ExtensionsView
+  /** Generic extension content; absent until the host ports are enabled. No original bodies. */
+  extensionPorts?: import('./extension-ports').ExtensionPortsView
   skills?: SkillsView
   collaboration?: CollaborationView
   continuousWorks?: ContinuousWorksView

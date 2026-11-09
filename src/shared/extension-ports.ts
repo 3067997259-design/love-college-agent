@@ -1,0 +1,184 @@
+import { z } from 'zod'
+import { WORLD_AUTHORITIES } from './world'
+import { worldIdSchema } from './world-schema'
+import {
+  EXTENSION_ERRORS, extensionConversationSchema, extensionEntityVersionSchema, extensionEnvelopeShape, extensionHashSchema,
+  extensionIdSchema, extensionInstanceSchema, extensionLabelSchema, extensionOperationReceiptSchema, extensionScopeSchema,
+  extensionSourceSchema, extensionTimeSchema, extensionVersionSchema,
+} from './extension-contract'
+
+const distinct = <T>(values: T[]) => new Set(values).size === values.length
+const text = z.string().min(1).max(2000)
+const title = text.refine((value) => [...value].every((char) => char.charCodeAt(0) > 31 && char.charCodeAt(0) !== 127))
+const sourceList = z.array(extensionSourceSchema).max(16).refine((sources) => distinct(sources.map((source) => JSON.stringify([source.bindingId, source.id, source.version]))))
+
+export const extensionEventSchema = z.strictObject({
+  id: extensionIdSchema, version: extensionVersionSchema, dedupeKey: extensionIdSchema,
+  origin: z.enum(['snapshot', 'change']), authority: z.enum(WORLD_AUTHORITIES), worldId: worldIdSchema.nullable(),
+  title: extensionLabelSchema, summary: text, sources: sourceList,
+  occurredAtMs: extensionTimeSchema, expiresAtMs: extensionTimeSchema,
+  urgency: z.enum(['normal', 'urgent']), batchKey: extensionIdSchema,
+}).refine((event) => event.expiresAtMs > event.occurredAtMs, 'invalid-event-time')
+export type ExtensionEvent = z.infer<typeof extensionEventSchema>
+
+/** Recording, actual UI presentation and successful model input are different receipts. */
+export const extensionDeliveryReceiptSchema = z.strictObject({
+  id: extensionIdSchema, eventId: extensionIdSchema, eventVersion: extensionVersionSchema,
+  channel: z.enum(['book', 'model']), status: z.enum(['queued', 'deferred', 'presented', 'input-succeeded', 'expired', 'withdrawn', 'outcome_unknown']),
+  atMs: extensionTimeSchema, conversation: extensionConversationSchema.nullable(), presentationId: extensionIdSchema.nullable(),
+}).refine((receipt) => (receipt.status !== 'input-succeeded' || (receipt.channel === 'model' && receipt.conversation !== null))
+  && (receipt.status !== 'presented' || (receipt.channel === 'book' && receipt.presentationId !== null)), 'missing-delivery-proof')
+export type ExtensionDeliveryReceipt = z.infer<typeof extensionDeliveryReceiptSchema>
+
+export const extensionOriginalSchema = z.strictObject({
+  id: extensionIdSchema, source: extensionSourceSchema, title: extensionLabelSchema,
+  mediaType: z.enum(['text/plain', 'text/markdown']), totalChars: z.number().int().min(0).max(2_000_000),
+  expiresAtMs: extensionTimeSchema,
+})
+export type ExtensionOriginal = z.infer<typeof extensionOriginalSchema>
+
+/** Main-private, purpose-bound and volatile. Viewing never grants model or memory access. */
+export const extensionOriginalGrantSchema = z.strictObject({
+  id: extensionIdSchema, original: extensionOriginalSchema, instance: extensionInstanceSchema, scope: extensionScopeSchema,
+  route: z.enum(['user', 'follow-main', 'isolated']), purpose: z.enum(['view', 'extract', 'quote']),
+  conversation: extensionConversationSchema.nullable(), sourceLeaseId: extensionIdSchema.nullable(),
+  maxChars: z.number().int().min(1).max(32000), expiresAtMs: extensionTimeSchema,
+}).refine((grant) => grant.expiresAtMs <= grant.original.expiresAtMs && (grant.route === 'user'
+  ? grant.purpose === 'view' && grant.conversation === null && grant.sourceLeaseId === null
+  : grant.purpose !== 'view' && grant.conversation !== null && grant.sourceLeaseId !== null), 'invalid-original-grant')
+export type ExtensionOriginalGrant = z.infer<typeof extensionOriginalGrantSchema>
+
+/** Private transport only: never an ordinary tool result, journal entry or AppSnapshot. UTF-16 offsets. */
+export const extensionOriginalChunkSchema = z.strictObject({
+  grantId: extensionIdSchema, source: extensionSourceSchema, start: z.number().int().min(0).max(2_000_000),
+  end: z.number().int().min(0).max(2_000_000), totalChars: z.number().int().min(0).max(2_000_000),
+  text: z.string().max(32000), sha256: extensionHashSchema, truncated: z.boolean(),
+}).refine((chunk) => chunk.end >= chunk.start && chunk.end <= chunk.totalChars && chunk.text.length === chunk.end - chunk.start
+  && chunk.truncated === (chunk.start > 0 || chunk.end < chunk.totalChars), 'invalid-original-range')
+export type ExtensionOriginalChunk = z.infer<typeof extensionOriginalChunkSchema>
+
+export const extensionDecisionSchema = z.strictObject({
+  id: extensionIdSchema, version: extensionVersionSchema, source: extensionSourceSchema,
+  title, summary: text, optionsHash: extensionHashSchema,
+  options: z.array(z.strictObject({ key: extensionIdSchema, label: extensionLabelSchema, effect: text })).min(1).max(8).refine((options) => distinct(options.map((option) => option.key))),
+  expectedVersions: z.array(extensionEntityVersionSchema).min(1).max(32).refine((items) => distinct(items.map((item) => item.id))),
+  expiresAtMs: extensionTimeSchema,
+})
+export type ExtensionDecision = z.infer<typeof extensionDecisionSchema>
+
+/** Main issues viewToken to one book client after binding the exact displayed version. */
+export const extensionPresentationSchema = z.strictObject({
+  id: extensionIdSchema, bindingId: extensionIdSchema, decisionId: extensionIdSchema, version: extensionVersionSchema,
+  optionsHash: extensionHashSchema, clientId: extensionIdSchema, viewToken: extensionIdSchema,
+  conversation: extensionConversationSchema, presentedAtMs: extensionTimeSchema,
+})
+export type ExtensionPresentation = z.infer<typeof extensionPresentationSchema>
+
+/** Only main may mint this from an actual current UI choice. A plugin/model boolean is insufficient. */
+export const extensionChoiceProofSchema = z.strictObject({
+  id: extensionIdSchema, presentation: extensionPresentationSchema, optionKey: extensionIdSchema,
+  operationId: extensionIdSchema, requestHash: extensionHashSchema, chosenAtMs: extensionTimeSchema, expiresAtMs: extensionTimeSchema,
+}).refine((proof) => proof.chosenAtMs >= proof.presentation.presentedAtMs && proof.expiresAtMs > proof.chosenAtMs, 'invalid-choice-time')
+export type ExtensionChoiceProof = z.infer<typeof extensionChoiceProofSchema>
+
+const zone = z.string().min(1).max(100).refine((value) => {
+  try { new Intl.DateTimeFormat('en', { timeZone: value }); return true } catch { return false }
+})
+const scheduleTime = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('unknown'), timeZone: zone }),
+  z.strictObject({ kind: z.literal('deadline'), atMs: extensionTimeSchema, timeZone: zone }),
+  z.strictObject({ kind: z.literal('interval'), startsAtMs: extensionTimeSchema, endsAtMs: extensionTimeSchema, timeZone: zone }).refine((value) => value.endsAtMs > value.startsAtMs),
+])
+export const extensionScheduleItemSchema = z.strictObject({
+  id: extensionIdSchema, version: extensionVersionSchema, source: extensionSourceSchema, title,
+  kind: z.enum(['deadline', 'event', 'block']), state: z.enum(['proposed', 'confirmed', 'completed', 'cancelled', 'superseded']),
+  time: scheduleTime, location: extensionLabelSchema.nullable(),
+  /** Pending changes never overwrite the accepted version; both can be displayed separately. */
+  replaces: extensionEntityVersionSchema.nullable(), planId: extensionIdSchema.nullable(), blockId: extensionIdSchema.nullable(),
+}).refine((item) => (item.kind !== 'block' || (item.planId !== null && item.blockId !== null && item.time.kind === 'interval'))
+  && (item.kind !== 'deadline' || item.time.kind !== 'interval') && (item.kind === 'deadline' || item.time.kind !== 'deadline'), 'invalid-schedule-time-or-block')
+export type ExtensionScheduleItem = z.infer<typeof extensionScheduleItemSchema>
+export const extensionScheduleSnapshotSchema = z.strictObject({
+  cursor: extensionIdSchema, asOfMs: extensionTimeSchema, sourceHealth: z.enum(['ready', 'stale', 'failed']),
+  /** Full bounded window, or an ordered delta from exactly previousCursor. */
+  window: z.strictObject({ startsAtMs: extensionTimeSchema, endsAtMs: extensionTimeSchema }),
+  previousCursor: extensionIdSchema.nullable(), complete: z.boolean(),
+  items: z.array(extensionScheduleItemSchema).max(256), tombstones: z.array(extensionEntityVersionSchema).max(256),
+}).refine((snapshot) => snapshot.window.endsAtMs > snapshot.window.startsAtMs
+  && distinct([...snapshot.items, ...snapshot.tombstones].map((item) => item.id))
+  && (snapshot.previousCursor !== null || snapshot.complete), 'invalid-schedule-snapshot')
+export type ExtensionScheduleSnapshot = z.infer<typeof extensionScheduleSnapshotSchema>
+export const extensionFocusLinkSchema = z.strictObject({
+  bindingId: extensionIdSchema, itemId: extensionIdSchema, version: extensionVersionSchema,
+  planId: extensionIdSchema, blockId: extensionIdSchema, title: extensionLabelSchema,
+})
+export type ExtensionFocusLink = z.infer<typeof extensionFocusLinkSchema>
+
+/** Main -> bound Cordis adapter. Resolving requires both the exact case and host choice proof. */
+export const extensionHostRequestSchema = z.discriminatedUnion('method', [
+  z.strictObject({ ...extensionEnvelopeShape, method: z.literal('originals.read'), payload: z.strictObject({ grant: extensionOriginalGrantSchema, start: z.number().int().min(0).max(2_000_000) }) }),
+  z.strictObject({ ...extensionEnvelopeShape, method: z.literal('decisions.resolve'), payload: z.strictObject({ decision: extensionDecisionSchema, proof: extensionChoiceProofSchema }) }),
+  z.strictObject({ ...extensionEnvelopeShape, method: z.literal('operations.reconcile'), payload: z.strictObject({ operationId: extensionIdSchema, requestHash: extensionHashSchema }) }),
+]).superRefine((request, ctx) => {
+  if (request.method === 'decisions.resolve') {
+    const { decision, proof } = request.payload, shown = proof.presentation
+    if (request.conversation === null || shown.bindingId !== request.bindingId || decision.source.bindingId !== request.bindingId
+      || shown.decisionId !== decision.id || shown.version !== decision.version || shown.optionsHash !== decision.optionsHash
+      || !decision.options.some((option) => option.key === proof.optionKey) || proof.operationId !== request.operationId || proof.requestHash !== request.requestHash
+      || shown.conversation.sessionId !== request.conversation.sessionId || shown.conversation.revision !== request.conversation.revision || shown.conversation.turnId !== request.conversation.turnId
+      || proof.expiresAtMs > decision.expiresAtMs) ctx.addIssue({ code: 'custom', message: 'choice-does-not-match-request' })
+  }
+  if (request.method === 'originals.read') {
+    const grant = request.payload.grant
+    if (grant.original.source.bindingId !== request.bindingId || grant.instance.instanceId !== request.instance.instanceId
+      || grant.instance.pluginId !== request.instance.pluginId || grant.instance.generation !== request.instance.generation
+      || request.payload.start > grant.original.totalChars
+      || (grant.conversation === null ? request.conversation !== null : request.conversation === null
+        || grant.conversation.sessionId !== request.conversation.sessionId || grant.conversation.revision !== request.conversation.revision || grant.conversation.turnId !== request.conversation.turnId)) ctx.addIssue({ code: 'custom', message: 'original-grant-does-not-match-request' })
+  }
+})
+export type ExtensionHostRequest = z.infer<typeof extensionHostRequestSchema>
+/** Main accepts raw chunks on this private reply path only, and checks the outstanding grant. */
+export const extensionHostReplySchema = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('original'), chunk: extensionOriginalChunkSchema }),
+  z.strictObject({ kind: z.literal('operation'), operation: extensionOperationReceiptSchema }),
+  z.strictObject({ kind: z.literal('error'), error: z.enum(EXTENSION_ERRORS) }),
+])
+export type ExtensionHostReply = z.infer<typeof extensionHostReplySchema>
+
+/** Public wire methods only; no arbitrary RPC name, script, URL or file path. */
+export const extensionPortRequestSchema = z.discriminatedUnion('method', [
+  z.strictObject({ ...extensionEnvelopeShape, method: z.literal('events.publish'), payload: extensionEventSchema }),
+  z.strictObject({ ...extensionEnvelopeShape, method: z.literal('originals.offer'), payload: extensionOriginalSchema }),
+  z.strictObject({ ...extensionEnvelopeShape, method: z.literal('originals.retire'), payload: z.strictObject({ sources: sourceList.min(1) }) }),
+  z.strictObject({ ...extensionEnvelopeShape, method: z.literal('decisions.publish'), payload: extensionDecisionSchema }),
+  z.strictObject({ ...extensionEnvelopeShape, method: z.literal('decisions.withdraw'), payload: extensionEntityVersionSchema }),
+  z.strictObject({ ...extensionEnvelopeShape, method: z.literal('schedules.publish'), payload: extensionScheduleSnapshotSchema }),
+  z.strictObject({ ...extensionEnvelopeShape, method: z.literal('operations.get'), payload: z.strictObject({ operationId: extensionIdSchema }) }),
+])
+export type ExtensionPortRequest = z.infer<typeof extensionPortRequestSchema>
+export const extensionPortReplySchema = z.discriminatedUnion('ok', [
+  z.strictObject({ ok: z.literal(true), operation: extensionOperationReceiptSchema }),
+  z.strictObject({ ok: z.literal(false), error: z.enum(EXTENSION_ERRORS) }),
+])
+export type ExtensionPortReply = z.infer<typeof extensionPortReplySchema>
+
+/** Reserved AppCommand variants; EX02 declares them, later consumers enable them. */
+export const extensionBookCommandSchema = z.discriminatedUnion('type', [
+  z.strictObject({ type: z.literal('extension.binding.configure'), instanceId: extensionIdSchema, expectedRevision: extensionVersionSchema }),
+  z.strictObject({ type: z.literal('extension.decision.presented'), viewToken: extensionIdSchema }),
+  z.strictObject({ type: z.literal('extension.decision.choose'), viewToken: extensionIdSchema, optionKey: extensionIdSchema }),
+  z.strictObject({ type: z.literal('extension.decision.reconcile'), operationId: extensionIdSchema }),
+  z.strictObject({ type: z.literal('extension.schedule.focus'), viewToken: extensionIdSchema }),
+])
+export type ExtensionBookCommand = z.infer<typeof extensionBookCommandSchema>
+
+/** Safe projections. viewToken is host-issued, client-scoped and short-lived, not a capability lease. */
+export interface ExtensionPortsView {
+  revision: number
+  decisions: { bindingId: string; decision: ExtensionDecision; state: 'pending' | 'submitting' | 'settled' | 'stale' | 'unavailable'; viewToken: string | null; operation: z.infer<typeof extensionOperationReceiptSchema> | null }[]
+  schedules: { bindingId: string; snapshot: ExtensionScheduleSnapshot; focusTokens: Record<string, string> }[]
+  originals: { bindingId: string; original: ExtensionOriginal; viewToken: string | null; available: boolean }[]
+}
+/** User-only result returned through a separate IPC method, never placed in the normal snapshot. */
+export type ExtensionOriginalView = { ok: true; title: string; text: string; truncated: boolean } | { ok: false; error: typeof EXTENSION_ERRORS[number] }

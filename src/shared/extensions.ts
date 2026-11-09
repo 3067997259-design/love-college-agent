@@ -15,6 +15,10 @@ export interface ExtensionView {
   restartReason: 'install' | 'enablement' | 'removal' | 'configuration' | null
   protected: boolean
   error: PublicError | null
+  /** Optional v2 bridge status; never reinterpret an existing v1 package as this contract. */
+  bridge?: import('./extension-contract').ExtensionLifecycle
+  /** Values and secrets stay in main. The form description alone grants no access. */
+  configSchema?: import('./extension-contract').ExtensionConfigField[]
 }
 export interface ExtensionOperation {
   id: string

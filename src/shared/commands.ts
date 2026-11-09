@@ -13,6 +13,7 @@ interface CommandEnvelope {
 export type AppCommand = CommandEnvelope & (
   | CollaborationCommand
   | ExtensionCommand
+  | import('./extension-ports').ExtensionBookCommand
   | SkillCommand
   | ContinuousWorkCommand
   | MemorySettingsCommand

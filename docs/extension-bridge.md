@@ -1,0 +1,114 @@
+# 扩展桥 v1 合同
+
+状态：EX02 接口已定义，2026-11-10；运行时消费由 EX03–EX05 接入。类型通过不代表已启用插件、已撤销资源或已投递事件。方向以[扩展总图](research/extension-map-20261109.md)为准，施工见[执行路径](research/world-bubble-goal-execution-path-20261109.md)。
+
+合同源为 [extension-contract.ts](../src/shared/extension-contract.ts) 与 [extension-ports.ts](../src/shared/extension-ports.ts)。主进程拥有身份、权限、Clock / Scheduler、事实日志、隐私和安全投影。代码只在既有 DSH / Cordis 中运行；共享 DSH 子进程不是安全沙箱，协议限制不能阻止同进程恶意 Node 代码绕过服务。不得据此声称操作系统级网络、文件或密钥隔离。
+
+## 包、版本与兼容
+
+`lca: 2` 的纯内容包继续使用 WB01 的严格清单，只允许 `uses: ["world"]` 与 JSON 内容 / 素材索引。它不能增加 `.cjs`、DSH 入口、服务或脚本。混合包属于代码包：`content` 部分仍是纯数据，`dsh` 部分交给 DSH；内容注册表不执行代码。
+
+代码包示例（不是已安装包）：
+
+```json
+{
+  "lca": 2,
+  "id": "example.connector",
+  "name": "示例连接器",
+  "version": "1.0.0",
+  "hostApi": { "major": 1, "minimumMinor": 0 },
+  "uses": ["events", "originals", "decisions", "schedules"],
+  "dsh": { "directory": "adapter", "package": "example-connector", "engine": "0.2.2-rc.1" },
+  "service": { "protocol": "mcp", "connectionKey": "connection", "permissions": ["read", "write"] },
+  "capabilities": {
+    "required": ["service.describe", "service.read", "events.publish", "originals.provide", "decisions.publish", "decisions.resolve", "schedules.publish"],
+    "optional": []
+  },
+  "dependencies": [],
+  "exclusiveSlots": [],
+  "configSchema": [{ "key": "connection", "label": "连接", "type": "string", "required": true, "secret": false, "maxLength": 160 }],
+  "dataSchemaVersion": 1
+}
+```
+
+`dsh.directory` 内必须存在 `package.json` 和 `cordis.patch.yml`，包名和 DSH 版本需一致。第一版依赖固定到精确三段版本，不接受 `latest`、任意范围、未知下载或安装脚本。能力分 required / optional，重复或未声明接入点的能力拒绝；缺 required 拒绝激活，optional 的未支持项必须报告，不能静默 no-op。`artifacts` / `providers` 是同一个产物与供应者接入点的两个能力类别，具体方法在 IM01 定义前不可启用。
+
+`service` 仅描述已单独配置的连接，不包含启动命令、URL 或凭据；连接值由主进程配置流程处理。`configSchema` 是 string / boolean / integer / choice 有限表单，不解释任意 JSON Schema、模板或脚本；secret 值只由主进程读取，普通投影只有字段说明。任何配置修改都改变审核版本，不能沿用旧激活授权。
+
+完整制品指纹由宿主计算，覆盖清单、代码、资产、锁文件和随包依赖的每个普通文件。路径使用正斜杠，按精确路径排序；大小写折叠后重复路径、符号链接、目录跳出和 Windows 别名拒绝。摘要为 `SHA256(UTF8(canonicalJSON(sortedFiles)))`，每项是 `{path, bytes, sha256}`，包括清单自身；清单不嵌入自己的摘要，因此没有自引用。批准绑定该摘要。用户配置 / 缓存 / 日志不写进不可变制品目录。
+
+现有 `apiVersion: 1` 本地 `.cjs` 的解析和原保证独立保留，不把旧包标为 v2，也不因 v2 失败回退到主进程 require。新 AppCommand 变体、可选 `extensionPorts` 快照、可选用户原文方法在本批只是预留合同，旧界面和夹具不必立刻提供它们。
+
+## 身份、租约与消息
+
+| 标识 | 含义与更换条件 |
+| --- | --- |
+| owner | userId / characterId / profileId / dataRootId，由主进程当前配置绑定；都是 opaque ID，不是路径 |
+| scope | owner 加可空的 worldId / projectId；不能借同名地点跨世界，也不能随项目变更扩大校园账户范围 |
+| pluginId / instanceId / generation | 包、宿主实例和本次激活代次；停用撤销，重启 / 再启用分配新代次；不从存档恢复可执行租约 |
+| bindingId | 宿主登记的范围 / 外部连接身份；同一已核对身份可跨代次保留，改变 owner、账户或数据集必须重新绑定 |
+| serviceInstanceId / datasetEpoch / accountScope / bindingEpoch | 外部后端身份、数据集恢复代次、账户范围和绑定版本；不复用插件 generation 替代它们 |
+| conversation.sessionId / revision / turnId | 当前对话和来源资格；“重新继续”改变 revision，即使插件未重启也会撤销旧选择与模型读取 |
+| operationId / requestHash | 一次业务操作的稳定编号与内容摘要，不能在超时后换号重发 |
+
+调用方只传 `bindingId + instance + capabilityLease`，信封不接受 `scope` / `owner` / `confirmed_by_user`。但语法正确的伪造 ID 仍能通过 schema：实际准入必须匹配主进程登记的 **传输连接、实例、代次、绑定与租约**，不能信任插件自报。校验在准入、提交副作用前、使用异步结果前三处执行。业务调用还需权限 / 预算 / 节奏检查；与对话有关的读取和决定再检查 conversation revision。
+
+租约是主进程私有、可撤销且有时限的记录，含 exact capabilities 与允许的 authority。prepare / reconcile 只允许 `service.describe` / `service.read`，authority 为空；active 才能使用被批准的业务能力。四种 authority 复用 WB01，声明不等于宿主赋权。普通外部观察不能凭清单得到 `local-rule` 或 `work-receipt` 权威。
+
+所有时刻使用非负安全整数毫秒；LCA 业务时间取 Clock，外部 occurredAt 仅是来源声明，不能操纵 LCA 时钟。ID 不用于拼接任意文件路径。普通回复只有固定错误或有界操作回执；原始异常、配置、任意 JSON / RPC / 文件地址不进入公开信封。
+
+## 生命周期与停止
+
+顺序为 inactive → preparing → activating → active；暂停到 paused，停用到 stopping → inactive，启动或停止故障可到 failed。只有 active 可准入新业务；enabledIntent 与实际阶段分开。主进程登记每个实例拥有的工具、订阅、调度和在途调用，Cordis 管理其实际资源。
+
+1. preparing：读取并校验完整制品、依赖图、必需能力、独占槽和配置；不加载第三方代码。无副作用握手只能读协议 / 健康，不启动扫描、不创建居民、不自动发言。
+2. activating：DSH 创建本代资源，贡献暂存。全部成功后提交 active；失败逆序 dispose 暂存资源，不公开半套入口。
+3. paused：禁止新的自主动作和唤醒，仅允许另行限定的收尾 / 只读核对；恢复不追赶遗漏业务。
+4. stopping：先撤准入、租约、待呈现 token 和来源资格，再取消 / 注销 / dispose。停依赖前先撤下消费者；已发出的外部动作保留原编号。
+5. 超时或无法证明资源清理时报告 restart-required。若回收共享 DSH，明确受影响会话数与恢复状态，不能伪称只杀了某一个插件。disposed 必须无登记资源且不再准入。
+6. 卸载只在已停止后移除代码，保留事实、用户产物、操作账本和可导出数据。缺包历史可读，恢复存档不加载历史代码或重放批准。
+
+完整的运行时停止 / 回滚证据属于 EX03；本接口批的 schema 只能拒绝相互矛盾的状态描述。
+
+## 幂等、撤销与未知结果
+
+canonicalJSON：只含通过 schema 的 JSON 值，递归按 JS 字符串比较顺序排序对象 key，数组保留顺序，不规范化 Unicode，不添加空白，以 UTF-8 编码。`requestHash` 由宿主重新计算，不能只保存来包提供的值。普通插件请求摘要输入为 `{protocolVersion, pluginId, bindingId, method, conversation, payload}`；不含 operationId、lease 或 generation。
+
+宿主 `decisions.resolve` 的语义 payload 为 `{decision, optionKey}`，其中 decision 不含自身 optionsHash；其他 proof / presentation / token / operationId / requestHash 不进入摘要，避免循环或令同一业务内容随传输令牌改变。`originals.read` 的语义 payload 为 `{source, purpose, route, start, maxChars}`。`operations.reconcile` 使用被核对的原 operationId 与原 requestHash。所有摘要固定在协议版本 1 下；未来改规则须升版本。
+
+同一 owner / plugin / binding 下，同 operationId、同摘要返回原持久回执；异摘要返回 idempotency-conflict。已发出的写入只读核对，不把没有找到回执等同于未执行；新代次只有新的读取授权可以核对旧操作。幂等检查与执行登记必须原子化，选择同样使用版本 compare-and-swap。
+
+| outcome | effect | 允许的下一步 |
+| --- | --- | --- |
+| pending | none / possible | 等待或取消等待；可能已发出时不能断言撤回 |
+| committed | confirmed | 保留事实和版本，不重复执行 |
+| rejected / cancelled | none | 拒绝 / 已证明未提交；需要新决定才可创建新的业务操作 |
+| outcome_unknown | possible | 原编号只读核对；取消 UI 等待不改成 cancelled |
+
+迟到结果不能更新已撤销实例的活动投影、唤醒或原文资格；已经发生的外部事实可以在新的受权核对中追加记录。重新继续撤下上下文和派生记忆，不回滚远端事实。
+
+## 事件与受限原文
+
+事件有稳定 ID / version / dedupeKey、来源引用、occurredAt / expiresAt、batchKey 和 urgency。去重范围包含 binding；同去重键不同内容应拒绝冲突。宿主以接收时钟限制最大 TTL、队列大小和合批数，重启后先过期，不追赶已错过活动。snapshot 是初次历史快照，不能逐条宣称刚刚发生。urgent 也不是绕过专注 / 熄灯或系统通知权限的凭证。
+
+recorded、book presented、model input-succeeded 是不同事实。创建卡片不算显示，工具回执不算输入成功，自动事件不递归变成经历。EX04 必须约束第三方直接唤醒 DSH 的路径，不能只给自愿调用桥的包加节奏门。
+
+originals.offer 只登记有限元数据与精确来源版本 / 哈希，不附原文。用户 readExtensionOriginal 使用当前 book client 的短期 viewToken，单独返回用户专用内容。模型读取由主进程生成有用途、当前回合、来源租约、路由和长度限制的 grant；独立隐私失败关闭业务，不能改走主模型。用户查看不发出模型 grant，模型也不能传用户 token 借道读取。
+
+private originals.read / original reply 是主进程与绑定适配器之间的独立传输。每片最多 32,000 UTF-16 code units，必须给范围、全文长度、片段哈希和截断标记；主进程核对它与 outstanding grant、来源版本、实际文本哈希一致。原文不进入普通工具回复、状态快照、日志或存档中的可执行授权。只在成功模型输入后，按现有来源规则登记允许片段；提取输出和旧证据不能递归补入记忆。retire 必须同时撤下句柄、排队事件、在途结果和重新继续后的来源资格。
+
+## 决定、日程与安全投影
+
+决定带 case ID / version、精确 options、expectedVersions 与过期时刻。`optionsHash = SHA256(UTF8(canonicalJSON(decision without optionsHash)))`，覆盖标题、说明、选项影响、来源、版本和期限，防止只保留 key 却改变含义。宿主核验摘要并签发绑定 book client / conversation 的 viewToken；renderer 实际显示后提交 presented，宿主才记录 presentation。choose 必须指向当前已显示 token 和现有 optionKey，生成一次性 choice proof。两窗口同时选择时最多一次成功；旧版本、旧 revision、停用后的 token 失效。
+
+适配器获得的 decisions.resolve 必须匹配 case、显示版本、optionsHash、选项、操作编号、内容摘要和当前对话；后端仍需 expectedVersions 和它自身的幂等事务。发送成功不是完成，丢失回执进入 unknown，再核对同操作。来自其他客户端的决定应刷新当前卡片而非继续套旧选择。
+
+日程只有结构化 deadline / event / block，时间可 unknown，时区必须由运行时识别。已接受安排与 proposed 分开；未接受变更用独立条目 ID 和 replaces 指向原 ID / version，不覆盖原条目。标题不静默裁切；合同上限 2,000 字符，超限必须明确拒绝 / 提供另行定义的阅读路径。快照带窗口、游标、asOf 与来源健康；完整快照可替换该窗口，增量必须精确衔接 previousCursor 并保留 tombstone，缺数据不显示成空日程。
+
+番茄只保存 binding / item / plan / block / version 与本地标题快照，使用核心已有确认和开始流程。插件停用后已开始的本地计时继续；计时结束不自动产生远端完成 / 提交事实。重新连接后写回进度需要新的具体选择。
+
+普通 `extensionPorts` 快照只含有界内容与受控 token，不包含 capabilityLease、选择凭据、原文、连接值、私有路径或远端任意 RPC。书页由 LCA 渲染，插件不传 HTML、组件、脚本或 DOM 操作。token 校验属于主进程，schema 并不能证明用户确实看见或选择。
+
+## 验证与后续
+
+接口负例和旧格式兼容见 [extension-contract.test.ts](../tests/unit/extension-contract.test.ts)。EX02 验证类型、有限数据格式和可判定规则；EX03 验证实际 Cordis 生命周期与制品；EX04 验证持久事件、原文 / 隐私 / 来源退役；EX05 验证实际渲染、选择竞争、日程和两个合成包组合。真实服务和实际安装仍是分别授权的 QA02 / QA03。
