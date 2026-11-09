@@ -6,6 +6,7 @@ import {
 import type { ExtensionContributionHandle, ExtensionHandshake, ExtensionInstance, ExtensionScope } from './extension-contract'
 import { extensionHostReplySchema, extensionHostRequestSchema } from './extension-ports'
 import type { ExtensionHostReply, ExtensionHostRequest, ExtensionPortReply, ExtensionPortRequest } from './extension-ports'
+import { artifactHostReplySchema, artifactHostRequestSchema } from './artifact-providers'
 
 /** Main-private values. A schema's secret flag does not make this safe to log or project. */
 export const extensionConfigValuesSchema = z.record(z.string().regex(/^[a-z][a-z0-9.-]{0,63}$/), z.union([z.string().max(4096), z.boolean(), z.number().int().safe()]))
@@ -49,12 +50,15 @@ export const extensionRuntimeControlSchema = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('activate'), binding: extensionRuntimeBindingSchema }).refine((value) => value.binding.lease.phase === 'active'),
   z.strictObject({ action: z.literal('revoke'), instance: extensionInstanceSchema, reason: z.enum(['disable', 'restart', 'configuration', 'dependency', 'disconnect']) }),
   z.strictObject({ action: z.literal('request'), request: extensionHostRequestSchema }),
+  z.strictObject({ action: z.literal('artifact-request'), request: artifactHostRequestSchema }),
 ])
 export type ExtensionRuntimeControl = z.infer<typeof extensionRuntimeControlSchema>
 export const extensionRuntimeReplySchema = z.strictObject({
   states: z.array(extensionLifecycleSchema).max(128), handshake: extensionHandshakeSchema.nullable(),
   reply: extensionHostReplySchema.nullable(), error: z.enum(EXTENSION_ERRORS).nullable(),
-})
+  /** Separate private binary/provider result. Legacy replies omit it. Never an ordinary tool result. */
+  artifactReply: artifactHostReplySchema.nullable().optional(),
+}).refine(value => value.reply === null || value.artifactReply == null, 'mixed-reply-families')
 export type ExtensionRuntimeReply = z.infer<typeof extensionRuntimeReplySchema>
 
 /** Opaque IPC correlation is independent of operation ID; no mutation is retried on transport timeout. */

@@ -38,3 +38,18 @@ it('uses finite config and fixed runtime replies rather than a general RPC trans
   expectTypeOf<ExtensionActivation>().not.toHaveProperty('capabilityLease')
   expectTypeOf<ExtensionCordisService>().not.toHaveProperty('patchCore')
 })
+
+it('carries the separate artifact family without widening ordinary event/original replies', () => {
+  const request = { protocolVersion: 1, instance, bindingId: 'binding', capabilityLease: 'lease', operationId: 'status-read', requestHash: 'a'.repeat(64), conversation: null,
+    method: 'provider.status', payload: { taskId: 'task', generationId: 'generation', operationId: 'original-write', requestHash: 'b'.repeat(64), upstreamTaskId: 'upstream' } }
+  expect(extensionRuntimeControlSchema.safeParse({ action: 'artifact-request', request }).success).toBe(true)
+  expect(extensionRuntimeControlSchema.safeParse({ action: 'request', request }).success).toBe(false)
+  expect(extensionRuntimeControlSchema.safeParse({ action: 'artifact-request', request: { ...request, payload: { ...request.payload, path: 'C:/outside' } } }).success).toBe(false)
+  const result = { kind: 'provider', result: { kind: 'pending', task: request.payload } }
+  const envelope = { states: [], handshake: null, reply: null, error: null }
+  expect(extensionRuntimeReplySchema.safeParse(envelope).success).toBe(true)
+  expect(extensionRuntimeReplySchema.safeParse({ ...envelope, artifactReply: result }).success).toBe(true)
+  expect(extensionRuntimeReplySchema.safeParse({ ...envelope, reply: result }).success).toBe(false)
+  expect(extensionRuntimeReplySchema.safeParse({ ...envelope, reply: { kind: 'error', error: 'unavailable' }, artifactReply: result }).success).toBe(false)
+  expect(extensionRuntimeReplySchema.safeParse({ ...envelope, artifactReply: { kind: 'binary', path: 'C:/outside' } }).success).toBe(false)
+})

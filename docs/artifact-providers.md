@@ -18,6 +18,8 @@
 
 代码继续在既有 DSH / Cordis 内运行。`ExtensionActivation.artifacts` 和 `ExtensionAdapter.artifacts` 声明单独的受限请求家族，不把任意 RPC、连接值或秘密混入原事件 / 原文端口。能力仍由宿主授予；IM01 不把 `artifacts.publish` / `providers.register` 加入已实现能力表。后续服务凭据保留主进程，不进入注册声明、任务、renderer、工具结果或日志；共享 DSH 的既有可信代码边界不因此升级为 OS 沙箱。
 
+IM02-I1 补充既有 `ExtensionRuntimeControl` 的 `artifact-request` 与 `ExtensionRuntimeReply.artifactReply` 可选槽，装载上述独立家族。普通 `request` / `reply` 不能承载它，旧回包可缺省。该封套仍只在主进程与 DSH 之间使用；实现准入、时钟与回包核验留给 IM02。
+
 `provider.select` / `provider.task.cancel` / `provider.task.reconcile` / `artifact.hide` / `artifact.show` 为书页控制合同，绑定当前 revision 或主进程 token。renderer 不能提交 prompt、预算预留、任意路径或“已批准”布尔值来启动生产。任务仅由获授权的宿主能力创建，仍要通过时钟、节奏、来源和额度检查。
 
 ## 任务、额度和恢复
