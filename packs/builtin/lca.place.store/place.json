@@ -1,0 +1,11 @@
+{
+  "id": "lca.place.store",
+  "name": {
+    "zh": "便利店"
+  },
+  "note": {
+    "zh": "去便利店买点东西"
+  },
+  "walk": false,
+  "souvenirs": []
+}

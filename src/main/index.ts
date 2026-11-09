@@ -123,6 +123,11 @@ import { createMinecraftChat, type MinecraftChat } from './minecraft/chat'
 import { normalizeGamePixels } from './minecraft/pixels'
 import { createResourceBudget, type ResourceBudget } from './resources/service'
 import { ResourceFailure } from './resources/ledger'
+import { initializeBuiltinWorldRegistry } from './world/builtin'
+
+initializeBuiltinWorldRegistry(app.isPackaged
+  ? { mode: 'skip-invalid', onRejected: (rejection) => console.error(JSON.stringify({ event: 'world/pack-rejected', ...rejection })) }
+  : { mode: 'strict' })
 
 const dataRoot = resolve(process.env.LCA_DATA_DIR ?? (app.isPackaged ? app.getPath('userData') : join(process.cwd(), '.local-data')))
 const prepared = prepareRuntime(dataRoot, systemClock, process.env.LCA_BOOTH === '1')

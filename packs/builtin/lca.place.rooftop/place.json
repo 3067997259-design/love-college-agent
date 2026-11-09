@@ -1,0 +1,11 @@
+{
+  "id": "lca.place.rooftop",
+  "name": {
+    "zh": "天台"
+  },
+  "note": {
+    "zh": "去天台吹吹风"
+  },
+  "walk": false,
+  "souvenirs": []
+}

@@ -1,0 +1,11 @@
+{
+  "id": "lca.place.cafe",
+  "name": {
+    "zh": "咖啡馆"
+  },
+  "note": {
+    "zh": "去咖啡馆坐一会儿"
+  },
+  "walk": false,
+  "souvenirs": []
+}

@@ -1,0 +1,14 @@
+{
+  "lca": 2,
+  "id": "lca.place.rooftop",
+  "version": "1.0.0",
+  "uses": [
+    "world"
+  ],
+  "content": {
+    "places": [
+      "place.json"
+    ],
+    "assets": "assets.json"
+  }
+}

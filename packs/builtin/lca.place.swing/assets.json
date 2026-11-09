@@ -1,0 +1,28 @@
+{
+  "assets": [
+    {
+      "id": "swing-day",
+      "builtin": "swing-day",
+      "sha256": "e6ff53fc7436a7a5c8667b6f220ca7ff0281a338eb3fbb84a981ade2623292f9",
+      "focus": "72% 60%",
+      "align": "xMaxYMid",
+      "lighting": "ambient"
+    },
+    {
+      "id": "swing-evening",
+      "builtin": "swing-evening",
+      "sha256": "e3f7a843c6df6dc9a362d9d6b0ed6604f39eed4c33d793d81754e30b93cd6414",
+      "focus": "55% 52%",
+      "align": "xMidYMid",
+      "lighting": "ambient"
+    },
+    {
+      "id": "swing-night",
+      "builtin": "swing-night",
+      "sha256": "9fe2c09797e64eab7dd738fcbfd8a889a1bcda13f0f037a946fad5b73b343356",
+      "focus": "58% 45%",
+      "align": "xMidYMid",
+      "lighting": "baked-night"
+    }
+  ]
+}

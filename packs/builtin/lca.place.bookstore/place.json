@@ -1,0 +1,11 @@
+{
+  "id": "lca.place.bookstore",
+  "name": {
+    "zh": "旧书店"
+  },
+  "note": {
+    "zh": "去旧书店翻两本书"
+  },
+  "walk": false,
+  "souvenirs": []
+}

@@ -1,0 +1,28 @@
+{
+  "assets": [
+    {
+      "id": "coast-day",
+      "builtin": "coast-day",
+      "sha256": "0571c4585c5bef3f225994911cab3138e0c8f0e9bf0a50627eeab70ab0eec85a",
+      "focus": "48% 58%",
+      "align": "xMidYMid",
+      "lighting": "ambient"
+    },
+    {
+      "id": "coast-evening",
+      "builtin": "coast-evening",
+      "sha256": "d5ac785f11584792d755ed56e8f6ef7069de7325233136a46bd2c2cb4e9379c8",
+      "focus": "44% 56%",
+      "align": "xMidYMid",
+      "lighting": "ambient"
+    },
+    {
+      "id": "coast-night",
+      "builtin": "coast-night",
+      "sha256": "80e184b5a8814e9cb74ce505c33a0cad094af1f24e8022ead215650f5711a03b",
+      "focus": "48% 58%",
+      "align": "xMidYMid",
+      "lighting": "baked-night"
+    }
+  ]
+}

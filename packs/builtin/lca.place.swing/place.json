@@ -1,0 +1,24 @@
+{
+  "id": "lca.place.swing",
+  "name": {
+    "zh": "秋千"
+  },
+  "note": {
+    "zh": "去秋千那儿坐坐"
+  },
+  "walk": true,
+  "art": {
+    "day": "swing-day",
+    "evening": "swing-evening",
+    "night": "swing-night"
+  },
+  "souvenirs": [
+    {
+      "id": "lca.place.swing.leaf",
+      "name": {
+        "zh": "叶子"
+      },
+      "sketch": "leaf"
+    }
+  ]
+}
