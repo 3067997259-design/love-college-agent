@@ -11,7 +11,8 @@
 | WB04 | 界面安全投影与视觉对照完成 | [回执](WB04-receipt.md) |
 | WB05-R1 | 基础 Electron 冒烟清单修订完成 | [修订回执](WB05-R1-receipt.md) |
 | WB05 | 格式文档、0A 统一验收及工程自审完成 | [回执](WB05-receipt.md)、[阶段证据](../world-bubble-0a-receipt-20261110.md) |
-| WB06–WB08 | 待执行；D1 已确定 | 允许婉拒或改期，说明原因 |
+| WB06 | 0B 事实接口完成；D1 已确定 | [回执](WB06-receipt.md)、[合同](../world-bubble-0b-facts-20261110.md) |
+| WB07–WB08 | 待执行 | 规则、六处文字池、表达与恢复 |
 | EX01–EX05、IM01–IM02、SH01–SH05 | 待执行 | 执行底座与校园闭环 |
 | WB09–WB12、IM03–IM04、AN01–AN04 | 待执行 | 仍需相应产品/美术/具体调用决定 |
 | PK01–PK02、CP 六批、BL01–BL02、QA01 | 待执行 | 顺序 9–12 |

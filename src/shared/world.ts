@@ -1,4 +1,5 @@
 import type { Daypart, GiftObjectId, LifeWorkView } from './state'
+import type { WorldPlaceContent, WorldSouvenirInstance, WorldVisitDecision, WorldVisitRecord } from './world-visits'
 
 export const WORLD_AUTHORITIES = ['local-rule', 'external-observation', 'work-receipt', 'presentation'] as const
 export type WorldAuthority = typeof WORLD_AUTHORITIES[number]
@@ -36,6 +37,7 @@ export interface WorldPlaceDefinition {
   walk: boolean
   art?: Record<WorldArtDaypart, string>
   souvenirs: WorldSouvenirDefinition[]
+  content?: WorldPlaceContent
 }
 /** Only the content manifest is executable by the 0A parser; dsh/service arrive in later contracts. */
 export interface WorldContentManifest {
@@ -81,6 +83,8 @@ export interface WorldOutingRecord extends WorldProvenance {
   status: 'proposed' | 'away' | 'returned' | 'cut_short' | 'cancelled'
   settledAtMs: number | null
   offline: boolean
+  /** Absent on legacy records: do not manufacture details or events. */
+  visit?: WorldVisitRecord
 }
 export interface WorldItemRecord extends WorldProvenance {
   id: string
@@ -91,6 +95,8 @@ export interface WorldItemRecord extends WorldProvenance {
   kind: WorldSouvenirId
   acquiredAtMs: number
   display: 'desk' | 'drawer'
+  /** Absent on legacy items; existing kind/source/time remain the only known facts. */
+  instance?: WorldSouvenirInstance
 }
 export interface WorldLifeState {
   dayKey: string
@@ -100,6 +106,7 @@ export interface WorldLifeState {
   agenda: { kind: 'read' | 'write' | 'walk'; atMs: number; state: 'planned' | 'settled' | 'skipped' }[]
   outings: WorldOutingRecord[]
   items: WorldItemRecord[]
+  decisions?: WorldVisitDecision[]
 }
 export interface WorldLifeView extends Omit<WorldLifeState, 'agenda' | 'outings' | 'items'> {
   agenda: Readonly<WorldLifeState['agenda']>

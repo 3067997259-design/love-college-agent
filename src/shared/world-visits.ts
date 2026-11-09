@@ -1,0 +1,92 @@
+import type { Daypart } from './state'
+import type { WorldPlaceId, WorldProvenance, WorldSouvenirId, WorldText } from './world'
+
+export const WORLD_VISIT_RULE_VERSION = '1.0.0' as const
+export const WORLD_DECISION_REASONS = ['free-time', 'invitation', 'working', 'sleeping', 'lights-out', 'already-away', 'pending-plan', 'already-visited', 'outside-hours', 'no-destination'] as const
+export type WorldDecisionReason = typeof WORLD_DECISION_REASONS[number]
+
+/** A content pool is declarative data. Cooldowns count departed visits to this place, not proposals. */
+export interface WorldPoolEntry { id: string; weight: number; cooldownVisits: number }
+export interface WorldDetailTemplate extends WorldPoolEntry { text: WorldText }
+export interface WorldEventTemplate extends WorldPoolEntry {
+  text: WorldText
+  /** Empty means any selected detail / any daypart. No executable conditions. */
+  detailIds: string[]
+  dayparts: Daypart[]
+  souvenirId: WorldSouvenirId | null
+}
+export interface WorldSouvenirTemplate {
+  id: WorldSouvenirId
+  name: WorldText
+  appearances: WorldText[]
+}
+export interface WorldPlaceContent {
+  schemaVersion: 1
+  details: WorldDetailTemplate[]
+  events: WorldEventTemplate[]
+  souvenirs: WorldSouvenirTemplate[]
+}
+
+export interface WorldInvitation {
+  id: string
+  requestedAtMs: number
+  requestedPlaceId: WorldPlaceId | null
+}
+export interface WorldVisitPlan { outingId: string; placeId: WorldPlaceId; notBeforeMs: number; expiresAtMs: number }
+interface WorldDecisionBase extends WorldProvenance {
+  schemaVersion: 1
+  id: string
+  ruleVersion: string
+  dayKey: string
+  decidedAtMs: number
+  /** null means autonomous; a suggestion is evidence of an invitation, never of a departure. */
+  invitation: WorldInvitation | null
+  reason: WorldDecisionReason
+  explanation: string
+}
+export type WorldVisitDecision = WorldDecisionBase & (
+  | { outcome: 'accepted'; plan: WorldVisitPlan; suggestedAtMs: null }
+  | { outcome: 'declined'; plan: null; suggestedAtMs: null }
+  | { outcome: 'rescheduled'; plan: null; suggestedAtMs: number }
+)
+
+/** IDs identify occurrences. Their provenance/world/visit are inherited from the owning outing. */
+export interface WorldDetailFact { id: string; templateId: string; atMs: number; text: string }
+export interface WorldEventFact extends WorldDetailFact { detailFactIds: string[] }
+export interface WorldSelectionHistory { visitIndex: number; detailIds: string[]; eventIds: string[] }
+export interface WorldVisitSelection {
+  ruleVersion: string
+  /** sha256 of owner, world, place, day, outing ID and rule version; never expose the owner itself. */
+  seed: string
+  visitIndex: number
+  daypart: Daypart
+  /** Bounded cooldown input snapshot, ordered by visit index. */
+  recent: WorldSelectionHistory[]
+  detailCooldownFallback: boolean
+  eventCooldownFallback: boolean
+}
+export interface WorldSelectedSouvenir { templateId: WorldSouvenirId; name: string; appearance: string }
+export interface WorldPlannedEvent {
+  templateId: string
+  text: string
+  atMs: number
+  detailFactIds: string[]
+  souvenir: WorldSelectedSouvenir | null
+}
+export interface WorldVisitRecord {
+  schemaVersion: 1
+  decisionId: string | null
+  departedAtMs: number
+  selection: WorldVisitSelection
+  /** A selected future event is not a fact until its threshold is reached during this visit. */
+  plannedEvent: WorldPlannedEvent | null
+  details: WorldDetailFact[]
+  events: WorldEventFact[]
+}
+/** Identity, world/source, acquisition timestamp and display location live on WorldItemRecord. */
+export interface WorldSouvenirInstance extends WorldSelectedSouvenir {
+  schemaVersion: 1
+  visitId: string
+  eventId: string
+  origin: string
+}

@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { GIFT_OBJECT_IDS } from './state'
-import { LEGACY_WORLD_IDS, WORLD_AUTHORITIES } from './world'
+import { canonicalSouvenirId, LEGACY_WORLD_IDS, WORLD_AUTHORITIES } from './world'
+import { WORLD_DECISION_REASONS } from './world-visits'
 
 export const worldPackIdSchema = z.string().regex(/^[a-z][a-z0-9.-]{0,63}$/)
 export const worldVersionSchema = z.string().regex(/^\d+\.\d+\.\d+$/)
@@ -25,11 +26,27 @@ export const worldContentManifestSchema = z.strictObject({
   lca: z.literal(2), id: worldPackIdSchema, version: worldVersionSchema, uses: z.tuple([z.literal('world')]),
   content: z.strictObject({ places: z.array(jsonFile).min(1).max(32).refine((paths) => new Set(paths).size === paths.length), assets: jsonFile }),
 })
+const templateId = canonicalSouvenirSchema
+const poolEntry = { id: templateId, weight: z.number().int().min(1).max(100), cooldownVisits: z.number().int().min(0).max(30) }
+const daypart = z.enum(['morning', 'day', 'evening', 'night'])
+const distinctIds = z.array(templateId).max(64).refine((ids) => new Set(ids).size === ids.length)
+export const worldPlaceContentSchema = z.strictObject({
+  schemaVersion: z.literal(1),
+  details: z.array(z.strictObject({ ...poolEntry, text: note })).max(32).refine(unique),
+  events: z.array(z.strictObject({ ...poolEntry, text: note, detailIds: distinctIds, dayparts: z.array(daypart).max(4).refine((ids) => new Set(ids).size === ids.length), souvenirId: canonicalSouvenirSchema.nullable() })).max(64).refine(unique),
+  souvenirs: z.array(z.strictObject({ id: canonicalSouvenirSchema, name, appearances: z.array(note).min(1).max(16) })).max(64).refine(unique),
+}).superRefine((content, ctx) => {
+  const details = new Set(content.details.map((entry) => entry.id)), souvenirs = new Set(content.souvenirs.map((entry) => entry.id))
+  for (const event of content.events) if (event.detailIds.some((id) => !details.has(id)) || (event.souvenirId !== null && !souvenirs.has(event.souvenirId))) ctx.addIssue({ code: 'custom', message: 'unresolved-content-reference' })
+  const ids = [...content.details, ...content.events, ...content.souvenirs].map((entry) => entry.id)
+  if (new Set(ids).size !== ids.length) ctx.addIssue({ code: 'custom', message: 'duplicate-content-id' })
+})
 export const worldPlaceDefinitionSchema = z.strictObject({
   id: canonicalPlaceSchema, name, note, walk: z.boolean(),
   art: z.strictObject({ day: assetId, evening: assetId, night: assetId }).optional(),
   souvenirs: z.array(z.strictObject({ id: canonicalSouvenirSchema, name, sketch: z.enum(GIFT_OBJECT_IDS) })).max(64).refine(unique),
-})
+  content: worldPlaceContentSchema.optional(),
+}).refine((place) => !place.content || [...place.content.details, ...place.content.events, ...place.content.souvenirs].every((entry) => souvenirBelongsToPlace(entry.id, place.id)), 'invalid-content-namespace')
 export const worldAwayArtSchema = z.strictObject({
   key: assetId,
   focus: z.string().max(40).refine((value) => /^\d+(?:\.\d+)?% \d+(?:\.\d+)?%$/.test(value)
@@ -58,28 +75,73 @@ export const worldProvenanceSchema = z.strictObject({
   worldId: worldIdSchema, authority: z.enum(WORLD_AUTHORITIES), source: worldPackSourceSchema,
 })
 const atMs = z.number().int().nonnegative()
+const occurrenceId = z.string().min(1).max(200)
+const reason = z.enum(WORLD_DECISION_REASONS)
+const decisionBase = {
+  ...worldProvenanceSchema.shape, schemaVersion: z.literal(1), id: occurrenceId, ruleVersion: worldVersionSchema,
+  dayKey: z.iso.date(), decidedAtMs: atMs, reason, explanation: short,
+  invitation: z.strictObject({ id: occurrenceId, requestedAtMs: atMs, requestedPlaceId: canonicalPlaceSchema.nullable() }).nullable(),
+}
+export const worldVisitDecisionSchema = z.discriminatedUnion('outcome', [
+  z.strictObject({ ...decisionBase, outcome: z.literal('accepted'), plan: z.strictObject({ outingId: occurrenceId, placeId: canonicalPlaceSchema, notBeforeMs: atMs, expiresAtMs: atMs }), suggestedAtMs: z.null() }),
+  z.strictObject({ ...decisionBase, outcome: z.literal('declined'), plan: z.null(), suggestedAtMs: z.null() }),
+  z.strictObject({ ...decisionBase, outcome: z.literal('rescheduled'), plan: z.null(), suggestedAtMs: atMs }),
+]).refine((decision) => (!decision.invitation || decision.invitation.requestedAtMs <= decision.decidedAtMs)
+  && (decision.outcome !== 'accepted' || (decision.plan.notBeforeMs >= decision.decidedAtMs && decision.plan.expiresAtMs > decision.plan.notBeforeMs))
+  && (decision.outcome !== 'rescheduled' || decision.suggestedAtMs > decision.decidedAtMs), 'invalid-decision-time')
+const fact = { id: occurrenceId, templateId, atMs, text: note.shape.zh }
+const factIds = z.array(occurrenceId).max(32).refine((ids) => new Set(ids).size === ids.length)
+const selectedSouvenir = z.strictObject({ templateId: canonicalSouvenirSchema, name: short, appearance: note.shape.zh })
+export const worldVisitRecordSchema = z.strictObject({
+  schemaVersion: z.literal(1), decisionId: occurrenceId.nullable(), departedAtMs: atMs,
+  selection: z.strictObject({
+    ruleVersion: worldVersionSchema, seed: z.string().regex(/^[a-f0-9]{64}$/), visitIndex: z.number().int().positive(), daypart,
+    recent: z.array(z.strictObject({ visitIndex: z.number().int().positive(), detailIds: distinctIds, eventIds: distinctIds })).max(30),
+    detailCooldownFallback: z.boolean(), eventCooldownFallback: z.boolean(),
+  }),
+  plannedEvent: z.strictObject({ templateId, text: note.shape.zh, atMs, detailFactIds: factIds, souvenir: selectedSouvenir.nullable() }).nullable(),
+  details: z.array(z.strictObject(fact)).max(32).refine(unique),
+  events: z.array(z.strictObject({ ...fact, detailFactIds: factIds })).max(64).refine(unique),
+}).superRefine((visit, ctx) => {
+  const detailIds = new Set(visit.details.map((entry) => entry.id))
+  const facts = [...visit.details, ...visit.events]
+  if (facts.some((entry) => entry.id === entry.templateId || entry.atMs < visit.departedAtMs) || new Set(facts.map((entry) => entry.id)).size !== facts.length) ctx.addIssue({ code: 'custom', message: 'invalid-fact-identity-or-time' })
+  if ([...visit.events, ...(visit.plannedEvent ? [visit.plannedEvent] : [])].some((entry) => entry.detailFactIds.some((id) => !detailIds.has(id)))) ctx.addIssue({ code: 'custom', message: 'missing-detail-fact' })
+  if (visit.plannedEvent && visit.plannedEvent.atMs < visit.departedAtMs) ctx.addIssue({ code: 'custom', message: 'event-before-departure' })
+  const history = visit.selection.recent.map((entry) => entry.visitIndex)
+  if (history.some((index, i) => index >= visit.selection.visitIndex || (i > 0 && index <= history[i - 1]))) ctx.addIssue({ code: 'custom', message: 'invalid-selection-history' })
+})
+export const worldSouvenirInstanceSchema = selectedSouvenir.extend({ schemaVersion: z.literal(1), visitId: occurrenceId, eventId: occurrenceId, origin: note.shape.zh })
 const outingFields = {
   id: z.string().max(100), startsAtMs: atMs, returnsAtMs: atMs, acquiredAtMs: atMs,
   status: z.enum(['proposed', 'away', 'returned', 'cut_short', 'cancelled']), settledAtMs: atMs.nullable(), offline: z.boolean(),
+  visit: worldVisitRecordSchema.optional(),
 }
 const itemFields = {
   id: z.string().max(128), outingId: z.string().max(100), dayKey: z.iso.date(), acquiredAtMs: atMs, display: z.enum(['desk', 'drawer']),
+  instance: worldSouvenirInstanceSchema.optional(),
 }
+const validVisit = (outing: { status: string; startsAtMs: number; settledAtMs: number | null; visit?: z.infer<typeof worldVisitRecordSchema> }) => !outing.visit
+  || (['away', 'returned', 'cut_short'].includes(outing.status) && outing.visit.departedAtMs === outing.startsAtMs
+    && (outing.settledAtMs === null || [...outing.visit.details, ...outing.visit.events].every((fact) => fact.atMs <= outing.settledAtMs!)))
+const validInstance = (item: { outingId: string; kind: string; instance?: z.infer<typeof worldSouvenirInstanceSchema> }) => !item.instance
+  || (item.instance.visitId === item.outingId && item.instance.templateId === canonicalSouvenirId(item.kind))
 export const worldOutingRecordSchema = z.strictObject({
   ...outingFields, ...worldProvenanceSchema.shape, place: canonicalPlaceSchema, item: canonicalSouvenirSchema.nullable(),
-})
+}).refine(validVisit, 'visit-requires-departure')
 export const worldItemRecordSchema = z.strictObject({
   ...itemFields, ...worldProvenanceSchema.shape, place: canonicalPlaceSchema, kind: canonicalSouvenirSchema,
-})
+}).refine(validInstance, 'instance-owner-mismatch')
 export const worldOutingInputSchema = z.strictObject({
   ...outingFields, ...worldProvenanceSchema.partial().shape, place: worldPlaceIdSchema, item: worldSouvenirIdSchema.nullable(),
-})
+}).refine(validVisit, 'visit-requires-departure')
 export const worldItemInputSchema = z.strictObject({
   ...itemFields, ...worldProvenanceSchema.partial().shape, place: worldPlaceIdSchema, kind: worldSouvenirIdSchema,
-})
+}).refine(validInstance, 'instance-owner-mismatch')
 const lifeFields = {
   dayKey: z.iso.date(), userSchedule: z.enum(['auto', 'work', 'rest']), settledUntilMs: atMs,
   agenda: z.array(z.strictObject({ kind: z.enum(['read', 'write', 'walk']), atMs, state: z.enum(['planned', 'settled', 'skipped']) })).max(5),
+  decisions: z.array(worldVisitDecisionSchema).max(500).optional(),
 }
 export const worldLifeInputSchema = z.strictObject({
   ...lifeFields, locationId: z.union([z.literal('room'), worldPlaceIdSchema]),
