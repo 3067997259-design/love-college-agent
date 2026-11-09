@@ -1,0 +1,149 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-11-09",
+  "timezone": "Asia/Singapore",
+  "stage": "source-review-and-design",
+  "local": {
+    "branch": "codex/world-places",
+    "head": "3c4f183eebf7520fe2acd01002a0c43137df2988",
+    "referenceBranch": "codex/same-day-recontinue",
+    "referenceHead": "b843c5fed00ddad5c530dafa90a3cce687b5e58f",
+    "files": [
+      {
+        "path": "docs/research/world-image-workflow-proposal-20261109.md",
+        "sha256": "268c49ea03e19f3fa7c32038ea0ca1f1710a33b07c779a731d82781c637e440d",
+        "matchesUserReferenceWorktree": true
+      },
+      {
+        "path": "src/main/plugins/manifest.ts",
+        "sha256": "58c36c97bf413a57a61b7123f6ba0b62c2b278cd21424ec040293a3ff6915a2b",
+        "matchesUserReferenceWorktree": true
+      },
+      {
+        "path": "src/main/plugins/registry.ts",
+        "sha256": "930e174009d12344ed13fe1c5e46e8c4e7effcbb266b30917ea22432163aeb69",
+        "matchesUserReferenceWorktree": true
+      },
+      {
+        "path": "src/main/life/service.ts",
+        "sha256": "c8c8962650fb39f7409c1d7b5c7ec579315aff5ce81c46b9b0e551b964c6c069",
+        "matchesUserReferenceWorktree": true
+      },
+      {
+        "path": "src/main/life/tools.ts",
+        "sha256": "1f1251ecfef30393168ca979011433f0b0c2bf478b95cd69c5a31cbf08a0cd6a",
+        "matchesUserReferenceWorktree": true
+      },
+      {
+        "path": "src/main/life/reference.ts",
+        "sha256": "1d3608fa98f91a342fc27378380c6d1aeed6af0a9bcd38d6f70edde59d726f17",
+        "matchesUserReferenceWorktree": true
+      },
+      {
+        "path": "src/shared/state.ts",
+        "sha256": "619f09a069eff605d713f495eb0f4cb54e6b04160f878b40d893bc8df1edbb68",
+        "matchesUserReferenceWorktree": true
+      },
+      {
+        "path": "src/shared/extensions.ts",
+        "sha256": "3d37e62aefef2e4866d24bb72481fe500eea48141ee1bc7c790fc6e872c8cc71",
+        "matchesUserReferenceWorktree": false
+      },
+      {
+        "path": "src/main/dsh/execution.ts",
+        "sha256": "81b9ce86261e60e0d3a26bd9855e2b6381979770c3794231e792182fdd633cc0",
+        "matchesUserReferenceWorktree": false
+      },
+      {
+        "path": "src/main/index.ts",
+        "sha256": "d10c264b574cc8e20eb79727d66b66f32233f290eb984414dc745ab663b103d5",
+        "matchesUserReferenceWorktree": false
+      },
+      {
+        "path": "docs/recontinue.md",
+        "sha256": "f0731c4f6814dd4f62161a2ff8a0b16927efa42f92c6cefa3bbd3e64064cf3b3",
+        "matchesUserReferenceWorktree": false
+      },
+      {
+        "path": "docs/privacy-and-data.md",
+        "sha256": "a99938c5e9b29da9bb2f2eeaebe50423e50b17ab37f5243bbb9f76642b1c8eb8",
+        "matchesUserReferenceWorktree": true
+      }
+    ]
+  },
+  "upstream": [
+    {
+      "repository": "Pal-AI-Lab/Cortico",
+      "commit": "fd2cbcccac394a09d1dee2ce4eae710bd9f7458a",
+      "commitDate": "2026-11-09T05:09:14Z",
+      "reviewedPaths": [
+        "docs/world-compatibility.md",
+        "src/core/types.ts",
+        "src/world.ts",
+        "LICENSE"
+      ],
+      "method": "github-connector-file-read",
+      "licenseHeader": "MIT"
+    },
+    {
+      "repository": "Pal-AI-Lab/Coopanion",
+      "commit": "c1c170faaafe50852d3fee352e744d12b8687d6f",
+      "commitDate": "2026-11-09T05:14:10Z",
+      "reviewedPaths": [
+        "packages/cortico-world-desktop-pet/README.md",
+        "packages/cortico-world-desktop-pet/src/index.ts",
+        "packages/cortico-world-desktop-pet/src/world.ts",
+        "LICENSE"
+      ],
+      "method": "github-connector-file-read",
+      "licenseHeader": "AGPL-3.0-or-later with additional permission; not a combined-distribution assessment"
+    },
+    {
+      "package": "cortico-world-bloom",
+      "version": "0.3.2-dev.v8.5.1",
+      "url": "https://projectbloom.cn/downloads/cortico-world-bloom-0.3.2-dev.v8.5.1.tgz",
+      "archiveSha256": "ea22858d46273dc45c9c6468a391bae20101b1a279c5f3babb4bb4b17a44c3a8",
+      "originalAcquisitionDate": "2026-11-05",
+      "reviewDate": "2026-11-09",
+      "latestVersionVerified": false,
+      "method": "read-original-tar-members-without-execution",
+      "reviewedPaths": [
+        "package/package.json",
+        "package/src/index.ts",
+        "package/src/transport.ts"
+      ],
+      "declaredLicense": "MIT",
+      "corticoApi": 6
+    }
+  ],
+  "limitations": [
+    "Bloom homepage was inaccessible through the web tool; current service state and latest artifact were not established.",
+    "Source review is not an installation or runtime compatibility result.",
+    "No upstream code was installed or executed; no resident registration, messages, real model calls or image generation.",
+    "No existing Place Pack proposal or runtime implementation was changed."
+  ],
+  "proposals": [
+    "docs/research/plugin-world-runtime-proposal-20261109.md",
+    "docs/research/coopanion-world-bubble-integration-20261109.md"
+  ],
+  "validation": {
+    "status": "passed",
+    "scope": "documentation-only",
+    "localLinksChecked": 25,
+    "sourceFingerprintsChecked": 12,
+    "balancedFences": true,
+    "gitDiffCheckExitCode": 0,
+    "runtimeTestsRun": false,
+    "errors": [],
+    "documents": [
+      {
+        "path": "docs/research/plugin-world-runtime-proposal-20261109.md",
+        "sha256": "2259f1db210a46d048a5978deb57567cb221ae677b2bb7cd9b41a2b2105aac50"
+      },
+      {
+        "path": "docs/research/coopanion-world-bubble-integration-20261109.md",
+        "sha256": "52d3ee1516c8228456a65052872b61a49a6a0615938be2532cfe18eb261f10cd"
+      }
+    ]
+  }
+}

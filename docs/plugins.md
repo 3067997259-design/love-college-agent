@@ -6,6 +6,8 @@
 
 ## 校园助手
 
+后续方向见[扩展总图](research/extension-map-20261109.md)：Student Hub 保持独立程序，经通用接入点接入，**尚未实现**。细节参考 [Student Hub 深度集成方案](research/student-hub-deep-integration-plan-20261109.md)，其中的旧数据迁移暂不做。下文仍描述当前入口。
+
 当前推荐入口是 [campus-assistant](../plugin-packages/campus-assistant/README.md)，需要 LCA v0.1.10 及另行安装、配置和登录的 Student Hub 后端。插件不附带后端工程、Python、个人数据库、学校账号或登录状态。
 
 1. 从 [Release](https://github.com/3067997259-design/love-college-agent/releases/tag/v0.1.10) 获取校园助手包，或使用仓库中的 `plugin-packages/campus-assistant`。

@@ -2,6 +2,12 @@
 
 保留可复现的实验装置与反例，生产能力以实际集成和对应测试为准。以下历史结果没有在文档整理时重新运行。
 
+[扩展总图](extension-map-20261109.md)（2026-11-09，方向）：内核只管她，第三方代码在 DSH 里跑，LCA 用一份包清单和七个接入点接入扩展。Student Hub 走通用接入点，花语乡走现成的 DSH 原生包，主线不需要 Cortico 适配器。同日三份提案保留作细节参考，调整见正文第 6 节。只改了文档，没有改运行时代码。
+
+[Student Hub 深度集成方案](student-hub-deep-integration-plan-20261109.md)（2026-11-09，提案）：校园业务状态统一到可选插件后端，核心聊天、番茄、文件整理和角色生活独立运行。梳理功能替换、宿主生命周期、后端接口、历史确认 / 拒绝改期、导出身份、存档与可恢复迁移；只做源码评估和文档，未修改运行时代码或执行真实迁移。
+
+[可插拔扩展运行时](plugin-world-runtime-proposal-20261109.md)与[Coopanion／世界泡接入方案](coopanion-world-bubble-integration-20261109.md)（2026-11-09）：将统一 loader、可撤销资源作用域、Place Pack、Cortico 环境与桌宠表现分开设计，协调外部动作、重新继续、记忆资格和场景图来源。固定上游版本与本地来源指纹；本轮为设计与源码核对，尚未实现运行时或进行真实服务验证。
+
 [体验与灵魂升级：四份执行文档与实施记录](experience-polish-implementation-20261105.md)（2026-11-05）：分支 `codex/experience-polish`。人设卡按原卡内核重写并改掉 JSON 包装；世界泡开放自定义去向、把生活控制交还给她；日记去掉“主观日记”印章与密码外露并支持折页一晚；子代理改为左页底部手账分镜、不再自动拉远；门牌收成单开关、设置页收拢运维项。维护者审阅后又加了“关于你”、门牌确认与人设裁定（正文第 6 节）。类型、lint、单测、构建与相关 Electron 合成场景结果见正文；真实模型按本机 profile 配置做了有界花费与账本验收，范围与数字如实记录。四份执行文档见[总纲](experience-polish-master-plan-20261105.md)、[01](experience-polish-01-persona-and-prompt-20261105.md)、[02](experience-polish-02-world-and-diary-20261105.md)、[03](experience-polish-03-subagent-strip-20261105.md)、[04](experience-polish-04-ui-and-settings-20261105.md)。
 
 [候选 11：实际安装、升级通过并发布](../releases/1.2.0-continuity.11.md)（2026-11-04）：同一已验收安装器完成全新安装 34/34 项场景、包内与安装后原生探针、界面重启和历史检查，以及 1.1.0 非空升级／冷启动／旧存档恢复 5/5。隔离测试安装已卸载，未使用日用数据，未新增真实服务调用。GitHub 三项上传资产的大小与 SHA-256 核对一致后发布为实验预发布，正式最新版保留 v1.1.0；[安装证据](evidence/continuity-candidate11-installation-20261104.json)、[发布回执](evidence/continuity-candidate11-release-20261104.json)。第二台 Windows 与长期日用尚未验收。

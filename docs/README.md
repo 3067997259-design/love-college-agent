@@ -8,7 +8,10 @@
 | 安装、配置模型、完成第一次工作 | [开始使用](getting-started.md) |
 | 原文发给谁、数据保存与恢复 | [隐私与数据](privacy-and-data.md) |
 | 校园助手、MCP 与本地插件 | [插件与校园助手](plugins.md) |
+| 扩展总图：内核、DSH、Student Hub、世界泡与花语乡各放在哪（方向） | [扩展总图](research/extension-map-20261109.md) |
+| Student Hub 深度集成、可选插件与旧校园数据迁移（提案） | [集成方案](research/student-hub-deep-integration-plan-20261109.md) |
 | 插件是否值得迁入、怎么适配、哪些流程不能随插件改变 | [插件迁入评估规格](plugin-migration-spec.md)、[评审模板](templates/plugin-migration-review.md) |
+| 可插拔插件协议与世界泡生态接入（设计提案） | [通用扩展运行时](research/plugin-world-runtime-proposal-20261109.md)、[Coopanion 与世界泡](research/coopanion-world-bubble-integration-20261109.md) |
 | 从源码运行、实例隔离与打包 | [开发与打包](deployment.md) |
 | 进程、执行、上下文与持久化 | [技术方案](tech-design.md) |
 | 当天撤下对话、记忆失效与重新继续 | [从这里重新继续](recontinue.md) |
