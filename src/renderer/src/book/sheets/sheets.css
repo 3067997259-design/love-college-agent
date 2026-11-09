@@ -296,3 +296,7 @@ svg[data-drawing='true'] .sketch-motif { animation: sketch-fill 700ms 1600ms var
   svg[data-drawing='true'] .sketch-shape, svg[data-drawing='true'] .sketch-line { animation: none; stroke-dasharray: none; }
 }
 .showcase[data-status='making'] .sketch-motif { display: none; }
+.extension-event { margin: 0.7rem 0; padding: 0.5rem 0 0.7rem; border-bottom: 1px dashed var(--pencil); }
+.extension-event p { margin: 0.4rem 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.extension-event small { opacity: 0.7; }
+.extension-original { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 22rem; overflow: auto; font: inherit; }

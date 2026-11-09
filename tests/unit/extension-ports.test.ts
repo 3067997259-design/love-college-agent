@@ -1,0 +1,186 @@
+import { createHash, randomUUID } from 'node:crypto'
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createManualClock } from '../../src/main/clock'
+import { createExtensionPorts, type ExtensionCallContext, type ExtensionExtractionModel, type ExtensionPorts } from '../../src/main/extensions/ports'
+import { extensionTools } from '../../src/main/extensions/tools'
+import type { ExtensionHostRequest, ExtensionPortRequest } from '../../src/shared/extension-ports'
+import { extensionPortRequestSchema } from '../../src/shared/extension-ports'
+import type { ExtensionLease } from '../../src/shared/extension-contract'
+import { extensionDigest } from '../../dsh/lca-bridge/v2-files.js'
+import { createInputGate } from '../../dsh/lca-bridge/input-gate.js'
+
+const running: ExtensionPorts[] = []
+afterEach(() => { for (const service of running.splice(0)) service.close() })
+const microtasks = async () => { for (let i = 0; i < 12; i++) await Promise.resolve() }
+const sha = (value: string) => createHash('sha256').update(value).digest('hex')
+function setup(root = mkdtempSync(join(tmpdir(), 'lca-extension-ports-'))) {
+  const clock = createManualClock(1000), scope = { owner: { userId: 'u', characterId: 'c', profileId: 'p', dataRootId: 'd' }, projectId: null, worldId: null }
+  let quiet = true, blocked = false, live = true, route: 'isolated' | 'follow-main' = 'isolated'
+  let conversation = { sessionId: 'session', revision: 'initial', turnId: 'turn' }
+  const lease: ExtensionLease = { id: 'lease', bindingId: 'binding', instance: { pluginId: 'acme.fixture', instanceId: 'instance', generation: 1 }, scope, phase: 'active', capabilities: ['events.publish', 'originals.provide', 'service.read'], authorities: ['external-observation'], issuedAtMs: 0, expiresAtMs: 100_000 }
+  const auth: ExtensionCallContext = { lease, current: () => live }
+  const body = 'PRIVATE ORIGINAL: the meeting is on Friday.', source = { bindingId: 'binding', id: 'source', version: 1, sha256: sha(body) }
+  const event = { id: 'event', version: 1, dedupeKey: 'change:1', origin: 'change' as const, authority: 'external-observation' as const, worldId: null, title: '安排更新', summary: '有一项变化。', sources: [source], occurredAtMs: 1000, expiresAtMs: 20000, urgency: 'urgent' as const, batchKey: 'updates' }
+  const original = { id: 'original', source, title: '资料', mediaType: 'text/plain' as const, totalChars: body.length, expiresAtMs: 20000 }
+  const request = vi.fn(async (input: ExtensionHostRequest) => {
+    if (input.method !== 'originals.read') throw new Error('wrong method')
+    const grant = input.payload.grant, text = body.slice(0, grant.maxChars)
+    return { kind: 'original' as const, chunk: { grantId: grant.id, source, start: 0, end: text.length, totalChars: body.length, text, sha256: sha(text), truncated: text.length < body.length } }
+  })
+  const extract = vi.fn<ExtensionExtractionModel['extract']>(async () => ({ summary: '会议安排在周五。', facts: ['周五'] }))
+  const model = { extract }
+  const deliver = vi.fn(async (input: { id: string; text: string; valid(): boolean }) => input.valid()), cancelDelivery = vi.fn(), retireSources = vi.fn()
+  const service = createExtensionPorts({ dataDir: root, clock, scope: () => scope, conversation: () => conversation, quiet: () => quiet, blocked: () => blocked, deliveryBusy: () => false,
+    changed: vi.fn(), safeText: value => value, request, privacy: () => ({ route, model }), deliver, cancelDelivery, retireSources })
+  running.push(service)
+  const input = (method: ExtensionPortRequest['method'], payload: unknown, operationId: string = randomUUID()) => extensionPortRequestSchema.parse({ protocolVersion: 1, instance: lease.instance, bindingId: lease.bindingId,
+    capabilityLease: lease.id, operationId, requestHash: extensionDigest({ protocolVersion: 1, pluginId: lease.instance.pluginId, bindingId: lease.bindingId, method, conversation: null, payload }), conversation: null, method, payload })
+  const publish = (method: ExtensionPortRequest['method'], payload: unknown, operationId?: string) => service.publish(input(method, payload, operationId), auth)
+  return { root, service, clock, auth, source, event, original, body, request, extract, deliver, cancelDelivery, retireSources, input, publish,
+    setQuiet: (value: boolean) => { quiet = value }, setBlocked: (value: boolean) => { blocked = value }, setLive: (value: boolean) => { live = value }, setRoute: (value: typeof route) => { route = value },
+    getConversation: () => conversation, cut: () => { service.retireConversation(); conversation = { ...conversation, revision: 'cut' } },
+  }
+}
+
+describe('durable extension events', () => {
+  it('deduplicates per binding, refuses changed hashes and authority escalation, and atomically replays receipts', async () => {
+    const f = setup(), first = await f.publish('events.publish', f.event, 'op1')
+    expect(first.ok).toBe(true)
+    expect(await f.publish('events.publish', f.event, 'op1')).toEqual(first)
+    expect(await f.publish('events.publish', { ...f.event, summary: 'different' }, 'op1')).toEqual({ ok: false, error: 'idempotency-conflict' })
+    expect(await f.publish('events.publish', { ...f.event, id: 'other' })).toEqual({ ok: false, error: 'idempotency-conflict' })
+    expect(await f.publish('events.publish', { ...f.event, authority: 'local-rule' })).toEqual({ ok: false, error: 'permission-denied' })
+    const next = { ...f.event, version: 2, dedupeKey: 'change:2' }; expect((await f.publish('events.publish', next)).ok).toBe(true)
+    expect(await f.publish('events.publish', { ...next, id: 'different-event', dedupeKey: 'change:1' })).toEqual({ ok: false, error: 'idempotency-conflict' })
+    const restored = setup(f.root); restored.auth.lease.instance.generation = 2
+    expect(await restored.publish('operations.get', { operationId: 'op1' })).toEqual(first)
+    expect(restored.service.view().events).toHaveLength(1)
+    expect(restored.service.view('book:2').events[0].viewToken).toBeNull()
+  })
+  it('holds urgent events during quiet time, batches once and waits for successful input acknowledgement', async () => {
+    const f = setup(); await f.publish('events.publish', f.event)
+    await f.publish('events.publish', { ...f.event, id: 'event2', dedupeKey: 'change:2' })
+    f.clock.advanceBy(1000); await microtasks(); expect(f.deliver).not.toHaveBeenCalled()
+    expect(f.service.view().events[0].modelStatus).toBe('deferred')
+    f.setQuiet(false); f.clock.advanceBy(1000); await microtasks()
+    expect(f.deliver).toHaveBeenCalledTimes(1)
+    const message = f.deliver.mock.calls[0][0]; expect(JSON.parse(message.text).events).toHaveLength(2)
+    expect(f.service.view().events[0].modelStatus).toBe('outcome_unknown')
+    f.service.succeeded([message.id]); expect(f.service.view().events.every(entry => entry.modelStatus === 'input-succeeded')).toBe(true)
+    expect(f.service.records().filter(row => row.type === 'delivery' && row.receipt.status === 'input-succeeded')).toHaveLength(2)
+    const restored = setup(f.root); restored.setQuiet(false); await restored.publish('events.publish', f.event)
+    restored.clock.advanceBy(1000); await microtasks(); expect(restored.deliver).not.toHaveBeenCalled()
+  })
+  it('expires before restart delivery, never catches up expired events or replays uncertain input', async () => {
+    const f = setup(); f.setQuiet(false); await f.publish('events.publish', f.event)
+    f.clock.advanceBy(1000); await microtasks(); expect(f.deliver).toHaveBeenCalledTimes(1)
+    await f.publish('events.publish', { ...f.event, id: 'new-event', dedupeKey: 'new', batchKey: 'new' })
+    f.clock.advanceBy(1000); await microtasks(); expect(f.deliver).toHaveBeenCalledTimes(2)
+    expect(f.service.view().events.find(row => row.event.id === 'event')?.modelStatus).toBe('outcome_unknown')
+    const restored = setup(f.root); restored.setQuiet(false); await restored.publish('events.publish', f.event)
+    restored.clock.advanceBy(1000); await microtasks(); expect(restored.deliver).not.toHaveBeenCalled()
+    const expired = setup(); await expired.publish('events.publish', { ...expired.event, expiresAtMs: 1500 })
+    expired.clock.advanceBy(1000); await microtasks(); expect(expired.service.view().events[0].modelStatus).toBe('expired')
+    expired.setQuiet(false); expired.clock.advanceBy(1000); await microtasks(); expect(expired.deliver).not.toHaveBeenCalled()
+  })
+  it('requires the exact current book client to record presentation, never broadcasts usable tokens', async () => {
+    const f = setup(); await f.publish('events.publish', f.event)
+    expect(f.service.view().events[0].viewToken).toBeNull()
+    const token = f.service.view('book:1').events[0].viewToken!
+    expect(f.service.presented(token, 'book:2')).toBe('not-presented')
+    expect(f.service.view().events[0].bookStatus).toBe('queued')
+    expect(f.service.presented(token, 'book:1')).toBeUndefined()
+    expect(f.service.view().events[0].bookStatus).toBe('presented')
+    f.cut(); expect(f.service.presented(token, 'book:1')).toBe('not-presented')
+  })
+  it('does not apply an old delivery acknowledgement to a newer event version', async () => {
+    const f = setup(); f.setQuiet(false); await f.publish('events.publish', f.event)
+    f.clock.advanceBy(1000); await microtasks(); const first = f.deliver.mock.calls[0][0]
+    await f.publish('events.publish', { ...f.event, version: 2, dedupeKey: 'change:2' })
+    expect(first.valid()).toBe(false); f.service.succeeded([first.id])
+    expect(f.service.view().events[0]).toMatchObject({ event: { version: 2 }, modelStatus: 'queued' })
+    f.clock.advanceBy(1000); await microtasks(); expect(f.deliver).toHaveBeenCalledTimes(2)
+  })
+  it('preserves a torn log and disables ports without preventing application startup', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'lca-extension-ports-')); mkdirSync(join(root, 'extension-ports'))
+    const path = join(root, 'extension-ports/events.jsonl'); writeFileSync(path, '{torn')
+    const f = setup(root)
+    expect(await f.publish('events.publish', f.event)).toEqual({ ok: false, error: 'unavailable' })
+    expect(f.service.view().events).toEqual([]); f.service.close(); expect(readFileSync(path, 'utf8')).toBe('{torn')
+  })
+  it('stops reads and writes after the live log changes unexpectedly', async () => {
+    const f = setup(); await f.publish('originals.offer', f.original)
+    appendFileSync(join(f.root, 'extension-ports/events.jsonl'), '{torn')
+    expect(await f.publish('events.publish', f.event)).toEqual({ ok: false, error: 'unavailable' })
+    expect(f.service.view('book:1').originals[0].available).toBe(false)
+    expect(f.retireSources).toHaveBeenCalled(); expect(readFileSync(join(f.root, 'extension-ports/events.jsonl'), 'utf8')).toContain('{torn')
+  })
+})
+
+describe('private originals and input eligibility', () => {
+  it('keeps user view out of model input, normal snapshots, tool receipts and the durable log', async () => {
+    const f = setup(); await f.publish('originals.offer', f.original)
+    const token = f.service.view('book:1').originals[0].viewToken!
+    expect(await f.service.readUser(token, 'book:2')).toEqual({ ok: false, error: 'permission-denied' })
+    expect(await f.service.readUser(token, 'book:1')).toEqual({ ok: true, title: '资料', text: f.body, truncated: false })
+    expect(f.extract).not.toHaveBeenCalled(); expect(f.service.records().some(row => row.type === 'original-input')).toBe(false)
+    expect(JSON.stringify(f.service.view())).not.toContain(f.body)
+    expect(readFileSync(join(f.root, 'extension-ports/events.jsonl'), 'utf8')).not.toContain(f.body)
+    const tool = extensionTools(f.service, f.getConversation)[1]
+    const fakeContext = { turnId: 'turn', clock: f.clock, signal: new AbortController().signal, store: {} as never }
+    expect((await tool.run({ bindingId: 'binding', originalId: 'original' }, fakeContext)).ok).toBe(false)
+    const result = await tool.run({ bindingId: 'binding', originalId: 'original' }, { ...fakeContext, userMessageIds: ['authored-user-message'] })
+    expect(result.ok).toBe(true); expect(JSON.stringify(result)).not.toContain(f.body); expect(result.original).toBeUndefined()
+    expect(f.service.records().find(row => row.type === 'original-input')).toMatchObject({ route: 'isolated', memoryEligible: false })
+    expect(f.request.mock.calls[0][0]).toMatchObject({ method: 'originals.read', payload: { grant: { route: 'user', conversation: null, sourceLeaseId: null } } })
+  })
+  it('does not fall back on isolated failure and admits a fresh main read only under the new route', async () => {
+    const f = setup(); await f.publish('originals.offer', f.original)
+    f.extract.mockRejectedValueOnce(new Error('private failure must not be surfaced'))
+    expect(await f.service.extract('binding', 'original', f.getConversation(), new AbortController().signal)).toEqual({ ok: false, error: 'privacy-unavailable' })
+    expect(f.extract).toHaveBeenCalledTimes(1); expect(f.service.records().some(row => row.type === 'original-input')).toBe(false)
+    f.setRoute('follow-main')
+    expect((await f.service.extract('binding', 'original', f.getConversation(), new AbortController().signal)).ok).toBe(true)
+    expect(f.service.records().filter(row => row.type === 'original-input')).toMatchObject([{ route: 'follow-main', memoryEligible: false }])
+  })
+  it.each(['retire', 'generation', 'revision', 'privacy', 'version'] as const)('discards late extraction after %s changes without renewing source eligibility', async reason => {
+    const f = setup(); await f.publish('originals.offer', f.original)
+    let finish!: (value: unknown) => void
+    f.extract.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+    const pending = f.service.extract('binding', 'original', f.getConversation(), new AbortController().signal)
+    await microtasks()
+    if (reason === 'retire') await f.publish('originals.retire', { sources: [f.source] })
+    if (reason === 'generation') { f.setLive(false); f.service.lifecycle([]) }
+    if (reason === 'revision') f.cut()
+    if (reason === 'privacy') f.setRoute('follow-main')
+    if (reason === 'version') await f.publish('originals.offer', { ...f.original, source: { ...f.source, version: 2 } })
+    finish({ summary: 'late', facts: [] })
+    expect((await pending).ok).toBe(false)
+    expect(f.service.records().some(row => row.type === 'original-input')).toBe(false)
+  })
+  it('rejects tampered chunks, retired handles and a different source hash for a retired version', async () => {
+    const f = setup(); await f.publish('originals.offer', f.original)
+    const originalRequest = f.request.getMockImplementation()!
+    f.request.mockImplementationOnce(async input => { const reply = await originalRequest(input); reply.chunk.text = 'x'.repeat(reply.chunk.text.length); return reply })
+    expect((await f.service.extract('binding', 'original', f.getConversation(), new AbortController().signal)).ok).toBe(false)
+    expect(f.extract).not.toHaveBeenCalled()
+    expect(await f.publish('originals.offer', { ...f.original, id: 'alias', source: { ...f.source, sha256: 'a'.repeat(64) } })).toEqual({ ok: false, error: 'integrity-mismatch' })
+    await f.publish('originals.retire', { sources: [f.source] })
+    expect(f.service.view('book:1').originals[0]).toMatchObject({ available: false, viewToken: null })
+    expect(await f.publish('originals.offer', { ...f.original, source: { ...f.source, sha256: 'a'.repeat(64) } })).toEqual({ ok: false, error: 'source-retired' })
+  })
+})
+
+it('admits only exact main-issued input or separately authenticated family messages through direct DSH inputs', () => {
+  const gate = createInputGate(), message = { id: 'message', content: [{ type: 'text', text: 'hello' }], source: { kind: 'user' } }
+  expect(gate.accepts('root', [message], () => false)).toBe(false)
+  gate.authorize('root', message)
+  expect(gate.accepts('other', [message], () => false)).toBe(false)
+  expect(gate.accepts('root', [{ ...message, source: { kind: 'lca-event' } }], () => false)).toBe(false)
+  expect(gate.accepts('root', [structuredClone(message)], () => false)).toBe(true)
+  expect(gate.accepts('root', [message], () => false)).toBe(false)
+  gate.authorize('root', message); gate.clear('root'); expect(gate.accepts('root', [message], () => false)).toBe(false)
+})

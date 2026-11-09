@@ -27,6 +27,7 @@ import type { ExtensionPortReply, ExtensionPortRequest } from '../../shared/exte
 import { extensionRuntimeControlSchema, extensionRuntimeReplySchema } from '../../shared/extension-runtime'
 import type { ExtensionRuntimeBinding } from '../../shared/extension-runtime'
 import { extensionDigest } from '../../../dsh/lca-bridge/v2-files.js'
+import type { ExtensionCallContext } from '../extensions/ports'
 
 /**
  * DSH host launcher (spike). Runs the forked DSH runtime as an Electron-Node child with LCA's `lca`
@@ -59,7 +60,7 @@ export interface DshHostOptions {
   /** Main-selected owner, independent of a model, plugin or renderer claim. */
   extensionOwner?: { userId: string; characterId: string }
   onExtensionChanged?(states: ExtensionLifecycle[]): void
-  onExtensionCall?(request: ExtensionPortRequest): Promise<ExtensionPortReply>
+  onExtensionCall?(request: ExtensionPortRequest, context: ExtensionCallContext): Promise<ExtensionPortReply>
   persona: string; suffix?: string; tools: readonly DshTool[]
   onEvent(event: DshEvent): void
   /** Before each model step of her family: may it run (resource ledger)? */
@@ -190,7 +191,7 @@ export function startDshHost(options: DshHostOptions) {
       const required: Record<ExtensionPortRequest['method'], ExtensionCapability> = { 'events.publish': 'events.publish', 'originals.offer': 'originals.provide', 'originals.retire': 'originals.provide', 'decisions.publish': 'decisions.publish', 'decisions.withdraw': 'decisions.publish', 'schedules.publish': 'schedules.publish', 'operations.get': 'service.read' }
       if (!binding.lease.capabilities.includes(required[input.method]) || !options.onExtensionCall) { answer({ ok: false, error: 'unsupported-capability' }); return }
       if (input.requestHash !== extensionDigest({ protocolVersion: 1, pluginId: input.instance.pluginId, bindingId: input.bindingId, method: input.method, conversation: input.conversation, payload: input.payload })) { answer({ ok: false, error: 'integrity-mismatch' }); return }
-      void options.onExtensionCall(input).then((value) => {
+      void options.onExtensionCall(input, { lease: structuredClone(binding.lease), current: () => current() === binding }).then((value) => {
         if (!current()) { answer({ ok: false, error: 'stale-generation' }); return }
         const reply = extensionPortReplySchema.safeParse(value); answer(reply.success ? reply.data : { ok: false, error: 'invalid' })
       }, () => answer({ ok: false, error: current() ? 'internal' : 'stale-generation' }))
@@ -291,7 +292,8 @@ export function startDshHost(options: DshHostOptions) {
         const result = extensionRuntimeReplySchema.parse((prepared.value as DshExtensionReply).bridge)
         if (result.error || !result.handshake) throw new Error('EXTENSION_PREPARE_FAILED')
         const supported = initial.manifest.capabilities.required.concat(initial.manifest.capabilities.optional).filter((capability) => IMPLEMENTED_EXTENSION_CAPABILITIES.includes(capability) && result.handshake!.supportedCapabilities.includes(capability))
-        const binding: ExtensionRuntimeBinding = { ...initial, lease: { ...initial.lease, id: randomUUID(), phase: 'active', capabilities: supported } }
+        const binding: ExtensionRuntimeBinding = { ...initial, lease: { ...initial.lease, id: randomUUID(), phase: 'active', capabilities: supported,
+          authorities: supported.includes('events.publish') ? ['external-observation'] : [] } }
         // The active state event still gates admission while Cordis publishes contributions.
         extensionGrants.set(binding.instance.instanceId, binding)
         const activated = await request({ t: 'extensions', input: { action: 'bridge', input: { action: 'activate', binding } } }, Math.max(1, Math.min(5000, deadline - options.clock.nowMs())))
@@ -374,8 +376,16 @@ export function startDshHost(options: DshHostOptions) {
           if (!grant || grant.lease.id !== control.request.capabilityLease || grant.instance.generation !== control.request.instance.generation
             || grant.instance.pluginId !== control.request.instance.pluginId || grant.lease.bindingId !== control.request.bindingId || grant.lease.expiresAtMs <= options.clock.nowMs()
             || !extensionStates.get(grant.instance.instanceId)?.admitsCalls) return { items: [], bridge: { states: [...extensionStates.values()], handshake: null, reply: null, error: 'lease-revoked' } }
-          // Incoming domain requests are enabled by EX04/EX05, together with their grant checks.
-          return { items: [], bridge: { states: [...extensionStates.values()], handshake: null, reply: null, error: 'unsupported-capability' } }
+          const input = control.request
+          if (input.method !== 'originals.read' || !grant.lease.capabilities.includes('originals.provide')) return { items: [], bridge: { states: [...extensionStates.values()], handshake: null, reply: null, error: 'unsupported-capability' } }
+          const original = input.payload.grant
+          const digest = extensionDigest({ protocolVersion: 1, pluginId: input.instance.pluginId, bindingId: input.bindingId, method: input.method, conversation: input.conversation,
+            payload: { source: original.original.source, purpose: original.purpose, route: original.route, start: input.payload.start, maxChars: original.maxChars } })
+          // Source expiry uses the application Clock in the owning ports service, not this process watchdog clock.
+          if (extensionDigest(original.scope) !== extensionDigest(grant.lease.scope) || digest !== input.requestHash) return { items: [], bridge: { states: [...extensionStates.values()], handshake: null, reply: null, error: 'permission-denied' } }
+          const answer = await request({ t: 'extensions', input: { action: 'bridge', input: control } }, 10_000)
+          if (extensionGrants.get(grant.instance.instanceId) !== grant || !extensionStates.get(grant.instance.instanceId)?.admitsCalls || grant.lease.expiresAtMs <= options.clock.nowMs()) return { items: [], bridge: { states: [...extensionStates.values()], handshake: null, reply: null, error: 'lease-revoked' } }
+          return { items: [], bridge: extensionRuntimeReplySchema.parse((answer.value as DshExtensionReply).bridge) }
         }
       }
       const answer = await request({ t: 'extensions', input }, input.action === 'bridge' ? 10_000 : ['list', 'skills', 'skill-inspect', 'cancel', 'reconcile'].includes(input.action) ? 30_000 : 660_000)

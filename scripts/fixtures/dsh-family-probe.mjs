@@ -39,7 +39,7 @@ export function apply(ctx) {
     let originalStillInLog = false
     for (let seq = 0; seq < session.seq; seq++) if (/FAMILY_(RAW|RELAY|SETTLED)_SOURCE/.test(JSON.stringify(session.eventAt(seq)))) originalStillInLog = true
     send({ event: 'original-log', id: String(payload.agent.id), originalStillInLog })
-    send({ event: 'step', id: String(payload.agent.id), parent: payload.agent.session.header.parentSession ?? null, turn: payload.turn, step: payload.step, ...policy(payload.agent.session) })
+    send({ event: 'step', id: String(payload.agent.id), parent: payload.agent.session.header.parentSession ?? null, turn: payload.turn, step: payload.step, inputs: payload.messages, ...policy(payload.agent.session) })
     try { return await next() }
     catch (error) { send({ event: 'pre-step-error', id: String(payload.agent.id), error: String(error), stack: error.stack }); throw error }
   })

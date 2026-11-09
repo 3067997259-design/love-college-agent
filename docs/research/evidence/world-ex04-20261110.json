@@ -1,0 +1,308 @@
+{
+  "batch": "EX04",
+  "date": "2026-11-10",
+  "status": "accepted-by-execution-model-self-review",
+  "base": "f0fce326dbdc0ede19d8b12e9b862d5c600e9a84",
+  "runtime": "0.2.2-rc.1",
+  "sourceHashes": [
+    {
+      "path": "dsh/lca-bridge/family.js",
+      "sha256": "46b7bacc55c50d8e7beb957651a02a7d137aba2c567878a083f538d23310cb24"
+    },
+    {
+      "path": "dsh/lca-bridge/index.js",
+      "sha256": "391d7f5637be8fc95ac1e218edaa89a35f24555d597a61233438bbcbde7d46f7"
+    },
+    {
+      "path": "dsh/lca-bridge/input-gate.d.ts",
+      "sha256": "80c762946bf5d293be0d4d5e3917c096ec0d289c7ed9288cf10e8034abb5a8ae"
+    },
+    {
+      "path": "dsh/lca-bridge/input-gate.js",
+      "sha256": "eb5c1ea616dad7b42d1a26d552a59e6b5ae377bcac1e6cf5bf1a4a44ed32428d"
+    },
+    {
+      "path": "dsh/lca-bridge/provenance.js",
+      "sha256": "9b3587ba5d4bb4f3d6a8c02770772d7857ce2e77148e8a5c72064c51a177bec9"
+    },
+    {
+      "path": "dsh/lca-bridge/v2-service.js",
+      "sha256": "952a075bc5885ef250d4a463a010a0767838b98dd54e505025ae9125311a9536"
+    },
+    {
+      "path": "package.json",
+      "sha256": "32bc310f5dc392d909772bb639ad39f38ba54f65408c8b244cff2403233e6408"
+    },
+    {
+      "path": "scripts/extension-ports-check.mjs",
+      "sha256": "f43398f54848547388d5ba2811715cc1d09076d2d3c3aa8d03d5909dded21139"
+    },
+    {
+      "path": "scripts/fixtures/dsh-family-probe.mjs",
+      "sha256": "928262046242be03ab86180e56d7c6110bad85b7cd34abeacb311e5fa3d0ba03"
+    },
+    {
+      "path": "scripts/fixtures/extension-ports-package.mjs",
+      "sha256": "7b74f2fa7281c3513abf62e6d1700c7d0af88457ecd3a7189fc28160a6b688a2"
+    },
+    {
+      "path": "scripts/fixtures/extension-ports-probe.ts",
+      "sha256": "6a397defb156a596bca07e2323b9148d84502a6deb906a7d598d64773caa0ebe"
+    },
+    {
+      "path": "scripts/smoke-extension-ports.mjs",
+      "sha256": "41fb567b80e653f9168d942fe0769db84213aa69cfc9c7aed50d37d0e0dcfd85"
+    },
+    {
+      "path": "src/main/bridge/controller.ts",
+      "sha256": "7862f61bbe8bb934ab727756186e0c6d8dbf81fa95f5d543a063fb2e5c4d1dae"
+    },
+    {
+      "path": "src/main/bridge/ipc.ts",
+      "sha256": "afde2f996bb93939fbb136b839d105155b6d66972e58097a9b311ceca2a72ca5"
+    },
+    {
+      "path": "src/main/bridge/v12-commands.ts",
+      "sha256": "c16f37af1029c3b78d1632e343b4b0b3e8ccf82306c1366692d8434d6509249f"
+    },
+    {
+      "path": "src/main/dsh/execution.ts",
+      "sha256": "57957d330e8c7c684d9cfa55bc91efbbc44eeab0876beffa4a4f21773d7c1a65"
+    },
+    {
+      "path": "src/main/dsh/extension-package.ts",
+      "sha256": "4981cfab77fd343e10672ec45d7b821cfdcd83e2811eda5ca6b8fedd54bf75ec"
+    },
+    {
+      "path": "src/main/dsh/host.ts",
+      "sha256": "17b658370364061192036f1fba9bc0bf9badfdb023b522707e9cbff374ff8ee8"
+    },
+    {
+      "path": "src/main/extensions/ledger.ts",
+      "sha256": "82f131af4baa5a34091ed704218688632b8836d87b4ffc8a99d5e8a9419dc04a"
+    },
+    {
+      "path": "src/main/extensions/ports.ts",
+      "sha256": "1cb41aa1f1435c44fd328a4e929d6bdcc9eb96a7642fc93cfae8466d4cb9b4c6"
+    },
+    {
+      "path": "src/main/extensions/tools.ts",
+      "sha256": "d6bcd1569a2e69ff86c0069b376dfd89559b050bc54ecaea5ee8bcc6db41c528"
+    },
+    {
+      "path": "src/main/index.ts",
+      "sha256": "25404ba9bda165b6e58861b1c88982acc0109799228466fafaf01bdf531f493f"
+    },
+    {
+      "path": "src/main/model/task-ports.ts",
+      "sha256": "30f1a1b804e65e80da9cfed622fc7eecda5cb1faafe75e5a8d9e988ac70503c9"
+    },
+    {
+      "path": "src/preload/index.ts",
+      "sha256": "36823d7c746c71f9292b1c890378e6badedbe76f6e0d71f01641f2fe206a41b9"
+    },
+    {
+      "path": "src/renderer/src/book/sheets/ExtensionUpdates.tsx",
+      "sha256": "8d40813e3a94b666304ecfdc6cbf67375162cd46d76b78019d47669dd5989ef8"
+    },
+    {
+      "path": "src/renderer/src/book/sheets/ScheduleSheet.tsx",
+      "sha256": "626118a3011c36bfb48e9901ff64e46b1d2576c4ee508a899a2410a06d36d46f"
+    },
+    {
+      "path": "src/renderer/src/book/sheets/sheets.css",
+      "sha256": "4c50517b842e50e71bd7a06d83b475f8554fff192000d464e14bd932d62ea4fc"
+    },
+    {
+      "path": "tests/unit/dsh-provenance.test.ts",
+      "sha256": "cb152f91ef63df8e05f5b029f3a3c26a7b01d569e51698f0c7b2069b568143cf"
+    },
+    {
+      "path": "tests/unit/extension-catalog.test.ts",
+      "sha256": "5fdfef638930a6870d331ee39cb94f31a1399d1657ccdf501174c13418641ce9"
+    },
+    {
+      "path": "tests/unit/extension-package.test.ts",
+      "sha256": "ce746261214e81150fa8de30641623faba07d77585e845c311dc451af6662f93"
+    },
+    {
+      "path": "tests/unit/extension-ports-ipc.test.ts",
+      "sha256": "512468aa6b93a54b1d5fd9b696326d2efca631550a6afc75d708f1e562eee1e6"
+    },
+    {
+      "path": "tests/unit/extension-ports.test.ts",
+      "sha256": "7b097b69b7c5209c5ae3e356653e85a2a10aed805c2273f8d4b0926a8433cd7a"
+    }
+  ],
+  "checks": {
+    "typecheck": "passed",
+    "lint": "passed-full-and-final-delta",
+    "unitFiles": 13,
+    "unitTests": 140,
+    "finalQueueTests": 16,
+    "runtime": [
+      "two-generic-packages-active-in-real-cordis",
+      "urgent-events-durable-and-deferred-in-quiet",
+      "lights-out-keeps-urgent-events-deferred-after-quiet-mode-ends",
+      "both-packages-delivered-through-production-dsh-and-success-receipts",
+      "private-original-user-read-never-enters-snapshot-or-model",
+      "explicit-user-read-in-quiet-still-uses-private-model-through-actual-tool",
+      "privacy-failure-stops-without-main-fallback",
+      "fresh-read-uses-current-main-route-without-reusing-private-lease",
+      "third-party-followup-steer-and-inject-cannot-bypass-admission",
+      "retirement-removes-handles-and-raw-never-enters-main-journals",
+      "restart-with-new-generation-does-not-replay-delivery-or-original-grants"
+    ],
+    "book": [
+      "two-packages-installed-and-active-through-book",
+      "queued-events-are-not-presented-while-another-sheet-is-open",
+      "visible-book-cards-acknowledge-presentation-and-label-historical-snapshot",
+      "user-opens-original-without-model-input-or-snapshot-leak",
+      "retired-source-removes-visible-original-and-read-action"
+    ],
+    "family": [
+      {
+        "name": "spawn",
+        "ok": true,
+        "modelRequests": 18
+      },
+      {
+        "name": "fork",
+        "ok": true,
+        "modelRequests": 18
+      },
+      {
+        "name": "team",
+        "ok": true,
+        "modelRequests": 20
+      },
+      {
+        "name": "spawn-revoke",
+        "ok": true,
+        "modelRequests": 17
+      },
+      {
+        "name": "spawn-decline",
+        "ok": true,
+        "modelRequests": 18
+      },
+      {
+        "name": "spawn-idle",
+        "ok": true,
+        "modelRequests": 18
+      },
+      {
+        "name": "spawn-late",
+        "ok": true,
+        "modelRequests": 19
+      },
+      {
+        "name": "spawn-summary",
+        "ok": true,
+        "modelRequests": 18
+      },
+      {
+        "name": "spawn-cross",
+        "ok": true,
+        "modelRequests": 19
+      },
+      {
+        "name": "spawn-trust",
+        "ok": true,
+        "modelRequests": 19
+      },
+      {
+        "name": "spawn-trust-decline",
+        "ok": true,
+        "modelRequests": 19
+      },
+      {
+        "name": "fork-seeded",
+        "ok": true,
+        "modelRequests": 15
+      },
+      {
+        "name": "spawn-nested",
+        "ok": true,
+        "modelRequests": 33
+      },
+      {
+        "name": "spawn-corrupt",
+        "ok": true,
+        "modelRequests": 14
+      },
+      {
+        "name": "spawn-manager",
+        "ok": true,
+        "modelRequests": 20
+      }
+    ],
+    "core": [
+      {
+        "name": "reference",
+        "ok": true,
+        "modelRequests": 2
+      },
+      {
+        "name": "allowance",
+        "ok": true,
+        "modelRequests": 0
+      },
+      {
+        "name": "recontinue",
+        "ok": true,
+        "modelRequests": 3
+      },
+      {
+        "name": "handoff",
+        "ok": true,
+        "modelRequests": 4
+      },
+      {
+        "name": "state-foreground",
+        "ok": true,
+        "modelRequests": 2
+      }
+    ],
+    "finalLocalModelRequests": {
+      "runtime": 11,
+      "family": 285,
+      "core": 11
+    },
+    "realModelRequests": 0,
+    "realExternalServiceRequests": 0
+  },
+  "artifacts": {
+    "logs": "test-results/world-goals/EX04",
+    "runtime": "D:/.lca-cache/tmp/lca-extension-ports-runtime-DwQPos",
+    "book": "test-results/extension-ports-ui-61fb1acc-a678-47f1-996b-41bf147ef68c",
+    "family": "D:/.lca-cache/tmp/lca-family-probe-LFkqSd",
+    "core": "test-results/world-goals/EX04/core-final.txt"
+  },
+  "receiptHashes": [
+    {
+      "path": "D:\\.lca-cache\\tmp\\lca-extension-ports-runtime-DwQPos\\evidence.json",
+      "sha256": "d1cfe76315fee2d27d8094cdc52ac15baf2deaf98c333a43b041fe0fd403e53a"
+    },
+    {
+      "path": "test-results\\extension-ports-ui-61fb1acc-a678-47f1-996b-41bf147ef68c\\evidence.json",
+      "sha256": "76f89a871f9b282431fe0e0597bb1fb1442d0bf3ac1af99a10e5b53683c57da1"
+    },
+    {
+      "path": "D:\\.lca-cache\\tmp\\lca-family-probe-LFkqSd\\report.json",
+      "sha256": "168b1f573c16abcf2362e1412901f679ed492d4a77c25a5c16a74c3d72725227"
+    },
+    {
+      "path": "test-results/world-goals/EX04/core-final.txt",
+      "sha256": "ce9b00cedee168b327c9e1b260800d1d969c0c71f3a91f3660398a3fb4838841"
+    }
+  ],
+  "limitations": [
+    "trusted shared DSH process, no hostile-JavaScript sandbox",
+    "24,000 UTF-16-unit prefix per read; source chunk hash is not full wire-request hash",
+    "32 MiB append-only ledger fails closed without deleting facts",
+    "same-data-root restart only; separate extension ledger not yet included in private-save allowlist",
+    "synthetic services and source Electron only; no real provider, installer, second-machine, release or longitudinal acceptance"
+  ],
+  "independentReview": null
+}

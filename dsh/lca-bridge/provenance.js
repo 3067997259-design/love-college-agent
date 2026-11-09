@@ -138,6 +138,12 @@ export function createSourceMailbox(file) {
       if (recipient && Object.hasOwn(barriers, recipient) && found.some((row) => (row.sequence ?? 0) <= barriers[recipient])) return null
       return { authorizationId: scope.authorizationId, sources: unique(['member', ...found.flatMap((row) => row.sources)]) }
     },
+    recognizes(sender, kind, body, scope) {
+      // Transport provenance survives source retirement. A late, authentic family delivery is
+      // replaced by prepare() before model input; it must not reject an accompanying new input.
+      const found = records.filter((row) => row.key === key(sender, kind, body))
+      return found.length > 0 && found.every((row) => row.root === scope.rootSessionId && row.project === scope.project)
+    },
   }
 }
 

@@ -8,6 +8,7 @@ import { visitFacts } from '../life/world'
 import { locationLabel } from '../labels'
 import { SettingsIssue } from '../../tools/SettingsIssue'
 import { visibleWorks } from './schedule'
+import { ExtensionUpdates } from './ExtensionUpdates'
 
 /**
  * 日程用来看今天：专注排到哪了、她在哪、接下来有什么事。
@@ -52,6 +53,7 @@ export function ScheduleSheet({ snapshot, bridge }: { snapshot: AppSnapshot; bri
         <span className="sheet-lead">{routine ? `${today} · ${routine}` : today}</span>
       </header>
       <div className="sheet-body">
+        <ExtensionUpdates snapshot={snapshot} bridge={bridge} />
         <h2 className="sheet-section">{copy.schedule.focus}</h2>
         {plan ? (
           <div className="schedule-plan">

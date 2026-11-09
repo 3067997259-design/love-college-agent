@@ -70,7 +70,7 @@ it('orders declared dependencies and withdraws consumers first, refusing cycles,
   expect(() => extensionActivationOrder([child, { ...base, version: '2.0.0' }])).toThrow('unsupported-version')
   expect(() => extensionActivationOrder([child, { ...base, dependencies: [{ id: child.id, version: child.version }] }])).toThrow('dependency-cycle')
   expect(() => extensionActivationOrder([base, base])).toThrow('conflict')
-  expect(() => extensionActivationOrder([{ ...base, capabilities: { required: ['events.publish'], optional: [] } }])).toThrow('unsupported-capability')
+  expect(() => extensionActivationOrder([{ ...base, capabilities: { required: ['world.publish'], optional: [] } }])).toThrow('unsupported-capability')
   expect(() => extensionActivationOrder([base, child].map((item) => ({ ...item, exclusiveSlots: ['slot-one'] })))).toThrow('conflict')
 })
 

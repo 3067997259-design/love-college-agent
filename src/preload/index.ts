@@ -5,6 +5,7 @@ const bridge: AppBridge = {
   getSnapshot: () => ipcRenderer.invoke(IPC_CHANNELS.snapshot),
   dispatch: (command) => ipcRenderer.invoke(IPC_CHANNELS.command, command),
   readEvidence: (reference) => ipcRenderer.invoke(IPC_CHANNELS.evidence, reference),
+  readExtensionOriginal: (token) => ipcRenderer.invoke(IPC_CHANNELS.extensionOriginal, token),
   readSession: (id) => ipcRenderer.invoke(IPC_CHANNELS.session, id),
   readDiagnostics: () => ipcRenderer.invoke(IPC_CHANNELS.diagnostics),
   readDiary: (id) => ipcRenderer.invoke(IPC_CHANNELS.diary, id),

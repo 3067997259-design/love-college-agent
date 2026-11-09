@@ -26,6 +26,7 @@ import type { ResolvedModelCapabilities } from '../../shared/model-capabilities'
 import type { RecontinueCandidateView, RecontinueFork } from '../../shared/recontinue'
 import { continuationPolicy } from '../recontinue/policy'
 import type { WorldLifeActionContext } from '../../shared/world-visits'
+import type { ExtensionHostRequest } from '../../shared/extension-ports'
 
 /**
  * `seen`: the conversation of this turn, in order, as she saw it: your lines and her replies, never tool traffic.
@@ -55,7 +56,7 @@ const clip = (text: string, max: number) => (text.length > max ? text.slice(0, m
 const parsed = (raw: string): Record<string, unknown> => { try { const value: unknown = JSON.parse(raw); return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {} } catch { return {} } }
 // LCA tools that hand her third-party originals, as in D2 (index.ts thirdPartySources).
 const sourceOf = (templateId: string): DshSource | null => templateId.startsWith('mail.') ? 'mail' : templateId.startsWith('document.') ? 'document'
-  : templateId.startsWith('student-hub.') ? 'plugin' : templateId.startsWith('mcp.') ? 'mcp' : null
+  : templateId.startsWith('student-hub.') || templateId.startsWith('extension.') ? 'plugin' : templateId.startsWith('mcp.') ? 'mcp' : null
 const line = (value: unknown) => typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : ''
 /** DSH's ask_user_question as the book shows it: one line per text, a short header, options as given. Null when it cannot be shown. */
 const itemsOf = (questions: unknown): QuestionItem[] | null => {
@@ -149,6 +150,7 @@ export function createDshExecution(options: {
   admit?(input: { bucket: 'work' | 'autonomous'; units: number }): PublicErrorCode | null
   disconnected?(): void
   extensionChanged?: DshHostOptions['onExtensionChanged']
+  extensionCall?: DshHostOptions['onExtensionCall']
   changed(reason: AppEvent['reason']): void
   /**
    * Real time for watching the DSH process (killing it when a shutdown stalls). The business clock may be frozen in
@@ -265,6 +267,9 @@ export function createDshExecution(options: {
     return candidate(target, ancestors).available ? target : undefined
   }
   let turn: Turn | undefined
+  let extensionTurn = false
+  let extensionSourceUsed = false
+  const extensionInputs = new Map<string, () => boolean>()
   let modeState: DshConversationState | undefined
   let modeSignature = ''
   let stateChanges = 0
@@ -428,7 +433,8 @@ export function createDshExecution(options: {
     const input = args && typeof args === 'object' && !Array.isArray(args) ? args as Record<string, unknown> : {}
     if (!tool.validate(input)) throw new Error('invalid-tool-arguments: one JSON object matching the tool schema')
     if (tool.templateId === 'memory.optical') current.impressions = true
-    if (tool.templateId.startsWith('memory.') || tool.templateId.startsWith('history.') || tool.templateId.startsWith('work.')) current.memoryDerived = true
+    if (tool.templateId.startsWith('memory.') || tool.templateId.startsWith('history.') || tool.templateId.startsWith('work.') || tool.templateId.startsWith('extension.')) current.memoryDerived = true
+    if (tool.templateId === 'extension.extract') extensionSourceUsed = true
     const userMessageIds = current.seen.flatMap(message => message.role === 'user' && message.originalEventId
       && store.records().some(row => row.type === 'user/message' && row.id === message.originalEventId) ? [message.originalEventId] : [])
     const result = await tool.run(input, { clock, store, turnId: current.lcaTurnId, callId, signal: current.asks.signal, userMessageId: userMessageIds.at(-1), userMessageIds })
@@ -465,6 +471,8 @@ export function createDshExecution(options: {
       case 'collaboration-reply': if (currentScope()) collaboration.accept(focus.accept(event.view as CollaborationView)); break
       case 'turn-start': {
         pendingWorkSettlement = false
+        extensionTurn = extensionInputs.size > 0
+        extensionSourceUsed = false
         stateChanges = 0
         const start = starts.shift()
         turn = { memoryDerived: start?.memoryDerived, lcaTurnId: randomUUID(), trigger: start?.trigger ?? 'user', attempts: 0, role: 'chat', partial: '', toolsExecuted: false, calls: new Map(), asks: new AbortController(), seen: [], inputEvents: new Set() }
@@ -499,7 +507,7 @@ export function createDshExecution(options: {
       // Her words are conversation and stay in the journal; the tool calls beside them are DSH's.
       case 'message': {
         if (!turn) break
-        if (turn.inputEvents.size) { options.successfulInputs?.([...turn.inputEvents]); turn.inputEvents.clear() }
+        if (turn.inputEvents.size) { options.successfulInputs?.([...turn.inputEvents]); for (const id of turn.inputEvents) extensionInputs.delete(id); turn.inputEvents.clear() }
         const text = typeof event.text === 'string' ? event.text : ''
         turn.partial = ''
         if (!text.trim()) { recordUsage(turn, event.usage); break }
@@ -586,6 +594,7 @@ export function createDshExecution(options: {
   /** Each DSH step as a model attempt in the journal: reservation first, the usage DSH reports once it answers. */
   const admitStep = (input: { sessionId: string; bucket: 'work' | 'autonomous'; role: 'chat' | 'work'; units: number }) => {
     if (closed || !session || !currentScope() || input.sessionId !== session.id) return false
+    if (store.projection().lightsOut || store.projection().sleeping || extensionTurn && quiet() || [...extensionInputs.values()].some(valid => !valid())) return false
     const current = turn
     const refused = options.admit?.({ bucket: input.bucket, units: input.units }) ?? null; const ok = refused === null
     // A child may outlive the root turn. It still reserves resources; only the root's conversation
@@ -607,6 +616,7 @@ export function createDshExecution(options: {
   const ensureHost = (cwd: string) => host ??= (options.launch ?? startDshHost)({ clock: options.processClock ?? clock, dshRoot: options.dshRoot, dataDir: options.dataDir, bridge: options.bridge, workspace: cwd, routes: options.routes, guardedRoots: options.guardedRoots,
     extensionOwner: { userId: store.scope.userId, characterId: store.scope.characterId },
     onExtensionChanged: options.extensionChanged,
+    onExtensionCall: options.extensionCall,
     persona: options.persona(), suffix: options.suffix(), tools: (() => { const schemas = toolSchemas(); toolsSent = JSON.stringify(schemas); return schemas })(),
     onEvent, onCall: call, onApproval: approve, onAdmit: admitStep, onQuestion: question, onState: requestState })
   let opening: Promise<Live> | undefined
@@ -870,9 +880,33 @@ export function createDshExecution(options: {
     stateChanged: () => {
       if (closed) return
       syncState()
-      if (session?.id && (store.projection().lightsOut || store.projection().sleeping || !currentScope())) host?.cancel(session.id)
+      if (session?.id && (store.projection().lightsOut || store.projection().sleeping || !currentScope() || extensionTurn && quiet())) host?.cancel(session.id)
       if (!currentScope()) resetCollaboration()
       kick()
+    },
+    extensionConversation: () => ({ sessionId: store.scope.sessionId, revision: continuationPolicy(store.records()).revision, turnId: turn?.lcaTurnId ?? 'idle' }),
+    requestExtension: async (input: ExtensionHostRequest) => {
+      const result = await ensureHost(resolve(options.project())).extensions({ action: 'bridge', input: { action: 'request', request: input } })
+      return result.bridge?.reply ?? { kind: 'error' as const, error: result.bridge?.error ?? 'unavailable' as const }
+    },
+    /** The owning durable queue controls TTL and replay. This input is never copied into the legacy inbox. */
+    deliverExtension: async (input: { id: string; text: string; valid(): boolean }) => {
+      if (closed || maintaining || turn || starts.length || opening || preparing || quiet() || store.projection().lightsOut || !input.valid()) return false
+      preparing++
+      try {
+        const current = await ensureSession()
+        if (closed || turn || quiet() || !input.valid()) return false
+        syncTools(); extensionInputs.set(input.id, input.valid)
+        starts.push({ trigger: 'autonomous', requestId: null, memoryDerived: true })
+        const sent = host!.send(current.id, input.text, 'followup', null, 'event', ['plugin'], syncState(true), undefined, undefined, [input.id])
+        if (!sent) { starts.pop(); extensionInputs.delete(input.id) }
+        return sent
+      } finally { preparing-- }
+    },
+    cancelExtension: (id?: string) => {
+      if (id && !extensionInputs.has(id) && !extensionTurn && !extensionSourceUsed) return
+      if (extensionTurn || extensionSourceUsed || extensionInputs.size) { turn?.asks.abort(); if (session) host?.cancel(session.id) }
+      if (id) extensionInputs.delete(id); else extensionInputs.clear()
     },
     /**
      * An event she may speak about: recorded in the journal, then given to her DSH session.

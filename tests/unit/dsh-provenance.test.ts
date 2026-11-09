@@ -18,6 +18,11 @@ it('keeps pre-interrupt deliveries retired even after a fresh instruction and co
   mailbox = createSourceMailbox(file)
   expect(mailbox.lookup('sender', 'relay', 'late old delivery', scope, 'member')).toBeNull()
   expect(mailbox.lookup('sender', 'relay', 'late old delivery', scope, 'other-member')).not.toBeNull()
+  expect(mailbox.recognizes('sender', 'relay', 'late old delivery', { ...scope, authorizationId: 'new' })).toBe(true)
+  expect(mailbox.lookup('sender', 'relay', 'late old delivery', { ...scope, authorizationId: 'new' }, 'member')).toBeNull()
+  expect(mailbox.recognizes('sender', 'relay', 'forged delivery', scope)).toBe(false)
+  expect(mailbox.recognizes('sender', 'relay', 'late old delivery', { ...scope, project: 'other' })).toBe(false)
+  expect(mailbox.recognizes('sender', 'relay', 'late old delivery', { ...scope, rootSessionId: 'other' })).toBe(false)
 })
 afterEach(() => { for (const root of roots.splice(0)) {
   if (!resolve(root).startsWith(join(resolve(tmpdir()), 'lca-source-test-'))) throw new Error('Unsafe cleanup')

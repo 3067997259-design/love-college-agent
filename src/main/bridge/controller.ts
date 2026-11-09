@@ -23,6 +23,7 @@ import type { QuillService } from '../gifts/quill'
 import type { ModelSettingsService } from '../config/model-settings'
 import { memorySettingsCommands, type MemorySettingsService } from '../config/memory-settings'
 import type { ExtensionsService } from '../dsh/extensions'
+import type { ExtensionPorts } from '../extensions/ports'
 import type { SkillsService } from '../dsh/skills'
 import type { CollaborationPort } from '../dsh/collaboration'
 import { agentAddressSchema } from '../dsh/identity'
@@ -205,6 +206,7 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
   let modelSettings: ModelSettingsService | undefined
   let memorySettings: MemorySettingsService | undefined
   let extensions: ExtensionsService | undefined
+  let extensionPorts: ExtensionPorts | undefined
   let skills: SkillsService | undefined
   let collaboration: CollaborationPort | undefined
   let projects: ProjectsService | undefined
@@ -333,6 +335,7 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
     if (modelSettings) snapshot.modelSettings = modelSettings.view()
     if (memorySettings) snapshot.memorySettings = memorySettings.view()
     if (extensions) snapshot.extensions = extensions.view()
+    if (extensionPorts) snapshot.extensionPorts = extensionPorts.view()
     if (skills) snapshot.skills = skills.view()
     if (collaboration) snapshot.collaboration = collaboration.view(); else delete snapshot.collaboration
     if (projects) snapshot.work = projects.view(); else delete snapshot.work
@@ -348,7 +351,7 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
   const reject = (requestId: string, code: PublicErrorCode): CommandAck => ({
     protocolVersion: PROTOCOL_VERSION, requestId, epoch: snapshot.epoch, status: 'rejected', error: { code, retryable: false },
   })
-  const dispatch = (input: unknown, surface: WindowSurface = 'book'): CommandAck => {
+  const dispatch = (input: unknown, surface: WindowSurface = 'book', client?: string): CommandAck => {
     const parsed = schema.safeParse(input)
     if (!parsed.success) return reject('invalid', 'invalid-command')
     // The schema checks each command's shape; an answer's two forms are told apart by the field it has.
@@ -512,6 +515,9 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
     } else if (windows && command.type.startsWith('window.')) {
       try { const error = windows.dispatch(command, surface); ack = error ? reject(command.requestId, error) : { protocolVersion: PROTOCOL_VERSION, requestId: command.requestId, epoch: snapshot.epoch, status: 'accepted' }; publish('mode', command.requestId) }
       catch { ack = reject(command.requestId, 'internal') }
+    } else if (command.type === 'extension.event.presented') {
+      const error = !extensionPorts || !client ? 'permission-denied' : extensionPorts.presented(command.viewToken, client)
+      ack = error ? reject(command.requestId, 'permission-denied') : { protocolVersion: PROTOCOL_VERSION, requestId: command.requestId, epoch: snapshot.epoch, status: 'accepted' }; publish('connection', command.requestId)
     } else if (extensions && command.type.startsWith('extension.')) {
       try { const error = extensions.dispatch(command); ack = error ? reject(command.requestId, error) : { protocolVersion: PROTOCOL_VERSION, requestId: command.requestId, epoch: snapshot.epoch, status: 'accepted' }; publish('connection', command.requestId) }
       catch { ack = reject(command.requestId, 'internal') }
@@ -577,7 +583,10 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
   let ticking = false
   const tick = () => { if (!ticking) return; publish('timer'); stopTimer = clock.after(1000, tick) }
   return {
-    getSnapshot: () => structuredClone(snapshot), dispatch,
+    getSnapshot: (client?: string) => ({ ...structuredClone(snapshot), ...(extensionPorts ? { extensionPorts: extensionPorts.view(client) } : {}) }), dispatch,
+    clientSnapshot: (value: AppSnapshot, client?: string) => ({ ...value, ...(extensionPorts ? { extensionPorts: extensionPorts.view(client) } : {}) }),
+    readExtensionOriginal: (token: unknown, client: string) => extensionPorts?.readUser(token, client) ?? Promise.resolve({ ok: false as const, error: 'unavailable' as const }),
+    releaseClient: (client: string) => extensionPorts?.releaseClient(client),
     attachRuntime: (port: RuntimePort) => { runtime = port; publish('connection') },
     attachResources: (port: ResourceBudget) => { resources = port; publish('connection') },
     attachQuestions: (port: QuestionService) => { questions = port; publish('task') },
@@ -621,6 +630,7 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
     attachModelSettings: (port: ModelSettingsService) => { modelSettings = port; publish('connection') },
     attachMemorySettings: (port: MemorySettingsService) => { memorySettings = port; publish('connection') },
     attachExtensions: (port: ExtensionsService) => { extensions = port; publish('connection') },
+    attachExtensionPorts: (port: ExtensionPorts) => { extensionPorts = port; publish('connection') },
     attachSkills: (port: SkillsService) => { skills = port; publish('connection') },
     attachCollaboration: (port?: CollaborationPort) => { collaboration = port; publish('task') },
     attachProjects: (port: ProjectsService) => { projects = port; publish('task') },

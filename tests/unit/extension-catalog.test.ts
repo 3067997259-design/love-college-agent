@@ -58,7 +58,7 @@ it('preflights corrupt cycles, absent dependencies, version conflicts, unsupport
   for (const kind of ['cycle', 'missing', 'version', 'capability', 'slot'] as const) {
     const f = setup()
     const dependency = { id: kind === 'missing' ? 'absent' : 'beta', version: kind === 'version' ? '2.0.0' : '1.0.0' }
-    f.add('alpha', kind === 'capability' ? { uses: ['events'], capabilities: { required: ['events.publish'], optional: [] } }
+    f.add('alpha', kind === 'capability' ? { uses: ['world'], capabilities: { required: ['world.publish'], optional: [] } }
       : kind === 'slot' ? { exclusiveSlots: ['shared-slot'] } : { dependencies: [dependency] })
     f.add('beta', kind === 'cycle' ? { dependencies: [{ id: 'alpha', version: '1.0.0' }] } : kind === 'slot' ? { exclusiveSlots: ['shared-slot'] } : {})
     f.add('unrelated'); f.forceEnabled()

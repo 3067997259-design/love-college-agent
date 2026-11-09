@@ -1,6 +1,6 @@
 # 扩展桥 v1 合同
 
-状态：EX02 / EX03-I1 接口已定义；EX03 已接入本地包生命周期与配置，2026-11-10。当前只授予 `tools`，事件、原文、决定和日程由 EX04–EX05 接入，其他能力显式拒绝。方向以[扩展总图](research/extension-map-20261109.md)为准，施工见[执行路径](research/world-bubble-goal-execution-path-20261109.md)。
+状态：EX03 已接入本地包生命周期与配置；EX04 已接入事件、用户原文与受限模型提取，2026-11-10。当前支持 `tools`、`events.publish`、`originals.provide` 与受限的 `service.read` / `service.describe`；决定和日程留给 EX05，其他能力显式拒绝。方向以[扩展总图](research/extension-map-20261109.md)为准，施工见[执行路径](research/world-bubble-goal-execution-path-20261109.md)。
 
 合同源为 [extension-contract.ts](../src/shared/extension-contract.ts) 与 [extension-ports.ts](../src/shared/extension-ports.ts)。主进程拥有身份、权限、Clock / Scheduler、事实日志、隐私和安全投影。代码只在既有 DSH / Cordis 中运行；共享 DSH 子进程不是安全沙箱，协议限制不能阻止同进程恶意 Node 代码绕过服务。不得据此声称操作系统级网络、文件或密钥隔离。
 
@@ -41,7 +41,7 @@ DSH 的 `ctx.lca.register(adapter)` 从调用它的 Cordis fiber 取得所有者
 
 完整制品指纹由宿主计算，覆盖清单、代码、资产、锁文件和随包依赖的每个普通文件。路径使用正斜杠，按精确路径排序；大小写折叠后重复路径、符号链接、目录跳出和 Windows 别名拒绝。摘要为 `SHA256(UTF8(canonicalJSON(sortedFiles)))`，每项是 `{path, bytes, sha256}`，包括清单自身；清单不嵌入自己的摘要，因此没有自引用。批准绑定该摘要。用户配置 / 缓存 / 日志不写进不可变制品目录。
 
-现有 `apiVersion: 1` 本地 `.cjs` 的解析和原保证独立保留，不把旧包标为 v2，也不因 v2 失败回退到主进程 require。EX03 只启用配置导入命令和实际生命周期投影；`extensionPorts`、用户原文方法及其余书页命令仍是预留合同。
+现有 `apiVersion: 1` 本地 `.cjs` 的解析和原保证独立保留，不把旧包标为 v2，也不因 v2 失败回退到主进程 require。EX03 启用配置导入和生命周期投影；EX04 启用 `extensionPorts` 的事件 / 原文投影、用户原文方法及事件呈现命令。决定 / 日程书页命令仍是预留合同。
 
 ## EX03 当前安装与配置
 
@@ -134,15 +134,26 @@ canonicalJSON：只含通过 schema 的 JSON 值，递归按 JS 字符串比较�
 
 ## 事件与受限原文
 
-EX04-I1 补齐 `ExtensionPortsView.events` 与 `extension.event.presented`：投影区分 book / model 的状态，呈现命令只接收宿主短期 token，主进程负责绑定实际 book client 和确切事件版本。用户原文方法使用独立 `lca:user-extension-original` channel。这些接口的运行时消费和实际呈现证据由 EX04 提供；接口提交本身不能证明用户已看见。
+EX04-I1 补齐 `ExtensionPortsView.events` 与 `extension.event.presented`：投影区分 book / model 的状态，呈现命令只接收宿主短期 token，主进程负责绑定实际 book client 和确切事件版本。用户原文方法使用独立 `lca:user-extension-original` channel。运行时与实际书页证据见 [EX04 回执](research/world-goals/EX04-receipt.md)；呈现记录证明卡片进入可见书页，不证明用户已经阅读或理解。
+
+EX04-I2 为激活适配器提供只读 `bindingId`，供来源引用使用。它来自 active lease，不根据 instanceId 或插件自报配置推断。
 
 事件有稳定 ID / version / dedupeKey、来源引用、occurredAt / expiresAt、batchKey 和 urgency。去重范围包含 binding；同去重键不同内容应拒绝冲突。宿主以接收时钟限制最大 TTL、队列大小和合批数，重启后先过期，不追赶已错过活动。snapshot 是初次历史快照，不能逐条宣称刚刚发生。urgent 也不是绕过专注 / 熄灯或系统通知权限的凭证。
 
-recorded、book presented、model input-succeeded 是不同事实。创建卡片不算显示，工具回执不算输入成功，自动事件不递归变成经历。EX04 必须约束第三方直接唤醒 DSH 的路径，不能只给自愿调用桥的包加节奏门。
+recorded、book presented、model input-succeeded 是不同事实。创建卡片不算显示，工具回执不算输入成功，自动事件不递归变成经历。DSH pre-step 校验主进程发出的逐次输入收据或真实会话家族邮件记录，直接调用 Agent followup / steer / inject 的无授权内容会被拒绝。合法旧家族回执仍按原来源机制退役；它不会阻止同时到达的新用户输入。此检查不是对同进程恶意 JavaScript 的安全隔离。
 
 originals.offer 只登记有限元数据与精确来源版本 / 哈希，不附原文。用户 readExtensionOriginal 使用当前 book client 的短期 viewToken，单独返回用户专用内容。模型读取由主进程生成有用途、当前回合、来源租约、路由和长度限制的 grant；独立隐私失败关闭业务，不能改走主模型。用户查看不发出模型 grant，模型也不能传用户 token 借道读取。
 
 private originals.read / original reply 是主进程与绑定适配器之间的独立传输。每片最多 32,000 UTF-16 code units，必须给范围、全文长度、片段哈希和截断标记；主进程核对它与 outstanding grant、来源版本、实际文本哈希一致。原文不进入普通工具回复、状态快照、日志或存档中的可执行授权。只在成功模型输入后，按现有来源规则登记允许片段；提取输出和旧证据不能递归补入记忆。retire 必须同时撤下句柄、排队事件、在途结果和重新继续后的来源资格。
+
+EX04 的实际限制与实现：
+
+- 事件与元数据 TTL 最长 24 小时，待投递 / 未知事件最多 128 项，未失效原文句柄最多 128 项；同绑定 / batchKey 最多合并 16 项，书页各显示最近 64 项。urgent 仍受专注、熄灯和安静模式限制。模型投递前持久登记 outcome_unknown；缺少成功输入确认时不自动重放。更新版本撤销旧批次，旧确认不能确认新版本。
+- 宿主 token 绑定 book 主 frame 的真实 client ID、版本、代次和对话 revision，5 分钟失效；普通快照 / 小窗 / 诊断没有可用 token。书页 IntersectionObserver 与页面可见状态触发呈现回执，原文只在用户点击后读取。
+- 模型只能用 `list_extension_sources` 查看有限元数据，在当前明确用户回合用 `extract_extension_source` 请求提取。主进程选择 privacy / chat，无工具的既有 JSON 任务端点处理本次原文，工具只收到有界摘要与事实。独立隐私失败不回退；跟随主模型需新的读取。用户主动读取在安静模式仍可进行，熄灯 / 睡眠仍拒绝模型步骤。
+- 当前每次只读取前 24,000 UTF-16 单元，60 秒 grant；截断明确标记，没有自动遍历全文。完整片段同时核对全文摘要；截断片段核对片段摘要和来源声明，不能据此声称已验证未读全文。原文输入回执只含来源、范围、源片段 SHA-256、路由和回合，不含正文；该 SHA-256 不是隐私脱敏后完整模型请求的摘要。
+- `extension-ports/events.jsonl` 是上限 32 MiB 的 append-only 事实账本，写后 fsync。截断、损坏、外部修改或写失败关闭该通道并保留文件，不清空历史、不阻止其他应用功能。代次、来源退役、版本、路由 / 模型改变和重新继续会拒绝迟到结果；输入事实固定 `memoryEligible: false`。
+- 当前验证的是同一数据根冷恢复。扩展配置、代码和该独立账本尚未进入 `.lca-save` allowlist；不能把这里的重启证据称为扩展私人存档恢复验收。未完成真实服务、安装包与长期日用验收。
 
 ## 决定、日程与安全投影
 

@@ -132,7 +132,7 @@ export function createExtensionBridge(ctx, Service, { call, changed = () => {}, 
           try {
             entry.fiber = entry.registration.owner.plugin({ name: 'lca-extension-activation', apply(child) {
               child.effect(() => () => cleanup(entry))
-              return entry.registration.adapter.activate({ instance: frozen(copy(binding.instance)), scope: frozen(copy(binding.lease.scope)), config: frozen(copy(binding.config)), signal: entry.abort.signal,
+              return entry.registration.adapter.activate({ instance: frozen(copy(binding.instance)), bindingId: binding.lease.bindingId, scope: frozen(copy(binding.lease.scope)), config: frozen(copy(binding.config)), signal: entry.abort.signal,
                 stage(kind, register) { assertCurrent(entry, 'activating'); resourceAllowed(entry, kind); if (typeof register !== 'function') throw new Error('invalid'); entry.stages.push({ kind, register }) },
                 own(kind, dispose) { if (!['activating', 'active'].includes(entry.state.phase)) throw new Error('inactive'); return own(entry, kind, dispose) },
                 async call(submission) {

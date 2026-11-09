@@ -17,6 +17,7 @@ import { DELEGATION, HANDOFF_FEEDBACK, TRUST_FEEDBACK, createLineage, gatedWhile
 import { createFamilySafety } from './family.js'
 import { createExtensionAdapter } from './extensions.js'
 import { createExtensionBridge } from './v2-service.js'
+import { createInputGate } from './input-gate.js'
 import { createSkillCatalog } from './skills.js'
 import { createCollaboration } from './collaboration.js'
 import { validState, stateReply, statePrompt, WORK_CONTINUATION } from './state.js'
@@ -35,6 +36,7 @@ export function apply(ctx) {
   const skills = createSkillCatalog(ctx)
   const lcaSources = new Map() // LCA tool name -> the third-party source its results carry (mail, documents, plugins)
   const live = new Map() // root session id -> { handle, cwd }
+  const inputGate = createInputGate()
   const extensionCalls = new Map()
   const extensionBridge = createExtensionBridge(ctx, Service, {
     affectedSessions: () => live.size,
@@ -202,7 +204,7 @@ export function apply(ctx) {
       continued.add(root)
       send({ t: 'model', sessionId: root, role: 'work' })
       // A program-authored continuation, not another user authorization or turn.
-      agent.inject(createUserMessage({ content: [{ type: 'text', text: WORK_CONTINUATION }], source: { kind: 'lca-state' } }))
+      agent.inject(inputGate.authorize(root, createUserMessage({ content: [{ type: 'text', text: WORK_CONTINUATION }], source: { kind: 'lca-state' } })))
     }
   }
   let persona = ''
@@ -399,6 +401,7 @@ export function apply(ctx) {
     const family = lineage.rootOf(payload.agent)
     const origin = originOf(payload.agent)
     if (!family || !origin) return { kind: 'reject' }
+    if (!inputGate.accepts(family, payload.messages ?? [], message => safety.acceptsIncoming(payload.agent, message))) return { kind: 'reject' }
     if (rootPolicies.get(family)?.role === 'worker') {
       // pre-step receives the inbox messages claimed for THIS request, before
       // they enter the session surface. A newer IPC update cannot bless an old plan.
@@ -563,7 +566,7 @@ export function apply(ctx) {
           send({ t: 'recontinue-plan', ref: message.ref, sessionId: message.sessionId, plan: planRecontinue(agentOf(message.sessionId).session, message.target) }); break
         case 'release': {
           const root = message.sessionId, entry = live.get(root)
-          compactions.get(root)?.abort(); safety.cancel(root)
+          inputGate.clear(root); compactions.get(root)?.abort(); safety.cancel(root)
           if (entry) await entry.handle.dispose()
           live.delete(root); models.delete(root); rootPolicies.delete(root); rootTools.delete(root); bindings.delete(root)
           for (const [id, family] of registeredRoots) if (family === root) { registeredRoots.delete(id); registered.delete(id) }
@@ -605,6 +608,7 @@ export function apply(ctx) {
           if (message.mode === 'followup') choose(message.sessionId, !event && states.get(message.sessionId)?.mode === 'work' ? 'work' : 'chat')
           const authorizationId = safety.begin(agent, message.mode === 'followup')
           const input = createUserMessage({ content: [...reference, { type: 'text', text: message.text }], source: { kind: event ? 'lca-event' : 'user', lcaProvenance: { authorizationId, sources: degrade }, ...(reference.length ? { lcaReferences: true } : {}), ...(typeof message.eventId === 'string' ? { lcaEventId: message.eventId } : {}), ...(Number.isSafeInteger(message.workRevision) ? { lcaWorkRevision: message.workRevision } : {}), ...(Array.isArray(message.eventIds) ? { lcaEventIds: message.eventIds } : {}) } })
+          inputGate.authorize(message.sessionId, input)
           if (event && message.mode === 'followup') eventStarts.set(message.sessionId, (eventStarts.get(message.sessionId) ?? 0) + 1)
           if (event && message.mode === 'followup') eventBudget.set(message.sessionId, EVENT_STEPS)
           // You joined in: the turn is yours, no event cap.
@@ -613,7 +617,7 @@ export function apply(ctx) {
           if (message.ref) send({ t: 'delivered', ref: message.ref, sessionId: message.sessionId, eventId: message.eventId })
           break
         }
-        case 'cancel': compactions.get(message.sessionId)?.abort(); safety.cancel(message.sessionId); collaboration.notify(); break
+        case 'cancel': inputGate.clear(message.sessionId); compactions.get(message.sessionId)?.abort(); safety.cancel(message.sessionId); collaboration.notify(); break
         case 'state': updateState(message.sessionId, message.state); break
         case 'work-revision': if (Number.isSafeInteger(message.revision)) workVersions.set(message.sessionId, Math.max(workVersions.get(message.sessionId) ?? 0, message.revision)); break
         case 'state-answer': stateReplies.get(message.id)?.(message.ok === true); break

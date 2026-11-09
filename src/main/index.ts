@@ -41,6 +41,10 @@ import { authoredUserMessage } from './questions/authored'
 import { dshLocations } from './dsh/locations'
 import { startDshHost, type DshHost } from './dsh/host'
 import { createExtensions, type ExtensionsService, type ExtensionRuntime } from './dsh/extensions'
+import { createExtensionPorts, type ExtensionPorts } from './extensions/ports'
+import { extensionTools } from './extensions/tools'
+import { readExtensionCatalog } from './dsh/extension-catalog'
+import { continuationPolicy } from './recontinue/policy'
 import { createSkills, type SkillsService } from './dsh/skills'
 import { createProjects } from './dsh/projects'
 import harnessPolicy from './harness/policy.json'
@@ -169,6 +173,7 @@ let optical: OpticalMemoryService | undefined
 let questions: ReturnType<typeof createQuestions> | undefined
 let extensionHost: DshHost | undefined
 let extensions: ExtensionsService | undefined
+let extensionPorts: ExtensionPorts | undefined
 let skills: SkillsService | undefined
 let dshExecution: DshExecution | undefined
 let recontinue: import('./recontinue/service').RecontinueService | undefined
@@ -615,7 +620,8 @@ void app.whenReady().then(async () => {
     // tool steps aside while the campus assistant runs it. Source tools (mail, documents, Student Hub, MCP) degrade the turn.
     const campusEnabled = () => plugins.views().some((plugin) => plugin.id === 'campus-assistant' && plugin.status === 'enabled')
     const herTools = () => [...plugins.tools().filter((tool) => tool.templateId !== 'plan.update' && !(tool.definition.name === 'import_student_hub_candidates' && campusEnabled())
-      && (tool.templateId !== 'memory.optical' || !!optical?.enabled())), ...(mcp?.tools(campusEnabled() ? ['student-hub'] : []) ?? [])]
+      && (tool.templateId !== 'memory.optical' || !!optical?.enabled())), ...(mcp?.tools(campusEnabled() ? ['student-hub'] : []) ?? []),
+      ...(extensionPorts ? extensionTools(extensionPorts, () => dshExecution!.extensionConversation()) : [])]
     const voiceConfig = prepared.developer ? null : await readVoiceConfig(providersFile)
     voice = createVoice({ store, clock, budget: resourceBudget, port: prepared.developer ? createFakeVoice(clock) : voiceConfig ? createSpeechPort(voiceConfig) : null,
       blocked: () => { const p = store!.projection(); return p.sleeping || p.lightsOut || p.mode === 'quiet' || p.pomodoro.phase === 'focus' || !!minecraft?.active() || !!backup?.isBusy() || !!bookWindow && !bookWindow.isVisible() },
@@ -631,7 +637,7 @@ void app.whenReady().then(async () => {
     // DSH: your chat and her own events go to her DSH session. The runtime ships with the app (resources/dsh-runtime,
     // prepared by scripts/prepare-dsh-runtime.mjs).
     // LCA private data never becomes her working material, whatever folder the user picks.
-    const guardedRoots = [...new Set([dataRoot, dataDir])].flatMap((root) => ['connections', 'journals', 'dsh-home', 'continuous-work', 'extensions.json', 'extension-events.jsonl', 'extension-candidates', 'skills-imports.json', 'skill-events.jsonl', 'skill-candidates', 'runtime-resources', 'memory', 'continuity.json', 'memory.sqlite', 'campus.sqlite', 'documents.sqlite', 'projections.sqlite', 'settings.json'].map((name) => join(root, name)))
+    const guardedRoots = [...new Set([dataRoot, dataDir])].flatMap((root) => ['connections', 'journals', 'dsh-home', 'continuous-work', 'extensions.json', 'extension-events.jsonl', 'extension-ports', 'extension-candidates', 'skills-imports.json', 'skill-events.jsonl', 'skill-candidates', 'runtime-resources', 'memory', 'continuity.json', 'memory.sqlite', 'campus.sqlite', 'documents.sqlite', 'projections.sqlite', 'settings.json'].map((name) => join(root, name)))
     const projects = createProjects({ settings: prepared.pluginSettings, desk: join(roomRoot, '书桌'), privateRoots: guardedRoots,
       trusted: (path) => dshExecution?.trusted(path) ?? false, untrust: (path) => { dshExecution?.untrust(path); continuousWork?.untrust(path) }, busy: () => !!dshExecution?.busy() || !!extensions?.busy() || !!skills?.busy(),
       choose: async () => {
@@ -680,14 +686,15 @@ void app.whenReady().then(async () => {
       if (!dshPresent || !chat) return undefined
       const execution = createDshExecution({ store: executionStore, clock, processClock: systemClock, dataDir: executionDir, dshRoot, bridge: dshBridge, guardedRoots, source: scriptedEndpoint ? 'fake' : 'real',
         launch: rootHost!.launch, restartHost: () => rootHost!.restart(), rulesFile: join(dataDir, 'dsh-approvals.json'), rootPolicy: { role: worker ? 'worker' : 'foreground', work: worker?.work.identity ?? null },
-        evidence: worker?.evidence, successfulInputs: worker?.successfulInputs,
+        evidence: worker?.evidence, successfulInputs: ids => { if (worker) worker.successfulInputs(ids); else extensionPorts?.succeeded(ids) },
         consumed: worker?.consumed ?? (eventId => {
           if (!eventId.startsWith('checkpoint:')) return
           workExperiences.consumed(eventId)
           continuousWork?.consumedDelivery(eventId)
         }),
-        disconnected: () => { if (worker) worker.settled(true); else { extensions?.disconnected(); skills?.disconnected() } },
-        extensionChanged: (states) => extensions?.lifecycle(states),
+        disconnected: () => { extensionPorts?.disconnected(); if (worker) worker.settled(true); else { extensions?.disconnected(); skills?.disconnected() } },
+        extensionChanged: (states) => { extensions?.lifecycle(states); extensionPorts?.lifecycle(states) },
+        extensionCall: (input, context) => extensionPorts?.publish(input, context) ?? Promise.resolve({ ok: false, error: 'unavailable' }),
         routes: dshRoutes(chat, (scriptedEndpoint ? undefined : providers.get('work')) ?? chat, efforts),
         project: () => worker?.work.projectPath ?? projects.current(), persona,
         // After DSH's first-party guidance: the reminder that keeps her in character outranks the coding-agent style.
@@ -792,6 +799,7 @@ void app.whenReady().then(async () => {
           version: JSON.stringify(works.map(work => [work.identity.workId, work.revision])) }
       },
       quiesce: async ids => {
+        extensionPorts?.retireConversation()
         pendingReveal = undefined; voice?.interrupt(); memory?.foreground(); diary?.foreground(); lifeWork?.foreground(); optical?.foreground()
         await Promise.all([memory?.idle(), diary?.idle(), lifeWork?.idle(), optical?.idle(), continuousWork?.quiesceForRecontinue(ids)])
       }, changed: () => controller?.refresh('message') })
@@ -806,8 +814,9 @@ void app.whenReady().then(async () => {
       // Extension setup is available before a model is configured. This host opens no agent session.
       const start = () => extensionHost = startDshHost({ clock: systemClock, dshRoot, bridge: dshBridge, dataDir, workspace: projects.current(), routes: null, guardedRoots,
         extensionOwner: { userId: store!.scope.userId, characterId: store!.scope.characterId },
-        onExtensionChanged: (states) => extensions?.lifecycle(states),
-        persona: '', tools: [], onEvent: (event) => { if (event.t === 'host-unavailable') { extensions?.disconnected(); skills?.disconnected() } },
+        onExtensionChanged: (states) => { extensions?.lifecycle(states); extensionPorts?.lifecycle(states) },
+        onExtensionCall: (input, context) => extensionPorts?.publish(input, context) ?? Promise.resolve({ ok: false, error: 'unavailable' }),
+        persona: '', tools: [], onEvent: (event) => { if (event.t === 'host-unavailable') { extensions?.disconnected(); extensionPorts?.disconnected(); skills?.disconnected() } },
         onCall: async () => { throw new Error('DSH_NO_AGENT') }, onApproval: async () => 'rejected' })
       const restart = async () => { await extensionHost?.close(); return start() }
       if (extensionHost?.available() === false) await restart()
@@ -821,6 +830,20 @@ void app.whenReady().then(async () => {
       questions!.commit(id, [id])
       return answer?.type === 'user/message' && answer.text === '本次允许'
     }
+    extensionPorts = createExtensionPorts({ dataDir, clock,
+      scope: () => { const catalog = readExtensionCatalog(dataDir); return catalog.owner && catalog.owner.userId === store!.scope.userId && catalog.owner.characterId === store!.scope.characterId
+        ? { owner: { ...catalog.owner, profileId: catalog.profileId, dataRootId: catalog.dataRootId }, worldId: null, projectId: null } : null },
+      conversation: () => dshExecution?.extensionConversation() ?? { sessionId: store!.scope.sessionId, revision: continuationPolicy(store!.records()).revision, turnId: 'idle' },
+      quiet: () => { const state = store!.projection(); return state.lightsOut || state.sleeping || state.mode === 'quiet' || state.pomodoro.phase === 'focus' || !!minecraft?.active() },
+      blocked: () => !!backup?.isBusy() || !!recontinue?.busy() || !!modelSettings?.isBusy() || !!extensions?.busy(),
+      deliveryBusy: () => !dshExecution || dshExecution.busy(),
+      safeText: text => privateCredentials.reduce((clean, value) => value ? clean.replaceAll(value, '[密钥已遮盖]') : clean, redactSecrets(text)),
+      privacy: () => ({ route: privacyEnabled() ? 'isolated' : 'follow-main', model: taskModels.extension }),
+      request: async input => { if (dshExecution) return dshExecution.requestExtension(input)
+        const result = await extensionHost?.extensions({ action: 'bridge', input: { action: 'request', request: input } }); return result?.bridge?.reply ?? { kind: 'error', error: result?.bridge?.error ?? 'unavailable' } },
+      deliver: input => dshExecution?.deliverExtension(input) ?? Promise.resolve(false),
+      cancelDelivery: id => dshExecution?.cancelExtension(id), retireSources: () => dshExecution?.cancelExtension(), changed: () => controller?.refresh('connection') })
+    controller.attachExtensionPorts(extensionPorts)
     extensions = createExtensions({ dataDir, dshRoot, clock: systemClock, blocked: () => !!skills?.busy(), withRuntime: withExtensionRuntime, approve: approveExtension,
       choose: async () => { const selected = await dialog.showOpenDialog({ title: '选择 DSH 本地扩展目录', properties: ['openDirectory'] }); return selected.canceled ? null : selected.filePaths[0] ?? null },
       chooseConfig: async () => { const selected = await dialog.showOpenDialog({ title: '导入扩展配置（内容仅由主进程读取）', properties: ['openFile'], filters: [{ name: '扩展配置', extensions: ['json'] }] }); return selected.canceled ? null : selected.filePaths[0] ?? null },
@@ -925,6 +948,7 @@ app.on('before-quit', (event) => {
     closing = true
     // Her DSH session stops first: from here it records nothing, so what DSH sends while it stops never reaches the
     // journal closed below. The quit does not wait for DSH to exit; it exits on the shutdown message or when we go.
+    extensionPorts?.close()
     extensions?.close()
     skills?.close()
     void extensionHost?.close()
