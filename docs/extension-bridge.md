@@ -4,6 +4,10 @@
 
 合同源为 [extension-contract.ts](../src/shared/extension-contract.ts) 与 [extension-ports.ts](../src/shared/extension-ports.ts)。主进程拥有身份、权限、Clock / Scheduler、事实日志、隐私和安全投影。代码只在既有 DSH / Cordis 中运行；共享 DSH 子进程不是安全沙箱，协议限制不能阻止同进程恶意 Node 代码绕过服务。不得据此声称操作系统级网络、文件或密钥隔离。
 
+EX03-I1 补充 [extension-runtime.ts](../src/shared/extension-runtime.ts)：现有 DSH 管理 IPC 的 `action: bridge` 只接受 inspect / prepare / activate / revoke / request。安装请求可附主进程已核验的 v2 包描述和完整 / adapter 指纹；目录字段仅限这个主进程内部通道，不进入 AppCommand 或模型参数。原管理请求、原 v1 返回字段保持兼容。
+
+DSH 的 `ctx.lca.register(adapter)` 从调用它的 Cordis fiber 取得所有者，不接收 pluginId / scope 参数来授予权限。adapter.prepare 只返回版本 / 能力与健康读取结果，adapter.activate 得到主进程绑定的配置、作用域、signal 和受限调用方法；配置必须逐字段匹配清单，active lease 必须覆盖 required 且不得超出声明。`stage` 暂存同步贡献注册，全部成功才开放 active 准入；`own` 将已经建立的资源清理交给 Cordis，失败或撤销时逆序回收。这些回调和 AbortSignal 只存在于进程内，不能序列化成插件清单、IPC 或存档。EX03 才实现和验证该 API。
+
 ## 包、版本与兼容
 
 `lca: 2` 的纯内容包继续使用 WB01 的严格清单，只允许 `uses: ["world"]` 与 JSON 内容 / 素材索引。它不能增加 `.cjs`、DSH 入口、服务或脚本。混合包属于代码包：`content` 部分仍是纯数据，`dsh` 部分交给 DSH；内容注册表不执行代码。
