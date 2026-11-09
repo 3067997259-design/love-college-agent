@@ -1,6 +1,6 @@
 # 扩展桥 v1 合同
 
-状态：EX02 接口已定义，2026-11-10；运行时消费由 EX03–EX05 接入。类型通过不代表已启用插件、已撤销资源或已投递事件。方向以[扩展总图](research/extension-map-20261109.md)为准，施工见[执行路径](research/world-bubble-goal-execution-path-20261109.md)。
+状态：EX02 / EX03-I1 接口已定义；EX03 已接入本地包生命周期与配置，2026-11-10。当前只授予 `tools`，事件、原文、决定和日程由 EX04–EX05 接入，其他能力显式拒绝。方向以[扩展总图](research/extension-map-20261109.md)为准，施工见[执行路径](research/world-bubble-goal-execution-path-20261109.md)。
 
 合同源为 [extension-contract.ts](../src/shared/extension-contract.ts) 与 [extension-ports.ts](../src/shared/extension-ports.ts)。主进程拥有身份、权限、Clock / Scheduler、事实日志、隐私和安全投影。代码只在既有 DSH / Cordis 中运行；共享 DSH 子进程不是安全沙箱，协议限制不能阻止同进程恶意 Node 代码绕过服务。不得据此声称操作系统级网络、文件或密钥隔离。
 
@@ -41,7 +41,48 @@ DSH 的 `ctx.lca.register(adapter)` 从调用它的 Cordis fiber 取得所有者
 
 完整制品指纹由宿主计算，覆盖清单、代码、资产、锁文件和随包依赖的每个普通文件。路径使用正斜杠，按精确路径排序；大小写折叠后重复路径、符号链接、目录跳出和 Windows 别名拒绝。摘要为 `SHA256(UTF8(canonicalJSON(sortedFiles)))`，每项是 `{path, bytes, sha256}`，包括清单自身；清单不嵌入自己的摘要，因此没有自引用。批准绑定该摘要。用户配置 / 缓存 / 日志不写进不可变制品目录。
 
-现有 `apiVersion: 1` 本地 `.cjs` 的解析和原保证独立保留，不把旧包标为 v2，也不因 v2 失败回退到主进程 require。新 AppCommand 变体、可选 `extensionPorts` 快照、可选用户原文方法在本批只是预留合同，旧界面和夹具不必立刻提供它们。
+现有 `apiVersion: 1` 本地 `.cjs` 的解析和原保证独立保留，不把旧包标为 v2，也不因 v2 失败回退到主进程 require。EX03 只启用配置导入命令和实际生命周期投影；`extensionPorts`、用户原文方法及其余书页命令仍是预留合同。
+
+## EX03 当前安装与配置
+
+“添加 DSH 扩展”选择含 `lca.json` 的完整目录。主进程先检查全部文件，再复制到本存档的候选目录；批准绑定完整 SHA-256，执行前再次核对。上限为 20,000 个普通文件、合计 100 MiB、相对路径 160 字符。拒绝链接、Windows 别名和大小写冲突，以及 `secrets`、`.env*`、`.git`、`.npmrc`、pnpm hook 文件；不会读取这些凭据 / 配置文件的正文。
+
+当前适配包需为 ESM，`package.json` 的 name / version 与 v2 清单一致，`engines.dsh` 为 `0.2.2-rc.1`，`main` 是目录内的 `.js` / `.mjs`，`dsh.bundle.patch` 为 `./cordis.patch.yml`。补丁只允许如下一个本包入口，不接受覆盖核心行、嵌套入口或可执行配置：
+
+```yaml
+- insert:
+    - id: hello-extension:lca
+      name: hello-extension
+```
+
+`dependencies` / `optionalDependencies` / `devDependencies` / `scripts` 必须缺省或为空，不接收 `node_modules`。随包库可作为普通相对导入文件 vendoring，并计入完整指纹；peerDependencies 只能精确匹配已固定运行包中的版本。安装复用 DSH 官方包管理器，强制 offline、ignore-scripts、ignore-pnpmfile 和关闭自动 peer 安装。安装后再比对实际包目录与已批准适配目录的每个文件；不会为缺失依赖联网补装。现有旧 DSH bundle 的单独构建批准行为保留。
+
+安装默认停用。配置通过原生文件窗口导入 UTF-8 JSON 对象，字段 key 和值必须严格匹配 configSchema；不做字符串转数字、默认凭据补填或未知字段保留。配置存于主进程管理的 `connections/extension-v2.json`，书页只显示字段说明；启用时不能改配置。包源码、配置和普通操作回执分开保存。依赖、配置、指纹通过预检后保存启用意图，重启 DSH 后才尝试激活；“已保存启用”不等于已激活。
+
+完整预检在 DSH spawn 前进行。模块只在 DSH / Cordis 中装载；顶层 `apply` 仅注册 adapter，不能自行启动业务。示意：
+
+```js
+export const inject = ['lca', 'tools']
+export function apply(ctx) {
+  ctx.lca.register({
+    prepare() {
+      return { protocolVersion: 1, packageId: 'hello-extension', packageVersion: '1.0.0', supportedCapabilities: ['tools'] }
+    },
+    activate(api) {
+      api.stage('tools', () => ctx.tools.register({
+        name: 'hello_extension', description: 'A local greeting',
+        parameters: { type: 'object', properties: {} },
+        output: { schema: {}, render: (_args, value) => [{ type: 'text', text: value.text }] },
+        execute: async () => ({ text: 'Hello' }),
+      }))
+    },
+  })
+}
+```
+
+Cordis 根据真实调用 fiber 确认注册所有者，adapter 不传自己的身份。`stage` 只提交同步注册函数，必须返回 disposer；`own` 登记已经创建的资源。激活失败逆序回收已登记贡献；代码必须遵守该合同，这不是任意 JavaScript 的沙箱。主进程只读取、校验包文件，不 require 社区代码，也不新建模型执行循环。
+
+租约最长 24 小时；到期、停用、断连先关闭准入，清理不确认则需回收共享 DSH。启动失败保留启用意图与失败记录，并隔离该包；下次启动不会自动重试它，其消费者也不能激活。用户可先停用，修正配置或重新审核升级包，再启用。依赖失效不阻断无关包。卸载和升级需停用并完成运行时重启，保留候选源副本、事实、产物与操作历史；升级不允许把同一包 ID 换成另一个 npm 名称。
 
 ## 身份、租约与消息
 
@@ -72,7 +113,7 @@ DSH 的 `ctx.lca.register(adapter)` 从调用它的 Cordis fiber 取得所有者
 5. 超时或无法证明资源清理时报告 restart-required。若回收共享 DSH，明确受影响会话数与恢复状态，不能伪称只杀了某一个插件。disposed 必须无登记资源且不再准入。
 6. 卸载只在已停止后移除代码，保留事实、用户产物、操作账本和可导出数据。缺包历史可读，恢复存档不加载历史代码或重放批准。
 
-完整的运行时停止 / 回滚证据属于 EX03；本接口批的 schema 只能拒绝相互矛盾的状态描述。
+完整的运行时停止 / 回滚证据见 [EX03 回执](research/world-goals/EX03-receipt.md)；schema 只能拒绝相互矛盾的状态描述。当前尚未实现 paused 的节奏业务，不能把该枚举当作已有后台调度能力。
 
 ## 幂等、撤销与未知结果
 

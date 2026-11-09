@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import type { AppBridge, AppSnapshot, ExtensionOperation } from '../../../shared'
+import type { ExtensionError } from '../../../shared/extension-contract'
 import { sendCommand, type CommandBody } from '../book/command'
 import { SettingsIssue } from '../tools/SettingsIssue'
 
 const actionLabel = { install: '安装', enable: '启用', disable: '停用', remove: '移除', restart: '重启', reconcile: '重新检查' }
+const bridgeFailure: Partial<Record<ExtensionError, string>> = { 'integrity-mismatch': '文件与批准时不同', 'scope-mismatch': '存档或角色不匹配', 'unsupported-capability': '缺少所需能力', 'unsupported-version': '版本不兼容', 'dependency-missing': '依赖未就绪', 'dependency-cycle': '依赖关系成环', conflict: '扩展发生冲突', timeout: '等待超时', unavailable: '连接已断开' }
 export function operationLabel(operation: ExtensionOperation): string {
   if (operation.outcome === 'unknown') return '结果不明，先刷新看看再操作'
   if (operation.outcome === 'failed') return operation.pendingBuilds?.length ? '构建脚本需要单独批准' : '未完成'
@@ -44,7 +46,7 @@ export function ExtensionPanel({ snapshot, bridge, search }: { snapshot: AppSnap
     {view.status !== 'ready' && <p className="plugin-notice" role="status">{view.status === 'reconciling' ? '正在检查扩展状态……' : view.status === 'failed' ? '读取或操作失败，刷新看看。' : '还没连上扩展运行时，刷新看看现在的状态。'}</p>}
     {view.items.some((item) => item.restartReason) && <p className="plugin-notice" role="status">设置已保存，重启扩展后生效。</p>}
     <button type="button" className="btn btn-small btn-ghost" disabled={busy || uncertain} onClick={() => void send({ type: 'extension.restart' })}>重启扩展运行时</button>
-    {proposal && !view.items.some((item) => item.name === proposal.name && item.installation === 'installed') && <div className="plugin-approval" aria-label="待安装扩展">
+    {proposal && (!view.items.some((item) => item.name === proposal.name && item.installation === 'installed') || view.items.some((item) => item.name === proposal.name && item.bridge && item.source.fingerprint !== proposal.fingerprint && !item.enabledIntent && !item.restartReason && item.applied === 'disabled')) && <div className="plugin-approval" aria-label="待安装扩展">
       <strong>{proposal.name} {proposal.version}</strong><p>{proposal.sourceLabel} · 此存档</p>
       <details className="plugin-details"><summary>来源指纹</summary><code>{proposal.fingerprint}</code></details>
       <button type="button" className="btn btn-small btn-primary" disabled={busy || uncertain} onClick={() => void send({ type: 'extension.install', proposalId: proposal.id, fingerprint: proposal.fingerprint })}>申请安装</button>
@@ -56,6 +58,12 @@ export function ExtensionPanel({ snapshot, bridge, search }: { snapshot: AppSnap
           <div className="plugin-config">
             <p className="plugin-meta">{item.version ?? '未提供版本'} · {item.source.label} · 此存档</p>
             <p className="plugin-meta">{item.protected && !item.enabledIntent && item.applied === 'disabled' ? 'DSH 运行包自带的可选组件；本应用的启动配置没有加载它，不影响现有功能。' : `已保存为${item.enabledIntent ? '启用' : '停用'}，现在${{ ready: '已加载', disabled: '未加载', failed: '加载失败', unknown: '状态不明' }[item.applied]}`}</p>
+            {item.bridge && <p className="plugin-meta" role="status">{({ inactive: '未激活', preparing: '检查配置与能力', activating: '正在激活', active: '已激活', paused: '已暂停', stopping: '正在撤下', failed: '激活或清理失败' })[item.bridge.phase]}{item.bridge.stop === 'restart-required' ? `；需要重启扩展运行时，涉及 ${item.bridge.affectedSessions} 个会话` : ''}{item.bridge.error ? `（${bridgeFailure[item.bridge.error] ?? '配置或运行错误'}）` : ''}</p>}
+            {!!item.configSchema?.length && item.bridge && <div>
+              <p className="plugin-meta">配置字段：{item.configSchema.map((field) => `${field.label}${field.required ? '（必填）' : ''}`).join('、')}</p>
+              <button type="button" className="btn btn-small btn-ghost" disabled={busy || uncertain || item.enabledIntent || item.bridge.admitsCalls || item.bridge.stop === 'pending' || item.bridge.stop === 'restart-required'} onClick={() => void send({ type: 'extension.binding.configure', instanceId: item.bridge!.instance.instanceId, expectedRevision: item.revision })}>导入配置文件</button>
+              <p className="plugin-meta">停用后可更换配置；配置内容不会显示在书页中。</p>
+            </div>}
             <details className="plugin-details"><summary>来源指纹</summary><code>{item.source.fingerprint}</code></details>
             {item.protected ? <p className="plugin-meta">随应用维护，不能在这里停用或移除。</p> : <div className="card-actions">
               <button type="button" className="btn btn-small btn-ghost" disabled={busy || uncertain || view.status !== 'ready'} onClick={() => void send({ type: item.enabledIntent ? 'extension.disable' : 'extension.enable', extensionId: item.id, expectedRevision: item.revision, fingerprint: item.source.fingerprint })}>{item.enabledIntent ? '停用' : '启用'}</button>

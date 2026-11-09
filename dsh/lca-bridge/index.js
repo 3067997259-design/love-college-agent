@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto'
 import { realpathSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { installModelSelection } from '@deepseek-ai/dsh-agent'
+import { Service } from '@deepseek-ai/cordis'
 import { buildForkSeed, SessionLogOffset } from '@deepseek-ai/dsh-session'
 import { planRecontinue } from './recontinue.js'
 import { contentReply } from './content.js'
@@ -15,13 +16,14 @@ import { ReasoningEffortId, createUserMessage } from '@deepseek-ai/dsh-llm'
 import { DELEGATION, HANDOFF_FEEDBACK, TRUST_FEEDBACK, createLineage, gatedWhileDegraded, handoffOf, isRisky, parseRoutes, sameModel, sandboxDenied, sourceOf, subjectOf } from './policy.js'
 import { createFamilySafety } from './family.js'
 import { createExtensionAdapter } from './extensions.js'
+import { createExtensionBridge } from './v2-service.js'
 import { createSkillCatalog } from './skills.js'
 import { createCollaboration } from './collaboration.js'
 import { validState, stateReply, statePrompt, WORK_CONTINUATION } from './state.js'
 import { captureWorkFile, commandObservation } from './work-evidence.js'
 
 export const name = 'lca-bridge'
-export const inject = ['agents', 'agentDefaultModel', 'sessions', 'systemPrompt', 'tools', 'approval', 'llm', 'sessionProjections', 'pluginManager', 'profileContext', 'skills', 'agentTeams', 'subagents', 'compaction']
+export const inject = ['agents', 'agentDefaultModel', 'sessions', 'systemPrompt', 'tools', 'approval', 'llm', 'sessionProjections', 'pluginManager', 'profileContext', 'skills', 'agentTeams', 'subagents', 'compaction', 'loader']
 
 const CLIP = 4000
 const SOURCES = new Set(['mail', 'document', 'web', 'mcp', 'plugin', 'member'])
@@ -33,6 +35,23 @@ export function apply(ctx) {
   const skills = createSkillCatalog(ctx)
   const lcaSources = new Map() // LCA tool name -> the third-party source its results carry (mail, documents, plugins)
   const live = new Map() // root session id -> { handle, cwd }
+  const extensionCalls = new Map()
+  const extensionBridge = createExtensionBridge(ctx, Service, {
+    affectedSessions: () => live.size,
+    changed: (states) => send({ t: 'extension-lifecycle', states }),
+    call: (request) => new Promise((done) => {
+      if (extensionCalls.size >= 128) { done({ ok: false, error: 'busy' }); return }
+      const id = randomUUID()
+      // IPC watchdog only; no business wake-up is scheduled in DSH.
+      const timer = setTimeout(() => { extensionCalls.delete(id); done({ ok: false, error: 'timeout' }) }, 5000)
+      extensionCalls.set(id, (value) => { clearTimeout(timer); extensionCalls.delete(id); done(value) })
+      send({ t: 'extension-port-call', id, request })
+    }),
+  })
+  const extensionReply = (reply) => ({ ...reply, items: reply.items.map((item) => {
+    const bridge = extensionBridge.stateForPackage(item.name)
+    return bridge ? { ...item, bridge, applied: bridge.phase === 'active' ? 'ready' : bridge.phase === 'failed' ? 'failed' : 'disabled' } : item
+  }) })
   const bindings = new Map() // root id -> main-issued project and runtime binding
   const registered = new Set()
   const registeredRoots = new Map(), rootPolicies = new Map(), rootTools = new Map()
@@ -286,6 +305,8 @@ export function apply(ctx) {
   // Graceful DSH disposal, then drop the IPC channel: an open channel keeps the process alive.
   let closing
   const shutdown = () => closing ??= (async () => {
+    for (const done of extensionCalls.values()) done({ ok: false, error: 'unavailable' })
+    await extensionBridge.close()
     collaboration.close()
     for (const [, entry] of live) await entry.handle.dispose().catch(() => {})
     live.clear()
@@ -510,14 +531,18 @@ export function apply(ctx) {
           persona = message.persona ?? ''
           suffix = message.suffix ?? ''
           registerLcaTools(message.tools ?? [])
+          await ctx.loader.await()
           send({ t: 'init-ok', tools: ctx.tools.schemas?.().map((tool) => tool.name) ?? null })
           break
         case 'extensions': {
           const input = message.input
-          const value = input.action === 'skills' ? { items: [], skills: await skills.snapshot(input.cwd) }
+          const bridgeReply = input.action === 'bridge' ? await extensionBridge.control(input.input) : null
+          const value = bridgeReply ? { ...await extensions.request({ action: 'list' }), bridge: bridgeReply }
+            : input.action === 'skills' ? { items: [], skills: await skills.snapshot(input.cwd) }
             : input.action === 'skill-inspect' ? { items: [], skills: await skills.inspect(input.directory) } : await extensions.request(input)
-          send({ t: 'extensions', ref: message.ref, value }); break
+          send({ t: 'extensions', ref: message.ref, value: extensionReply(value) }); break
         }
+        case 'extension-port-reply': extensionCalls.get(message.id)?.(message.value); break
         case 'collaboration': {
           const value = await collaboration.request(message.input)
           send({ t: 'collaboration-reply', ref: message.ref, ...value }); break
@@ -639,6 +664,6 @@ export function apply(ctx) {
   }
   process.on('message', onMessage)
   process.once('disconnect', () => { void shutdown() })
-  ctx.effect(() => () => { process.off('message', onMessage); for (const dispose of toolDisposers) dispose() })
+  ctx.effect(() => async () => { process.off('message', onMessage); for (const dispose of toolDisposers) dispose(); await extensionBridge.close() })
   send({ t: 'hello', pid: process.pid })
 }

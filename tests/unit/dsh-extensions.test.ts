@@ -117,3 +117,11 @@ it('cold startup never resumes an old approval and corrupt ledgers fail closed',
   expect(recovered.view().operations[0]).toMatchObject({ outcome: 'cancelled', cancellable: false }); expect(f.approvals).not.toHaveBeenCalled()
   writeFileSync(file, '{ broken'); expect(() => createExtensions(f.options)).toThrow()
 })
+
+it('does not reapply an already settled enable command through reconciliation', async () => {
+  const f = setup(); await f.run({ type: 'extension.refresh' }); f.service.dispatch(f.change()); await f.service.idle()
+  const operation = f.service.view().operations.at(-1)!
+  expect(operation.outcome).toBe('succeeded')
+  expect(f.service.dispatch(command({ type: 'extension.reconcile', operationId: operation.id, expectedRevision: operation.revision }))).toBe('invalid-command')
+  expect(f.extensions.mock.calls.filter(([input]) => input.action === 'enable')).toHaveLength(1)
+})

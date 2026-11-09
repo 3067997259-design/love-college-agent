@@ -15,7 +15,7 @@ export function atomicJson(file, value) {
   finally { if (existsSync(temp)) unlinkSync(temp) }
 }
 const object = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
-export function prepareDshProfile({ dshRoot, dataDir, bridge }) {
+export function prepareDshProfile({ dshRoot, dataDir, bridge, managedBundles }) {
   const requestedHome = join(dataDir, 'dsh-home')
   mkdirSync(join(requestedHome, 'profiles', 'lca'), { recursive: true })
   // Windows accepts differently cased launch paths, but DSH's ESM routing table
@@ -44,8 +44,9 @@ export function prepareDshProfile({ dshRoot, dataDir, bridge }) {
     || manifest.dsh?.profile?.bundles !== undefined && (!Array.isArray(manifest.dsh.profile.bundles) || manifest.dsh.profile.bundles.some((x) => typeof x !== 'string'))) throw new Error('LCA_PROFILE_INVALID')
   manifest.dependencies = { ...manifest.dependencies, '@lca/dsh-bridge': `link:${bridge.replaceAll('\\', '/')}` }
   // The base must precede user layers; the bridge's safety settings win over bundle defaults.
+  const desired = (manifest.dsh?.profile?.bundles ?? []).filter((name) => !managedBundles?.all.includes(name))
   manifest.dsh = { ...manifest.dsh, profile: { ...manifest.dsh?.profile, bundles: ['@deepseek-ai/dsh-base',
-    ...new Set((manifest.dsh?.profile?.bundles ?? []).filter((x) => !['@deepseek-ai/dsh-base', '@lca/dsh-bridge'].includes(x))), '@lca/dsh-bridge'] } }
+    ...new Set([...desired, ...(managedBundles?.enabled ?? [])].filter((x) => !['@deepseek-ai/dsh-base', '@lca/dsh-bridge'].includes(x))), '@lca/dsh-bridge'] } }
   if (before !== JSON.stringify(manifest, null, 2) + '\n') {
     // Keep an exact migration backup. Invalid inputs are never overwritten.
     if (before !== null) writeFileSync(`${file}.before-${randomUUID()}`, before, { flag: 'wx', mode: 0o600 })

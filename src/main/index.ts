@@ -687,6 +687,7 @@ void app.whenReady().then(async () => {
           continuousWork?.consumedDelivery(eventId)
         }),
         disconnected: () => { if (worker) worker.settled(true); else { extensions?.disconnected(); skills?.disconnected() } },
+        extensionChanged: (states) => extensions?.lifecycle(states),
         routes: dshRoutes(chat, (scriptedEndpoint ? undefined : providers.get('work')) ?? chat, efforts),
         project: () => worker?.work.projectPath ?? projects.current(), persona,
         // After DSH's first-party guidance: the reminder that keeps her in character outranks the coding-agent style.
@@ -804,6 +805,8 @@ void app.whenReady().then(async () => {
       if (dshExecution) return dshExecution.withExtensions(job)
       // Extension setup is available before a model is configured. This host opens no agent session.
       const start = () => extensionHost = startDshHost({ clock: systemClock, dshRoot, bridge: dshBridge, dataDir, workspace: projects.current(), routes: null, guardedRoots,
+        extensionOwner: { userId: store!.scope.userId, characterId: store!.scope.characterId },
+        onExtensionChanged: (states) => extensions?.lifecycle(states),
         persona: '', tools: [], onEvent: (event) => { if (event.t === 'host-unavailable') { extensions?.disconnected(); skills?.disconnected() } },
         onCall: async () => { throw new Error('DSH_NO_AGENT') }, onApproval: async () => 'rejected' })
       const restart = async () => { await extensionHost?.close(); return start() }
@@ -818,8 +821,9 @@ void app.whenReady().then(async () => {
       questions!.commit(id, [id])
       return answer?.type === 'user/message' && answer.text === '本次允许'
     }
-    extensions = createExtensions({ dataDir, clock: systemClock, blocked: () => !!skills?.busy(), withRuntime: withExtensionRuntime, approve: approveExtension,
+    extensions = createExtensions({ dataDir, dshRoot, clock: systemClock, blocked: () => !!skills?.busy(), withRuntime: withExtensionRuntime, approve: approveExtension,
       choose: async () => { const selected = await dialog.showOpenDialog({ title: '选择 DSH 本地扩展目录', properties: ['openDirectory'] }); return selected.canceled ? null : selected.filePaths[0] ?? null },
+      chooseConfig: async () => { const selected = await dialog.showOpenDialog({ title: '导入扩展配置（内容仅由主进程读取）', properties: ['openFile'], filters: [{ name: '扩展配置', extensions: ['json'] }] }); return selected.canceled ? null : selected.filePaths[0] ?? null },
       changed: () => controller?.refresh('connection') })
     controller.attachExtensions(extensions)
     skills = createSkills({ dataDir, clock: systemClock, project: projects.current, blocked: () => !!extensions?.busy(), withRuntime: withExtensionRuntime, approve: approveExtension,
