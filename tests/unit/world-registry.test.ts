@@ -21,12 +21,13 @@ const coast = () => builtinWorldPacks().find((pack) => pack.directoryId === 'lca
 const rejected = (pack: WorldPackInput, code: WorldPackError['code']) => expect(() => parseWorldPack(pack)).toThrowError(new WorldPackError(code))
 
 describe('built-in world registry', () => {
-  it('loads six bundled JSON packs with original text and only two walk destinations', () => {
+  it('loads six walk destinations with original labels and only two adopted backgrounds', () => {
     const registry = createBuiltinWorldRegistry()
     expect(builtinWorldPacks()).toHaveLength(6)
     expect(registry.allPlaces().map((place) => place.id)).toEqual(['lca.place.bookstore', 'lca.place.cafe', 'lca.place.coast', 'lca.place.rooftop', 'lca.place.store', 'lca.place.swing'])
-    expect(registry.walkPlaces().map((place) => place.id)).toEqual(['lca.place.swing', 'lca.place.coast'])
-    expect(registry.getPlace('shore')).toMatchObject({ id: 'lca.place.coast', name: { zh: '海岸' }, note: { zh: '去海边走走' }, worldId: 'local', authority: 'local-rule', source: { kind: 'pack', packId: 'lca.place.coast', packVersion: '1.0.0' } })
+    expect(registry.walkPlaces().map((place) => place.id)).toEqual(['lca.place.swing', 'lca.place.store', 'lca.place.rooftop', 'lca.place.coast', 'lca.place.cafe', 'lca.place.bookstore'])
+    expect(registry.allPlaces().filter((place) => place.art)).toHaveLength(2)
+    expect(registry.getPlace('shore')).toMatchObject({ id: 'lca.place.coast', name: { zh: '海岸' }, note: { zh: '去海边走走' }, worldId: 'local', authority: 'local-rule', source: { kind: 'pack', packId: 'lca.place.coast', packVersion: '1.1.0' } })
     expect(registry.getSouvenir('shell')?.name.zh).toBe('贝壳')
     expect(registry.getSouvenir('leaf')?.name.zh).toBe('叶子')
     expect(registry.getPlace('coast', 'bloom')).toBeUndefined()
@@ -52,8 +53,8 @@ describe('built-in world registry', () => {
     expect(assets).toBe(6)
   })
 
-  it('preserves the old modulo mapping across the frozen 1000-day selection', () => {
-    const destinations = createBuiltinWorldRegistry().walkPlaces()
+  it('still reproduces the frozen 0A mapping when explicitly restricted to its two destinations', () => {
+    const destinations = createBuiltinWorldRegistry().walkPlaces().filter((place) => ['lca.place.swing', 'lca.place.coast'].includes(place.id))
     const walks = Array.from({ length: baseline.walks.days }, (_, index) => {
       const day = new Date(Date.parse(baseline.walks.from) + index * 86400000).toISOString().slice(0, 10)
       const digest = hash(JSON.stringify([baseline.walks.userId, baseline.walks.characterId, day]))

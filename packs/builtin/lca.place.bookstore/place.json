@@ -6,6 +6,100 @@
   "note": {
     "zh": "去旧书店翻两本书"
   },
-  "walk": false,
-  "souvenirs": []
+  "walk": true,
+  "souvenirs": [],
+  "content": {
+    "schemaVersion": 1,
+    "details": [
+      {
+        "id": "lca.place.bookstore.detail.1",
+        "text": {
+          "zh": "靠窗的书架上排着几本书脊褪色的旧书。"
+        },
+        "weight": 1,
+        "cooldownVisits": 2
+      },
+      {
+        "id": "lca.place.bookstore.detail.2",
+        "text": {
+          "zh": "木桌上压着一张没有字的小书签。"
+        },
+        "weight": 1,
+        "cooldownVisits": 2
+      },
+      {
+        "id": "lca.place.bookstore.detail.3",
+        "text": {
+          "zh": "最下面一层书架留着一个窄窄的空位。"
+        },
+        "weight": 1,
+        "cooldownVisits": 2
+      }
+    ],
+    "events": [
+      {
+        "id": "lca.place.bookstore.event.1",
+        "text": {
+          "zh": "翻了几页旧书，按原来的位置放回书架。"
+        },
+        "weight": 1,
+        "cooldownVisits": 2,
+        "detailIds": [],
+        "dayparts": [],
+        "souvenirId": null
+      },
+      {
+        "id": "lca.place.bookstore.event.2",
+        "text": {
+          "zh": "在靠窗的书架前待了一会儿，没有买书。"
+        },
+        "weight": 1,
+        "cooldownVisits": 2,
+        "detailIds": [],
+        "dayparts": [],
+        "souvenirId": null
+      },
+      {
+        "id": "lca.place.bookstore.event.3",
+        "text": {
+          "zh": "从供人自取的小篮子里拿了一张空白纸书签。"
+        },
+        "weight": 1,
+        "cooldownVisits": 2,
+        "detailIds": [],
+        "dayparts": [],
+        "souvenirId": "lca.place.bookstore.bookmark"
+      },
+      {
+        "id": "lca.place.bookstore.event.4",
+        "text": {
+          "zh": "顺着旧书的书脊看过去，记住了这一角的安静。"
+        },
+        "weight": 1,
+        "cooldownVisits": 2,
+        "detailIds": [],
+        "dayparts": [],
+        "souvenirId": null
+      }
+    ],
+    "souvenirs": [
+      {
+        "id": "lca.place.bookstore.bookmark",
+        "name": {
+          "zh": "旧书店的纸书签"
+        },
+        "appearances": [
+          {
+            "zh": "米白纸面有细细的纤维，顶端剪成圆角。"
+          },
+          {
+            "zh": "浅褐色的窄纸条，边沿略有压痕。"
+          },
+          {
+            "zh": "淡灰纸面很平整，一端留着小小的圆孔。"
+          }
+        ]
+      }
+    ]
+  }
 }

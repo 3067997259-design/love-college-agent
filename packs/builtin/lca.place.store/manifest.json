@@ -1,7 +1,7 @@
 {
   "lca": 2,
   "id": "lca.place.store",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "uses": [
     "world"
   ],

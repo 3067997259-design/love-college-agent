@@ -1,0 +1,189 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { AppCommand, WorldLifeState, WorldOutingRecord } from '../../src/shared'
+import type { JournalRecord } from '../../src/main/journal/schema'
+import type { SessionStore } from '../../src/main/store/session'
+import { createManualClock } from '../../src/main/clock'
+import { createScheduler } from '../../src/main/scheduler'
+import { projectJournal } from '../../src/main/journal/projection'
+import { createLife } from '../../src/main/life/service'
+import { createVisit, observeVisit, selectFromPool } from '../../src/main/life/visits'
+import { builtinWorldPacks, createBuiltinWorldRegistry } from '../../src/main/world/builtin'
+import { createWorldRegistry } from '../../src/main/world/registry'
+import { worldLifeStateSchema } from '../../src/shared/world-schema'
+
+const cleanups: (() => void)[] = []
+afterEach(() => cleanups.splice(0).forEach((fn) => fn()))
+const owner = { userId: 'visits-test', characterId: 'taozi', sessionId: 'synthetic' }
+function fixture(options: { initial?: WorldLifeState; world?: ReturnType<typeof createWorldRegistry>; at?: string } = {}) {
+  const clock = createManualClock(Date.parse(options.at ?? '2026-11-10T10:00:00+08:00')), scheduler = createScheduler(clock)
+  cleanups.push(scheduler.dispose)
+  const rows: JournalRecord[] = [{ type: 'session/header', version: 1, seq: 1, atMs: clock.nowMs(), ...owner }]
+  const store: SessionStore = { scope: owner, records: () => rows, projection: () => projectJournal(rows), close: () => {}, append: (value) => { rows.push({ ...structuredClone(value), seq: rows.length + 1, version: 1, atMs: clock.nowMs() }) } }
+  if (options.initial) store.append({ type: 'life/state', view: options.initial })
+  let busy = false
+  const emit = vi.fn(), config = { store, clock, scheduler, world: options.world, working: () => busy, changed: () => {}, emit }
+  const life = createLife(config); scheduler.cancel('life.settle')
+  const send = (type: string, extra = {}) => life.dispatch({ type, ...extra } as AppCommand)
+  return { life, rows, config, store, clock, scheduler, emit, send, busy: (value: boolean) => { busy = value },
+    travel: (place = 'lca.place.coast') => { expect(send('life.propose', { place })).toBeUndefined(); const proposed = life.view().outings.findLast((entry) => entry.status === 'proposed')!; expect(send('life.depart', { outingId: proposed.id })).toBeUndefined(); clock.advanceBy(3600000); life.reconcile(); return life.view().outings.at(-1)! } }
+}
+const registryWithEvents = (item: boolean) => createWorldRegistry(builtinWorldPacks().map((pack) => {
+  const place = JSON.parse(String(pack.files['place.json']))
+  place.content.events = place.content.events.filter((event: { souvenirId: string | null }) => Boolean(event.souvenirId) === item).slice(0, 1)
+  return { ...pack, files: { ...pack.files, 'place.json': place } }
+}))
+
+describe('0B rule selection', () => {
+  it('rotates eligible entries, falls back to the oldest, and handles an empty pool', () => {
+    const entries = [{ id: 'a', weight: 1, cooldownVisits: 2 }, { id: 'b', weight: 2, cooldownVisits: 2 }]
+    const recent = [{ visitIndex: 1, detailIds: ['a'], eventIds: [] }, { visitIndex: 2, detailIds: ['b'], eventIds: [] }]
+    expect(selectFromPool(entries, recent, 3, 'detailIds', 's')).toEqual({ entry: entries[0], fallback: true })
+    expect(selectFromPool(entries, recent, 4, 'detailIds', 's')).toEqual({ entry: entries[0], fallback: false })
+    expect(selectFromPool([], recent, 3, 'detailIds', 's')).toEqual({ fallback: false })
+    expect(selectFromPool([...entries].reverse(), [], 1, 'detailIds', 's')).toEqual(selectFromPool(entries, [], 1, 'detailIds', 's'))
+  })
+  it('filters daypart/detail incompatibility before cooldown fallback', () => {
+    const destination = createBuiltinWorldRegistry().getPlace('coast')!
+    destination.content!.events = [{ ...destination.content!.events[0], dayparts: ['night'] }]
+    const outing: WorldOutingRecord = { ...destination, id: 'outing:fixture', place: destination.id, startsAtMs: 100, returnsAtMs: 300, acquiredAtMs: 200, item: null, status: 'away', settledAtMs: null, offline: false }
+    const a = createVisit(outing, destination, [], owner, '2026-11-10', 'day', 'decision:a')
+    expect(a.plannedEvent).toBeNull()
+    expect(a.selection.eventCooldownFallback).toBe(false)
+    expect(createVisit(outing, destination, [], owner, '2026-11-10', 'day', 'decision:a')).toEqual(a)
+    expect(createVisit(outing, destination, [], { ...owner, characterId: 'elsewhere' }, '2026-11-10', 'day', 'decision:a').selection.seed).not.toBe(a.selection.seed)
+  })
+  it('uses all six built-in text pools with no immediate repeated detail or event over 12 visits each', () => {
+    const registry = createBuiltinWorldRegistry()
+    expect(registry.walkPlaces()).toHaveLength(6)
+    for (const destination of registry.walkPlaces()) {
+      expect(destination.content?.details.length).toBeGreaterThanOrEqual(3)
+      expect(destination.content?.events.length).toBeGreaterThanOrEqual(3)
+      const f = fixture(); const visits: WorldOutingRecord[] = []
+      for (let index = 0; index < 12; index++) {
+        const outing = f.travel(destination.id); visits.push(outing)
+        expect(outing.visit?.selection.visitIndex).toBe(index + 1)
+        expect(outing.visit?.events).toHaveLength(1)
+        if (index) {
+          expect(outing.visit!.details[0].templateId).not.toBe(visits[index - 1].visit!.details[0].templateId)
+          expect(outing.visit!.events[0].templateId).not.toBe(visits[index - 1].visit!.events[0].templateId)
+        }
+        f.clock.advanceBy(23 * 3600000); f.life.reconcile()
+      }
+      expect(f.life.view().items.length).toBeGreaterThan(0)
+      expect(f.life.view().items.length).toBeLessThan(12)
+      expect(new Set(f.life.view().items.map((item) => item.id)).size).toBe(f.life.view().items.length)
+    }
+  })
+  it('keeps the full 500-outing/item/decision projection below the 2 MiB journal row ceiling', () => {
+    const f = fixture(), state = f.life.view(), world = registryWithEvents(true)
+    f.send('life.propose', { place: 'coast' }); const decision = f.life.view().decisions![0]
+    state.decisions = []
+    for (let i = 0; i < 500; i++) {
+      const destination = world.allPlaces()[i % 6], start = f.clock.nowMs() + i * 86400000
+      const dayKey = f.clock.iso(start + 8 * 3600000).slice(0, 10)
+      const id = 'outing:' + i.toString(16).padStart(64, '0')
+      const outing: WorldOutingRecord = { id, worldId: destination.worldId, authority: destination.authority, source: destination.source, place: destination.id, startsAtMs: start, returnsAtMs: start + 3600000, acquiredAtMs: start + 2160000, item: null, status: 'away', settledAtMs: null, offline: false }
+      outing.visit = createVisit(outing, destination, state.outings, owner, dayKey, 'morning', 'decision:' + i)
+      observeVisit(outing, outing.returnsAtMs); outing.status = 'returned'; outing.settledAtMs = outing.returnsAtMs
+      const selected = outing.visit.plannedEvent!.souvenir!
+      outing.item = selected.templateId; state.outings.push(outing)
+      state.items.push({ id: 'item:' + id, outingId: id, dayKey, place: destination.id, kind: selected.templateId, worldId: destination.worldId, authority: destination.authority, source: destination.source, acquiredAtMs: outing.acquiredAtMs, display: 'drawer', instance: { ...selected, schemaVersion: 1, visitId: id, eventId: outing.visit.events[0].id, origin: outing.visit.events[0].text } })
+      state.decisions.push({ ...decision, id: 'decision:' + i, dayKey, outcome: 'accepted', plan: { outingId: id, placeId: destination.id, notBeforeMs: start, expiresAtMs: start + 3600000 }, suggestedAtMs: null })
+    }
+    const parsed = worldLifeStateSchema.parse(state)
+    const bytes = Buffer.byteLength(JSON.stringify({ version: 1, seq: 500, atMs: f.clock.nowMs(), type: 'life/state', view: parsed }) + '\n')
+    expect(bytes).toBeLessThan(2 * 1024 * 1024)
+    expect(parsed.outings.at(-1)?.visit?.selection.recent).toHaveLength(2)
+  })
+})
+
+describe('0B visit lifecycle', () => {
+  it('records accepted invitations before departure, observes at the threshold and acquires exactly once on return', () => {
+    const f = fixture({ world: registryWithEvents(true) })
+    f.send('life.propose', { place: 'shore' })
+    expect(f.life.view().decisions?.[0]).toMatchObject({ outcome: 'accepted', reason: 'invitation', invitation: { requestedPlaceId: 'lca.place.coast' } })
+    expect(f.life.view().outings[0]).toMatchObject({ status: 'proposed', item: null })
+    expect(f.life.view().outings[0].visit).toBeUndefined()
+    f.send('life.depart', { outingId: f.life.view().outings[0].id })
+    expect(f.life.view().outings[0].visit?.events).toEqual([])
+    f.clock.advanceBy(36 * 60000); f.life.reconcile()
+    expect(f.life.view().outings[0].visit?.events).toHaveLength(1)
+    expect(f.life.view().items).toHaveLength(0)
+    f.life.foreground(); f.life.reconcile()
+    const state = f.life.view(), item = state.items[0], outing = state.outings[0]
+    expect(state.items).toHaveLength(1)
+    expect(item.instance).toMatchObject({ visitId: outing.id, eventId: outing.visit!.events[0].id, templateId: item.kind })
+    expect(item.source).toEqual(outing.source)
+    expect(item.id).not.toBe(item.kind)
+    expect(f.emit).toHaveBeenCalledOnce()
+    worldLifeStateSchema.parse(state)
+    expect(createLife(f.config).view()).toEqual(state)
+  })
+  it.each([true, false])('does not invent acquisition on early return or a no-souvenir event (item pool=%s)', (withItem) => {
+    const f = fixture({ world: registryWithEvents(withItem) })
+    f.send('life.propose', { place: 'bookstore' }); f.send('life.depart', { outingId: f.life.view().outings[0].id })
+    f.clock.advanceBy((withItem ? 10 : 60) * 60000); f.life.foreground()
+    expect(f.life.view().items).toEqual([])
+    expect(f.life.view().outings[0].visit?.events).toHaveLength(withItem ? 0 : 1)
+  })
+  it('records a reason for a busy postponement without scheduling, then requires a fresh invitation', () => {
+    const f = fixture(); f.busy(true); expect(f.send('life.propose', { place: 'cafe' })).toBeUndefined()
+    const decision = f.life.view().decisions![0]
+    expect(decision).toMatchObject({ outcome: 'rescheduled', reason: 'working', plan: null })
+    expect(decision.explanation.length).toBeGreaterThan(0)
+    expect(f.life.view().outings).toEqual([])
+    f.busy(false); f.clock.advanceBy(3600000); f.life.reconcile()
+    expect(f.life.view().outings).toEqual([])
+    expect(f.travel('lca.place.cafe').status).toBe('returned')
+  })
+  it('declines a conflicting invitation and keeps the existing plan unchanged', () => {
+    const f = fixture(); f.send('life.propose', { place: 'coast' }); const planned = f.life.view().outings
+    f.send('life.propose', { place: 'cafe' })
+    expect(f.life.view().decisions?.at(-1)).toMatchObject({ outcome: 'declined', reason: 'pending-plan', plan: null })
+    expect(f.life.view().outings).toEqual(planned)
+    f.send('life.depart', { outingId: planned[0].id }); f.send('life.propose', { place: 'cafe' })
+    expect(f.life.view().decisions?.at(-1)).toMatchObject({ outcome: 'declined', reason: 'already-away' })
+    expect(f.life.view().outings).toHaveLength(1)
+  })
+  it('expires a late proposal without a visit and never claims an experience for it', () => {
+    const f = fixture({ at: '2026-11-10T20:50:00+08:00' }); f.send('life.propose', { place: 'coast' })
+    f.clock.advanceBy(20 * 60000)
+    expect(f.send('life.depart', { outingId: f.life.view().outings[0].id })).toBe('unavailable')
+    expect(f.life.view().outings[0]).toMatchObject({ status: 'cancelled' })
+    expect(f.life.view().outings[0].visit).toBeUndefined()
+    expect(f.emit).not.toHaveBeenCalled()
+  })
+  it('keeps rich snapshots after pack removal, restart and a restored gap without real work', () => {
+    const f = fixture({ world: registryWithEvents(true) }); f.travel()
+    const state = f.life.view()
+    f.clock.advanceBy(90 * 86400000)
+    const restored = createLife({ ...f.config, restored: true, world: createWorldRegistry([]) })
+    expect(restored.view().items).toEqual(state.items)
+    expect(restored.view().outings).toEqual(state.outings)
+    expect(restored.view().locationId).toBe('room')
+    const emission = JSON.parse(f.emit.mock.calls[0][1])
+    expect(emission.actualWorkWhileOffline).toBe(false)
+    expect(f.emit).toHaveBeenCalledOnce()
+  })
+  it('preserves a pending decision when bounded decision history rotates', () => {
+    const f = fixture(); f.send('life.propose', { place: 'coast' })
+    const state = f.life.view(), base = state.decisions![0]
+    state.decisions = [base, ...Array.from({ length: 499 }, (_, i) => ({ ...base, id: 'declined:' + i, outcome: 'declined' as const, plan: null, suggestedAtMs: null }))]
+    const next = fixture({ initial: state })
+    for (let i = 0; i < 3; i++) { next.clock.advanceBy(1); next.send('life.propose', { place: 'cafe' }) }
+    expect(next.life.view().decisions).toHaveLength(500)
+    expect(next.life.view().decisions?.some((decision) => decision.id === base.id)).toBe(true)
+    next.send('life.depart', { outingId: state.outings[0].id })
+    expect(next.life.view().outings[0].visit?.decisionId).toBe(base.id)
+  })
+  it('restores a delayed departure at its saved watermark without future events', () => {
+    const f = fixture({ world: registryWithEvents(true) }); f.send('life.propose', { place: 'coast' })
+    f.clock.advanceBy(20 * 60000); f.send('life.depart', { outingId: f.life.view().outings[0].id })
+    expect(f.life.view().settledUntilMs).toBe(f.clock.nowMs())
+    f.clock.advanceBy(7 * 86400000)
+    const restored = createLife({ ...f.config, restored: true })
+    expect(restored.view().outings[0]).toMatchObject({ status: 'cut_short', settledAtMs: Date.parse('2026-11-10T10:20:00+08:00') })
+    expect(restored.view().outings[0].visit?.events).toEqual([])
+    expect(restored.view().items).toEqual([])
+  })
+})

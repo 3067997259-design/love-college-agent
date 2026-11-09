@@ -6,6 +6,100 @@
   "note": {
     "zh": "去咖啡馆坐一会儿"
   },
-  "walk": false,
-  "souvenirs": []
+  "walk": true,
+  "souvenirs": [],
+  "content": {
+    "schemaVersion": 1,
+    "details": [
+      {
+        "id": "lca.place.cafe.detail.1",
+        "text": {
+          "zh": "窗边桌上的小花瓶里插着一枝绿叶。"
+        },
+        "weight": 1,
+        "cooldownVisits": 2
+      },
+      {
+        "id": "lca.place.cafe.detail.2",
+        "text": {
+          "zh": "柜台旁叠着一小摞浅色纸杯垫。"
+        },
+        "weight": 1,
+        "cooldownVisits": 2
+      },
+      {
+        "id": "lca.place.cafe.detail.3",
+        "text": {
+          "zh": "玻璃窗角映着一块柔和的光。"
+        },
+        "weight": 1,
+        "cooldownVisits": 2
+      }
+    ],
+    "events": [
+      {
+        "id": "lca.place.cafe.event.1",
+        "text": {
+          "zh": "在窗边坐了一会儿，看街上的光慢慢移动。"
+        },
+        "weight": 1,
+        "cooldownVisits": 2,
+        "detailIds": [],
+        "dayparts": [],
+        "souvenirId": null
+      },
+      {
+        "id": "lca.place.cafe.event.2",
+        "text": {
+          "zh": "听了一会儿杯碟轻碰的声音。"
+        },
+        "weight": 1,
+        "cooldownVisits": 2,
+        "detailIds": [],
+        "dayparts": [],
+        "souvenirId": null
+      },
+      {
+        "id": "lca.place.cafe.event.3",
+        "text": {
+          "zh": "从自取处拿了一张空白纸杯垫留作纪念。"
+        },
+        "weight": 1,
+        "cooldownVisits": 2,
+        "detailIds": [],
+        "dayparts": [],
+        "souvenirId": "lca.place.cafe.coaster"
+      },
+      {
+        "id": "lca.place.cafe.event.4",
+        "text": {
+          "zh": "看完桌上花瓶里的叶子，又把椅子轻轻放回。"
+        },
+        "weight": 1,
+        "cooldownVisits": 2,
+        "detailIds": [],
+        "dayparts": [],
+        "souvenirId": null
+      }
+    ],
+    "souvenirs": [
+      {
+        "id": "lca.place.cafe.coaster",
+        "name": {
+          "zh": "咖啡馆的纸杯垫"
+        },
+        "appearances": [
+          {
+            "zh": "浅米色的圆纸片，边缘压着一圈细纹。"
+          },
+          {
+            "zh": "淡灰色纸面，角上有一道很轻的折痕。"
+          },
+          {
+            "zh": "厚一点的白纸片，表面散着细小纤维。"
+          }
+        ]
+      }
+    ]
+  }
 }

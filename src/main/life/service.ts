@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto'
-import type { AppCommand, PublicErrorCode, WorldOutingRecord, WorldPlaceId } from '../../shared'
+import type { AppCommand, PublicErrorCode, WorldDecisionReason, WorldOutingRecord, WorldPlaceId, WorldVisitDecision } from '../../shared'
+import { WORLD_VISIT_RULE_VERSION } from '../../shared'
 import type { Clock } from '../clock'
+import { deriveDaypart } from '../clock/daypart'
 import type { Scheduler } from '../scheduler'
 import type { SessionStore } from '../store/session'
 import { normalizeLifeState } from './schema'
@@ -9,6 +11,7 @@ import { createBuiltinWorldRegistry } from '../world/builtin'
 import type { WorldRegistry } from '../world/registry'
 import { outingReference, worldFactsNote } from './reference'
 import type { LifeWorkService } from './work/service'
+import { createVisit, observeVisit } from './visits'
 const DAY = 86_400_000
 /** She takes her walk some time in this afternoon window, once you have been away a while. */
 const WALK_WINDOW = { start: '14:00', end: '18:00' } as const
@@ -20,8 +23,22 @@ export function createLife(options: { store: SessionStore; clock: Clock; schedul
   const previous = rows().findLast((row) => row.type === 'life/state')
   let state = normalizeLifeState(previous?.type === 'life/state' ? structuredClone(previous.view) : { dayKey: calendarDay(clock), userSchedule: 'auto', locationId: 'room', settledUntilMs: clock.nowMs(), agenda: [], outings: [], items: [] })
   const pendingFacts = new Map<string, string>()
-  const save = () => { state.outings = state.outings.slice(-500); state.items = state.items.slice(-500); state = worldLifeStateSchema.parse(state); store.append({ type: 'life/state', view: state }); options.changed(); for (const [id, facts] of pendingFacts) options.emit(id, facts); pendingFacts.clear() }
-  const working = () => options.working() || store.projection().sleeping || store.projection().mode !== 'rest' || store.projection().pomodoro.phase === 'focus' || state.userSchedule === 'work'
+  const save = () => {
+    // Every saved mutation is an observed watermark, including a delayed explicit departure.
+    state.settledUntilMs = clock.nowMs()
+    state.outings = state.outings.slice(-500); state.items = state.items.slice(-500)
+    if (state.decisions) {
+      const pending = new Set(state.outings.filter((outing) => outing.status === 'proposed').map((outing) => outing.id))
+      const protectedIds = new Set(state.decisions.filter((decision) => decision.outcome === 'accepted' && pending.has(decision.plan.outingId)).map((decision) => decision.id))
+      const other = state.decisions.filter((decision) => !protectedIds.has(decision.id))
+      const retained = new Set(other.slice(Math.max(0, other.length - Math.max(0, 500 - protectedIds.size))).map((decision) => decision.id))
+      state.decisions = state.decisions.filter((decision) => protectedIds.has(decision.id) || retained.has(decision.id))
+    }
+    state = worldLifeStateSchema.parse(state); store.append({ type: 'life/state', view: state }); options.changed()
+    for (const [id, facts] of pendingFacts) options.emit(id, facts)
+    pendingFacts.clear()
+  }
+  const working = () => options.working() || store.projection().sleeping || store.projection().mode !== 'rest' || store.projection().pomodoro.phase === 'focus' || (state.dayKey === calendarDay(clock) && state.userSchedule === 'work')
   // Weekdays included. Only a day the user marked as a work day keeps her in.
   const walkDay = (day: string) => !(state.dayKey === day && state.userSchedule === 'work')
   const digestFor = (day: string) => createHash('sha256').update(JSON.stringify([store.scope.userId, store.scope.characterId, day])).digest('hex')
@@ -32,26 +49,57 @@ export function createLife(options: { store: SessionStore; clock: Clock; schedul
     const destinations = world.walkPlaces()
     const destination = place === undefined ? destinations[parseInt(digest.slice(0, 2), 16) % destinations.length] : world.getPlace(place)
     if (!destination) return undefined
-    const item = destination.souvenirs[0]?.id ?? null
-    return { id: 'outing:' + digest, place: destination.id, worldId: destination.worldId, authority: 'local-rule', source: { ...destination.source }, startsAtMs: at, returnsAtMs: at + durationMs, acquiredAtMs: at + Math.round(durationMs * 0.6), item, status: 'proposed', settledAtMs: null, offline }
+    return { id: 'outing:' + digest, place: destination.id, worldId: destination.worldId, authority: 'local-rule', source: { ...destination.source }, startsAtMs: at, returnsAtMs: at + durationMs, acquiredAtMs: at + Math.round(durationMs * 0.6), item: null, status: 'proposed', settledAtMs: null, offline }
+  }
+  const decisionFor = (outing: WorldOutingRecord) => state.decisions?.find((decision): decision is Extract<WorldVisitDecision, { outcome: 'accepted' }> => decision.outcome === 'accepted' && decision.plan.outingId === outing.id)
+  const decide = (outing: WorldOutingRecord, at: number, invited: boolean, place?: string, reason: WorldDecisionReason = invited ? 'invitation' : 'free-time') => {
+    const day = calendarDay(clock, at), afternoon = clock.parse(day + 'T14:00:00+08:00')
+    const rescheduled = ['working', 'sleeping', 'lights-out', 'already-visited', 'outside-hours'].includes(reason)
+    const messages: Record<WorldDecisionReason, string> = {
+      'free-time': '现在有空，想出去走走。', invitation: '现在有空，可以去走走；还没有出发。', working: '现在还在忙，等空下来再确认出行吧。', sleeping: '现在要休息，醒来后再确认出行吧。',
+      'lights-out': '已经熄灯了，明天再确认出行吧。', 'already-away': '现在正在外面，先把这趟走完。', 'pending-plan': '已经有一个还没出发的安排，先确认那个吧。',
+      'already-visited': '今天已经出去过了，改天再走走吧。', 'outside-hours': '现在不是适合出门的时候，换个时间再确认吧。', 'no-destination': '暂时没有可以去的地点。',
+    }
+    const id = 'decision:' + createHash('sha256').update(JSON.stringify([store.scope.userId, store.scope.characterId, at, place ?? null, reason, invited])).digest('hex')
+    const base = { schemaVersion: 1 as const, id, ruleVersion: WORLD_VISIT_RULE_VERSION, dayKey: day, decidedAtMs: at,
+      worldId: outing.worldId, authority: 'local-rule' as const, source: { ...outing.source },
+      invitation: invited ? { id: 'invitation:' + id.slice(9), requestedAtMs: at, requestedPlaceId: place ?? null } : null, reason, explanation: messages[reason] }
+    const decision: WorldVisitDecision = reason === 'invitation' || reason === 'free-time'
+      ? { ...base, outcome: 'accepted', plan: { outingId: outing.id, placeId: outing.place, notBeforeMs: at, expiresAtMs: clock.parse(day + 'T21:00:00+08:00') }, suggestedAtMs: null }
+      : rescheduled ? { ...base, outcome: 'rescheduled', plan: null, suggestedAtMs: at < afternoon && reason !== 'lights-out' && reason !== 'already-visited' ? afternoon : afternoon + DAY }
+        : { ...base, outcome: 'declined', plan: null, suggestedAtMs: null }
+    state.decisions ??= []
+    if (!state.decisions.some((old) => old.id === id)) state.decisions.push(decision)
+    return decision
+  }
+  const beginVisit = (outing: WorldOutingRecord) => {
+    const decision = decisionFor(outing), destination = world.getPlace(outing.place, outing.worldId)
+    // A pre-0B proposal can still depart, but acquires no invented rich story.
+    if (!decision || !destination || outing.visit) return
+    outing.source = { ...destination.source }
+    outing.visit = createVisit(outing, destination, state.outings, store.scope, calendarDay(clock, outing.startsAtMs), deriveDaypart(outing.startsAtMs), decision.id)
+    outing.item = outing.visit.plannedEvent?.souvenir?.templateId ?? null
   }
   const expireProposals = (now: number) => {
     let changed = false
-    for (const outing of state.outings) if (outing.status === 'proposed' && calendarDay(clock, outing.startsAtMs) !== calendarDay(clock, now)) {
+    for (const outing of state.outings) if (outing.status === 'proposed' && (calendarDay(clock, outing.startsAtMs) !== calendarDay(clock, now) || now >= (decisionFor(outing)?.plan.expiresAtMs ?? Infinity))) {
       outing.status = 'cancelled'; outing.settledAtMs = now; changed = true
     }
     return changed
   }
   const depart = (outing: WorldOutingRecord, now: number) => {
-    if (!world.getPlace(outing.place, outing.worldId) || outing.authority !== 'local-rule' || outing.status !== 'proposed' || working() || store.projection().lightsOut || state.outings.some((other) => other.status === 'away')) return false
+    if (!world.getPlace(outing.place, outing.worldId) || outing.authority !== 'local-rule' || outing.status !== 'proposed' || working() || store.projection().pomodoro.status === 'running' || store.projection().lightsOut || state.outings.some((other) => other.status === 'away')) return false
     const delay = Math.max(0, now - outing.startsAtMs); outing.startsAtMs += delay; outing.returnsAtMs += delay; outing.acquiredAtMs += delay
-    outing.status = 'away'; state.locationId = outing.place; return true
+    outing.status = 'away'; beginVisit(outing); state.locationId = outing.place; return true
   }
   const settle = (outing: WorldOutingRecord, at: number, cutShort: boolean) => {
     if (outing.status !== 'away' && !outing.offline) return
+    observeVisit(outing, at)
     outing.status = cutShort ? 'cut_short' : 'returned'; outing.settledAtMs = at; state.locationId = state.outings.findLast((other) => other.status === 'away')?.place ?? 'room'
-    if (at >= outing.acquiredAtMs && outing.item && !state.items.some((item) => item.outingId === outing.id)) {
-      state.items.push({ id: 'item:' + outing.id, outingId: outing.id, dayKey: calendarDay(clock, outing.startsAtMs), place: outing.place, kind: outing.item, worldId: outing.worldId, authority: outing.authority, source: { ...outing.source }, acquiredAtMs: outing.acquiredAtMs, display: 'desk' })
+    const selected = outing.visit?.plannedEvent?.souvenir, event = outing.visit?.events.find((entry) => entry.templateId === outing.visit?.plannedEvent?.templateId)
+    if (at >= outing.acquiredAtMs && outing.item && (!outing.visit || (selected && event)) && !state.items.some((item) => item.outingId === outing.id)) {
+      state.items.push({ id: 'item:' + outing.id, outingId: outing.id, dayKey: calendarDay(clock, outing.startsAtMs), place: outing.place, kind: outing.item, worldId: outing.worldId, authority: outing.authority, source: { ...outing.source }, acquiredAtMs: outing.acquiredAtMs, display: 'desk',
+        ...(selected && event ? { instance: { schemaVersion: 1, ...selected, visitId: outing.id, eventId: event.id, origin: event.text } } : {}) })
       state.items.forEach((item, index) => { item.display = index >= state.items.length - 3 ? 'desk' : 'drawer' })
     }
     pendingFacts.set(outing.id + ':return', JSON.stringify({ fictionalOuting: outingReference(outing, state.items, clock, world), broughtItem: state.items.find((item) => item.outingId === outing.id)?.kind ?? null, worldFactsNote, actualWorkWhileOffline: false }))
@@ -69,7 +117,9 @@ export function createLife(options: { store: SessionStore; clock: Clock; schedul
     const present = Math.max(startedAtMs, rows().findLast((row) => row.type === 'user/message')?.atMs ?? 0)
     if (now - present < WALK_IDLE_MS) return false
     const outing = makeOuting(today, now, false, undefined, walkDuration(today))
-    if (!outing || state.outings.some((old) => old.id === outing.id) || !depart(outing, now)) return false
+    if (!outing || state.outings.some((old) => old.id === outing.id)) return false
+    decide(outing, now, false)
+    if (!depart(outing, now)) return false
     state.outings.push(outing); item.state = 'settled'; return true
   }
   const reconcile = (startup = false) => {
@@ -79,7 +129,7 @@ export function createLife(options: { store: SessionStore; clock: Clock; schedul
     // never invent additional travel during the untrusted offline interval.
     if (overlapping.length > 1) { for (const outing of overlapping) settle(outing, Math.max(outing.startsAtMs, Math.min(now, state.settledUntilMs)), true); changed = true }
     const away = state.outings.findLast((outing) => outing.status === 'away')
-    if (options.restored && startup) { if (away) settle(away, Math.min(now, state.settledUntilMs), true); state.locationId = 'room'; state.settledUntilMs = now; save(); return }
+    if (options.restored && startup) { if (away) settle(away, Math.max(away.startsAtMs, Math.min(now, state.settledUntilMs)), true); state.locationId = 'room'; state.settledUntilMs = now; save(); return }
     if (startup && previous && !wasLightsOut && now > state.settledUntilMs + 2 * 60000 && !working()) {
       const from = Math.max(state.settledUntilMs, now - 3 * DAY)
       // Start at Shanghai midnight, not the watermark's time-of-day: otherwise
@@ -87,12 +137,13 @@ export function createLife(options: { store: SessionStore; clock: Clock; schedul
       for (let dayAt = clock.parse(calendarDay(clock, from) + 'T00:00:00+08:00'); dayAt <= now; dayAt += DAY) {
         const day = calendarDay(clock, dayAt); const start = clock.parse(day + 'T15:00:00+08:00'); const planned = makeOuting(day, start, true)
         if (!planned || !walkDay(day) || start < from || planned.returnsAtMs > now || state.outings.some((outing) => outing.id === planned.id)) continue
-        planned.status = 'away'; state.outings.push(planned); settle(planned, planned.returnsAtMs, false); changed = true
+        decide(planned, start, false); planned.status = 'away'; beginVisit(planned); state.outings.push(planned); settle(planned, planned.returnsAtMs, false); changed = true
       }
     }
     if (away) {
       if (wasLightsOut || working()) { settle(away, now, true); changed = true }
       else if (now >= away.returnsAtMs) { settle(away, away.returnsAtMs, false); changed = true }
+      else if (observeVisit(away, now)) changed = true
     }
     const today = calendarDay(clock)
     if (today !== state.dayKey || !state.agenda.length) {
@@ -121,14 +172,23 @@ export function createLife(options: { store: SessionStore; clock: Clock; schedul
     foreground: () => { const away = state.outings.findLast((outing) => outing.status === 'away'); if (away) { settle(away, clock.nowMs(), true); state.settledUntilMs = clock.nowMs(); save() } },
     dispatch: (command: AppCommand): PublicErrorCode | undefined => {
       if (expireProposals(clock.nowMs())) save()
-      if (store.projection().lightsOut) return 'unavailable'
+      if (store.projection().lightsOut && command.type !== 'life.propose') return 'unavailable'
       if (command.type === 'life.schedule') { state.userSchedule = command.schedule; if (command.schedule === 'work') { const away = state.outings.findLast((outing) => outing.status === 'away'); if (away) settle(away, clock.nowMs(), true) }; save(); return }
       if (command.type === 'life.propose') {
         if (command.place !== undefined && (typeof command.place !== 'string' || !world.getPlace(command.place))) return 'invalid-command'
-        if (working() || state.outings.some((outing) => outing.status === 'away' || outing.status === 'proposed')) return 'unavailable'
-        const outing = makeOuting(calendarDay(clock), clock.nowMs(), false, command.place)
-        if (!outing || state.outings.some((old) => old.id === outing.id)) return 'unavailable'
-        state.outings.push(outing); save(); return
+        const now = clock.nowMs(), today = calendarDay(clock), place = command.place === undefined ? undefined : world.getPlace(command.place)!.id
+        const hour = Number(clock.iso(now + 8 * 3600000).slice(11, 13)), projection = store.projection()
+        const reason: WorldDecisionReason = projection.lightsOut ? 'lights-out' : projection.sleeping ? 'sleeping'
+          : state.outings.some((outing) => outing.status === 'away') ? 'already-away'
+            : state.outings.some((outing) => outing.status === 'proposed') ? 'pending-plan'
+              : working() || projection.pomodoro.status === 'running' ? 'working'
+                : state.outings.some((outing) => outing.id === 'outing:' + digestFor(today)) ? 'already-visited'
+                  : hour < 8 || hour >= 21 ? 'outside-hours' : 'invitation'
+        const outing = makeOuting(today, now, false, place)
+        if (!outing) return 'unavailable'
+        decide(outing, now, true, place, reason)
+        if (reason === 'invitation') state.outings.push(outing)
+        save(); return
       }
       if (command.type === 'life.depart') {
         const outing = state.outings.find((item) => item.id === command.outingId && item.status === 'proposed'); if (!outing || !depart(outing, clock.nowMs())) return 'unavailable'

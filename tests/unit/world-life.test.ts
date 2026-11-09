@@ -91,10 +91,13 @@ it('reads aliases, writes canonical facts, and refuses an empty registry without
   const f = fixture({ ...fixtures[1], outings: [], items: [] })
   expect(send(f.life, { type: 'life.propose', place: 'shore' })).toBeUndefined()
   const outing = f.life.view().outings[0]
-  expect(outing).toMatchObject({ place: 'lca.place.coast', item: 'lca.place.coast.shell', source: { kind: 'pack', packId: 'lca.place.coast', packVersion: '1.0.0' } })
+  expect(outing).toMatchObject({ place: 'lca.place.coast', item: null, source: { kind: 'pack', packId: 'lca.place.coast', packVersion: '1.1.0' } })
   expect(send(f.life, { type: 'life.depart', outingId: outing.id })).toBeUndefined()
   f.clock.advanceBy(60 * 60000); f.life.reconcile()
-  expect(f.life.view().items[0]).toMatchObject({ id: 'item:' + outing.id, outingId: outing.id, kind: outing.item, worldId: outing.worldId, authority: outing.authority, source: outing.source })
+  const completed = f.life.view().outings[0]
+  expect(completed.visit?.events).toHaveLength(1)
+  expect(f.life.view().items).toHaveLength(completed.item ? 1 : 0)
+  if (completed.item) expect(f.life.view().items[0]).toMatchObject({ id: 'item:' + outing.id, outingId: outing.id, kind: completed.item, worldId: outing.worldId, authority: outing.authority, source: outing.source })
   const empty = createLife({ ...f.options, world: createWorldRegistry([]) }); f.scheduler.cancel('life.settle')
   const count = empty.view().outings.length
   expect(send(empty, { type: 'life.propose' })).toBe('unavailable')
@@ -111,7 +114,7 @@ it('exposes registered tool choices while accepting old callers and rejecting un
   expect(JSON.stringify(outing.definition)).not.toMatch(/sha256|\.png|packVersion/)
 })
 
-it('matches all frozen 1000 daily selections through the life service, including IDs and acquisition', () => {
+it('covers all six destinations over 1000 days, preserving IDs and only acquiring event-backed items', () => {
   const registry = createBuiltinWorldRegistry(), clock = createManualClock(Date.parse(baseline.walks.from + 'T14:00:00+08:00'))
   const scheduler = createScheduler(clock); cleanups.push(scheduler.dispose)
   const walks = []
@@ -126,11 +129,14 @@ it('matches all frozen 1000 daily selections through the life service, including
     expect(outing.status).toBe('away')
     walks.push({ day, id: outing.id, place: outing.place.replace('lca.place.', '') })
     clock.advanceBy(60 * 60000); life.reconcile(); life.reconcile()
-    expect(life.view().items).toHaveLength(1)
-    expect(life.view().items[0].id).toBe('item:' + outing.id)
+    const completed = life.view().outings[0]
+    expect(completed.visit?.events).toHaveLength(1)
+    expect(life.view().items).toHaveLength(completed.item ? 1 : 0)
+    if (completed.item) expect(life.view().items[0]).toMatchObject({ id: 'item:' + outing.id, instance: { visitId: outing.id, eventId: completed.visit!.events[0].id } })
     life.close(); clock.advanceBy(86400000 - 76 * 60000)
   }
-  expect(createHash('sha256').update(JSON.stringify(walks)).digest('hex')).toBe(baseline.walks.sha256)
+  expect(new Set(walks.map((walk) => walk.place)).size).toBe(6)
+  expect(createHash('sha256').update(JSON.stringify(walks)).digest('hex')).toBe('6a888d5f0918171f09ad8dab620f523edd4320535daf5308b08575f266ea7f17')
 })
 
 it('publishes current-place art only after updating the clock and location', () => {

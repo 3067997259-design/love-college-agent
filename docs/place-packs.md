@@ -1,6 +1,6 @@
 # 地点内容包
 
-世界泡 0A 在源码中将六个已有地点搬到 `packs/builtin/`，由主进程注册。本文描述当前 0A 实现；第三方安装、运行时代码扩展、新事件、运行时生图和新美术尚未接入。阶段证据见 [0A 回执](research/world-bubble-0a-receipt-20261110.md)。
+世界泡将六个已有地点放在 `packs/builtin/`，由主进程注册。0A 的兼容与画面证据见 [0A 回执](research/world-bubble-0a-receipt-20261110.md)；0B 的规则和文字池已由 WB07 接入，工具/界面完整表达与阶段验收仍待 WB08。第三方安装、运行时代码扩展、运行时生图和新美术尚未接入。
 
 ## 文件与清单
 
@@ -17,7 +17,7 @@ packs/builtin/lca.place.coast/
 {
   "lca": 2,
   "id": "lca.place.coast",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "uses": ["world"],
   "content": { "places": ["place.json"], "assets": "assets.json" }
 }
@@ -45,11 +45,15 @@ packs/builtin/lca.place.coast/
 
 地点 ID 只能使用小写字母开头的字母、数字、点和连字符，最多 192 字符；它必须等于包 ID 或以 `包ID.` 开头。`room` 保留给房间，不是包内地点，旧简称也不能用作新定义。纪念品 ID 最多 256 字符，必须以 `地点ID.` 开头并有非空后缀；同一包与注册表均拒绝重复编号。
 
-`name.zh` 是 1–120 字符的单行名称，`note.zh` 是 1–1000 字符的纸条。`walk` 标记自动散步候选；0A 只有秋千和海岸为 true，另外四处可以明确提议去。选择使用稳定序列，原有两处顺序为秋千、海岸，保持旧摘要余数 0/1 的结果。
+`name.zh` 是 1–120 字符的单行名称，`note.zh` 是 1–1000 字符的纸条。`walk` 标记自动散步候选；0A 只有秋千和海岸，0B 的六处均为 true。选择使用规范 ID 倒序的稳定序列；0A 二选一基线作为历史测试保留，新六处的选择属于明确的行为扩展。
 
-`art` 可省略；有外景时必须给齐 day/evening/night 三个素材 ID。morning 使用 day。`souvenirs` 可为空，最多 64 项；0A 出行计划最多引用该地点第一件纪念品，按原有取得阈值和返回状态生成物品记录。声明有纪念品并不表示已取得。
+`art` 可省略；有外景时必须给齐 day/evening/night 三个素材 ID。morning 使用 day。上例是兼容的最小地点结构；`souvenirs` 是已有线稿映射，可以为空，最多 64 项。0B 使用下面的内容池决定见闻和物品，声明有纪念品并不表示已取得。
 
 `sketch` 只选择 LCA 已有的固定线稿：`cup`、`paper-bridge`、`leaf`、`shell`、`quill`，没有脚本、表达式或任意 SVG 入口。当前正式地点只有贝壳和叶子。
+
+地点可选 `content` 为 schemaVersion 1，含 details、events、souvenirs。细节/事件有 id、text.zh、1–100 整数 weight 和 0–30 cooldownVisits；事件另有 detailIds、dayparts、souvenirId（可为 null）；物品模板有 id、name.zh、appearances（1–16 条 zh 文本）。细节最多 32 条，事件/物品模板各最多 64 条；所有引用和地点命名空间必须合法，不支持表达式。六处各有三条细节、四条事件和一个含三种外观的物品模板。
+
+访问只在出发时选择内容，未来事件达到阈值才转为事实；返回后才把事件对应物品加入持有列表。无物品事件和提前返回都不会凭空取得物品。旧记录不补故事；新实例冻结名称、外观、来历、事件 ID 和包版本。规则及数据合同详见 [0B 事实说明](research/world-bubble-0b-facts-20261110.md)。
 
 ## 素材
 

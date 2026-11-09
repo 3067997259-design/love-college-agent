@@ -20,5 +20,99 @@
       },
       "sketch": "shell"
     }
-  ]
+  ],
+  "content": {
+    "schemaVersion": 1,
+    "details": [
+      {
+        "id": "lca.place.coast.detail.1",
+        "text": {
+          "zh": "潮线在沙上留下一条弯弯的细纹。"
+        },
+        "weight": 1,
+        "cooldownVisits": 2
+      },
+      {
+        "id": "lca.place.coast.detail.2",
+        "text": {
+          "zh": "石阶旁的水面一下一下映着光。"
+        },
+        "weight": 1,
+        "cooldownVisits": 2
+      },
+      {
+        "id": "lca.place.coast.detail.3",
+        "text": {
+          "zh": "海风把草尖吹向同一边。"
+        },
+        "weight": 1,
+        "cooldownVisits": 2
+      }
+    ],
+    "events": [
+      {
+        "id": "lca.place.coast.event.1",
+        "text": {
+          "zh": "站在潮线外看了一会儿水纹，没有带走东西。"
+        },
+        "weight": 1,
+        "cooldownVisits": 2,
+        "detailIds": [],
+        "dayparts": [],
+        "souvenirId": null
+      },
+      {
+        "id": "lca.place.coast.event.2",
+        "text": {
+          "zh": "沿着石阶慢慢走了一段，又回到原来的路口。"
+        },
+        "weight": 1,
+        "cooldownVisits": 2,
+        "detailIds": [],
+        "dayparts": [],
+        "souvenirId": null
+      },
+      {
+        "id": "lca.place.coast.event.3",
+        "text": {
+          "zh": "在潮水退去的地方拾起一枚小贝壳。"
+        },
+        "weight": 1,
+        "cooldownVisits": 2,
+        "detailIds": [],
+        "dayparts": [],
+        "souvenirId": "lca.place.coast.shell"
+      },
+      {
+        "id": "lca.place.coast.event.4",
+        "text": {
+          "zh": "听了一会儿浪声，把这段安静留在记忆里。"
+        },
+        "weight": 1,
+        "cooldownVisits": 2,
+        "detailIds": [],
+        "dayparts": [],
+        "souvenirId": null
+      }
+    ],
+    "souvenirs": [
+      {
+        "id": "lca.place.coast.shell",
+        "name": {
+          "zh": "潮线边的贝壳"
+        },
+        "appearances": [
+          {
+            "zh": "壳口带着一道浅白的边。"
+          },
+          {
+            "zh": "壳面有细细的斜纹，背面略带灰蓝。"
+          },
+          {
+            "zh": "小小的壳顶磨得圆润，边缘呈淡米色。"
+          }
+        ]
+      }
+    ]
+  }
 }

@@ -106,7 +106,7 @@ export function createWorldRegistry(inputs: readonly WorldPackInput[], options: 
   return {
     allPlaces: () => structuredClone(allPlaces()),
     getPlace,
-    /** Stable ordinal order: the original two-pack selection is index 0=swing, 1=coast. */
+    /** Stable reverse ordinal order. Restricted to the original two packs: 0=swing, 1=coast. */
     walkPlaces: () => structuredClone(allPlaces().filter((place) => place.walk).reverse()),
     getSouvenir: (id: string, worldId: string = LOCAL_WORLD_ID): RegisteredWorldSouvenir | undefined => {
       if (worldId !== LOCAL_WORLD_ID) return undefined

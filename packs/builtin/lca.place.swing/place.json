@@ -20,5 +20,99 @@
       },
       "sketch": "leaf"
     }
-  ]
+  ],
+  "content": {
+    "schemaVersion": 1,
+    "details": [
+      {
+        "id": "lca.place.swing.detail.1",
+        "text": {
+          "zh": "秋千的绳结旁停着一片卷起的叶子。"
+        },
+        "weight": 1,
+        "cooldownVisits": 2
+      },
+      {
+        "id": "lca.place.swing.detail.2",
+        "text": {
+          "zh": "树影把秋千前的地面分成几小块。"
+        },
+        "weight": 1,
+        "cooldownVisits": 2
+      },
+      {
+        "id": "lca.place.swing.detail.3",
+        "text": {
+          "zh": "风经过时，空着的秋千轻轻晃了一下。"
+        },
+        "weight": 1,
+        "cooldownVisits": 2
+      }
+    ],
+    "events": [
+      {
+        "id": "lca.place.swing.event.1",
+        "text": {
+          "zh": "坐在秋千上轻轻荡了一会儿。"
+        },
+        "weight": 1,
+        "cooldownVisits": 2,
+        "detailIds": [],
+        "dayparts": [],
+        "souvenirId": null
+      },
+      {
+        "id": "lca.place.swing.event.2",
+        "text": {
+          "zh": "沿着树影走到路边，又折了回来。"
+        },
+        "weight": 1,
+        "cooldownVisits": 2,
+        "detailIds": [],
+        "dayparts": [],
+        "souvenirId": null
+      },
+      {
+        "id": "lca.place.swing.event.3",
+        "text": {
+          "zh": "从秋千旁捡起一片已经落下的叶子。"
+        },
+        "weight": 1,
+        "cooldownVisits": 2,
+        "detailIds": [],
+        "dayparts": [],
+        "souvenirId": "lca.place.swing.leaf"
+      },
+      {
+        "id": "lca.place.swing.event.4",
+        "text": {
+          "zh": "在树下停了一会儿，听叶片相互摩擦的声音。"
+        },
+        "weight": 1,
+        "cooldownVisits": 2,
+        "detailIds": [],
+        "dayparts": [],
+        "souvenirId": null
+      }
+    ],
+    "souvenirs": [
+      {
+        "id": "lca.place.swing.leaf",
+        "name": {
+          "zh": "秋千旁的落叶"
+        },
+        "appearances": [
+          {
+            "zh": "叶尖微卷，叶脉像细细的路。"
+          },
+          {
+            "zh": "一边泛着淡黄，边缘有一个小缺口。"
+          },
+          {
+            "zh": "叶面很薄，逆着光能看见一条浅色主脉。"
+          }
+        ]
+      }
+    ]
+  }
 }

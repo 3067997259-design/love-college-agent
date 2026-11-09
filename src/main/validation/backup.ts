@@ -16,6 +16,7 @@ import { appliedDeskChanges } from '../legacy-flow/changes'
 import { createLife } from '../life/service'
 import { createScheduler } from '../scheduler'
 import type { AppCommand } from '../../shared'
+import { createAcquiringWorld } from './world-fixture'
 
 export async function probeBackup(root: string) {
   const clock = createManualClock(0); clock.advanceBy(clock.parse('2026-10-16T20:00:00+08:00'))
@@ -24,14 +25,14 @@ export async function probeBackup(root: string) {
   let stage = 0
   try {
     const scheduler = createScheduler(clock)
-    const life = createLife({ store, clock, scheduler, working: () => false, changed: () => {}, emit: () => {} })
+    const life = createLife({ store, clock, scheduler, world: createAcquiringWorld(), working: () => false, changed: () => {}, emit: () => {} })
     const send = (body: Record<string, unknown>) => life.dispatch({ ...body, protocolVersion: 1, epoch: 'probe', requestId: 'probe' } as AppCommand)
     try {
       if (send({ type: 'life.propose', place: 'coast' }) || send({ type: 'life.depart', outingId: life.view().outings[0].id })) throw new Error('SAVE_LIFE_FIXTURE_FAILED')
       clock.advanceBy(60 * 60000); life.reconcile()
     } finally { life.close(); scheduler.dispose() }
     const savedLife = life.view()
-    if (savedLife.outings.length !== 1 || savedLife.items.length !== 1 || savedLife.items[0].source.packId !== 'lca.place.coast') throw new Error('SAVE_EMPTY_LIFE_FIXTURE')
+    if (savedLife.outings.length !== 1 || savedLife.items.length !== 1 || !savedLife.items[0].instance || !savedLife.outings[0].visit?.events.length || savedLife.items[0].source.packId !== 'lca.place.coast') throw new Error('SAVE_EMPTY_LIFE_FIXTURE')
     const desk = createDesk(join(root, 'desk'))
     // Desk history as the retired heart flow left it (each change names its flow): an applied write and a failed one.
     const flowId = randomUUID()
