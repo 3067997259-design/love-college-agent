@@ -166,6 +166,8 @@ export type ExtensionPortReply = z.infer<typeof extensionPortReplySchema>
 /** Reserved AppCommand variants; EX02 declares them, later consumers enable them. */
 export const extensionBookCommandSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('extension.binding.configure'), instanceId: extensionIdSchema, expectedRevision: extensionVersionSchema }),
+  /** The host binds this token to one book client and the exact event version. */
+  z.strictObject({ type: z.literal('extension.event.presented'), viewToken: extensionIdSchema }),
   z.strictObject({ type: z.literal('extension.decision.presented'), viewToken: extensionIdSchema }),
   z.strictObject({ type: z.literal('extension.decision.choose'), viewToken: extensionIdSchema, optionKey: extensionIdSchema }),
   z.strictObject({ type: z.literal('extension.decision.reconcile'), operationId: extensionIdSchema }),
@@ -176,6 +178,7 @@ export type ExtensionBookCommand = z.infer<typeof extensionBookCommandSchema>
 /** Safe projections. viewToken is host-issued, client-scoped and short-lived, not a capability lease. */
 export interface ExtensionPortsView {
   revision: number
+  events: { bindingId: string; event: ExtensionEvent; bookStatus: ExtensionDeliveryReceipt['status']; modelStatus: ExtensionDeliveryReceipt['status']; viewToken: string | null; available: boolean }[]
   decisions: { bindingId: string; decision: ExtensionDecision; state: 'pending' | 'submitting' | 'settled' | 'stale' | 'unavailable'; viewToken: string | null; operation: z.infer<typeof extensionOperationReceiptSchema> | null }[]
   schedules: { bindingId: string; snapshot: ExtensionScheduleSnapshot; focusTokens: Record<string, string> }[]
   originals: { bindingId: string; original: ExtensionOriginal; viewToken: string | null; available: boolean }[]

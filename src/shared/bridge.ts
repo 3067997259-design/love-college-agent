@@ -34,6 +34,7 @@ export const IPC_CHANNELS = {
   event: 'lca:event',
   command: 'lca:command',
   evidence: 'lca:user-evidence',
+  extensionOriginal: 'lca:user-extension-original',
   files: 'lca:user-files',
   session: 'lca:user-session',
   diagnostics: 'lca:diagnostics',

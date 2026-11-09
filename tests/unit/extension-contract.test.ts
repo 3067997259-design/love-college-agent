@@ -71,6 +71,14 @@ describe('extension manifest compatibility and declaration boundary', () => {
 })
 
 describe('identity, lifecycle and outcome contracts', () => {
+  it('accepts only the client-scoped event presentation token, never claimed receipt facts', () => {
+    const input = { type: 'extension.event.presented', viewToken: 'host-token-1' }
+    expect(extensionBookCommandSchema.parse(input)).toEqual(input)
+    for (const patch of [{ clientId: 'other' }, { eventId: 'claimed' }, { presentedAtMs: 100 }, { confirmed_by_user: true }, { viewToken: '' }]) {
+      expect(extensionBookCommandSchema.safeParse({ ...input, ...patch }).success).toBe(false)
+    }
+    expectTypeOf<NonNullable<AppSnapshot['extensionPorts']>['events'][number]['event']>().toEqualTypeOf<ExtensionEvent>()
+  })
   it('keeps host scope out of caller envelopes and separates generation from conversation revision', () => {
     const request = { protocolVersion: 1, instance, bindingId: 'binding-1', capabilityLease: 'lease-1', operationId: 'op-1', requestHash: hash, conversation, method: 'events.publish', payload: event }
     expectTypeOf(extensionPortRequestSchema.parse(request)).toExtend<ExtensionCallEnvelope<unknown>>()

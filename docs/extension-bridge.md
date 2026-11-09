@@ -134,6 +134,8 @@ canonicalJSON：只含通过 schema 的 JSON 值，递归按 JS 字符串比较�
 
 ## 事件与受限原文
 
+EX04-I1 补齐 `ExtensionPortsView.events` 与 `extension.event.presented`：投影区分 book / model 的状态，呈现命令只接收宿主短期 token，主进程负责绑定实际 book client 和确切事件版本。用户原文方法使用独立 `lca:user-extension-original` channel。这些接口的运行时消费和实际呈现证据由 EX04 提供；接口提交本身不能证明用户已看见。
+
 事件有稳定 ID / version / dedupeKey、来源引用、occurredAt / expiresAt、batchKey 和 urgency。去重范围包含 binding；同去重键不同内容应拒绝冲突。宿主以接收时钟限制最大 TTL、队列大小和合批数，重启后先过期，不追赶已错过活动。snapshot 是初次历史快照，不能逐条宣称刚刚发生。urgent 也不是绕过专注 / 熄灯或系统通知权限的凭证。
 
 recorded、book presented、model input-succeeded 是不同事实。创建卡片不算显示，工具回执不算输入成功，自动事件不递归变成经历。EX04 必须约束第三方直接唤醒 DSH 的路径，不能只给自愿调用桥的包加节奏门。
