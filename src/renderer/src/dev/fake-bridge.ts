@@ -199,17 +199,17 @@ export function createFakeBridge(initial: ScenarioId = DEFAULT_SCENARIO): FakeBr
       const companion = current.companion
       if (kind === 'depart') {
         if (life.locationId !== 'room' || companion.sleeping || companion.pose === 'sleeping') return
-        const place: OutingPlace = life.outings.length % 2 ? 'swing' : 'coast'
-        const outing: OutingView = { id: `out-fake-${life.outings.length + 1}`, place, startsAtMs: now, returnsAtMs: now + 150 * 60_000, acquiredAtMs: now + 90 * 60_000, item: place === 'coast' ? 'shell' : 'leaf', status: 'away', settledAtMs: null, offline: false }
+        const place: OutingPlace = life.outings.length % 2 ? 'lca.place.swing' : 'lca.place.coast'
+        const outing: OutingView = { id: `out-fake-${life.outings.length + 1}`, place, worldId: 'local', authority: 'local-rule', source: { kind: 'pack', packId: place, packVersion: '1.0.0' }, startsAtMs: now, returnsAtMs: now + 150 * 60_000, acquiredAtMs: now + 90 * 60_000, item: place === 'lca.place.coast' ? 'lca.place.coast.shell' : 'lca.place.swing.leaf', status: 'away', settledAtMs: null, offline: false }
         commit({ life: { ...life, locationId: place, outings: [...life.outings, outing] }, companion: { ...companion, locationId: place } }, 'task')
       } else if (kind === 'return') {
         const outing = life.outings.find((item) => item.status === 'away')
         if (!outing) return
-        const items = [...life.items, { id: `item:${outing.id}`, outingId: outing.id, dayKey: life.dayKey, place: outing.place, kind: outing.item ?? 'leaf', acquiredAtMs: outing.acquiredAtMs, display: 'desk' as const }]
+        const items = [...life.items, ...(outing.item ? [{ id: `item:${outing.id}`, outingId: outing.id, dayKey: life.dayKey, place: outing.place, kind: outing.item, worldId: outing.worldId, authority: outing.authority, source: { ...outing.source }, acquiredAtMs: outing.acquiredAtMs, display: 'desk' as const }] : [])]
         commit({
           life: { ...life, locationId: 'room', outings: life.outings.map((item) => item.id === outing.id ? { ...item, status: 'returned', settledAtMs: now } : item), items: items.map((item, i) => ({ ...item, display: i >= items.length - 3 ? 'desk' : 'drawer' })) },
           companion: { ...companion, locationId: 'room', mode: 'rest', pose: 'facing-user', expression: 'smile' },
-          messages: [...current.messages, { id: `back-${outing.id}`, role: 'assistant', text: outing.place === 'coast' ? '回来了。海边风很大，捡了一个贝壳。' : '回来了。秋千那儿落了好多叶子，带了一片。', createdAtMs: now, status: 'complete', emotion: 'smile' }],
+          messages: [...current.messages, { id: `back-${outing.id}`, role: 'assistant', text: outing.place === 'lca.place.coast' ? '回来了。海边风很大，捡了一个贝壳。' : '回来了。秋千那儿落了好多叶子，带了一片。', createdAtMs: now, status: 'complete', emotion: 'smile' }],
         }, 'task')
       } else if (kind === 'sleep') {
         if (companion.locationId !== 'room') return

@@ -3,7 +3,7 @@ import type { CollaborationView } from './collaboration'
 import type { ContinuousWorksView } from './continuity'
 import type { ExtensionsView } from './extensions'
 import type { SkillsView } from './skills'
-import type { WorldAwayArt, WorldView } from './world'
+import type { WorldAwayArt, WorldLifeView, WorldOutingRecord, WorldPlaceId, WorldView } from './world'
 import type { MemoryEngineStatus, MemoryFactView, MemoryReviewView, MemorySettingsView, RootCompactionOutcome } from './continuity'
 export const PROTOCOL_VERSION = 1 as const
 export const EXPRESSION_IDS = ['calm', 'smile', 'think', 'worried'] as const
@@ -570,22 +570,10 @@ export interface NotificationsView { rules: readonly NotificationRule[]; proposa
 export interface DiaryView { status: 'idle' | 'writing' | 'failed' | 'unconfigured'; source: 'real' | 'fake' | 'none'; entries: readonly { id: string; dayKey: string; createdAtMs: number; unlocked: boolean; clue: 'next-bookmark'; source: 'real' | 'fake' }[] }
 /** Explicit user-only read, absent from snapshots, debug MCP, model contexts and memory. */
 export interface DiaryRead { id: string; dayKey: string; text: string; key: string; subjective: true }
-/** Where she may go. Coast and swing have their own art; other places use the empty room plus her handwritten note. */
-export type OutingPlace = 'coast' | 'swing' | 'bookstore' | 'cafe' | 'rooftop' | 'store'
-export const OUTING_PLACES: readonly OutingPlace[] = ['coast', 'swing', 'bookstore', 'cafe', 'rooftop', 'store']
-export interface OutingView { id: string; place: OutingPlace; startsAtMs: number; returnsAtMs: number; acquiredAtMs: number; /** The souvenir this trip may bring; null for a place she visits only to breathe. */ item: 'shell' | 'leaf' | null; status: 'proposed' | 'away' | 'returned' | 'cut_short' | 'cancelled'; settledAtMs: number | null; offline: boolean }
-export interface LifeView {
-  dayKey: string
-  userSchedule: 'auto' | 'work' | 'rest'
-  locationId: 'room' | OutingPlace
-  settledUntilMs: number
-  /** Fictional plans and occurrences. Never proof of real work while the app was closed. */
-  agenda: readonly { kind: 'read' | 'write' | 'walk'; atMs: number; state: 'planned' | 'settled' | 'skipped' }[]
-  outings: readonly OutingView[]
-  items: readonly { id: string; outingId: string; dayKey: string; place: OutingPlace; kind: 'shell' | 'leaf'; acquiredAtMs: number; display: 'desk' | 'drawer' }[]
-  /** Actual online work, separate from fictional outings. Text stays in the private journal/desk. */
-  work?: LifeWorkView
-}
+/** Active consumers use the world contracts introduced by WB01. Legacy journal input stays separate. */
+export type OutingPlace = WorldPlaceId
+export type OutingView = WorldOutingRecord
+export type LifeView = WorldLifeView
 export type LifeWorkKind = 'read' | 'write'
 export interface LifeWorkItem {
   id: string

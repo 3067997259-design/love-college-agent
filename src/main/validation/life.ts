@@ -11,7 +11,8 @@ export function probeLife(root: string) {
   let life = open(); const command = (body: Record<string, unknown>) => life.dispatch({ ...body, epoch: 'probe', protocolVersion: 1, requestId: 'probe' } as AppCommand)
   try {
     command({ type: 'life.propose', place: 'coast' }); command({ type: 'life.depart', outingId: life.view().outings[0].id }); clock.advanceBy(60 * 60000); life.reconcile()
-    if (life.view().items[0]?.kind !== 'shell') throw new Error('LIFE_ITEM_FAILED')
+    const acquired = life.view().items[0]
+    if (acquired?.kind !== 'lca.place.coast.shell' || acquired.worldId !== 'local' || acquired.authority !== 'local-rule' || acquired.source.packId !== 'lca.place.coast' || acquired.source.packVersion !== '1.0.0') throw new Error('LIFE_ITEM_FAILED')
     const item = life.view().items[0]; life.close(); scheduler.dispose(); store.close(); clock.advanceBy(30 * 86400000)
     store = openSessionStore(root, owner, clock); scheduler = createScheduler(clock); life = open(true)
     if (life.view().locationId !== 'room' || life.view().items.length !== 1 || JSON.stringify(life.view().items[0]) !== JSON.stringify(item) || life.view().settledUntilMs !== clock.nowMs()) throw new Error('LIFE_RESTORE_GAP_FAILED')

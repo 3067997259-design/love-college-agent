@@ -2,14 +2,13 @@ import { z } from 'zod'
 import type { HarnessTool } from '../harness/tools'
 import type { AppCommand, PublicErrorCode } from '../../shared'
 import type { LifeService } from './service'
+import { worldPlaceIdSchema } from '../../shared/world-schema'
 
 /**
  * Her own days are hers to move. When the conversation reaches "go out for a while" or "today is a
  * work day", she changes her own state through these tools instead of telling the user to press a
  * button in a panel. They only reach the same dispatch the book's UI uses; permissions do not widen.
  */
-const place = z.enum(['coast', 'swing', 'bookstore', 'cafe', 'rooftop', 'store'])
-const outingInput = z.strictObject({ action: z.enum(['propose', 'depart', 'return']), place: place.optional() })
 const scheduleInput = z.strictObject({ schedule: z.enum(['auto', 'work', 'rest']) })
 
 const rejection: Record<string, string> = {
@@ -19,6 +18,9 @@ const rejection: Record<string, string> = {
 type Visible = Record<string, string | number | boolean | null>
 
 export function lifeTools(life: LifeService): HarnessTool[] {
+  const places = life.world.allPlaces()
+  const place = worldPlaceIdSchema.refine((id) => Boolean(life.world.getPlace(id)))
+  const outingInput = z.strictObject({ action: z.enum(['propose', 'depart', 'return']), place: place.optional() })
   const dispatch = (body: Record<string, unknown>): PublicErrorCode | undefined => life.dispatch({ ...body, protocolVersion: 1, requestId: 'life-tool', epoch: 'life-tool' } as AppCommand)
   return [
     {
@@ -27,7 +29,7 @@ export function lifeTools(life: LifeService): HarnessTool[] {
         description: 'Move her own day: propose a short outing to a place, leave for a proposed outing, or come back early. Use it when the user suggests she goes out, or when she genuinely wants some air. She keeps her own life; do not promise it in words without calling this tool.',
         parameters: { type: 'object', required: ['action'], additionalProperties: false, properties: {
           action: { type: 'string', enum: ['propose', 'depart', 'return'], description: 'propose a new outing, leave for the pending proposal, or return from the current one' },
-          place: { type: 'string', enum: ['coast', 'swing', 'bookstore', 'cafe', 'rooftop', 'store'], description: 'only with propose; defaults to the coast or the swing' },
+          place: { type: 'string', enum: places.map((place) => place.id), description: `Only with propose; defaults to a registered walk destination. Places: ${places.map((place) => `${place.id}（${place.name.zh}）`).join('、')}` },
         } },
       },
       templateId: 'life.outing',

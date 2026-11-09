@@ -48,6 +48,7 @@
     "brought": "她带回来的",
     "empty": "架子还空着。",
     "broughtEmpty": "她还没出过门。",
+    "unknownSouvenir": "纪念品",
     "quillNote": "第一件礼物。以后的私人存档，都从这支笔导出。",
     "givenOn": "{date}送你的",
     "from": "来自：{text}",

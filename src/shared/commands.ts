@@ -143,7 +143,7 @@ export type AppCommand = CommandEnvelope & (
   /** Tier is an experimental decoder setting, never an automatic age/quality guarantee. */
   | { type: 'optical.decode'; frameId: string; tier: OpticalTier }
   | { type: 'life.schedule'; schedule: 'auto' | 'work' | 'rest' }
-  | { type: 'life.propose'; place?: import('./state').OutingPlace }
+  | { type: 'life.propose'; place?: import('./world').WorldPlaceId }
   | { type: 'life.depart'; outingId: string }
   | { type: 'life.return' }
   /** One work of each kind per calendar day; only registered desk materials, online execution only. */

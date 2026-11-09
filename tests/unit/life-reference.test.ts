@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import type { LifeView, OutingView } from '../../src/shared'
+import type { WorldLifeInput as LifeView, WorldOutingInput as OutingView } from '../../src/shared'
 import { createManualClock } from '../../src/main/clock'
 import { lifeReference } from '../../src/main/life/reference'
 import { composeContext } from '../../src/main/context/composer'

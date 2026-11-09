@@ -123,7 +123,7 @@ import { createMinecraftChat, type MinecraftChat } from './minecraft/chat'
 import { normalizeGamePixels } from './minecraft/pixels'
 import { createResourceBudget, type ResourceBudget } from './resources/service'
 import { ResourceFailure } from './resources/ledger'
-import { initializeBuiltinWorldRegistry } from './world/builtin'
+import { getBuiltinWorldRegistry, initializeBuiltinWorldRegistry } from './world/builtin'
 
 initializeBuiltinWorldRegistry(app.isPackaged
   ? { mode: 'skip-invalid', onRejected: (rejection) => console.error(JSON.stringify({ event: 'world/pack-rejected', ...rejection })) }
@@ -186,7 +186,7 @@ const herBusy = (): boolean => !!dshExecution?.busy() || !!continuousWork?.busy(
  */
 const worldReference = (): Record<string, unknown> | null => {
   const world = life?.view(); if (!world) return null
-  return lifeReference(world, clock)
+  return lifeReference(world, clock, life?.world)
 }
 /**
  * Something happened she may speak about (pomodoro, mail, documents, her own life, a game round ending). It goes to
@@ -545,7 +545,7 @@ void app.whenReady().then(async () => {
       }, changed: () => controller?.refresh('task'), projected: () => { life?.reconcile(); roomProjection.rebuild() },
       open: (path, text, source) => previewArtifact({ id: 'life-work', artifactId: 'life-work', displayName: path.split('/').at(-1)!, kind: 'markdown', status: 'ready', createdAtMs: clock.nowMs(), sourceRefs: [], source }, text, '合成材料作品 · 仅供用户查阅，不注入对话。') })
     controller.attachLifeWork(lifeWork)
-    life = createLife({ store, clock, scheduler, work: lifeWork, restored: restoreReceipt?.status === 'restored', working: () => herBusy() || !!lifeWork?.active() || !!minecraft?.active(), changed: () => controller?.refresh('mode'), emit: (id, facts) => { postEvent('autonomous', facts, id) } })
+    life = createLife({ store, clock, scheduler, world: getBuiltinWorldRegistry(), work: lifeWork, restored: restoreReceipt?.status === 'restored', working: () => herBusy() || !!lifeWork?.active() || !!minecraft?.active(), changed: () => controller?.refresh('mode'), emit: (id, facts) => { postEvent('autonomous', facts, id) } })
     controller.attachLife(life)
     sleep = createSleep({ store, clock, scheduler, canSleep: () => !herBusy() && !lifeWork?.active() && !minecraft?.active() && store!.projection().pomodoro.status !== 'running' && life?.view().locationId === 'room' && controller?.getSnapshot().onboarding?.status === 'completed',
       changed: () => { voice?.interrupt(); lifeWork?.foreground(); controller?.refresh('mode') } })

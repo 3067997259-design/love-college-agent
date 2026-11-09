@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
+import { worldPlaceIdSchema } from '../../shared/world-schema'
 import { manualCapabilitiesSchema } from '../config/model-capabilities'
 import type { AppCommand, AppEvent, AppSnapshot, CommandAck, DiagnosticsView, PublicErrorCode, RuntimeView, ClockView } from '../../shared'
 import { DEFAULT_EXPRESSION, PROTOCOL_VERSION } from '../../shared'
@@ -102,7 +103,7 @@ const schema = z.discriminatedUnion('type', [
   z.strictObject({ ...envelope, type: z.literal('room.open') }),
   z.strictObject({ ...envelope, type: z.literal('room.rebuild') }),
   z.strictObject({ ...envelope, type: z.literal('life.schedule'), schedule: z.enum(['auto', 'work', 'rest']) }),
-  z.strictObject({ ...envelope, type: z.literal('life.propose'), place: z.enum(['coast', 'swing', 'bookstore', 'cafe', 'rooftop', 'store']).optional() }),
+  z.strictObject({ ...envelope, type: z.literal('life.propose'), place: worldPlaceIdSchema.optional() }),
   z.strictObject({ ...envelope, type: z.literal('life.depart'), outingId: z.string().max(100) }),
   z.strictObject({ ...envelope, type: z.literal('life.return') }),
   z.strictObject({ ...envelope, type: z.literal('context.reveal'), source: z.literal('mail'), ref: z.string().min(1).max(128) }),
@@ -316,7 +317,7 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
     if (quill) snapshot.quill = quill.read()
     if (gifts) { snapshot.gifts = gifts.view(); snapshot.capabilities = snapshot.capabilities.map((item) => item.id === 'rodin' ? { ...item, status: snapshot.gifts!.configured ? 'ready' : 'unconfigured', source: snapshot.gifts!.items.at(-1)?.source ?? 'none' } : item) }
     if (legacyFlows) { const sessions = legacyFlows.sessions(); if (sessions.length) snapshot.legacyFlows = sessions }
-    if (life) { snapshot.life = life.view(); snapshot.companion.locationId = snapshot.life.locationId }
+    if (life) { snapshot.life = life.view(); snapshot.world = life.world.view(); snapshot.companion.locationId = snapshot.life.locationId }
     if (diary) snapshot.diary = diary.view()
     if (notifications) snapshot.notifications = notifications.view()
     if (character) snapshot.characterPack = character.view()
@@ -338,6 +339,7 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
     if (continuousWork) snapshot.continuousWorks = continuousWork.view(); else delete snapshot.continuousWorks
     if (windows) snapshot.windows = windows.view()
     snapshot.companion.daypart = deriveDaypart(snapshot.clock.nowMs, daypartSchedule)
+    snapshot.companion.awayArt = life?.world.artForPlace(snapshot.companion.locationId, snapshot.companion.daypart) ?? null
     const event: AppEvent = { protocolVersion: PROTOCOL_VERSION, epoch: snapshot.epoch, revision: snapshot.revision,
       occurredAtMs: snapshot.clock.nowMs, type: 'state.snapshot', reason, snapshot: structuredClone(snapshot), ...(requestId ? { requestId } : {}) }
     for (const listener of listeners) listener(event)

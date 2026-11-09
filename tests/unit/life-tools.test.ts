@@ -28,9 +28,9 @@ it('lets her take a small trip the book has no picture for, and bring nothing ba
   const outing = f.tools.get('life.outing')!
   const proposed = await outing.run({ action: 'propose', place: 'bookstore' }, f.context)
   expect(proposed.ok).toBe(true)
-  expect(f.life.view().outings).toMatchObject([{ place: 'bookstore', status: 'proposed', item: null, offline: false }])
+  expect(f.life.view().outings).toMatchObject([{ place: 'lca.place.bookstore', status: 'proposed', item: null, offline: false }])
   const departed = await outing.run({ action: 'depart' }, f.context)
-  expect(departed.ok).toBe(true); expect(f.life.view().locationId).toBe('bookstore')
+  expect(departed.ok).toBe(true); expect(f.life.view().locationId).toBe('lca.place.bookstore')
   f.clock.advanceBy(60 * 60000); f.life.reconcile()
   expect(f.life.view().locationId).toBe('room')
   expect(f.life.view().outings[0].status).toBe('returned')
