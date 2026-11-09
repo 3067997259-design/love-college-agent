@@ -68,6 +68,8 @@ export type ExtensionResourceKind = 'tools' | 'subscriptions' | 'schedules' | 'c
 /** Cordis owns cleanup. These functions and AbortSignal never cross IPC or enter a saved record. */
 export interface ExtensionActivation {
   readonly instance: ExtensionInstance
+  /** Host binding for source metadata; never infer it from instanceId or configuration. */
+  readonly bindingId: string
   readonly scope: ExtensionScope
   readonly config: Readonly<ExtensionConfigValues>
   readonly signal: AbortSignal

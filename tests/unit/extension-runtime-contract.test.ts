@@ -1,6 +1,6 @@
 import { expect, expectTypeOf, it } from 'vitest'
 import { extensionConfigValuesSchema, extensionRuntimeBindingSchema, extensionRuntimeControlSchema, extensionRuntimeReplySchema } from '../../src/shared/extension-runtime'
-import type { ExtensionCordisService, ExtensionPortSubmission } from '../../src/shared/extension-runtime'
+import type { ExtensionActivation, ExtensionCordisService, ExtensionPortSubmission } from '../../src/shared/extension-runtime'
 import type { DshExtensionRequest } from '../../src/shared/dsh-extensions'
 
 const instance = { pluginId: 'fixture.one', instanceId: 'host-instance', generation: 2 }
@@ -34,5 +34,7 @@ it('uses finite config and fixed runtime replies rather than a general RPC trans
   expect(extensionRuntimeControlSchema.safeParse({ action: 'eval', code: 'anything' }).success).toBe(false)
   expectTypeOf<Extract<DshExtensionRequest, { action: 'bridge' }>['input']>().toEqualTypeOf<ReturnType<typeof extensionRuntimeControlSchema.parse>>()
   expectTypeOf<ExtensionPortSubmission>().not.toHaveProperty('capabilityLease')
+  expectTypeOf<ExtensionActivation['bindingId']>().toEqualTypeOf<string>()
+  expectTypeOf<ExtensionActivation>().not.toHaveProperty('capabilityLease')
   expectTypeOf<ExtensionCordisService>().not.toHaveProperty('patchCore')
 })
