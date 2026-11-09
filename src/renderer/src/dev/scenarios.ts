@@ -7,6 +7,7 @@ import type {
   ActivityView, AgentView, AppSnapshot, CandidateView, CapabilityView, DeliveryView, EvidenceView, MessageView, PomodoroPlanView,
 } from '../../../shared'
 import { canonicalPlaceId, type WorldProvenance } from '../../../shared/world'
+import { withDemoWorld } from './world-projection'
 
 // Synthetic fixtures carry the same metadata as main's life projection.
 const demoPlace = (place: string): WorldProvenance & { place: string } => ({
@@ -142,7 +143,7 @@ const base: AppSnapshot = {
   privacy: { mode: 'isolated', fileFilteringEnabled: true },
 }
 
-const scenario = (patch: (s: AppSnapshot) => Partial<AppSnapshot>): AppSnapshot => ({ ...base, ...patch(base) })
+const scenario = (patch: (s: AppSnapshot) => Partial<AppSnapshot>): AppSnapshot => withDemoWorld({ ...base, ...patch(base) })
 const teamPreview = (members: AgentView[]) => scenario((s) => ({
   clock: { ...s.clock, nowMs: T.sat1420 + 12 * MIN },
   companion: { ...s.companion, mode: 'work', pose: 'desk-computer', expression: 'think' },
@@ -299,6 +300,21 @@ export const SCENARIOS = {
       outings: [{ id: 'out-coast-night', ...demoPlace('coast'), startsAtMs: T.sat2240 - 90 * MIN, returnsAtMs: T.sat2240 + 30 * MIN, acquiredAtMs: T.sat2240 - 60 * MIN, item: 'lca.place.coast.shell', status: 'away', settledAtMs: null, offline: false }],
       items: [],
     },
+  })),
+
+  /** 未安装地点与未知物品的合成兼容夹具，不增加正式地点。 */
+  'out-missing-place': scenario((s) => ({
+    companion: { ...s.companion, locationId: 'acme.place.pier' },
+    life: { dayKey: '2026-10-17', userSchedule: 'rest', locationId: 'acme.place.pier', settledUntilMs: T.sat1420, agenda: [], items: [],
+      outings: [{ ...demoPlace('acme.place.pier'), id: 'out-missing', startsAtMs: T.sat1420, returnsAtMs: T.sat1445, acquiredAtMs: T.sat1445, item: null, status: 'away', settledAtMs: null, offline: false }] },
+  })),
+  'home-missing-souvenir': scenario((s) => ({
+    companion: { ...s.companion, locationId: 'room' },
+    life: { dayKey: '2026-10-17', userSchedule: 'rest', locationId: 'room', settledUntilMs: T.sat1420, agenda: [], outings: [],
+      items: [
+        { ...demoPlace('acme.place.pier'), id: 'missing-stone', outingId: 'old-pier', dayKey: '2026-10-16', kind: 'acme.place.pier.stone', acquiredAtMs: T.fri2105, display: 'desk' },
+        { ...demoPlace('coast'), id: 'known-shell', outingId: 'old-coast', dayKey: '2026-10-16', kind: 'lca.place.coast.shell', acquiredAtMs: T.fri2105, display: 'desk' },
+      ] },
   })),
 
   /** 夜里坐过来交流：差分批次补的整帧重光（P2） */

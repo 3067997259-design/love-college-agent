@@ -37,10 +37,6 @@
     "sakura": "印着樱花的",
     "stars": "印着星星的"
   },
-  "places": {
-    "coast": "海岸",
-    "swing": "秋千"
-  },
   "shelf": {
     "title": "礼物架",
     "lead": "她送你的，和她出门带回来的。",
@@ -49,6 +45,7 @@
     "empty": "架子还空着。",
     "broughtEmpty": "她还没出过门。",
     "unknownSouvenir": "纪念品",
+    "kept": "收着",
     "quillNote": "第一件礼物。以后的私人存档，都从这支笔导出。",
     "givenOn": "{date}送你的",
     "from": "来自：{text}",
@@ -142,7 +139,6 @@
   },
   "note": {
     "_说明": "她出门前留在桌上的纸条，是她的笔迹。地点和回来的时间由主进程定，这里只是措辞。",
-    "went": { "coast": "去海边走走", "swing": "去秋千那儿坐坐", "bookstore": "去旧书店翻两本书", "cafe": "去咖啡馆坐一会儿", "rooftop": "去天台吹吹风", "store": "去便利店买点东西" },
     "wentOther": "去{place}了",
     "back": "{time} 回来",
     "title": "纸条：她去{place}了",

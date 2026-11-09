@@ -63,10 +63,10 @@ export function GiftShelf({ snapshot, bridge }: { snapshot: AppSnapshot; bridge:
               const souvenir = souvenirView(snapshot.world, item)
               return (
               <li key={item.id} className="brought-item">
-                {souvenir && <ObjectSketch kind={souvenir.sketch} className="brought-sketch" />}
+                {souvenir ? <ObjectSketch kind={souvenir.sketch} className="brought-sketch" /> : <span className="brought-placeholder" aria-hidden />}
                 <span className="brought-name">{souvenir?.name ?? copy.shelf.unknownSouvenir}</span>
-                <span className="brought-note">{fill(copy.shelf.broughtOn, { date: dayKeyLabel(item.dayKey), place: locationLabel(item.place) })}</span>
-                <span className="brought-where">{item.display === 'desk' ? copy.shelf.onSill : copy.shelf.inDrawer}</span>
+                <span className="brought-note">{fill(copy.shelf.broughtOn, { date: dayKeyLabel(item.dayKey), place: locationLabel(item.place, snapshot.world, item.worldId) })}</span>
+                <span className="brought-where">{!souvenir ? copy.shelf.kept : item.display === 'desk' ? copy.shelf.onSill : copy.shelf.inDrawer}</span>
               </li>
               )
             })}

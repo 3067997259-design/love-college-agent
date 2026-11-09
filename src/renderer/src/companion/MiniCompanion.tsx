@@ -122,7 +122,7 @@ export function MiniCompanion({ snapshot, onExpand, onHover, onMove }: {
         {companion.lightsOut ? '熄灯中'
           : pomodoro.phase === 'focus' ? <>{pomodoro.status === 'paused' ? '暂停' : '专注'} <span className="mini-time">{formatRemaining(remaining)}</span></>
             : onBreak ? <>休息 <span className="mini-time">{formatRemaining(remaining)}</span></>
-              : away ? `她去${locationLabel(companion.locationId)}了` : companion.pose === 'sleeping' ? '她睡着了' : '在书桌前'}
+              : away ? `她去${locationLabel(companion.locationId, snapshot.world, snapshot.life?.outings.findLast(outing => outing.status === 'away')?.worldId)}了` : companion.pose === 'sleeping' ? '她睡着了' : '在书桌前'}
       </p>
       <p className="mini-note" aria-live="polite" data-status={approval ? 'approval' : doing ? doing.status : work ? 'running' : undefined}>{note}</p>
     </div>

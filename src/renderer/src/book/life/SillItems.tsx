@@ -29,7 +29,7 @@ export function SillItems({ snapshot, onOpenDiary }: { snapshot: AppSnapshot; on
         return (
           <button key={item.id} type="button" className="sill-item" data-kind={souvenir.sketch} data-entering={entering.has(item.id)}
             style={{ left: `${spot.x}%`, top: `${spot.y}%`, rotate: `${spot.tilt}deg` }}
-            aria-label={fill(copy.shelf.broughtOn, { date: dayKeyLabel(item.dayKey), place: locationLabel(item.place) }) + '的' + souvenir.name}
+            aria-label={fill(copy.shelf.broughtOn, { date: dayKeyLabel(item.dayKey), place: locationLabel(item.place, snapshot.world, item.worldId) }) + '的' + souvenir.name}
             aria-expanded={openId === item.id} onClick={() => setOpenId(openId === item.id ? null : item.id)}>
             <ObjectSketch kind={souvenir.sketch} className="sill-sketch" drawing={entering.has(item.id)} />
           </button>
@@ -54,7 +54,7 @@ function SillNote({ item, snapshot, onClose, onOpenDiary }: { item: LifeView['it
   return (
     <div className="sill-note" data-photo-omit ref={ref} role="dialog" aria-label={name}>
       <strong>{name}</strong>
-      <span>{fill(copy.shelf.broughtOn, { date: dayKeyLabel(item.dayKey), place: locationLabel(item.place) })}</span>
+      <span>{fill(copy.shelf.broughtOn, { date: dayKeyLabel(item.dayKey), place: locationLabel(item.place, snapshot.world, item.worldId) })}</span>
       {entry && (entry.unlocked
         ? <button type="button" className="link-button" onClick={() => { onClose(); onOpenDiary(item.dayKey) }}>{copy.sill.diary}</button>
         : <small>{copy.sill.diaryLocked}</small>)}

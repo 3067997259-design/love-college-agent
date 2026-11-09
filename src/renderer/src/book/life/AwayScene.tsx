@@ -5,6 +5,8 @@ import { formatClock } from '../format'
 import { fill } from './text'
 import { locationLabel } from '../labels'
 import { resolveAwayArt } from './awayArt'
+import { placeView } from './world'
+import { LEGACY_WORLD_IDS } from '../../../../shared/world'
 import './away.css'
 
 /**
@@ -24,15 +26,15 @@ export function AwayScene({ snapshot, moved }: { snapshot: AppSnapshot; moved: b
 
   const place = companion.locationId
   const outing = snapshot.life?.outings.find((item) => item.status === 'away' && item.place === place)
-  const notes = copy.note.went as Record<string, string>
-  const went = Object.hasOwn(notes, place) ? notes[place] : fill(copy.note.wentOther, { place: locationLabel(place) })
+  const name = locationLabel(place, snapshot.world, outing?.worldId)
+  const went = placeView(snapshot.world, place, outing?.worldId)?.note ?? fill(copy.note.wentOther, { place: name })
   const back = outing ? fill(copy.note.back, { time: formatClock(outing.returnsAtMs) }) : null
   const label = fill(back ? copy.note.titleBack : copy.note.title, {
-    place: locationLabel(place), time: outing ? formatClock(outing.returnsAtMs) : '',
+    place: name, time: outing ? formatClock(outing.returnsAtMs) : '',
   })
 
   return (
-    <div className="away-scene" data-away={art.place} data-art={art.key} data-lighting={art.lighting}
+    <div className="away-scene" data-away={Object.entries(LEGACY_WORLD_IDS.places).find(([, id]) => id === place)?.[0] ?? place} data-art={art.key} data-lighting={art.lighting}
       data-moved={moved || undefined}>
       <img className="away-art" src={src} alt="" draggable={false}
         style={{ objectPosition: art.focus }} />

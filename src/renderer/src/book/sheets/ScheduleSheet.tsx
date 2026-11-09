@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { AppBridge, AppSnapshot, CandidateView, LifeWorkItem, LifeWorkView, OutingPlace } from '../../../../shared'
+import type { AppBridge, AppSnapshot, CandidateView, LifeWorkItem, LifeWorkView } from '../../../../shared'
 import copy from '../../voice/book.zh.json'
 import { sendCommand, type CommandBody } from '../command'
 import { civilFromDays, formatClock, formatIso } from '../format'
@@ -36,10 +36,10 @@ export function ScheduleSheet({ snapshot, bridge }: { snapshot: AppSnapshot; bri
   const next = snapshot.candidates.filter((candidate) => candidate.status === 'confirmed').map((candidate) => ({ candidate, iso: whenOf(candidate) }))
     .sort((a, b) => (a.iso ?? '9').localeCompare(b.iso ?? '9'))
 
-  const herNow = away ? fill(copy.schedule.outing.away, { place: placeName(away.place), time: formatClock(away.returnsAtMs) })
-    : proposed ? fill(copy.schedule.outing.proposed, { place: placeName(proposed.place) })
+  const herNow = away ? fill(copy.schedule.outing.away, { place: locationLabel(away.place, snapshot.world, away.worldId), time: formatClock(away.returnsAtMs) })
+    : proposed ? fill(copy.schedule.outing.proposed, { place: locationLabel(proposed.place, snapshot.world, proposed.worldId) })
     : copy.schedule.herInRoom
-  const herWas = finishedToday.map((outing) => fill(outing.status === 'cut_short' ? copy.schedule.outing.cut_short : copy.schedule.outing.returned, { place: placeName(outing.place) }))
+  const herWas = finishedToday.map((outing) => fill(outing.status === 'cut_short' ? copy.schedule.outing.cut_short : copy.schedule.outing.returned, { place: locationLabel(outing.place, snapshot.world, outing.worldId) }))
 
   return (
     <section className="page page-right sheet" aria-label={copy.schedule.title}>
@@ -116,7 +116,6 @@ const UTC8 = 8 * 3600_000
 const pad = (n: number) => String(n).padStart(2, '0')
 /** 某天 0 点（UTC+8）的时间戳 → 'YYYY-MM-DD'；渲染层不用 Date */
 const dayKeyOf = (ms: number) => { const { year, month, day } = civilFromDays(Math.floor((ms + UTC8) / 86_400_000)); return `${year}-${pad(month)}-${pad(day)}` }
-const placeName = (place: OutingPlace) => copy.places[place as keyof typeof copy.places] ?? locationLabel(place)
 const baseName = (path: string) => (path.split(/[\\/]/).at(-1) ?? path).replace(/\.[^.]+$/, '')
 const whenOf = (candidate: CandidateView) => candidate.kind === 'event' ? candidate.eventStartIso ?? candidate.deadlineIso : candidate.deadlineIso
 

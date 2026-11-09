@@ -9,6 +9,7 @@ import { uiSrc } from './Character'
 import { sendCommand, type CommandBody } from './command'
 import { formatClock, formatRemaining } from './format'
 import { locationLabel } from './labels'
+import { placeView } from './life/world'
 import { useLightSwitch } from './ambience'
 import { useLiveFlip } from './live'
 import copy from '../voice/book.zh.json'
@@ -218,10 +219,10 @@ export function LeftPage({ snapshot, bridge, intro = null, furniture, onOpenDiar
 function AwayNote({ snapshot, writing }: { snapshot: AppSnapshot; writing: boolean }) {
   const place = snapshot.companion.locationId
   const outing = snapshot.life?.outings.find((item) => item.status === 'away' && item.place === place)
-  const notes = copy.note.went as Record<string, string>
-  const went = Object.hasOwn(notes, place) ? notes[place] : fill(copy.note.wentOther, { place: locationLabel(place) })
+  const name = locationLabel(place, snapshot.world, outing?.worldId)
+  const went = placeView(snapshot.world, place, outing?.worldId)?.note ?? fill(copy.note.wentOther, { place: name })
   const back = outing ? fill(copy.note.back, { time: formatClock(outing.returnsAtMs) }) : null
-  const label = fill(back ? copy.note.titleBack : copy.note.title, { place: locationLabel(place), time: outing ? formatClock(outing.returnsAtMs) : '' })
+  const label = fill(back ? copy.note.titleBack : copy.note.title, { place: name, time: outing ? formatClock(outing.returnsAtMs) : '' })
   return (
     <p className="away-note" data-writing={writing} title={label} aria-label={label}>
       <span className="away-note-line" aria-hidden>{went}</span>

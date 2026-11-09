@@ -1,49 +1,70 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { AWAY_ART_KEYS, resolveAwayArt } from '../../src/renderer/src/book/life/awayArt'
+import type { Daypart } from '../../src/shared'
+import { AWAY_ART_KEYS, awaySceneSrc } from '../../src/renderer/src/book/life/awayAssets'
+import { resolveAwayArt } from '../../src/renderer/src/book/life/awayArt'
+import { locationLabel } from '../../src/renderer/src/book/labels'
+import { souvenirView } from '../../src/renderer/src/book/life/world'
+import { giftName } from '../../src/renderer/src/book/life/text'
 import { SCENARIOS } from '../../src/renderer/src/dev/scenarios'
+import { DEMO_WORLD } from '../../src/renderer/src/dev/world-preview'
+import { withDemoWorld } from '../../src/renderer/src/dev/world-projection'
+import { createBuiltinWorldRegistry } from '../../src/main/world/builtin'
+import baseline from '../fixtures/world-0a/baseline.json'
 
 const awayDir = resolve('src/renderer/src/assets/character/taozi/away')
-const companion = SCENARIOS['morning-idle'].companion
+const registry = createBuiltinWorldRegistry()
 
-describe('away art (视频冻结包外景复用)', () => {
-  it('ships an image and a manifest entry for every away key', () => {
-    const manifest = JSON.parse(readFileSync(resolve(awayDir, 'manifest.json'), 'utf8')) as {
-      assets: { runtime: string; from: string; sha256: string }[]
-    }
+describe('safe world projection in the renderer', () => {
+  it('ships an image and source manifest entry for every bundled away key', () => {
+    const manifest = JSON.parse(readFileSync(resolve(awayDir, 'manifest.json'), 'utf8')) as { assets: { runtime: string; from: string; sha256: string }[] }
+    expect(AWAY_ART_KEYS).toHaveLength(6)
     for (const key of AWAY_ART_KEYS) {
-      expect(existsSync(resolve(awayDir, `${key}.png`)), key).toBe(true)
-      expect(manifest.assets.some((asset) => asset.runtime === `${key}.png` && /^[0-9a-f]{64}$/.test(asset.sha256)), key).toBe(true)
+      expect(existsSync(resolve(awayDir, key + '.png'))).toBe(true)
+      expect(awaySceneSrc(key)).toBeDefined()
+      expect(manifest.assets.some(asset => asset.runtime === key + '.png' && /^[0-9a-f]{64}$/.test(asset.sha256))).toBe(true)
     }
   })
-
-  it('uses day art for morning/day and separate frames for evening/night', () => {
-    expect(resolveAwayArt({ ...companion, locationId: 'coast' })).toMatchObject({ key: 'coast-day', place: 'coast' })
-    expect(resolveAwayArt({ ...companion, locationId: 'coast', daypart: 'evening' })).toMatchObject({ key: 'coast-evening' })
-    expect(resolveAwayArt({ ...companion, locationId: 'swing' })).toMatchObject({ key: 'swing-day', place: 'swing' })
-    expect(resolveAwayArt({ ...companion, locationId: 'swing', daypart: 'evening' })).toMatchObject({ key: 'swing-evening' })
+  it('keeps generated preview fixtures equal to main registry projections', () => {
+    expect(DEMO_WORLD.world).toEqual(registry.view())
+    for (const place of registry.allPlaces()) for (const daypart of ['morning', 'day', 'evening', 'night'] as const) {
+      expect(DEMO_WORLD.artByPlace[place.id][daypart]).toEqual(registry.artForPlace(place.id, daypart))
+    }
   })
-
-  it('marks both night frames as baked light so the daypart tint is not applied twice', () => {
-    expect(resolveAwayArt({ ...companion, locationId: 'swing', daypart: 'night' })).toMatchObject({
-      key: 'swing-night', lighting: 'baked-night',
-    })
-    expect(resolveAwayArt({ ...companion, locationId: 'coast', daypart: 'night' })).toMatchObject({
-      key: 'coast-night', lighting: 'baked-night',
-    })
+  it.each(baseline.arts)('preserves $place/$daypart parameters through a projected snapshot', sample => {
+    const initial = SCENARIOS['morning-idle']
+    const scene = withDemoWorld({ ...initial, companion: { ...initial.companion, locationId: sample.place, daypart: sample.daypart as Daypart } })
+    const art = resolveAwayArt(scene.companion)
+    expect(art).toEqual(sample.art ? { key: sample.art.key, focus: sample.art.focus, align: sample.art.align, lighting: sample.art.lighting } : null)
   })
-
-  it('returns null for the room and for unknown legacy locations', () => {
+  it('reads the given art instead of recomputing from a renderer daypart or place table', () => {
+    const companion = { ...SCENARIOS['out-shore'].companion, daypart: 'night' as const }
+    expect(resolveAwayArt(companion)?.key).toBe('coast-day')
+    expect(resolveAwayArt({ ...companion, awayArt: undefined })).toBeNull()
+    expect(resolveAwayArt({ ...companion, awayArt: { ...companion.awayArt!, key: 'not-bundled' } })).toBeNull()
     expect(resolveAwayArt({ ...companion, locationId: 'room' })).toBeNull()
-    expect(resolveAwayArt({ ...companion, locationId: 'shore' })).toBeNull()
   })
-
+  it('keeps unknown places and souvenirs without inventing labels, assets or cross-world identities', () => {
+    const missing = SCENARIOS['out-missing-place']
+    expect(locationLabel(missing.companion.locationId, missing.world)).toBe('别处')
+    expect(resolveAwayArt(missing.companion)).toBeNull()
+    expect(locationLabel('shore', DEMO_WORLD.world)).toBe('海岸')
+    expect(locationLabel('lca.place.coast', DEMO_WORLD.world, 'remote.fixture')).toBe('别处')
+    const home = SCENARIOS['home-missing-souvenir'], items = home.life!.items
+    expect(items).toHaveLength(2)
+    expect(souvenirView(home.world, items[0])).toBeUndefined()
+    expect(souvenirView(home.world, items[1])).toMatchObject({ name: '贝壳', sketch: 'shell' })
+    expect(souvenirView(home.world, { ...items[1], worldId: 'remote.fixture' })).toBeUndefined()
+  })
+  it('preserves shell and leaf gift names independently of souvenir lookups', () => {
+    expect(giftName({ objectId: 'shell', motif: 'plain' })).toBe('贝壳')
+    expect(giftName({ objectId: 'leaf', motif: 'plain' })).toBe('叶子')
+  })
   it('resolves every away demo scene without a missing image', () => {
     for (const scene of Object.values(SCENARIOS)) {
       const art = resolveAwayArt(scene.companion)
-      if (!art) continue
-      expect(existsSync(resolve(awayDir, `${art.key}.png`)), `${scene.companion.locationId}/${scene.companion.daypart}`).toBe(true)
+      if (art) expect(existsSync(resolve(awayDir, art.key + '.png'))).toBe(true)
     }
   })
 })

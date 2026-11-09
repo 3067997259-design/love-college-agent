@@ -108,7 +108,7 @@
   padding-bottom: 8px;
   border-bottom: 1px dashed color-mix(in oklab, var(--pencil) 55%, transparent);
 }
-.brought-sketch { width: 46px; height: 39px; }
+.brought-sketch, .brought-placeholder { width: 46px; height: 39px; }
 .brought-name { font: 19px var(--font-hand); color: var(--ink-her); }
 .brought-note { font-size: var(--fs-sm); color: var(--graphite); }
 .brought-where { font-size: var(--fs-xs); color: var(--graphite); }
