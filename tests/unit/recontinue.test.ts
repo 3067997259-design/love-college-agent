@@ -12,6 +12,10 @@ import { authoredUserMessage } from '../../src/main/questions/authored'
 import { witnessedPage } from '../../src/main/history/seen'
 import type { SessionStore } from '../../src/main/store/session'
 import type { AppCommand } from '../../src/shared'
+import { createScheduler } from '../../src/main/scheduler'
+import { createLife } from '../../src/main/life/service'
+import { createAcquiringWorld } from '../../src/main/validation/world-fixture'
+import { lifeReference } from '../../src/main/life/reference'
 
 const cleanup: (() => void)[] = []
 afterEach(() => cleanup.splice(0).reverse().forEach(close => close()))
@@ -45,6 +49,25 @@ function fixture() {
   const preview = async (messageId = 'poison', sessionId = store.scope.sessionId) => { send({ type: 'recontinue.preview', messageId, sessionId, revision: service.view().revision }); await settle(); return service.view().preview }
   return { store, clock, service, options, say, send, preview, break: () => { broken = true } }
 }
+it('retains rich visits and instances through a recontinue, without extracting memories from life storage', async () => {
+  const f = fixture(), scheduler = createScheduler(f.clock); cleanup.push(scheduler.dispose)
+  const options = { store: f.store, clock: f.clock, scheduler, world: createAcquiringWorld(), working: () => false, changed: () => {}, emit: () => {} }
+  const life = createLife(options); scheduler.cancel('life.settle')
+  life.dispatch({ type: 'life.propose', place: 'coast' } as AppCommand)
+  life.dispatch({ type: 'life.depart', outingId: life.view().outings[0].id } as AppCommand)
+  f.clock.advanceBy(3600000); life.reconcile(); life.close()
+  const before = life.view(), text = before.outings[0].visit!.events[0].text
+  expect(before.items[0].instance).toBeDefined()
+  expect(JSON.stringify(seenFragments(f.store.records(), true))).not.toContain(text)
+  const preview = await f.preview(); f.send({ type: 'recontinue.commit', previewId: preview!.id }); await settle()
+  const restarted = createLife(options); scheduler.cancel('life.settle')
+  expect(restarted.view().items).toEqual(before.items)
+  expect(restarted.view().outings).toEqual(before.outings)
+  expect(lifeReference(restarted.view(), f.clock, options.world).worldFacts.completedOutings[0].events[0].text).toBe(text)
+  expect(JSON.stringify(seenFragments(f.store.records(), true))).not.toContain(text)
+  expect(f.store.projection().messages.map((row) => row.id)).toEqual(['safe', 'a-safe'])
+})
+
 it('withdraws a suffix from context, memory and decisions while preserving raw history and executed facts', async () => {
   const f = fixture()
   f.store.append({ type: 'companion/mode', mode: 'work', requestId: 'mode', commandHash: 'mode' })

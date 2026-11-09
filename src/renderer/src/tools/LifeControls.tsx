@@ -4,7 +4,7 @@ import book from '../voice/book.zh.json'
 import { dayKeyLabel } from '../book/life/text'
 import { SettingsIssue } from './SettingsIssue'
 import { locationLabel } from '../book/labels'
-import { souvenirView } from '../book/life/world'
+import { souvenirName } from '../book/life/world'
 /**
  * 她的生活与书桌。日常只需要两件事：她醒着还是睡着、今天的作息怎么算。
  * 她带回来的东西、合成阅读材料、三步作品的控制都是明细和调试用的，收在下面一个折叠里，
@@ -24,7 +24,7 @@ export function LifeControls({ bridge, snapshot }: { bridge: AppBridge; snapshot
     <details className="settings-advanced">
       <summary>带回来的东西和书桌作品</summary>
       <p className="settings-advanced-note">她带回来的每件东西，和书桌作品每一步的进度。平时不用管。</p>
-      {life.items.length > 0 && <ul>{life.items.map((item) => <li key={item.id}>{souvenirView(snapshot.world, item)?.name ?? book.shelf.unknownSouvenir} · {dayKeyLabel(item.dayKey)}从{placeOf(item.place, item.worldId)}带回 · 放在{item.display === 'desk' ? '书桌上' : '抽屉里'}</li>)}</ul>}
+      {life.items.length > 0 && <ul>{life.items.map((item) => <li key={item.id}>{souvenirName(snapshot.world, item)} · {dayKeyLabel(item.dayKey)}从{placeOf(item.place, item.worldId)}带回 · 放在{item.display === 'desk' ? '书桌上' : '抽屉里'}{item.instance && <small> · {item.instance.appearance} {item.instance.origin}</small>}</li>)}</ul>}
       {work && <section aria-label="书桌作品"><h3>书桌作品</h3>
         <p>{work.source === 'fake' ? '合成材料和假模型' : work.source === 'none' ? '书桌作品的模型还没接上' : '用后台模型'} · {work.enabled ? '开着' : '停着'} · 今天用了 {work.attemptsToday}/{work.dailyAttemptLimit} 次</p>
         <p className="settings-note">你在工作、又没交给她别的事时，她才做书桌作品。你休息、熄灯或者交代了事，她就先停下。重启后从做完的那一步接着来。</p>

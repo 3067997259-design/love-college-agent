@@ -1,6 +1,6 @@
 # 地点内容包
 
-世界泡将六个已有地点放在 `packs/builtin/`，由主进程注册。0A 的兼容与画面证据见 [0A 回执](research/world-bubble-0a-receipt-20261110.md)；0B 的规则和文字池已由 WB07 接入，工具/界面完整表达与阶段验收仍待 WB08。第三方安装、运行时代码扩展、运行时生图和新美术尚未接入。
+世界泡将六个已有地点放在 `packs/builtin/`，由主进程注册。0A 的兼容与画面证据见 [0A 回执](research/world-bubble-0a-receipt-20261110.md)；0B 已接入访问决定、六处文字池、见闻和纪念品实例表达，并完成源码合成验收，见 [0B 回执](research/world-bubble-0b-receipt-20261110.md)。第三方安装、运行时代码扩展、运行时生图和新美术尚未接入。
 
 ## 文件与清单
 
@@ -84,7 +84,9 @@ packs/builtin/lca.place.coast/
 
 renderer 的 `snapshot.world` 只含地点 ID、世界、名称、纸条、纪念品 ID/名称/线稿与 hasArt。`companion.awayArt` 是主进程在地点、世界和时段更新后算出的 `{ key, focus, align, lighting }` 或 null。renderer 只按 key 找已打包图片，不读包路径、文件哈希或执行内容。
 
-缺失地点显示“别处”、空外景和通用纸条；未知物品数据保留，礼物架用通用名称，窗台不误画为其他物品。礼物制作仍有自己的名称与生成流程。
+缺失地点显示“别处”、空外景和通用纸条；未知物品数据保留。新实例优先显示记录中冻结的名称、外观和来历；没有实例资料的旧物才从注册表取名，仍未知时使用通用名称。窗台只画已有线稿，不将纸书签等文字物品误画成其他物品；它们仍列在礼物架。礼物制作仍有自己的名称与生成流程。
+
+`life_outing` 的 propose 返回接受、婉拒或改期的决定，accepted 也仅代表计划；改期需要届时重新邀请。模型引用和工具回执只给实际 details/events 及已取得实例，不给未来 plannedEvent、选择种子或冷却历史。日程页显示邀请解释和已发生见闻，窗台纸条与礼物架显示同一实例资料。日记和记忆仍只消费既有允许来源，不能从整个生活存储补造成功输入。
 
 ## 日志与旧名
 
@@ -129,6 +131,7 @@ pnpm probe:life
 pnpm probe:journal
 pnpm probe:backup
 node scripts/smoke-world-0a.mjs
+node scripts/smoke-world-0b.mjs
 ```
 
 浏览器演示使用从主进程生成的 `dev/world-preview.ts`，单测核对它与当前注册表一致；更新包后需重新生成。截图脚本 `scripts/capture-world-0a.mjs <输出目录> [旧截图目录]` 验证海岸、秋千夜景、窗台、未知内容、迷你窗与动态切换。所有上述验收使用隔离合成数据，不构成实际安装升级或真实服务验收。

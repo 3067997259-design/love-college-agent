@@ -1,6 +1,6 @@
 # WB08-I1：生活工具的调用归属接口
 
-状态：接口定义完成，2026-11-10；提交 `SELF`。仓库与分支为 LCA / `codex/world-0b`，base 为 WB07 `608bedc`（完整 SHA 由 `git rev-parse 608bedc` 解析）。WB08 接线自审时发现：`index.ts` 的 life.working 包含 `dshExecution.busy()`，因此正在执行 life_outing 工具的前台聊天回合也使自身被判忙。此前直接调用 life.dispatch 的测试没有覆盖这条真实 DSH 路径。
+状态：接口定义完成，2026-11-10；提交 `SELF`。仓库与分支为 LCA / `codex/world-0b`，base 为 WB07 `608bedccb28a5a57c43240d6517edbc92554e593`。WB08 接线自审时发现：`index.ts` 的 life.working 包含 `dshExecution.busy()`，因此正在执行 life_outing 工具的前台聊天回合也使自身被判忙。此前直接调用 life.dispatch 的测试没有覆盖这条真实 DSH 路径。
 
 按执行路径“实现发现公开接口缺口先独立接口批”的约定，增加 `src/shared/world-visits.ts` 的 `WorldLifeActionContext { turnId }`。它只由宿主从实际 ToolContext 提供，作为内部调用的独立参数；不加入 AppCommand schema、模型工具参数、renderer 能力或持久记录。本提交仅定义类型，未接消费方，不改变当前行为。
 

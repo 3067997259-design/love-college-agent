@@ -114,7 +114,9 @@ it('does not schedule works or outings while sleeping, including offline startup
   const scheduler = createScheduler(f.clock); cleanup.push(scheduler.dispose)
   const life = createLife({ store: f.store, clock: f.clock, scheduler, working: () => false, changed: () => {}, emit: () => {} })
   expect(life.view().outings).toHaveLength(0); expect(f.store.records().some((row) => row.type === 'life/work-attempt')).toBe(false)
-  expect(life.dispatch(f.command({ type: 'life.propose', place: 'coast' }))).toBe('unavailable')
+  expect(life.dispatch(f.command({ type: 'life.propose', place: 'coast' }))).toBeUndefined()
+  expect(life.view().decisions?.at(-1)).toMatchObject({ outcome: 'rescheduled', reason: 'sleeping', plan: null })
+  expect(life.view().outings).toHaveLength(0)
   life.close()
 })
 it('enters sleep only after safe asynchronous day sealing, never on a new user interruption', async () => {

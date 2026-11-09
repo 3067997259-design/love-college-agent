@@ -4,7 +4,7 @@ import copy from '../../voice/book.zh.json'
 import { ObjectSketch } from './objects'
 import { dayKeyLabel, fill } from './text'
 import { locationLabel } from '../labels'
-import { souvenirView } from './world'
+import { souvenirName, souvenirView } from './world'
 
 /**
  * 她出门带回来的东西，摆在窗台上（技术方案 §3.14：桌面最多三件，其余收进抽屉）。
@@ -29,7 +29,7 @@ export function SillItems({ snapshot, onOpenDiary }: { snapshot: AppSnapshot; on
         return (
           <button key={item.id} type="button" className="sill-item" data-kind={souvenir.sketch} data-entering={entering.has(item.id)}
             style={{ left: `${spot.x}%`, top: `${spot.y}%`, rotate: `${spot.tilt}deg` }}
-            aria-label={fill(copy.shelf.broughtOn, { date: dayKeyLabel(item.dayKey), place: locationLabel(item.place, snapshot.world, item.worldId) }) + '的' + souvenir.name}
+            aria-label={fill(copy.shelf.broughtOn, { date: dayKeyLabel(item.dayKey), place: locationLabel(item.place, snapshot.world, item.worldId) }) + '的' + souvenirName(snapshot.world, item)}
             aria-expanded={openId === item.id} onClick={() => setOpenId(openId === item.id ? null : item.id)}>
             <ObjectSketch kind={souvenir.sketch} className="sill-sketch" drawing={entering.has(item.id)} />
           </button>
@@ -50,11 +50,12 @@ function SillNote({ item, snapshot, onClose, onOpenDiary }: { item: LifeView['it
     return () => { document.removeEventListener('pointerdown', onDown); document.removeEventListener('keydown', onKey) }
   }, [onClose])
   const entry = snapshot.diary?.entries.find((diary) => diary.dayKey === item.dayKey)
-  const name = souvenirView(snapshot.world, item)?.name ?? copy.shelf.unknownSouvenir
+  const name = souvenirName(snapshot.world, item)
   return (
     <div className="sill-note" data-photo-omit ref={ref} role="dialog" aria-label={name}>
       <strong>{name}</strong>
       <span>{fill(copy.shelf.broughtOn, { date: dayKeyLabel(item.dayKey), place: locationLabel(item.place, snapshot.world, item.worldId) })}</span>
+      {item.instance && <><span>{item.instance.appearance}</span><small>{item.instance.origin}</small></>}
       {entry && (entry.unlocked
         ? <button type="button" className="link-button" onClick={() => { onClose(); onOpenDiary(item.dayKey) }}>{copy.sill.diary}</button>
         : <small>{copy.sill.diaryLocked}</small>)}

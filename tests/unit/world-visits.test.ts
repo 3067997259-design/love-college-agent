@@ -10,6 +10,9 @@ import { createVisit, observeVisit, selectFromPool } from '../../src/main/life/v
 import { builtinWorldPacks, createBuiltinWorldRegistry } from '../../src/main/world/builtin'
 import { createWorldRegistry } from '../../src/main/world/registry'
 import { worldLifeStateSchema } from '../../src/shared/world-schema'
+import { lifeReference } from '../../src/main/life/reference'
+import { lifeTools } from '../../src/main/life/tools'
+import { souvenirName, visitFacts } from '../../src/renderer/src/book/life/world'
 
 const cleanups: (() => void)[] = []
 afterEach(() => cleanups.splice(0).forEach((fn) => fn()))
@@ -98,6 +101,45 @@ describe('0B rule selection', () => {
 })
 
 describe('0B visit lifecycle', () => {
+  it('projects only observed content and acquired instance text to the model and UI, even without the original pack', () => {
+    const f = fixture({ world: registryWithEvents(true) }); f.send('life.propose', { place: 'coast' })
+    let facts = lifeReference(f.life.view(), f.clock, f.life.world).worldFacts
+    expect(facts.plannedOutings[0].details).toEqual([])
+    expect(facts.decisions[0]).toMatchObject({ outcome: 'accepted', planStatus: 'proposed', isExperience: false })
+    f.send('life.depart', { outingId: f.life.view().outings[0].id })
+    const plannedText = f.life.view().outings[0].visit!.plannedEvent!.text
+    facts = lifeReference(f.life.view(), f.clock, f.life.world).worldFacts
+    expect(facts.currentOutings[0].details).toHaveLength(1)
+    expect(facts.currentOutings[0].events).toEqual([])
+    expect(JSON.stringify(facts)).not.toContain(plannedText)
+    f.clock.advanceBy(3600000); f.life.reconcile()
+    const item = f.life.view().items[0], outing = f.life.view().outings[0]
+    facts = lifeReference(f.life.view(), f.clock, createWorldRegistry([])).worldFacts
+    expect(facts.items[0]).toMatchObject({ name: item.instance!.name, appearance: item.instance!.appearance, origin: item.instance!.origin, eventId: outing.visit!.events[0].id })
+    expect(facts.completedOutings[0].events[0].text).toBe(plannedText)
+    expect(souvenirName(undefined, item)).toBe(item.instance!.name)
+    expect(visitFacts(outing)).toHaveLength(2)
+    expect(JSON.stringify(facts)).not.toMatch(/plannedEvent|seed|recent|packVersion|sha256/)
+  })
+  it('returns a structured postponement through the same tool used by DSH', async () => {
+    const f = fixture(); f.busy(true)
+    const tool = lifeTools(f.life)[0]
+    const result = await tool.run({ action: 'propose', place: 'cafe' }, { clock: f.clock, store: f.store, turnId: 'synthetic', signal: new AbortController().signal })
+    expect(result.ok).toBe(true)
+    const visible = result.visible as { ok: boolean; decision: string; outing: string | null }
+    expect(visible.ok).toBe(true)
+    expect(JSON.parse(visible.decision)).toMatchObject({ outcome: 'rescheduled', reason: 'working', planStatus: null, requiresFreshInvitation: true, isExperience: false })
+    expect(visible.outing).toBeNull()
+    expect(f.life.view().outings).toEqual([])
+  })
+  it('never acts on a cancelled tool signal or exposes caller identity as an argument', async () => {
+    const f = fixture(), tool = lifeTools(f.life)[0]
+    expect(tool.validate({ action: 'propose', place: 'coast', turnId: 'forged' })).toBe(false)
+    const abort = new AbortController(); abort.abort()
+    await expect(tool.run({ action: 'propose', place: 'coast' }, { clock: f.clock, store: f.store, turnId: 'cancelled', signal: abort.signal })).rejects.toThrow()
+    expect(f.life.view().outings).toEqual([])
+    expect(f.life.view().decisions).toBeUndefined()
+  })
   it('records accepted invitations before departure, observes at the threshold and acquires exactly once on return', () => {
     const f = fixture({ world: registryWithEvents(true) })
     f.send('life.propose', { place: 'shore' })

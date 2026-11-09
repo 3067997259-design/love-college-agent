@@ -236,6 +236,10 @@
     "failed": "，{count} 步没成",
     "earlier": "前面 {count} 步"
   },
+  "visit": {
+    "observations": "在{place}看到的小事",
+    "discussLater": "可以等到{date} {time}再商量。"
+  },
   "mailMoment": {
     "_说明": "左页页角那张小快照：有新邮件时出现。数量来自主进程快照，邮箱没连通时不出现。",
     "title": "有新邮件",

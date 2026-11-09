@@ -1,8 +1,9 @@
 import { z } from 'zod'
 import type { HarnessTool } from '../harness/tools'
-import type { AppCommand, PublicErrorCode } from '../../shared'
+import type { AppCommand, PublicErrorCode, WorldLifeActionContext } from '../../shared'
 import type { LifeService } from './service'
 import { worldPlaceIdSchema } from '../../shared/world-schema'
+import { decisionReference, outingReference } from './reference'
 
 /**
  * Her own days are hers to move. When the conversation reaches "go out for a while" or "today is a
@@ -21,12 +22,12 @@ export function lifeTools(life: LifeService): HarnessTool[] {
   const places = life.world.allPlaces()
   const place = worldPlaceIdSchema.refine((id) => Boolean(life.world.getPlace(id)))
   const outingInput = z.strictObject({ action: z.enum(['propose', 'depart', 'return']), place: place.optional() })
-  const dispatch = (body: Record<string, unknown>): PublicErrorCode | undefined => life.dispatch({ ...body, protocolVersion: 1, requestId: 'life-tool', epoch: 'life-tool' } as AppCommand)
+  const dispatch = (body: Record<string, unknown>, caller?: WorldLifeActionContext): PublicErrorCode | undefined => life.dispatch({ ...body, protocolVersion: 1, requestId: 'life-tool', epoch: 'life-tool' } as AppCommand, caller)
   return [
     {
       definition: {
         name: 'life_outing',
-        description: 'Move her own day: propose a short outing to a place, leave for a proposed outing, or come back early. Use it when the user suggests she goes out, or when she genuinely wants some air. She keeps her own life; do not promise it in words without calling this tool.',
+        description: 'Handle a user invitation to go out, leave for an accepted proposal, or come back early. Propose records a code-decided acceptance, refusal or suggested later time with a reason; read the decision before speaking. A suggested time needs a fresh invitation and never starts a trip automatically. Only depart confirms an existing accepted plan; never treat propose as travel or claim a souvenir without a returned-item record.',
         parameters: { type: 'object', required: ['action'], additionalProperties: false, properties: {
           action: { type: 'string', enum: ['propose', 'depart', 'return'], description: 'propose a new outing, leave for the pending proposal, or return from the current one' },
           place: { type: 'string', enum: places.map((place) => place.id), description: `Only with propose; defaults to a registered walk destination. Places: ${places.map((place) => `${place.id}（${place.name.zh}）`).join('、')}` },
@@ -34,18 +35,23 @@ export function lifeTools(life: LifeService): HarnessTool[] {
       },
       templateId: 'life.outing',
       validate: (input) => outingInput.safeParse(input).success,
-      run: async (input) => {
+      run: async (input, context) => {
+        context.signal.throwIfAborted()
+        const caller = { turnId: context.turnId }
         const value = outingInput.parse(input)
         let code: PublicErrorCode | undefined
-        if (value.action === 'propose') code = dispatch({ type: 'life.propose', ...(value.place ? { place: value.place } : {}) })
+        if (value.action === 'propose') code = dispatch({ type: 'life.propose', ...(value.place ? { place: value.place } : {}) }, caller)
         else if (value.action === 'depart') {
           const pending = [...life.view().outings].reverse().find((outing) => outing.status === 'proposed')
-          code = pending ? dispatch({ type: 'life.depart', outingId: pending.id }) : 'unavailable'
-        } else code = dispatch({ type: 'life.return' })
+          code = pending ? dispatch({ type: 'life.depart', outingId: pending.id }, caller) : 'unavailable'
+        } else code = dispatch({ type: 'life.return' }, caller)
         const view = life.view()
         const current = [...view.outings].reverse().find((outing) => outing.status === 'away' || outing.status === 'proposed')
+        const decision = value.action === 'propose' ? view.decisions?.at(-1) : undefined
+        const recent = current ?? view.outings.at(-1)
         const visible: Visible = code ? { ok: false, reason: rejection[code] ?? rejection.unavailable }
-          : { ok: true, locationId: view.locationId, outing: current ? JSON.stringify({ place: current.place, status: current.status, returnsAtMs: current.returnsAtMs }) : null }
+          : { ok: true, locationId: view.locationId, decision: decision ? JSON.stringify(decisionReference(decision, view.outings, context.clock, life.world)) : null,
+            outing: recent ? JSON.stringify(outingReference(recent, view.items, context.clock, life.world)) : null }
         return { ok: true, raw: visible, visible }
       },
     },
@@ -57,7 +63,8 @@ export function lifeTools(life: LifeService): HarnessTool[] {
       },
       templateId: 'life.schedule',
       validate: (input) => scheduleInput.safeParse(input).success,
-      run: async (input) => {
+      run: async (input, context) => {
+        context.signal.throwIfAborted()
         const value = scheduleInput.parse(input)
         const code = dispatch({ type: 'life.schedule', schedule: value.schedule })
         const visible: Visible = code ? { ok: false, reason: rejection[code] ?? rejection.unavailable } : { ok: true, schedule: value.schedule }

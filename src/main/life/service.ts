@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import type { AppCommand, PublicErrorCode, WorldDecisionReason, WorldOutingRecord, WorldPlaceId, WorldVisitDecision } from '../../shared'
+import type { AppCommand, PublicErrorCode, WorldDecisionReason, WorldLifeActionContext, WorldOutingRecord, WorldPlaceId, WorldVisitDecision } from '../../shared'
 import { WORLD_VISIT_RULE_VERSION } from '../../shared'
 import type { Clock } from '../clock'
 import { deriveDaypart } from '../clock/daypart'
@@ -17,12 +17,13 @@ const DAY = 86_400_000
 const WALK_WINDOW = { start: '14:00', end: '18:00' } as const
 const WALK_IDLE_MS = 15 * 60000
 export const calendarDay = (clock: Clock, at = clock.nowMs()) => clock.iso(at + 8 * 3600000).slice(0, 10)
-export function createLife(options: { store: SessionStore; clock: Clock; scheduler: Scheduler; working(): boolean; changed(): void; emit(id: string, facts: string): void; restored?: boolean; work?: LifeWorkService; world?: WorldRegistry }) {
+export function createLife(options: { store: SessionStore; clock: Clock; scheduler: Scheduler; working(caller?: WorldLifeActionContext): boolean; changed(): void; emit(id: string, facts: string): void; restored?: boolean; work?: LifeWorkService; world?: WorldRegistry }) {
   const { clock, store } = options; const rows = () => store.history?.() ?? store.records()
   const world = options.world ?? createBuiltinWorldRegistry()
   const previous = rows().findLast((row) => row.type === 'life/state')
   let state = normalizeLifeState(previous?.type === 'life/state' ? structuredClone(previous.view) : { dayKey: calendarDay(clock), userSchedule: 'auto', locationId: 'room', settledUntilMs: clock.nowMs(), agenda: [], outings: [], items: [] })
   const pendingFacts = new Map<string, string>()
+  let departureCaller: WorldLifeActionContext | undefined
   const save = () => {
     // Every saved mutation is an observed watermark, including a delayed explicit departure.
     state.settledUntilMs = clock.nowMs()
@@ -38,7 +39,7 @@ export function createLife(options: { store: SessionStore; clock: Clock; schedul
     for (const [id, facts] of pendingFacts) options.emit(id, facts)
     pendingFacts.clear()
   }
-  const working = () => options.working() || store.projection().sleeping || store.projection().mode !== 'rest' || store.projection().pomodoro.phase === 'focus' || (state.dayKey === calendarDay(clock) && state.userSchedule === 'work')
+  const working = (caller = departureCaller) => options.working(caller) || store.projection().sleeping || store.projection().mode !== 'rest' || store.projection().pomodoro.phase === 'focus' || (state.dayKey === calendarDay(clock) && state.userSchedule === 'work')
   // Weekdays included. Only a day the user marked as a work day keeps her in.
   const walkDay = (day: string) => !(state.dayKey === day && state.userSchedule === 'work')
   const digestFor = (day: string) => createHash('sha256').update(JSON.stringify([store.scope.userId, store.scope.characterId, day])).digest('hex')
@@ -87,14 +88,15 @@ export function createLife(options: { store: SessionStore; clock: Clock; schedul
     }
     return changed
   }
-  const depart = (outing: WorldOutingRecord, now: number) => {
-    if (!world.getPlace(outing.place, outing.worldId) || outing.authority !== 'local-rule' || outing.status !== 'proposed' || working() || store.projection().pomodoro.status === 'running' || store.projection().lightsOut || state.outings.some((other) => other.status === 'away')) return false
+  const depart = (outing: WorldOutingRecord, now: number, caller?: WorldLifeActionContext) => {
+    if (!world.getPlace(outing.place, outing.worldId) || outing.authority !== 'local-rule' || outing.status !== 'proposed' || working(caller) || store.projection().pomodoro.status === 'running' || store.projection().lightsOut || state.outings.some((other) => other.status === 'away')) return false
     const delay = Math.max(0, now - outing.startsAtMs); outing.startsAtMs += delay; outing.returnsAtMs += delay; outing.acquiredAtMs += delay
-    outing.status = 'away'; beginVisit(outing); state.locationId = outing.place; return true
+    outing.status = 'away'; departureCaller = caller; beginVisit(outing); state.locationId = outing.place; return true
   }
   const settle = (outing: WorldOutingRecord, at: number, cutShort: boolean) => {
     if (outing.status !== 'away' && !outing.offline) return
     observeVisit(outing, at)
+    departureCaller = undefined
     outing.status = cutShort ? 'cut_short' : 'returned'; outing.settledAtMs = at; state.locationId = state.outings.findLast((other) => other.status === 'away')?.place ?? 'room'
     const selected = outing.visit?.plannedEvent?.souvenir, event = outing.visit?.events.find((entry) => entry.templateId === outing.visit?.plannedEvent?.templateId)
     if (at >= outing.acquiredAtMs && outing.item && (!outing.visit || (selected && event)) && !state.items.some((item) => item.outingId === outing.id)) {
@@ -170,7 +172,7 @@ export function createLife(options: { store: SessionStore; clock: Clock; schedul
     world,
     view: () => ({ ...structuredClone(state), ...(options.work ? { work: options.work.view() } : {}) }), reconcile,
     foreground: () => { const away = state.outings.findLast((outing) => outing.status === 'away'); if (away) { settle(away, clock.nowMs(), true); state.settledUntilMs = clock.nowMs(); save() } },
-    dispatch: (command: AppCommand): PublicErrorCode | undefined => {
+    dispatch: (command: AppCommand, caller?: WorldLifeActionContext): PublicErrorCode | undefined => {
       if (expireProposals(clock.nowMs())) save()
       if (store.projection().lightsOut && command.type !== 'life.propose') return 'unavailable'
       if (command.type === 'life.schedule') { state.userSchedule = command.schedule; if (command.schedule === 'work') { const away = state.outings.findLast((outing) => outing.status === 'away'); if (away) settle(away, clock.nowMs(), true) }; save(); return }
@@ -181,7 +183,7 @@ export function createLife(options: { store: SessionStore; clock: Clock; schedul
         const reason: WorldDecisionReason = projection.lightsOut ? 'lights-out' : projection.sleeping ? 'sleeping'
           : state.outings.some((outing) => outing.status === 'away') ? 'already-away'
             : state.outings.some((outing) => outing.status === 'proposed') ? 'pending-plan'
-              : working() || projection.pomodoro.status === 'running' ? 'working'
+              : working(caller) || projection.pomodoro.status === 'running' ? 'working'
                 : state.outings.some((outing) => outing.id === 'outing:' + digestFor(today)) ? 'already-visited'
                   : hour < 8 || hour >= 21 ? 'outside-hours' : 'invitation'
         const outing = makeOuting(today, now, false, place)
@@ -191,7 +193,7 @@ export function createLife(options: { store: SessionStore; clock: Clock; schedul
         save(); return
       }
       if (command.type === 'life.depart') {
-        const outing = state.outings.find((item) => item.id === command.outingId && item.status === 'proposed'); if (!outing || !depart(outing, clock.nowMs())) return 'unavailable'
+        const outing = state.outings.find((item) => item.id === command.outingId && item.status === 'proposed'); if (!outing || !depart(outing, clock.nowMs(), caller)) return 'unavailable'
         save(); return
       }
       if (command.type === 'life.return') { const away = state.outings.findLast((outing) => outing.status === 'away'); if (!away) return 'unavailable'; settle(away, clock.nowMs(), true); save(); return }

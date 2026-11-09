@@ -65,6 +65,7 @@ GitHub `Engineering checks` 在 Windows runner 上执行锁文件安装、类型
 | `test:v12-recovery` | P6：跨项目、冷启动、审批中取消、成员忙碌边界、DSH 退出、来源退役的实际请求、可控时钟日切、私人存档恢复及再次冷启。隔离 profile / HOME / 项目、本机脚本模型；可用 `LCA_TEST_EXECUTABLE` 复跑包内 EXE。不是实际跨日长期使用，见 [P6 回执](research/v1.2-p6-20261024.md) |
 | `test:sleep` | 隔离 Electron 与合成时钟 / 模型：手动睡眠、夜灯 / 熄灯、夜间安全日切、06:00 自动醒来、08:22 恢复时校正、手动存档保留、最终素材与动画完成截图 |
 | `test:life-port`、`test:life-work`、`test:room` | 生活状态、实际产物、日记与重启 |
+| `node scripts/smoke-world-0b.mjs [输出目录]` | build 和 DSH runtime 准备后，隔离 Electron/脚本模型跑 8 天两地点访问、改期、已发生事实与实例界面、实际模型请求、重新继续、重启及非空存档恢复；输出报告和 5 张稳定画面截图。不是自然语言质量、实际跨日长期使用或安装验收 |
 | `test:gifts`、`test:backup`、`test:characters` | 礼物同意、存档与角色作用域 |
 | `test:package --unpacked-only` | 构建回执、包内 EXE 和独立测试数据 |
 

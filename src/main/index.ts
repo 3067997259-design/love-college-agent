@@ -545,7 +545,9 @@ void app.whenReady().then(async () => {
       }, changed: () => controller?.refresh('task'), projected: () => { life?.reconcile(); roomProjection.rebuild() },
       open: (path, text, source) => previewArtifact({ id: 'life-work', artifactId: 'life-work', displayName: path.split('/').at(-1)!, kind: 'markdown', status: 'ready', createdAtMs: clock.nowMs(), sourceRefs: [], source }, text, '合成材料作品 · 仅供用户查阅，不注入对话。') })
     controller.attachLifeWork(lifeWork)
-    life = createLife({ store, clock, scheduler, world: getBuiltinWorldRegistry(), work: lifeWork, restored: restoreReceipt?.status === 'restored', working: () => herBusy() || !!lifeWork?.active() || !!minecraft?.active(), changed: () => controller?.refresh('mode'), emit: (id, facts) => { postEvent('autonomous', facts, id) } })
+    life = createLife({ store, clock, scheduler, world: getBuiltinWorldRegistry(), work: lifeWork, restored: restoreReceipt?.status === 'restored',
+      working: (caller) => !!dshExecution?.busy(caller) || !!continuousWork?.busy() || !!extensions?.busy() || !!skills?.busy() || !!recontinue?.busy() || !!lifeWork?.active() || !!minecraft?.active(),
+      changed: () => controller?.refresh('mode'), emit: (id, facts) => { postEvent('autonomous', facts, id) } })
     controller.attachLife(life)
     sleep = createSleep({ store, clock, scheduler, canSleep: () => !herBusy() && !lifeWork?.active() && !minecraft?.active() && store!.projection().pomodoro.status !== 'running' && life?.view().locationId === 'room' && controller?.getSnapshot().onboarding?.status === 'completed',
       changed: () => { voice?.interrupt(); lifeWork?.foreground(); controller?.refresh('mode') } })

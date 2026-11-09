@@ -112,6 +112,11 @@
 .brought-name { font: 19px var(--font-hand); color: var(--ink-her); }
 .brought-note { font-size: var(--fs-sm); color: var(--graphite); }
 .brought-where { font-size: var(--fs-xs); color: var(--graphite); }
+.brought-detail { grid-column: 2 / -1; font-size: var(--fs-sm); color: var(--graphite); line-height: 1.7; }
+.visit-decision small { display: block; color: var(--graphite); }
+.visit-observations { margin-top: 12px; padding-left: 12px; border-left: 1px solid var(--pencil); font-size: var(--fs-sm); color: var(--ink-her); }
+.visit-observations p { margin: 0 0 4px; }
+.visit-observations ul { margin: 0; padding-left: 16px; line-height: 1.8; }
 
 /* 对话里送出的礼物：左边是它本身（有 3D 就能拖着转），右边是它来自哪段经历 */
 .card-gift-made { display: grid; grid-template-columns: 150px 1fr; gap: 16px; align-items: center; }

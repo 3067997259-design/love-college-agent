@@ -25,6 +25,7 @@ import { composeContext, ContextBudgetFailure } from '../context/composer'
 import type { ResolvedModelCapabilities } from '../../shared/model-capabilities'
 import type { RecontinueCandidateView, RecontinueFork } from '../../shared/recontinue'
 import { continuationPolicy } from '../recontinue/policy'
+import type { WorldLifeActionContext } from '../../shared/world-visits'
 
 /**
  * `seen`: the conversation of this turn, in order, as she saw it: your lines and her replies, never tool traffic.
@@ -881,8 +882,9 @@ export function createDshExecution(options: {
       record({ type: 'inbox/event', id: eventId, source, text })
       held.push({ id: eventId, source, text }); kick(); return true
     },
-    /** A DSH turn is running; the work folder must not change under it. */
-    busy: () => !!turn || !!opening || preparing > 0 || starts.length > 0 || maintaining || collaboration.busy(),
+    /** Default guards keep every turn busy. Life may exclude only its own live user/chat caller. */
+    busy: (lifeCaller?: WorldLifeActionContext) => !!(turn && !(lifeCaller?.turnId === turn.lcaTurnId && turn.role === 'chat' && turn.trigger === 'user' && options.rootPolicy?.role !== 'worker' && !turn.asks.signal.aborted))
+      || !!opening || preparing > 0 || starts.length > 0 || maintaining || collaboration.busy(),
     withExtensions: async <T>(job: (runtime: ExtensionRuntime) => Promise<T>): Promise<T> => {
       if (closed || maintaining || turn || opening || preparing || starts.length || collaboration.busy()) throw new Error('DSH_BUSY')
       maintaining = true

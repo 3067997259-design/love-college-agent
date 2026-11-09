@@ -3,7 +3,8 @@ import type { AppBridge, AppSnapshot, CandidateView, LifeWorkItem, LifeWorkView 
 import copy from '../../voice/book.zh.json'
 import { sendCommand, type CommandBody } from '../command'
 import { civilFromDays, formatClock, formatIso } from '../format'
-import { dayKeyLabel, fill } from '../life/text'
+import { dateLabel, dayKeyLabel, fill } from '../life/text'
+import { visitFacts } from '../life/world'
 import { locationLabel } from '../labels'
 import { SettingsIssue } from '../../tools/SettingsIssue'
 import { visibleWorks } from './schedule'
@@ -40,6 +41,9 @@ export function ScheduleSheet({ snapshot, bridge }: { snapshot: AppSnapshot; bri
     : proposed ? fill(copy.schedule.outing.proposed, { place: locationLabel(proposed.place, snapshot.world, proposed.worldId) })
     : copy.schedule.herInRoom
   const herWas = finishedToday.map((outing) => fill(outing.status === 'cut_short' ? copy.schedule.outing.cut_short : copy.schedule.outing.returned, { place: locationLabel(outing.place, snapshot.world, outing.worldId) }))
+  const decision = life?.decisions?.findLast((entry) => entry.invitation && entry.decidedAtMs >= start)
+  const showDecision = decision && (decision.outcome !== 'accepted' || proposed?.id === decision.plan.outingId)
+  const observed = away ? [away] : finishedToday
 
   return (
     <section className="page page-right sheet" aria-label={copy.schedule.title}>
@@ -62,7 +66,17 @@ export function ScheduleSheet({ snapshot, bridge }: { snapshot: AppSnapshot; bri
         <ul className="schedule-her">
           <li>{herNow}</li>
           {herWas.map((text, index) => <li key={index} data-state="settled">{text}</li>)}
+          {showDecision && <li className="visit-decision" data-outcome={decision.outcome}>{decision.explanation}
+            {decision.outcome === 'rescheduled' && <small>{fill(copy.visit.discussLater, { date: dateLabel(decision.suggestedAtMs), time: formatClock(decision.suggestedAtMs) })}</small>}
+          </li>}
         </ul>
+        {observed.map((outing) => {
+          const facts = visitFacts(outing)
+          return facts.length > 0 && <div className="visit-observations" key={outing.id} data-visit-id={outing.id}>
+            <p>{fill(copy.visit.observations, { place: locationLabel(outing.place, snapshot.world, outing.worldId) })}</p>
+            <ul>{facts.map((fact) => <li key={fact.id}>{fact.text}</li>)}</ul>
+          </div>
+        })}
         {work?.enabled && jobs.length > 0 && <>
           <ul className="schedule-works">{jobs.map((job) => <WorkRow key={job.id} job={job} work={work} onCommand={(body) => { void command(body) }} />)}</ul>
           {failed && <span className="notice-mark" title="没办成，稍后再试">！</span>}

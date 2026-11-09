@@ -6,7 +6,7 @@ import { GiftModel } from '../life/GiftModel'
 import { ObjectSketch } from '../life/objects'
 import { dateLabel, dayKeyLabel, fill, giftName, sourceText } from '../life/text'
 import { locationLabel } from '../labels'
-import { souvenirView } from '../life/world'
+import { souvenirName, souvenirView } from '../life/world'
 
 type Entry =
   | { kind: 'quill'; id: string; at: number; quill: QuillView }
@@ -62,11 +62,12 @@ export function GiftShelf({ snapshot, bridge }: { snapshot: AppSnapshot; bridge:
             {[...items].reverse().map((item) => {
               const souvenir = souvenirView(snapshot.world, item)
               return (
-              <li key={item.id} className="brought-item">
+              <li key={item.id} className="brought-item" data-souvenir-id={item.id}>
                 {souvenir ? <ObjectSketch kind={souvenir.sketch} className="brought-sketch" /> : <span className="brought-placeholder" aria-hidden />}
-                <span className="brought-name">{souvenir?.name ?? copy.shelf.unknownSouvenir}</span>
+                <span className="brought-name">{souvenirName(snapshot.world, item)}</span>
                 <span className="brought-note">{fill(copy.shelf.broughtOn, { date: dayKeyLabel(item.dayKey), place: locationLabel(item.place, snapshot.world, item.worldId) })}</span>
                 <span className="brought-where">{!souvenir ? copy.shelf.kept : item.display === 'desk' ? copy.shelf.onSill : copy.shelf.inDrawer}</span>
+                {item.instance && <span className="brought-detail">{item.instance.appearance}<br />{item.instance.origin}</span>}
               </li>
               )
             })}

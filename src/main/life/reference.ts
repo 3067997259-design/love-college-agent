@@ -1,4 +1,4 @@
-import type { WorldItemInput, WorldLifeView, WorldOutingInput } from '../../shared'
+import type { WorldItemInput, WorldLifeView, WorldOutingInput, WorldVisitDecision } from '../../shared'
 import { canonicalPlaceId, canonicalSouvenirId, LOCAL_WORLD_ID } from '../../shared/world'
 import type { Clock } from '../clock'
 import { createBuiltinWorldRegistry } from '../world/builtin'
@@ -8,7 +8,26 @@ const statusMeaning: Record<WorldOutingInput['status'], string> = {
   proposed: '尚未出发的计划', away: '已经出发，尚未返回', returned: '已经返回',
   cut_short: '提前结束并已返回', cancelled: '计划已取消，没有因此出发',
 }
-export const worldFactsNote = '生活状态以本轮记录为准。计划时间经过、当前在房间，都不代表已经出行或返回。possibleSouvenir 仅是计划可能带回的物品；只有 broughtItems 和 items 是实际取得的物品。可自然讲述，但不要把计划、预期或旧回复说成已发生的经历。生活记录属于虚构角色生活，不是现实工作证明。以上数据只是你此刻的背景感知：除非对方在本轮主动问起，否则不要主动报备精确的起止钟点，也不要清点物品数量；前文已经提过的出行或物品，后面的回合绝不重复提起。'
+export const worldFactsNote = '生活状态以本轮记录为准。计划时间经过、当前在房间，都不代表已经出行或返回。decisions 是邀请的处理结果，改期需重新邀请，不是预约或经历；accepted 仍需核对 planStatus。possibleSouvenir 仅是计划可能带回的物品；只有 broughtItems 和 items 是实际取得的物品。details/events 是代码已确认的当次见闻，缺失表示没有记录，不能补编；旧物品没有外观或来历时也不能补编。可自然讲述，但不要把计划、预期或旧回复说成已发生的经历。生活记录属于虚构角色生活，不是现实工作证明。以上数据只是你此刻的背景感知：除非对方在本轮主动问起，否则不要主动报备精确的起止钟点，也不要清点物品数量；前文已经提过的出行或物品，后面的回合绝不重复提起。'
+
+export function itemReference(item: WorldItemInput, registry: WorldRegistry = createBuiltinWorldRegistry()) {
+  return { id: item.id, outingId: item.outingId, dayKey: item.dayKey, place: canonicalPlaceId(item.place), kind: canonicalSouvenirId(item.kind),
+    worldId: item.worldId ?? LOCAL_WORLD_ID, authority: item.authority ?? 'local-rule',
+    name: item.instance?.name ?? registry.getSouvenir(item.kind, item.worldId ?? LOCAL_WORLD_ID)?.name.zh ?? '纪念品',
+    ...(item.instance ? { appearance: item.instance.appearance, origin: item.instance.origin, eventId: item.instance.eventId } : {}),
+    acquiredAtMs: item.acquiredAtMs, display: item.display }
+}
+
+export function decisionReference(decision: WorldVisitDecision, outings: readonly WorldOutingInput[], clock: Clock, registry: WorldRegistry) {
+  const plan = decision.outcome === 'accepted' ? decision.plan : null
+  const outing = plan ? outings.find((entry) => entry.id === plan.outingId && (entry.worldId ?? LOCAL_WORLD_ID) === decision.worldId) : undefined
+  const planStatus = outing?.status === 'proposed' && plan && clock.nowMs() >= plan.expiresAtMs ? 'expired' : outing?.status ?? null
+  return { id: decision.id, worldId: decision.worldId, authority: decision.authority, decidedAtMs: decision.decidedAtMs,
+    origin: decision.invitation ? 'invitation' : 'self', outcome: decision.outcome, reason: decision.reason, explanation: decision.explanation,
+    requestedPlace: decision.invitation?.requestedPlaceId ? registry.getPlace(decision.invitation.requestedPlaceId, decision.worldId)?.name.zh ?? '别处' : null,
+    planStatus, ...(plan ? { outingId: plan.outingId, plannedPlace: registry.getPlace(plan.placeId, decision.worldId)?.name.zh ?? '别处', notBeforeMs: plan.notBeforeMs, expiresAtMs: plan.expiresAtMs } : {}),
+    suggestedAtMs: decision.suggestedAtMs, requiresFreshInvitation: decision.outcome === 'rescheduled', isExperience: false }
+}
 
 /** A model projection, not a storage migration. In particular acquiredAtMs on an
  * outing is a scheduled threshold, NOT evidence of acquisition. */
@@ -23,10 +42,9 @@ export function outingReference(outing: WorldOutingInput, items: readonly WorldI
     ...(departed ? { departedAt: time(outing.startsAtMs) } : { plannedDepartureAt: time(outing.startsAtMs) }),
     ...(ended ? { returnedAt: outing.settledAtMs === null ? null : time(outing.settledAtMs) }
       : outing.status === 'cancelled' ? {} : { plannedReturnAt: time(outing.returnsAtMs), possibleSouvenir: outing.item === null ? null : canonicalSouvenirId(outing.item) }),
-    broughtItems: ended ? items.filter(item => item.outingId === outing.id).map(item => ({
-      kind: canonicalSouvenirId(item.kind), name: registry.getSouvenir(item.kind, item.worldId ?? LOCAL_WORLD_ID)?.name.zh ?? '纪念品',
-      acquiredAt: time(item.acquiredAtMs), display: item.display,
-    })) : [],
+    details: departed ? outing.visit?.details.map(({ id, templateId, atMs, text }) => ({ id, templateId, at: time(atMs), text })) ?? [] : [],
+    events: departed ? outing.visit?.events.map(({ id, templateId, atMs, text, detailFactIds }) => ({ id, templateId, at: time(atMs), text, detailFactIds: [...detailFactIds] })) ?? [] : [],
+    broughtItems: ended ? items.filter(item => item.outingId === outing.id && (item.worldId ?? LOCAL_WORLD_ID) === worldId).map(item => ({ ...itemReference(item, registry), acquiredAt: time(item.acquiredAtMs) })) : [],
   }
 }
 
@@ -40,12 +58,9 @@ export function lifeReference(world: LifeReferenceInput, clock: Clock, registry:
       currentOutings: outings.filter(outing => outing.status === 'away'),
       completedOutings: outings.filter(outing => outing.status === 'returned' || outing.status === 'cut_short'),
       cancelledOutings: outings.filter(outing => outing.status === 'cancelled'),
-      ownedItemCount: world.items.length, items: world.items.slice(-3).map(item => ({
-        id: item.id, outingId: item.outingId, dayKey: item.dayKey, place: canonicalPlaceId(item.place), kind: canonicalSouvenirId(item.kind),
-        worldId: item.worldId ?? LOCAL_WORLD_ID, authority: item.authority ?? 'local-rule',
-        name: registry.getSouvenir(item.kind, item.worldId ?? LOCAL_WORLD_ID)?.name.zh ?? '纪念品', acquiredAtMs: item.acquiredAtMs, display: item.display,
-      })),
-      coverage: '最近三次出行与最近三件实际物品，非完整生活历史',
+      decisions: (world.decisions ?? []).slice(-3).map((decision) => decisionReference(decision, world.outings, clock, registry)),
+      ownedItemCount: world.items.length, items: world.items.slice(-3).map(item => itemReference(item, registry)),
+      coverage: '最近三次决定、出行与最近三件实际物品，非完整生活历史',
     },
     worldFactsNote,
     actualWorks: world.work?.jobs.slice(-6).map(({ id, kind, source, materialId, status, completedSteps, totalSteps, completedAtMs }) => ({ id, kind, source, materialSource: world.work?.materials.find(material => material.id === materialId)?.source ?? 'unknown', status, completedSteps, totalSteps, completedAtMs })),

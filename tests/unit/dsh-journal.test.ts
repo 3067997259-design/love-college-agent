@@ -847,6 +847,30 @@ describe('DSH work in the LCA journal', () => {
 })
 
 
+it('excludes only the exact current user chat turn from a host-issued life busy query', async () => {
+  const f = setup()
+  try {
+    f.execution.send('go for a walk', 'life-request', 'hash'); await f.opened()
+    f.emit({ t: 'turn-start', turn: 1, preset: null })
+    const turnId = f.store.projection().task!.id
+    expect(f.execution.busy()).toBe(true)
+    expect(f.execution.busy({ turnId: 'another-turn' })).toBe(true)
+    expect(f.execution.busy({ turnId })).toBe(false)
+    expect(await f.host.options!.onAdmit!({ sessionId: f.host.current, bucket: 'work', role: 'work', units: 1 })).toBe(true)
+    expect(f.execution.busy({ turnId })).toBe(true)
+    f.emit({ t: 'turn-end', reason: { kind: 'completed' } })
+    f.execution.postEvent('autonomous', 'A fictional visit ended.', 'autonomous-life'); await f.opened()
+    f.emit({ t: 'turn-start', turn: 2, preset: null })
+    expect(f.execution.busy({ turnId: f.store.projection().task!.id })).toBe(true)
+    f.emit({ t: 'turn-end', reason: { kind: 'completed' } })
+    let release!: () => void
+    const gate = new Promise<void>((done) => { release = done })
+    const maintenance = f.execution.withExtensions(async () => { await gate })
+    expect(f.execution.busy({ turnId })).toBe(true)
+    release(); await maintenance
+  } finally { await f.execution.close(); f.store.close() }
+})
+
 it('serializes extension maintenance against new work and resumes after release', async () => {
   const f = setup()
   let release!: () => void

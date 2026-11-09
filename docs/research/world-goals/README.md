@@ -13,7 +13,8 @@
 | WB05 | 格式文档、0A 统一验收及工程自审完成 | [回执](WB05-receipt.md)、[阶段证据](../world-bubble-0a-receipt-20261110.md) |
 | WB06 | 0B 事实接口完成；D1 已确定 | [回执](WB06-receipt.md)、[合同](../world-bubble-0b-facts-20261110.md) |
 | WB07 | 访问规则、六处文字池与存储边界完成 | [回执](WB07-receipt.md) |
-| WB08 | 待执行 | 表达、界面与 0B 组合验收 |
+| WB08-I1 | 生活工具回合归属接口完成 | [接口回执](WB08-I1-receipt.md) |
+| WB08 | 表达、界面与 0B 源码合成组合验收、工程自审完成 | [回执](WB08-receipt.md)、[阶段证据](../world-bubble-0b-receipt-20261110.md) |
 | EX01–EX05、IM01–IM02、SH01–SH05 | 待执行 | 执行底座与校园闭环 |
 | WB09–WB12、IM03–IM04、AN01–AN04 | 待执行 | 仍需相应产品/美术/具体调用决定 |
 | PK01–PK02、CP 六批、BL01–BL02、QA01 | 待执行 | 顺序 9–12 |
