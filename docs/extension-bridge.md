@@ -1,6 +1,6 @@
 # 扩展桥 v1 合同
 
-状态：EX03 已接入本地包生命周期与配置；EX04 已接入事件、用户原文与受限模型提取，2026-11-10。当前支持 `tools`、`events.publish`、`originals.provide` 与受限的 `service.read` / `service.describe`；决定和日程留给 EX05，其他能力显式拒绝。方向以[扩展总图](research/extension-map-20261109.md)为准，施工见[执行路径](research/world-bubble-goal-execution-path-20261109.md)。
+状态：EX03 接入本地包生命周期与配置；EX04 接入事件、用户原文与受限模型提取；EX05 接入版本化决定、日程和本地番茄关联，2026-11-10。当前支持 `tools`、`events.publish`、`originals.provide`、`decisions.publish`、`decisions.resolve`、`schedules.publish` 与受限的 `service.read` / `service.describe`；其他能力显式拒绝。方向以[扩展总图](research/extension-map-20261109.md)为准，施工见[执行路径](research/world-bubble-goal-execution-path-20261109.md)。
 
 合同源为 [extension-contract.ts](../src/shared/extension-contract.ts) 与 [extension-ports.ts](../src/shared/extension-ports.ts)。主进程拥有身份、权限、Clock / Scheduler、事实日志、隐私和安全投影。代码只在既有 DSH / Cordis 中运行；共享 DSH 子进程不是安全沙箱，协议限制不能阻止同进程恶意 Node 代码绕过服务。不得据此声称操作系统级网络、文件或密钥隔离。
 
@@ -41,7 +41,7 @@ DSH 的 `ctx.lca.register(adapter)` 从调用它的 Cordis fiber 取得所有者
 
 完整制品指纹由宿主计算，覆盖清单、代码、资产、锁文件和随包依赖的每个普通文件。路径使用正斜杠，按精确路径排序；大小写折叠后重复路径、符号链接、目录跳出和 Windows 别名拒绝。摘要为 `SHA256(UTF8(canonicalJSON(sortedFiles)))`，每项是 `{path, bytes, sha256}`，包括清单自身；清单不嵌入自己的摘要，因此没有自引用。批准绑定该摘要。用户配置 / 缓存 / 日志不写进不可变制品目录。
 
-现有 `apiVersion: 1` 本地 `.cjs` 的解析和原保证独立保留，不把旧包标为 v2，也不因 v2 失败回退到主进程 require。EX03 启用配置导入和生命周期投影；EX04 启用 `extensionPorts` 的事件 / 原文投影、用户原文方法及事件呈现命令。决定 / 日程书页命令仍是预留合同。
+现有 `apiVersion: 1` 本地 `.cjs` 的解析和原保证独立保留，不把旧包标为 v2，也不因 v2 失败回退到主进程 require。EX03 启用配置导入和生命周期投影；EX04 启用 `extensionPorts` 的事件 / 原文投影、用户原文方法及事件呈现命令；EX05 启用决定呈现 / 选择 / 核对和日程专注命令，均只接受主进程绑定的书页请求。
 
 ## EX03 当前安装与配置
 
@@ -165,7 +165,17 @@ EX04 的实际限制与实现：
 
 番茄只保存 binding / item / plan / block / version 与本地标题快照，使用核心已有确认和开始流程。插件停用后已开始的本地计时继续；计时结束不自动产生远端完成 / 提交事实。重新连接后写回进度需要新的具体选择。
 
-EX05-I1 的 `PomodoroPlanView.external` 为宿主绑定的可选来源快照，保留完整日程标题（最多 2,000 字符）；核心计时器的短 label 独立显示，不替代完整来源。`PomodoroPlanInput` 不含该字段，renderer / 模型不能自报来源关联；旧投影可缺省。此处仅接口，消费与持久化由 EX05 实现。
+EX05-I1 的 `PomodoroPlanView.external` 为宿主绑定的可选来源快照，保留完整日程标题（最多 2,000 字符）；核心计时器的短 label 独立显示，不替代完整来源。`PomodoroPlanInput` 不含该字段，renderer / 模型不能自报来源关联；旧投影可缺省。EX05 已接入 journal 校验 / 持久化和完整标题显示。只可关联当前可用、已确认且尚未结束的 block；在计时空闲且没有待定草案时生成一个标准 25 分钟专注草案，保留当天已完成计数。若替换已有计划，现有计划卡明确提示；确认时再次核对来源版本。重新继续只撤下未确认的外部草案，已确认的本地计划独立运行。
+
+EX05 运行规则：
+
+- 选择记录先 fsync，再调用适配器。任意两客户端、重复点击或丢失响应都不能再次提交同一 case / version；没有终态的旧操作也会阻止新版本自动重试。`operations.reconcile` 查询原 operationId / requestHash，允许同一 binding 的新运行代次只读核对；不会复用 choice proof 或再调用 resolve。
+- presented 由可见书页中的选项说明尾部进入视口后报告；它证明渲染位置已经呈现，不证明用户阅读或理解。token 绑定客户端、当前对话、版本和运行代次，最长五分钟；选择 proof 只存在当次私有请求中。普通账本只保留 presentation ID，不持久化 token / proof。
+- 同一来源 ID / version 的摘要必须一致。决定最多有效 24 小时；新版本、withdraw、过期、来源退役、停用和重新继续撤销旧选择资格。迟到写回不恢复资格，保留未知并等显式核对。
+- 日程游标不能回退；有序 delta 只接当前 cursor 和相同窗口。失败 / stale 同步保留上次条目、窗口和数据时刻，标记健康状态，之后必须取得完整快照才能恢复增量。删除版本和曾确认的条目身份跨窗口保留，旧条目不能复活，proposed 不能覆盖曾确认的同 ID 安排。
+- 配置内容或已批准代码指纹变化时轮换随机 binding，不能把旧卡片 / 操作套到新连接。内容相同的配置和普通重启保留 binding；旧 catalog 缺字段时保留原 instanceId 兼容。未知操作事实保留，但跨新 binding 的核对会被拒绝；旧连接的独立核对与重新绑定 UI 尚未提供。
+
+实现和合成证据见 [EX05 回执](research/world-goals/EX05-receipt.md)。扩展独立事实账本仍未纳入私人存档；核心番茄 journal 的来源快照持久化不代表远端数据或扩展整体恢复完成。
 
 普通 `extensionPorts` 快照只含有界内容与受控 token，不包含 capabilityLease、选择凭据、原文、连接值、私有路径或远端任意 RPC。书页由 LCA 渲染，插件不传 HTML、组件、脚本或 DOM 操作。token 校验属于主进程，schema 并不能证明用户确实看见或选择。
 

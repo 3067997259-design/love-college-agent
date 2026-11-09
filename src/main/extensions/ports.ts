@@ -4,10 +4,11 @@ import { z } from 'zod'
 import type { Clock } from '../clock'
 import type { ExtensionError, ExtensionLease, ExtensionLifecycle, ExtensionScope } from '../../shared/extension-contract'
 import { extensionIdSchema } from '../../shared/extension-contract'
-import type { ExtensionDeliveryReceipt, ExtensionEvent, ExtensionHostReply, ExtensionHostRequest, ExtensionOriginal, ExtensionOriginalGrant, ExtensionOriginalView, ExtensionPortReply, ExtensionPortRequest, ExtensionPortsView } from '../../shared/extension-ports'
+import type { ExtensionDeliveryReceipt, ExtensionEvent, ExtensionFocusLink, ExtensionHostReply, ExtensionHostRequest, ExtensionOriginal, ExtensionOriginalGrant, ExtensionOriginalView, ExtensionPortReply, ExtensionPortRequest, ExtensionPortsView } from '../../shared/extension-ports'
 import { extensionHostReplySchema, extensionOriginalGrantSchema, extensionPortRequestSchema } from '../../shared/extension-ports'
 import { extensionDigest } from '../../../dsh/lca-bridge/v2-files.js'
 import { openExtensionLedger, type ExtensionFact, type ExtensionFactBinding } from './ledger'
+import { createExtensionInteractions } from './interactions'
 
 type Conversation = { sessionId: string; revision: string; turnId: string }
 /** Main-private authority obtained from the validated transport; never accepted from a tool or renderer. */
@@ -30,6 +31,8 @@ export function createExtensionPorts(options: {
   deliver(input: { id: string; text: string; valid(): boolean }): Promise<boolean>
   cancelDelivery(id: string): void
   privacy(): { route: 'follow-main' | 'isolated'; model: ExtensionExtractionModel | null }
+  focus?(link: ExtensionFocusLink): ExtensionError | undefined
+  retireFocus?(): void
 }) {
   const { clock } = options
   let ledger: ReturnType<typeof openExtensionLedger> | undefined
@@ -47,7 +50,8 @@ export function createExtensionPorts(options: {
     if (row.type === 'publication') {
       operations.set(key(row.binding, row.receipt.operationId), row.receipt)
       const value = row.publication
-      const sources = value.kind === 'original' ? [value.original.source] : value.kind === 'event' ? value.event.sources : value.sources
+      const sources = value.kind === 'original' ? [value.original.source] : value.kind === 'event' ? value.event.sources : value.kind === 'retire' ? value.sources
+        : value.kind === 'decision' ? [value.decision.source] : value.kind === 'schedule' ? value.snapshot.items.map(item => item.source) : []
       for (const source of sources) sourceHashes.set(key(row.binding, sourceKey(source)), source.sha256)
       if (value.kind === 'event') { const id = key(row.binding, value.event.id), old = events.get(id)
         dedupe.set(key(row.binding, value.event.dedupeKey), extensionDigest(value.event))
@@ -59,8 +63,9 @@ export function createExtensionPorts(options: {
       }
     }
     if (row.type === 'delivery') { const entry = events.get(key(row.binding, row.receipt.eventId)); if (entry?.event.version === row.receipt.eventVersion) entry[row.receipt.channel] = row.receipt.status }
+    if (row.type === 'decision-choice' || row.type === 'decision-operation') operations.set(key(row.binding, row.receipt.operationId), row.receipt)
+    interactions.apply(row)
   }
-  for (const row of ledger?.records() ?? []) apply(row)
   const failClosed = () => {
     closed = true; timer?.(); tokens.clear()
     for (const read of reads.values()) read.abort.abort(); reads.clear()
@@ -68,12 +73,17 @@ export function createExtensionPorts(options: {
   }
   const append = (row: ExtensionFact) => { try { if (!ledger || closed) throw new Error('EXTENSION_PORTS_UNAVAILABLE'); ledger.append(row); apply(row) } catch (error) { failClosed(); throw error } }
   const scoped = (binding: ExtensionFactBinding) => same(binding.scope, options.scope())
-  const context = (binding: ExtensionFactBinding) => {
+  const context = (binding: ExtensionFactBinding, allowNewGeneration = false) => {
     const current = active.get(binding.bindingId)
     return !closed && scoped(binding) && current?.current() && same(current.lease.scope, binding.scope)
-      && same(current.lease.instance, binding.instance) && current.lease.expiresAtMs > clock.nowMs() ? current : undefined
+      && current.lease.bindingId === binding.bindingId && (allowNewGeneration ? current.lease.instance.pluginId === binding.instance.pluginId : same(current.lease.instance, binding.instance))
+      && current.lease.expiresAtMs > clock.nowMs() ? current : undefined
   }
   const isRetired = (binding: ExtensionFactBinding, sources: ExtensionOriginal['source'][]) => sources.some(source => retired.has(key(binding, sourceKey(source))))
+  const interactions = createExtensionInteractions({ clock, scope: options.scope, conversation: options.conversation, blocked: () => closed || options.blocked(),
+    context, retired: isRetired, append, request: options.request, changed: options.changed, safeText: options.safeText, focus: options.focus, retireFocus: options.retireFocus })
+  for (const row of ledger?.records() ?? []) apply(row)
+  const interaction = (run: () => ExtensionError | undefined): ExtensionError | undefined => { try { const error = run(); options.changed(); return error } catch { return 'unavailable' } }
   const eligible = (entry: EventEntry) => !!context(entry.binding) && entry.event.expiresAtMs > clock.nowMs() && !isRetired(entry.binding, entry.event.sources)
   const delivery = (entry: EventEntry, channel: 'book' | 'model', status: ExtensionDeliveryReceipt['status'], batchId: string | null = null, conversation: Conversation | null = null, presentationId: string | null = null) => {
     if (entry[channel] === status) return
@@ -164,7 +174,17 @@ export function createExtensionPorts(options: {
     } else if (input.method === 'originals.retire') {
       if (!auth.lease.capabilities.includes('originals.provide') || input.payload.sources.some(source => source.bindingId !== binding.bindingId)) return reject('permission-denied')
       publication = { kind: 'retire', sources: input.payload.sources }
-    } else return reject('unsupported-capability')
+    } else {
+      const capability = input.method === 'schedules.publish' ? 'schedules.publish' : 'decisions.publish'
+      if (!auth.lease.capabilities.includes(capability)) return reject('permission-denied')
+      const result = interactions.prepare(binding, input)
+      if (!result) return reject('unsupported-capability')
+      if ('error' in result) return reject(result.error)
+      publication = result.publication
+      const sources = publication.kind === 'decision' ? [publication.decision.source] : publication.kind === 'schedule' ? publication.snapshot.items.map(item => item.source) : []
+      if (sources.some(source => { const known = sourceHashes.get(key(binding, sourceKey(source))); return known && known !== source.sha256 })) return reject('integrity-mismatch')
+      if (options.safeText(JSON.stringify(publication)) !== JSON.stringify(publication)) return reject('invalid')
+    }
     if (!auth.current()) return reject('stale-generation')
     const receipt = { operationId: input.operationId, requestHash: input.requestHash, bindingId: binding.bindingId, outcome: 'committed' as const, effect: 'confirmed' as const, error: null, atMs: now, externalReceiptId: null, versions: [] }
     try { append({ type: 'publication', binding, receipt, publication }); if (publication.kind === 'retire') options.retireSources(); invalidate(); options.changed(); schedule(); return { ok: true, operation: receipt } }
@@ -211,7 +231,7 @@ export function createExtensionPorts(options: {
     disconnected() { active.clear(); tokens.clear(); options.retireSources(); invalidate(); options.changed() },
     view(client?: string): ExtensionPortsView {
       invalidate()
-      return { revision, decisions: [], schedules: [],
+      return { revision, ...interactions.view(client),
         events: [...events].filter(([, entry]) => scoped(entry.binding)).slice(-64).reverse().map(([id, entry]) => ({ bindingId: entry.binding.bindingId, event: entry.event, bookStatus: entry.book, modelStatus: entry.model,
           available: eligible(entry), viewToken: eligible(entry) ? tokenFor(client, 'event', id, entry.binding, entry.event.version) : null })),
         originals: [...originals].filter(([, entry]) => scoped(entry.binding)).slice(-64).reverse().map(([id, entry]) => ({ bindingId: entry.binding.bindingId, original: entry.original,
@@ -222,7 +242,12 @@ export function createExtensionPorts(options: {
       if (!token || !entry || token.version !== entry.event.version || token.generation !== entry.binding.instance.generation || !eligible(entry)) return 'not-presented'
       try { delivery(entry, 'book', 'presented', null, null, randomUUID()); options.changed() } catch { return 'unavailable' }
     },
-    releaseClient(client: string) { for (const [id, token] of tokens) if (token.client === client) tokens.delete(id) },
+    decisionPresented: (value: unknown, client: string) => interaction(() => interactions.presented(value, client)),
+    decisionChoose: (value: unknown, client: string, optionKey: string) => interaction(() => interactions.choose(value, client, optionKey)),
+    decisionReconcile: (operationId: string) => interaction(() => interactions.reconcile(operationId)),
+    focus: (value: unknown, client: string) => interaction(() => interactions.focus(value, client)),
+    focusCurrent: interactions.focusCurrent,
+    releaseClient(client: string) { interactions.releaseClient(client); for (const [id, token] of tokens) if (token.client === client) tokens.delete(id) },
     async readUser(value: unknown, client: string): Promise<ExtensionOriginalView> {
       const token = checkToken(value, client, 'original'), entry = token ? originals.get(token.key) : undefined
       if (!token || !entry || token.version !== entry.original.source.version || token.generation !== entry.binding.instance.generation) return { ok: false, error: 'permission-denied' }
@@ -255,6 +280,7 @@ export function createExtensionPorts(options: {
       options.changed(); schedule()
     },
     retireConversation() {
+      interactions.retireConversation()
       const conversation = options.conversation(), scope = options.scope()
       if (scope && !closed) try { append({ type: 'input-retired', scope, sessionId: conversation.sessionId, revision: conversation.revision, atMs: clock.nowMs() }) } catch { /* The unavailable ledger remains preserved. */ }
       tokens.clear(); for (const read of reads.values()) read.abort.abort(); reads.clear()

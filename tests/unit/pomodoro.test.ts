@@ -17,13 +17,13 @@ const demo = { label: 'Synthetic plan', plannedCount: 2, focusDurationMs: 60_000
 function fixture() {
   const root = mkdtempSync(join(tmpdir(), 'lca-pomodoro-')); const clock = createManualClock(1000)
   cleanups.push(async () => { if (!resolve(root).startsWith(join(resolve(tmpdir()), 'lca-pomodoro-'))) throw new Error('Unsafe cleanup path'); rmSync(root, { recursive: true, force: true }) })
-  const open = (options: { emit?: boolean } = {}) => {
+  const open = (options: { emit?: boolean; externalCurrent?: Parameters<typeof createPomodoro>[0]['externalCurrent'] } = {}) => {
     const journal = openJournal(root, { userId: 'u', characterId: 'c' }, clock)
     const store: SessionStore = { scope: journal.scope, records: journal.records, projection: () => projectJournal(journal.records()), append: journal.append, close: journal.close }
     const scheduler = createScheduler(clock)
     // Her events as the book records them (dsh/execution.ts postEvent): in the journal, once per id.
     const post = (id: string, text: string) => { if (!store.records().some((row) => row.type === 'inbox/event' && row.id === id)) store.append({ type: 'inbox/event', id, source: 'pomodoro', text }) }
-    const timer = createPomodoro({ clock, store, scheduler, changed: () => {}, stateChanged: () => {}, emit: (id, text) => { if (options.emit !== false) post(id, text) } })
+    const timer = createPomodoro({ clock, store, scheduler, changed: () => {}, stateChanged: () => {}, externalCurrent: options.externalCurrent, emit: (id, text) => { if (options.emit !== false) post(id, text) } })
     timer.reconcile(); let closed = false
     const close = async () => { if (closed) return; closed = true; timer.dispose(); scheduler.dispose(); store.close() }
     cleanups.push(close)
@@ -39,6 +39,27 @@ function begin(f: ReturnType<ReturnType<typeof fixture>['open']>) {
   expect(f.timer.start(planId)).toBeUndefined(); return planId
 }
 describe('durable Pomodoro phases through the single inbox', () => {
+  it('retains an exact external title only through main, checks pending freshness and keeps a confirmed timer after disconnect', async () => {
+    const base = fixture(); let current = true
+    const f = base.open({ externalCurrent: () => current }), link = { bindingId: 'binding', itemId: 'item', version: 1, planId: 'external-plan', blockId: 'block', title: '完整来源标题'.repeat(180) }
+    expect(planSchema.safeParse({ ...demo, external: link }).success).toBe(false)
+    expect(f.timer.proposeExternal(link)).toBeUndefined(); const draft = f.timer.read().proposal!
+    expect(draft.external).toEqual(link); expect(viewSchema.safeParse(f.timer.read()).success).toBe(true)
+    current = false; expect(f.timer.dispatch({ protocolVersion: 1, epoch: 'test', requestId: 'stale', type: 'pomodoro.confirm', planId: draft.id })).toBe('unavailable')
+    current = true; expect(f.timer.dispatch({ protocolVersion: 1, epoch: 'test', requestId: 'confirm', type: 'pomodoro.confirm', planId: draft.id })).toBeUndefined()
+    current = false; f.timer.retireExternalProposal(); expect(f.timer.start(draft.id)).toBeUndefined()
+    base.clock.advanceBy(25 * 60000); expect(f.timer.read().phase).toBe('short-break')
+    base.clock.advanceBy(5 * 60000); expect(f.timer.read().plan).toMatchObject({ status: 'finished', external: link })
+    expect(f.store.records().filter(row => row.type === 'inbox/event').map(row => row.type === 'inbox/event' ? JSON.parse(row.text).kind : '')).toEqual(['focus-started', 'focus-ended', 'break-ended'])
+    await f.close(); const restored = base.open({ externalCurrent: () => false }); expect(restored.timer.read().plan?.external).toEqual(link)
+  })
+  it('retires an unconfirmed external proposal without touching the confirmed plan or active phase', () => {
+    const base = fixture(), f = base.open({ externalCurrent: () => true }); begin(f)
+    expect(f.timer.proposeExternal({ bindingId: 'binding', itemId: 'item', version: 1, planId: 'p', blockId: 'b', title: '工作块' })).toBe('unavailable')
+    base.clock.advanceBy(60000); base.clock.advanceBy(20000); const before = f.timer.read()
+    expect(f.timer.proposeExternal({ bindingId: 'binding', itemId: 'item', version: 1, planId: 'p', blockId: 'b', title: '工作块' })).toBeUndefined()
+    f.timer.retireExternalProposal(); expect(f.timer.read()).toEqual(before)
+  })
   it('proposes and confirms a new daily total after one completed focus without resetting the plan or progress', () => {
     const base = fixture(); const f = base.open({ emit: false }); begin(f)
     base.clock.advanceBy(60_000); base.clock.advanceBy(20_000)

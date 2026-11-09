@@ -38,6 +38,7 @@ it('binds an owner and stable profile identities while advancing generation befo
   expect(second.instance.instanceId).toBe(first.instance.instanceId)
   expect(second.instance.generation).toBe(first.instance.generation + 1)
   expect(second.lease.scope).toEqual(first.lease.scope)
+  expect(second.lease.bindingId).toBe(first.lease.bindingId)
   expect(second.lease.phase).toBe('prepare'); expect(second.lease.capabilities).toEqual([])
   const wrongOwner = prepareV2Boot({ ...f, owner: { ...f.owner, userId: 'another-user' } })
   expect(wrongOwner.bindings).toEqual([]); expect(wrongOwner.packages[0].error).toBe('scope-mismatch')
@@ -89,6 +90,26 @@ it('keeps finite configuration main-private and refuses edits while enabled', ()
   expect(() => configureV2Package(f.dataDir, entry.instanceId, { token: 'different' })).toThrow('inactive')
   expect(f.boot().bindings[0].config.token).toBe('synthetic-private-value')
   expect(readFileSync(join(f.dataDir, 'connections', 'extension-v2.json'), 'utf8')).toContain('synthetic-private-value')
+})
+
+it('rotates binding on changed configuration or code while retaining instance identity and unchanged bindings', () => {
+  const f = setup(), shape = { configSchema: [{ key: 'account', label: '账户', type: 'string' as const, required: true, secret: false, maxLength: 120 }] }
+  const source = f.add('configured', shape), entry = readExtensionCatalog(f.dataDir).packages[0]
+  configureV2Package(f.dataDir, entry.instanceId, { account: 'first' })
+  const first = readExtensionCatalog(f.dataDir).packages[0]
+  configureV2Package(f.dataDir, entry.instanceId, { account: 'first' })
+  expect(readExtensionCatalog(f.dataDir).packages[0].bindingId).toBe(first.bindingId)
+  configureV2Package(f.dataDir, entry.instanceId, { account: 'second' })
+  const second = readExtensionCatalog(f.dataDir).packages[0]
+  expect(second.bindingId).not.toBe(first.bindingId); expect(second.instanceId).toBe(first.instanceId)
+  const proof = inspectV2Candidate(source.root, f.dshRoot)
+  rememberV2Package(f.dataDir, { root: source.root, manifest: source.manifest, artifactFingerprint: proof.artifact.sha256, adapterFingerprint: proof.adapterFingerprint })
+  expect(readExtensionCatalog(f.dataDir).packages[0].bindingId).toBe(second.bindingId)
+  writeFileSync(join(source.adapter, 'index.js'), 'throw new Error("different approved code")')
+  const next = inspectV2Candidate(source.root, f.dshRoot)
+  rememberV2Package(f.dataDir, { root: source.root, manifest: source.manifest, artifactFingerprint: next.artifact.sha256, adapterFingerprint: next.adapterFingerprint })
+  expect(readExtensionCatalog(f.dataDir).packages[0].bindingId).not.toBe(second.bindingId)
+  expect(readExtensionCatalog(f.dataDir).packages[0].instanceId).toBe(first.instanceId)
 })
 
 it('quarantines failed startup without losing intent or replaying it on the next boot', () => {

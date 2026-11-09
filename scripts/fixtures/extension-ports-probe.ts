@@ -115,6 +115,31 @@ try {
     assert.equal(requests.length, before, 'unapproved direct ' + attack + ' reached the model')
   }
   record('third-party-followup-steer-and-inject-cannot-bypass-admission')
+  await command(alpha, { kind: 'decision' }); await command(beta, { kind: 'decision', loseReply: true })
+  const decisions = ports.view('book:1').decisions
+  const first = decisions.find(row => row.decision.id === alpha + '-decision')!, second = decisions.find(row => row.decision.id === beta + '-decision')!
+  assert.equal(ports.decisionChoose(first.viewToken, 'book:1', 'accept'), 'not-presented')
+  assert.equal(ports.decisionPresented(first.viewToken, 'book:1'), undefined)
+  const competitor = ports.view('book:2').decisions.find(row => row.decision.id === first.decision.id)!
+  assert.equal(ports.decisionPresented(competitor.viewToken, 'book:2'), undefined)
+  assert.equal(ports.decisionChoose(first.viewToken, 'book:1', 'accept'), undefined)
+  assert.equal(ports.decisionChoose(competitor.viewToken, 'book:2', 'reject'), 'not-presented')
+  await until(() => ports.view().decisions.find(row => row.decision.id === first.decision.id)?.operation?.outcome === 'committed', 'choice did not commit')
+  assert.equal(readFileSync(join(home, alpha + '-backend-operations.jsonl'), 'utf8').trim().split('\n').length, 1)
+  record('actual-cordis-two-client-choice-is-sent-once-with-exact-proof')
+  assert.equal(ports.decisionPresented(second.viewToken, 'book:1'), undefined); assert.equal(ports.decisionChoose(second.viewToken, 'book:1', 'accept'), undefined)
+  await until(() => ports.view().decisions.find(row => row.decision.id === second.decision.id)?.state === 'unavailable', 'lost receipt did not settle as unknown')
+  const uncertain = ports.view().decisions.find(row => row.decision.id === second.decision.id)!.operation!
+  assert.equal(uncertain.outcome, 'outcome_unknown'); assert.equal(ports.decisionReconcile(uncertain.operationId), undefined)
+  await until(() => ports.view().decisions.find(row => row.decision.id === second.decision.id)?.operation?.outcome === 'committed', 'original operation did not reconcile')
+  assert.equal(readFileSync(join(home, beta + '-backend-operations.jsonl'), 'utf8').trim().split('\n').length, 1)
+  record('lost-receipt-reconciles-through-private-read-without-another-write')
+  for (const name of [alpha, beta]) await command(name, { kind: 'schedule', title: '保留来源完整标题'.repeat(150) })
+  assert.equal(ports.view().schedules.length, 2); assert.ok(ports.view('book:1').schedules.every(row => Object.keys(row.focusTokens).length === 1))
+  await command(beta, { kind: 'schedule', health: 'failed' })
+  const failed = ports.view('book:1').schedules.find(row => row.bindingId === second.bindingId)!
+  assert.equal(failed.snapshot.sourceHealth, 'failed'); assert.equal(failed.snapshot.items[0].title, '保留来源完整标题'.repeat(150)); assert.deepEqual(failed.focusTokens, {})
+  record('two-schedule-adapters-preserve-full-titles-and-failed-source-records')
   await command(alpha, { kind: 'retire' }); assert.equal(ports.view('book:1').originals[0].available, false); assert.equal((await ports.readUser(token, 'book:1')).ok, false)
   assert.ok(!JSON.stringify(ports.records()).includes('SYNTHETIC PRIVATE ORIGINAL')); assert.ok(!JSON.stringify(store.records()).includes('SYNTHETIC PRIVATE ORIGINAL')); record('retirement-removes-handles-and-raw-never-enters-main-journals')
   const successful = ports.records().filter(row => row.type === 'delivery' && row.receipt.status === 'input-succeeded').length

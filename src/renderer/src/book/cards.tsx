@@ -185,6 +185,7 @@ export function PlanCard({ plan, pomodoro, entering, onConfirm, onDismiss }: {
         <span className="card-tag">{plan.timing === 'demo' ? '演示节奏' : `${plan.plannedCount} 个番茄`}</span>
       </header>
       <h3 className="card-title">{plan.label}</h3>
+      {plan.external && <p className="extension-focus-source">关联日程：{plan.external.title}。这次专注不会自动完成来源任务。</p>}
       {plan.items?.length
         ? <PlanItems items={plan.items} states={states} />
         : (

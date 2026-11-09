@@ -489,6 +489,7 @@ void app.whenReady().then(async () => {
     controller.attachCampus(campus)
     bridge = registerAppBridge(controller, async (ref, scope) => vault!.read(ref, scope))
     pomodoro = createPomodoro({ clock, store, scheduler, changed: () => { life?.reconcile(); questions?.stateChanged(); controller?.refresh('timer') }, stateChanged: () => { dshExecution?.stateChanged() },
+      externalCurrent: link => extensionPorts?.focusCurrent(link) ?? false,
       emit: (id, text) => { postEvent('pomodoro', text, id) } })
     const plugins = createPluginRegistry({ root: join(dataDir, 'plugins'), settings: prepared.pluginSettings, clock,
       get privacyModel() { return prepared.developer ? createFakePrivacyModel() : taskModels.narrow }, privacyEnabled, fileFiltering: () => prepared.pluginSettings.read().fileFilteringEnabled,
@@ -831,6 +832,8 @@ void app.whenReady().then(async () => {
       return answer?.type === 'user/message' && answer.text === '本次允许'
     }
     extensionPorts = createExtensionPorts({ dataDir, clock,
+      focus: link => !pomodoro || pomodoro.proposeExternal(link) ? 'unavailable' : undefined,
+      retireFocus: () => pomodoro?.retireExternalProposal(),
       scope: () => { const catalog = readExtensionCatalog(dataDir); return catalog.owner && catalog.owner.userId === store!.scope.userId && catalog.owner.characterId === store!.scope.characterId
         ? { owner: { ...catalog.owner, profileId: catalog.profileId, dataRootId: catalog.dataRootId }, worldId: null, projectId: null } : null },
       conversation: () => dshExecution?.extensionConversation() ?? { sessionId: store!.scope.sessionId, revision: continuationPolicy(store!.records()).revision, turnId: 'idle' },

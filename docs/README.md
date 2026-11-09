@@ -8,7 +8,7 @@
 | 安装、配置模型、完成第一次工作 | [开始使用](getting-started.md) |
 | 原文发给谁、数据保存与恢复 | [隐私与数据](privacy-and-data.md) |
 | 校园助手、MCP 与本地插件 | [插件与校园助手](plugins.md) |
-| 通用扩展桥：生命周期、事件与受限原文已接入，决定 / 日程待实现 | [扩展桥 v1 合同](extension-bridge.md)、[EX03 回执](research/world-goals/EX03-receipt.md)、[EX04 回执](research/world-goals/EX04-receipt.md) |
+| 通用扩展桥：生命周期、事件、受限原文、决定与日程 | [扩展桥 v1 合同](extension-bridge.md)、[EX03 回执](research/world-goals/EX03-receipt.md)、[EX04 回执](research/world-goals/EX04-receipt.md)、[EX05 回执](research/world-goals/EX05-receipt.md) |
 | 内置地点包、访问与纪念品实例、旧日志兼容 | [地点内容包](place-packs.md)、[0A 阶段回执](research/world-bubble-0a-receipt-20261110.md)、[0B 事实合同](research/world-bubble-0b-facts-20261110.md)、[0B 阶段回执](research/world-bubble-0b-receipt-20261110.md) |
 | 扩展总图：内核、DSH、Student Hub、世界泡与花语乡各放在哪（方向） | [扩展总图](research/extension-map-20261109.md) |
 | 世界泡与扩展的串行施工、单批提交与 review（执行排程） | [完整 /goal 路径](research/world-bubble-goal-execution-path-20261109.md)、[世界泡总计划](research/world-bubble-master-plan-20261109.md)、[0A 具体执行计划](research/world-bubble-0a-access-point-20261109.md) |

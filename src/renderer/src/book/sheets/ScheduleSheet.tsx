@@ -9,6 +9,7 @@ import { locationLabel } from '../labels'
 import { SettingsIssue } from '../../tools/SettingsIssue'
 import { visibleWorks } from './schedule'
 import { ExtensionUpdates } from './ExtensionUpdates'
+import { ExtensionInteractions } from './ExtensionInteractions'
 
 /**
  * 日程用来看今天：专注排到哪了、她在哪、接下来有什么事。
@@ -54,10 +55,12 @@ export function ScheduleSheet({ snapshot, bridge }: { snapshot: AppSnapshot; bri
       </header>
       <div className="sheet-body">
         <ExtensionUpdates snapshot={snapshot} bridge={bridge} />
+        <ExtensionInteractions snapshot={snapshot} bridge={bridge} />
         <h2 className="sheet-section">{copy.schedule.focus}</h2>
         {plan ? (
           <div className="schedule-plan">
             <p className="schedule-line"><strong>{plan.label}</strong><span>{fill(copy.schedule.done, { done, total: pomodoro.plannedCount })}</span></p>
+            {plan.external && <p className="extension-focus-source">关联日程：{plan.external.title}。专注结束后，日程状态仍以来源记录为准。</p>}
             {plan.items && plan.items.length > 0 && (
               <ul className="schedule-items">{plan.items.map((item, index) => <li key={index}><span>{item.text}</span><span className="schedule-count">×{item.count}</span></li>)}</ul>
             )}

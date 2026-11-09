@@ -515,8 +515,12 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
     } else if (windows && command.type.startsWith('window.')) {
       try { const error = windows.dispatch(command, surface); ack = error ? reject(command.requestId, error) : { protocolVersion: PROTOCOL_VERSION, requestId: command.requestId, epoch: snapshot.epoch, status: 'accepted' }; publish('mode', command.requestId) }
       catch { ack = reject(command.requestId, 'internal') }
-    } else if (command.type === 'extension.event.presented') {
-      const error = !extensionPorts || !client ? 'permission-denied' : extensionPorts.presented(command.viewToken, client)
+    } else if (command.type === 'extension.event.presented' || command.type === 'extension.decision.presented' || command.type === 'extension.decision.choose' || command.type === 'extension.decision.reconcile' || command.type === 'extension.schedule.focus') {
+      const error = !extensionPorts || !client ? 'permission-denied' : command.type === 'extension.event.presented' ? extensionPorts.presented(command.viewToken, client)
+        : command.type === 'extension.decision.presented' ? extensionPorts.decisionPresented(command.viewToken, client)
+        : command.type === 'extension.decision.choose' ? extensionPorts.decisionChoose(command.viewToken, client, command.optionKey)
+        : command.type === 'extension.decision.reconcile' ? extensionPorts.decisionReconcile(command.operationId)
+        : extensionPorts.focus(command.viewToken, client)
       ack = error ? reject(command.requestId, 'permission-denied') : { protocolVersion: PROTOCOL_VERSION, requestId: command.requestId, epoch: snapshot.epoch, status: 'accepted' }; publish('connection', command.requestId)
     } else if (extensions && command.type.startsWith('extension.')) {
       try { const error = extensions.dispatch(command); ack = error ? reject(command.requestId, error) : { protocolVersion: PROTOCOL_VERSION, requestId: command.requestId, epoch: snapshot.epoch, status: 'accepted' }; publish('connection', command.requestId) }

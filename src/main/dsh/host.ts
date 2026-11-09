@@ -377,12 +377,22 @@ export function startDshHost(options: DshHostOptions) {
             || grant.instance.pluginId !== control.request.instance.pluginId || grant.lease.bindingId !== control.request.bindingId || grant.lease.expiresAtMs <= options.clock.nowMs()
             || !extensionStates.get(grant.instance.instanceId)?.admitsCalls) return { items: [], bridge: { states: [...extensionStates.values()], handshake: null, reply: null, error: 'lease-revoked' } }
           const input = control.request
-          if (input.method !== 'originals.read' || !grant.lease.capabilities.includes('originals.provide')) return { items: [], bridge: { states: [...extensionStates.values()], handshake: null, reply: null, error: 'unsupported-capability' } }
-          const original = input.payload.grant
+          const capability = input.method === 'originals.read' ? 'originals.provide' : input.method === 'decisions.resolve' ? 'decisions.resolve' : 'service.read'
+          if (!grant.lease.capabilities.includes(capability)) return { items: [], bridge: { states: [...extensionStates.values()], handshake: null, reply: null, error: 'unsupported-capability' } }
+          let payload: unknown = input.payload
+          if (input.method === 'originals.read') {
+            const original = input.payload.grant
+            if (extensionDigest(original.scope) !== extensionDigest(grant.lease.scope)) return { items: [], bridge: { states: [...extensionStates.values()], handshake: null, reply: null, error: 'permission-denied' } }
+            payload = { source: original.original.source, purpose: original.purpose, route: original.route, start: input.payload.start, maxChars: original.maxChars }
+          } else if (input.method === 'decisions.resolve') {
+            const { optionsHash, ...decision } = input.payload.decision
+            if (extensionDigest(decision) !== optionsHash) return { items: [], bridge: { states: [...extensionStates.values()], handshake: null, reply: null, error: 'integrity-mismatch' } }
+            payload = { decision, optionKey: input.payload.proof.optionKey }
+          }
           const digest = extensionDigest({ protocolVersion: 1, pluginId: input.instance.pluginId, bindingId: input.bindingId, method: input.method, conversation: input.conversation,
-            payload: { source: original.original.source, purpose: original.purpose, route: original.route, start: input.payload.start, maxChars: original.maxChars } })
-          // Source expiry uses the application Clock in the owning ports service, not this process watchdog clock.
-          if (extensionDigest(original.scope) !== extensionDigest(grant.lease.scope) || digest !== input.requestHash) return { items: [], bridge: { states: [...extensionStates.values()], handshake: null, reply: null, error: 'permission-denied' } }
+            payload })
+          // Original/choice expiry uses the application Clock in the owning ports service, not this process watchdog clock.
+          if (digest !== input.requestHash) return { items: [], bridge: { states: [...extensionStates.values()], handshake: null, reply: null, error: 'permission-denied' } }
           const answer = await request({ t: 'extensions', input: { action: 'bridge', input: control } }, 10_000)
           if (extensionGrants.get(grant.instance.instanceId) !== grant || !extensionStates.get(grant.instance.instanceId)?.admitsCalls || grant.lease.expiresAtMs <= options.clock.nowMs()) return { items: [], bridge: { states: [...extensionStates.values()], handshake: null, reply: null, error: 'lease-revoked' } }
           return { items: [], bridge: extensionRuntimeReplySchema.parse((answer.value as DshExtensionReply).bridge) }

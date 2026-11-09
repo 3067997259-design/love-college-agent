@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import type { Clock } from '../clock'
 import { atomicJson } from '../../../dsh/lca-bridge/profile.js'
-import { fingerprintExtensionArtifact } from '../../../dsh/lca-bridge/v2-files.js'
+import { extensionDigest, fingerprintExtensionArtifact } from '../../../dsh/lca-bridge/v2-files.js'
 import { EXTENSION_ERRORS, extensionCodeManifestSchema, extensionHashSchema, extensionIdSchema, extensionLifecycleSchema } from '../../shared/extension-contract'
 import type { ExtensionError, ExtensionInstance, ExtensionLifecycle } from '../../shared/extension-contract'
 import { extensionConfigValuesSchema } from '../../shared/extension-runtime'
@@ -14,6 +14,8 @@ import { extensionActivationOrder, extensionDependentOrder, extensionPackageErro
 const recordSchema = z.strictObject({
   manifest: extensionCodeManifestSchema, root: z.string().min(1).max(1024), artifactFingerprint: extensionHashSchema, adapterFingerprint: extensionHashSchema,
   instanceId: extensionIdSchema, generation: z.number().int().positive().safe(), revision: z.number().int().positive().safe(),
+  /** Old catalogs used instanceId. Configuration/code changes rotate this private random identity. */
+  bindingId: extensionIdSchema.optional(),
   enabledIntent: z.boolean(), config: extensionConfigValuesSchema, error: z.enum(EXTENSION_ERRORS).nullable(),
   quarantined: z.boolean().default(false),
 })
@@ -62,6 +64,7 @@ export function rememberV2Package(dataDir: string, proof: DshExtensionPackagePro
   const catalog = readExtensionCatalog(dataDir), previous = catalog.packages.find((entry) => entry.manifest.id === proof.manifest.id)
   if (previous?.enabledIntent || previous && previous.manifest.dsh.package !== proof.manifest.dsh.package || catalog.packages.some((entry) => entry.manifest.id !== proof.manifest.id && entry.manifest.dsh.package === proof.manifest.dsh.package)) throw new Error('conflict')
   const entry: PackageRecord = { ...proof, instanceId: previous?.instanceId ?? randomUUID(), generation: previous?.generation ?? 1,
+    bindingId: previous && previous.artifactFingerprint === proof.artifactFingerprint ? previous.bindingId ?? previous.instanceId : randomUUID(),
     revision: (previous?.revision ?? 0) + 1, enabledIntent: false, config: previous?.config ?? {}, error: null, quarantined: false }
   catalog.packages = [...catalog.packages.filter((item) => item.manifest.id !== entry.manifest.id), entry]
   save(dataDir, catalog)
@@ -70,7 +73,11 @@ export function rememberV2Package(dataDir: string, proof: DshExtensionPackagePro
 export function configureV2Package(dataDir: string, instanceId: string, value: unknown) {
   const catalog = readExtensionCatalog(dataDir), entry = catalog.packages.find((item) => item.instanceId === instanceId)
   if (!entry || entry.enabledIntent) throw new Error('inactive')
-  entry.config = validateExtensionConfig(entry.manifest, value); entry.revision++; entry.error = null; entry.quarantined = false; save(dataDir, catalog)
+  const config = validateExtensionConfig(entry.manifest, value)
+  // Never publish a digest of secret configuration as a binding identity. Even a credential-only
+  // change may select another account; require fresh publications and never reconcile across it.
+  if (extensionDigest(config) !== extensionDigest(entry.config)) entry.bindingId = randomUUID()
+  entry.config = config; entry.revision++; entry.error = null; entry.quarantined = false; save(dataDir, catalog)
 }
 
 export function setV2Enabled(dataDir: string, packageName: string, enabled: boolean, persist = true): string[] {
@@ -165,7 +172,7 @@ export function prepareV2Boot(options: { dataDir: string; dshRoot: string; owner
     entry.generation++; entry.revision++
     const instance = { pluginId: id, instanceId: entry.instanceId, generation: entry.generation }, now = options.clock.nowMs()
     bindings.push({ manifest: entry.manifest, artifactFingerprint: entry.artifactFingerprint, adapterFingerprint: entry.adapterFingerprint, instance, config: entry.config,
-      lease: { id: randomUUID(), bindingId: entry.instanceId, instance, phase: 'prepare', capabilities: [], authorities: [], issuedAtMs: now, expiresAtMs: now + 24 * 60 * 60 * 1000,
+      lease: { id: randomUUID(), bindingId: entry.bindingId ?? entry.instanceId, instance, phase: 'prepare', capabilities: [], authorities: [], issuedAtMs: now, expiresAtMs: now + 24 * 60 * 60 * 1000,
         scope: { owner: { ...owner!, profileId: catalog.profileId, dataRootId: catalog.dataRootId }, worldId: null, projectId: null } } })
   }
   save(options.dataDir, catalog)

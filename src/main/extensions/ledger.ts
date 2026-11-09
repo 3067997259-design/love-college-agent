@@ -1,14 +1,17 @@
 import { closeSync, existsSync, fstatSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, writeSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { z } from 'zod'
-import { extensionConversationSchema, extensionHashSchema, extensionIdSchema, extensionInstanceSchema, extensionOperationReceiptSchema, extensionScopeSchema, extensionSourceSchema, extensionTimeSchema } from '../../shared/extension-contract'
-import { extensionDeliveryReceiptSchema, extensionEventSchema, extensionOriginalSchema } from '../../shared/extension-ports'
+import { extensionConversationSchema, extensionEntityVersionSchema, extensionHashSchema, extensionIdSchema, extensionInstanceSchema, extensionOperationReceiptSchema, extensionScopeSchema, extensionSourceSchema, extensionTimeSchema } from '../../shared/extension-contract'
+import { extensionDecisionSchema, extensionDeliveryReceiptSchema, extensionEventSchema, extensionOriginalSchema, extensionScheduleSnapshotSchema } from '../../shared/extension-ports'
 
 const binding = z.strictObject({ instance: extensionInstanceSchema, bindingId: extensionIdSchema, scope: extensionScopeSchema })
 const publication = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('event'), event: extensionEventSchema }),
   z.strictObject({ kind: z.literal('original'), original: extensionOriginalSchema }),
   z.strictObject({ kind: z.literal('retire'), sources: z.array(extensionSourceSchema).min(1).max(16) }),
+  z.strictObject({ kind: z.literal('decision'), decision: extensionDecisionSchema }),
+  z.strictObject({ kind: z.literal('decision-withdraw'), decision: extensionEntityVersionSchema }),
+  z.strictObject({ kind: z.literal('schedule'), snapshot: extensionScheduleSnapshotSchema }),
 ])
 /** No text chunks, connection configuration, executable leases or UI tokens in this append-only log. */
 export const extensionFactSchema = z.discriminatedUnion('type', [
@@ -20,9 +23,16 @@ export const extensionFactSchema = z.discriminatedUnion('type', [
     /** External originals and extraction outputs are not automatic memory experiences. */
     memoryEligible: z.literal(false) }),
   z.strictObject({ type: z.literal('input-retired'), scope: extensionScopeSchema, sessionId: extensionIdSchema, revision: extensionIdSchema, atMs: extensionTimeSchema }),
+  // A presentation fact is not a reusable view token or choice proof.
+  z.strictObject({ type: z.literal('decision-presented'), binding, decision: extensionEntityVersionSchema, optionsHash: extensionHashSchema,
+    presentationId: extensionIdSchema, clientId: extensionIdSchema, conversation: extensionConversationSchema, atMs: extensionTimeSchema }),
+  z.strictObject({ type: z.literal('decision-choice'), binding, decision: extensionDecisionSchema, optionKey: extensionIdSchema,
+    presentationId: extensionIdSchema, conversation: extensionConversationSchema, receipt: extensionOperationReceiptSchema }),
+  z.strictObject({ type: z.literal('decision-operation'), binding, receipt: extensionOperationReceiptSchema, receivedAtMs: extensionTimeSchema }),
 ])
 export type ExtensionFact = z.infer<typeof extensionFactSchema>
 export type ExtensionFactBinding = z.infer<typeof binding>
+export type ExtensionPublication = z.infer<typeof publication>
 export function openExtensionLedger(path: string) {
   mkdirSync(dirname(path), { recursive: true })
   if (lstatSync(dirname(path)).isSymbolicLink()) throw new Error('EXTENSION_LEDGER_INVALID')
