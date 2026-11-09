@@ -4,6 +4,8 @@
 
 评估新的 DSH 或其他生态插件时，使用 [插件迁入评估规格](plugin-migration-spec.md) 与 [评审模板](templates/plugin-migration-review.md)，分别判断用户价值、迁入路线、核心流程影响、宿主缺口、运行证据和许可。LCA 本地插件、DSH bundle、MCP 与 skill 是不同接入面；可导入或可加载不代表整包可用。该规格是评审流程，不是通用转换器或新增的插件 SDK。
 
+世界泡分支已实现 0A 的[地点内容包](place-packs.md)：六个内置地点由主进程注册，书页读取安全投影。这是随应用编译的纯 JSON 内容，当前没有第三方地点包安装入口，也不是现有本地代码插件或 DSH bundle 格式。阶段证据见 [0A 回执](research/world-bubble-0a-receipt-20261110.md)。
+
 ## 校园助手
 
 后续方向见[扩展总图](research/extension-map-20261109.md)：Student Hub 保持独立程序，经通用接入点接入，**尚未实现**。细节参考 [Student Hub 深度集成方案](research/student-hub-deep-integration-plan-20261109.md)，其中的旧数据迁移暂不做。下文仍描述当前入口。

@@ -1,0 +1,130 @@
+# 地点内容包
+
+世界泡 0A 在源码中将六个已有地点搬到 `packs/builtin/`，由主进程注册。本文描述当前 0A 实现；第三方安装、运行时代码扩展、新事件、运行时生图和新美术尚未接入。阶段证据见 [0A 回执](research/world-bubble-0a-receipt-20261110.md)。
+
+## 文件与清单
+
+一个内置地点包是一个目录，例如 [海岸包](../packs/builtin/lca.place.coast/manifest.json)：
+
+```text
+packs/builtin/lca.place.coast/
+  manifest.json
+  place.json
+  assets.json
+```
+
+```json
+{
+  "lca": 2,
+  "id": "lca.place.coast",
+  "version": "1.0.0",
+  "uses": ["world"],
+  "content": { "places": ["place.json"], "assets": "assets.json" }
+}
+```
+
+- `id` 必须与目录名相同，满足 `[a-z][a-z0-9.-]{0,63}`。版本为三个数字段，例如 `1.0.0`。
+- 0A 只接受上述严格字段；`entry`、`dsh`、`service` 或其他未定义字段均拒绝。它不是现有 v1 本地代码插件或 DSH bundle 的导入格式。
+- `content.places` 是 1–32 个不同的 JSON 相对路径，`content.assets` 是一个 JSON 相对路径。路径最多 160 字符，不能含反斜线、冒号、控制字符、空段、`.` / `..` 段或以 `/` 开头。
+- 读取完整包清单，包括隐藏目录内的文件；拒绝任何 `.js` / `.cjs` / `.mjs`（不分大小写）和其他非 JSON 文件。包内数据不会被作为模块执行。
+
+## 地点与纪念品
+
+```json
+{
+  "id": "lca.place.coast",
+  "name": { "zh": "海岸" },
+  "note": { "zh": "去海边走走" },
+  "walk": true,
+  "art": { "day": "coast-day", "evening": "coast-evening", "night": "coast-night" },
+  "souvenirs": [
+    { "id": "lca.place.coast.shell", "name": { "zh": "贝壳" }, "sketch": "shell" }
+  ]
+}
+```
+
+地点 ID 只能使用小写字母开头的字母、数字、点和连字符，最多 192 字符；它必须等于包 ID 或以 `包ID.` 开头。`room` 保留给房间，不是包内地点，旧简称也不能用作新定义。纪念品 ID 最多 256 字符，必须以 `地点ID.` 开头并有非空后缀；同一包与注册表均拒绝重复编号。
+
+`name.zh` 是 1–120 字符的单行名称，`note.zh` 是 1–1000 字符的纸条。`walk` 标记自动散步候选；0A 只有秋千和海岸为 true，另外四处可以明确提议去。选择使用稳定序列，原有两处顺序为秋千、海岸，保持旧摘要余数 0/1 的结果。
+
+`art` 可省略；有外景时必须给齐 day/evening/night 三个素材 ID。morning 使用 day。`souvenirs` 可为空，最多 64 项；0A 出行计划最多引用该地点第一件纪念品，按原有取得阈值和返回状态生成物品记录。声明有纪念品并不表示已取得。
+
+`sketch` 只选择 LCA 已有的固定线稿：`cup`、`paper-bridge`、`leaf`、`shell`、`quill`，没有脚本、表达式或任意 SVG 入口。当前正式地点只有贝壳和叶子。
+
+## 素材
+
+`assets.json` 的顶层是 `{ "assets": [...] }`，最多 256 项。以下是海岸白天的实际条目：
+
+```json
+{
+  "id": "coast-day",
+  "builtin": "coast-day",
+  "sha256": "0571c4585c5bef3f225994911cab3138e0c8f0e9bf0a50627eeab70ab0eec85a",
+  "focus": "48% 58%",
+  "align": "xMidYMid",
+  "lighting": "ambient"
+}
+```
+
+素材 ID 最多 64 字符，规则同包 ID；`builtin` 引用已经打包的外景 key，SHA-256 必须与原有 [素材 manifest](../src/renderer/src/assets/character/taozi/away/manifest.json) 一致。注册时核对 manifest，单测再读取实际 PNG 验证字节哈希。
+
+`focus` 是两个 0–100 的百分数；`align` 为 `xMinYMid`、`xMidYMid` 或 `xMaxYMid`；`lighting` 为 `ambient` 或 `baked-night`。秋千和海岸的夜景都使用 baked-night，不重复叠加时段调色。
+
+只有随应用编译的内置包可以使用 `builtin`。schema 为后续阶段预留了与 builtin 互斥的 `file`，但 **0A 注册器始终拒绝 file**；不能据此安装本地图片目录。地点引用的素材必须存在于同包 assets 中。
+
+## 注册与进程边界
+
+`src/main/world/builtin.ts` 以 Vite raw glob 将全部内置 JSON 打进主进程。每包完整校验后才原子加入注册表；重复包、地点或纪念品不会造成半包注册。开发/未打包运行及测试失败即报错；正式安装包跳过失败包，只记录包 ID 和固定错误码，其余包继续注册。
+
+主进程拥有注册表。当前只有 `worldId: local`；对其他 worldId 的查询不回退到本地同名地点。现有六包为海岸、秋千、旧书店、咖啡馆、天台、便利店；增加仅文字的内置地点可只增加 JSON 包，不修改 TypeScript 联合类型、命令枚举或工具定义代码。本阶段不实际增加第七处正式地点，扩展能力用测试包验证。
+
+renderer 的 `snapshot.world` 只含地点 ID、世界、名称、纸条、纪念品 ID/名称/线稿与 hasArt。`companion.awayArt` 是主进程在地点、世界和时段更新后算出的 `{ key, focus, align, lighting }` 或 null。renderer 只按 key 找已打包图片，不读包路径、文件哈希或执行内容。
+
+缺失地点显示“别处”、空外景和通用纸条；未知物品数据保留，礼物架用通用名称，窗台不误画为其他物品。礼物制作仍有自己的名称与生成流程。
+
+## 日志与旧名
+
+出行与取得物品的规范记录都含：
+
+```json
+{
+  "worldId": "local",
+  "authority": "local-rule",
+  "source": { "kind": "pack", "packId": "lca.place.coast", "packVersion": "1.0.0" }
+}
+```
+
+authority 合同预留 `local-rule`、`external-observation`、`work-receipt`、`presentation` 四类；当前出行由 local-rule 产生。预留其他值不表示已经有远端世界、实际工作回执或表现层事实写入能力。模型事实保留 `fictional: true`，并明确计划物品与实际取得物品的区别。
+
+唯一旧名表在 `src/shared/world.ts`：
+
+| 旧名 | 规范编号 |
+| --- | --- |
+| coast、shore | lca.place.coast |
+| swing | lca.place.swing |
+| bookstore | lca.place.bookstore |
+| cafe | lca.place.cafe |
+| rooftop | lca.place.rooftop |
+| store | lca.place.store |
+| shell | lca.place.coast.shell |
+| leaf | lca.place.swing.leaf |
+
+日志读取只检查格式，不查询注册表。旧行原字节保留；生活服务加载时规范化当前投影，旧已知地点补 `local` / `local-rule` / 对应内置包 `0.0.0`，已有来源字段原样保留。未知旧地点又缺来源时使用 `lca.legacy-unknown@0.0.0`，不猜包归属。以后保存只追加规范新行。
+
+命令与工具接受已注册规范编号及旧名；未知地点的新提议返回 invalid-command。历史中的未知地点仍能加载。包缺失不删除出行、物品、照片或存档；新版本新增的日志字段不保证旧二进制可读取。
+
+## 开发验证
+
+```text
+node scripts/generate-world-preview.mjs
+pnpm typecheck
+pnpm lint
+pnpm test
+pnpm test:electron
+pnpm probe:life
+pnpm probe:journal
+pnpm probe:backup
+node scripts/smoke-world-0a.mjs
+```
+
+浏览器演示使用从主进程生成的 `dev/world-preview.ts`，单测核对它与当前注册表一致；更新包后需重新生成。截图脚本 `scripts/capture-world-0a.mjs <输出目录> [旧截图目录]` 验证海岸、秋千夜景、窗台、未知内容、迷你窗与动态切换。所有上述验收使用隔离合成数据，不构成实际安装升级或真实服务验收。
