@@ -70,14 +70,18 @@ try {
     await window.lca.dispatch({ protocolVersion: 1, epoch: snapshot.epoch, requestId: secondId, type: 'mode.set', mode: 'quiet' })
     const unknown = await window.lca.dispatch({ protocolVersion: 1, epoch: snapshot.epoch, requestId: crypto.randomUUID(), type: 'unknown' })
     const evidenceRejected = await window.lca.readEvidence('../secrets/providers.json').then(() => false, () => true)
-    return { accepted: first.status, eventCount: count, unknown: unknown.status, evidenceRejected,
+    const connectionTestRejected = await window.lca.readConnectionTest('../invalid-slot').then(() => false, () => true)
+    const memberStepsRejected = await window.lca.readMemberSteps('../invalid-member').then(() => false, () => true)
+    return { accepted: first.status, eventCount: count, unknown: unknown.status, evidenceRejected, connectionTestRejected, memberStepsRejected,
       methods: Object.keys(window.lca).sort(), requireType: typeof window.require, processType: typeof window.process }
   })
   assert.equal(contract.accepted, 'accepted')
   assert.equal(contract.eventCount, 1)
   assert.equal(contract.unknown, 'rejected')
   assert.equal(contract.evidenceRejected, true)
-  assert.deepEqual(contract.methods, ['dispatch', 'getSnapshot', 'importFiles', 'readDiagnostics', 'readDiary', 'readEvidence', 'readHeartFlow', 'readOpticalMemory', 'readSession', 'readVoice', 'subscribe'])
+  assert.equal(contract.connectionTestRejected, true)
+  assert.equal(contract.memberStepsRejected, true)
+  assert.deepEqual(contract.methods, ['dispatch', 'getSnapshot', 'importFiles', 'readConnectionTest', 'readDiagnostics', 'readDiary', 'readEvidence', 'readHeartFlow', 'readMemberSteps', 'readOpticalMemory', 'readSession', 'readVoice', 'subscribe'])
   assert.equal(contract.requireType, 'undefined')
   assert.equal(contract.processType, 'undefined')
   await page.screenshot({ path: join(root, 'test-results', 'scaffold.png') })
