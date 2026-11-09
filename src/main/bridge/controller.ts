@@ -339,7 +339,8 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
     if (continuousWork) snapshot.continuousWorks = continuousWork.view(); else delete snapshot.continuousWorks
     if (windows) snapshot.windows = windows.view()
     snapshot.companion.daypart = deriveDaypart(snapshot.clock.nowMs, daypartSchedule)
-    snapshot.companion.awayArt = life?.world.artForPlace(snapshot.companion.locationId, snapshot.companion.daypart) ?? null
+    const awayWorld = snapshot.life?.outings.findLast(outing => outing.status === 'away' && outing.place === snapshot.companion.locationId)?.worldId
+    snapshot.companion.awayArt = life?.world.artForPlace(snapshot.companion.locationId, snapshot.companion.daypart, awayWorld) ?? null
     const event: AppEvent = { protocolVersion: PROTOCOL_VERSION, epoch: snapshot.epoch, revision: snapshot.revision,
       occurredAtMs: snapshot.clock.nowMs, type: 'state.snapshot', reason, snapshot: structuredClone(snapshot), ...(requestId ? { requestId } : {}) }
     for (const listener of listeners) listener(event)

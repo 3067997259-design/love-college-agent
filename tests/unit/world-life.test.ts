@@ -160,6 +160,15 @@ it('projects canonical souvenirs into the room catalog without dropping unknown 
   expect(catalog[0].source).toBeDefined()
 })
 
+it('does not borrow local art for an identically named place in another world', () => {
+  const raw = normalizeLifeState(fixtures[0]); raw.outings[0].worldId = 'remote.fixture'; raw.outings[0].authority = 'external-observation'
+  const f = fixture(raw), controller = createAppController(f.clock, undefined, f.store)
+  controller.attachLife(f.life)
+  expect(controller.getSnapshot().companion.locationId).toBe('lca.place.coast')
+  expect(controller.getSnapshot().companion.awayArt).toBeNull()
+  expect(lifeReference(f.life.view(), f.clock, f.life.world).worldFacts.currentOutings[0]).toMatchObject({ placeName: '别处', worldId: 'remote.fixture', authority: 'external-observation' })
+})
+
 it.each(['legacy', 'canonical'])('keeps photo eligibility based on return, offline flag and day for %s records', async format => {
   const raw = lifeSchema.parse(fixtures[1]), f = fixture({ ...raw, outings: [], items: [] })
   const assets = createBinaryAssets(f.root, f.store), png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a7ioAAAAASUVORK5CYII=', 'base64')
