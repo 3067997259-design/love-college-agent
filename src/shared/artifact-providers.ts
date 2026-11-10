@@ -181,7 +181,10 @@ export const artifactProvidersViewSchema = z.strictObject({
   providers: z.array(z.strictObject({ declaration: artifactProviderDeclarationSchema, binding: artifactProviderBindingSchema, available: z.boolean() })).max(128),
   selections: z.array(artifactProviderSelectionSchema).max(5).refine(items => distinct(items.map(item => item.kind))),
   policy: artifactBudgetPolicySchema, tasks: z.array(artifactTaskStateSchema).max(64),
-  artifacts: z.array(z.strictObject({ descriptor: artifactDescriptorSchema, available: z.boolean(), hidden: z.boolean(), viewToken: extensionIdSchema.nullable() })).max(64),
+  artifacts: z.array(z.strictObject({ descriptor: artifactDescriptorSchema, available: z.boolean(), hidden: z.boolean(), viewToken: extensionIdSchema.nullable(),
+    /** Main-only UI marker: restored immutable files are readable history, not live provider inputs/actions. */
+    historical: z.boolean().optional(),
+  })).max(64),
 })
 export type ArtifactProvidersView = z.infer<typeof artifactProvidersViewSchema>
 export const artifactProviderCommandSchema = z.discriminatedUnion('type', [
