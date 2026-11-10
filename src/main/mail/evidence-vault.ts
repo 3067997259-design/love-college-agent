@@ -44,6 +44,8 @@ export interface EvidenceVault {
   put(sourceKey: string, mail: SourceMail, quotes: CheckedMail['quotes']): string
   read(ref: string, scope: Scope): EvidenceView
   readForModel?(ref: string, scope: Scope): SourceMail
+  /** Main-only metadata classification; never releases an original body to a model or renderer. */
+  isLegacyCampusSource?(ref: string, scope: Scope): boolean
   cache(state: CampusProjection, count: number): void
   close(): void
 }

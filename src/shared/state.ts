@@ -173,6 +173,8 @@ export interface ActivityView {
   startedAtMs?: number
 }
 export interface CandidateView {
+  /** Host projection only. Historical records stay readable without accepting new decisions/exports. */
+  readOnly?: boolean
   urgency?: 'normal' | 'reply-today' | 'location-change'
   id: string
   createdAtMs: number
