@@ -34,3 +34,19 @@ writeFileSync(join(root, 'ledger-checks.json'), JSON.stringify({ status: batchSt
 console.log('Archive, derived image provenance, hash-bound review and replay checks passed (local fixtures only).')
 const raceManifest = { ...manifest, id: 'race', requests: [manifest.requests[0], { ...manifest.requests[0], id: 'two' }] }
 initializeBatch(root, inputRoot, raceManifest, { manifestHash: digest(canonical(raceManifest)), reference: 'concurrent-fixture-only', reviewerAlias: 'fixture', atMs: 1 })
+
+const iconManifest: ProductionManifest = { ...manifest, id: 'icon-fixture', layout: file('icon-layout.json'), requests: [{ ...manifest.requests[0],
+  brief: file('icon-brief.json'), reviewPolicy: { ...policy, depictsCharacter: false, expectedRibbonScreenSide: 'not-visible' },
+  inputs: [], parameters: { ...manifest.requests[0].parameters, width: 80, height: 80 } }] }
+const iconBatch = initializeBatch(root, inputRoot, iconManifest, { manifestHash: digest(canonical(iconManifest)), reference: 'icon-fixture-only', reviewerAlias: 'fixture', atMs: 1 })
+await runSingle(iconBatch.root, 'one', async () => ({ state: 'succeeded', output: readFileSync(join(inputRoot, 'icon.png')), canvasNormalization: 'contain-transparent-icon',
+  receipt: { reportedModel: null, providerRequestId: null, usage: { inputTokens: null, outputTokens: null, costMicros: null }, evidenceRef: 'local-icon-fixture' } }))
+const iconRecipe = readFileSync(join(inputRoot, 'normalize-icon.json')), iconReport = readFileSync(join(root, 'normalized-icon/report.json')), iconOutput = readFileSync(join(root, 'normalized-icon/normalized.png'))
+assert.throws(() => recordDerived(iconBatch.root, 'one', Buffer.from('{}'), iconReport, iconOutput), /DERIVATION_HASH/)
+assert.throws(() => recordDerived(iconBatch.root, 'one', iconRecipe, iconReport, output), /DERIVATION_HASH/)
+recordDerived(iconBatch.root, 'one', iconRecipe, iconReport, iconOutput)
+exportCandidate(iconBatch.root, 'one', join(root, 'exported-icon.png'))
+assert.equal(digest(readFileSync(join(root, 'exported-icon.png'))), digest(iconOutput))
+assert.equal(digest(readFileSync(join(iconBatch.root, 'blobs', file('icon.png').sha256))), file('icon.png').sha256)
+assert.throws(() => recordDerived(iconBatch.root, 'one', iconRecipe, iconReport, iconOutput), /DERIVATION_HASH/)
+writeFileSync(join(root, 'icon-ledger-checks.json'), JSON.stringify({ rawHash: file('icon.png').sha256, derivedHash: digest(iconOutput), sourceSize: [120, 80], requestedSize: [80, 80], externalCalls: 0, adopted: false }))

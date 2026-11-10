@@ -141,6 +141,29 @@ def compose(root, job, layout, directory):
             "reviewState": "needs-human", "outputs": outputs}
 
 
+def normalize_icon(root, job, directory):
+    image = image_ref(root, job["image"])
+    width, height, padding = job["width"], job["height"], job["paddingFraction"]
+    if type(width) is not int or type(height) is not int or min(width, height) < 1 or max(width, height) > 8192 or width * height > Image.MAX_IMAGE_PIXELS or not math.isfinite(padding) or not 0 <= padding <= .25:
+        raise ValueError("invalid icon canvas")
+    alpha = image.getchannel("A").getextrema()
+    if alpha[0] != 0 or alpha[1] == 0:
+        raise ValueError("nonempty transparent icon required")
+    # Contain the entire returned canvas: no cropping, segmentation, alpha thresholding or repainting.
+    pad_x, pad_y = math.ceil(width * padding), math.ceil(height * padding)
+    inner = (width - 2 * pad_x, height - 2 * pad_y)
+    if min(inner) < 1:
+        raise ValueError("empty icon interior")
+    scaled = ImageOps.contain(image, inner, Image.Resampling.LANCZOS)
+    result = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    offset = ((width - scaled.width) // 2, (height - scaled.height) // 2)
+    result.paste(scaled, offset)
+    return {"kind": "normalize-icon", "sourceSize": list(image.size), "sourceAlphaExtrema": list(alpha),
+            "resizedSize": list(scaled.size), "offset": list(offset), "paddingFraction": padding,
+            "resampling": "lanczos", "cropped": False, "alphaBounds": result.getchannel("A").getbbox(),
+            "reviewState": "needs-human", "outputs": [save(result, directory, "normalized.png")]}
+
+
 def previews(root, job, layout, directory):
     if job["kind"] == "preview":
         if job["daypart"] not in ("day", "evening", "night"):
@@ -194,6 +217,8 @@ def run(root, job_path, output):
     directory.mkdir()  # never overwrites a previous result, including a failed run
     if job["kind"] == "compose":
         report = compose(root, job, layout, directory)
+    elif job["kind"] == "normalize-icon":
+        report = normalize_icon(root, job, directory)
     elif job["kind"] in ("preview", "previews"):
         report = previews(root, job, layout, directory)
     else:

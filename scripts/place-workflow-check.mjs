@@ -15,6 +15,7 @@ run(python, ['-B', join(repo, 'scripts/fixtures/place-pixels-check.py'), repo, i
 run(process.execPath, [join(repo, 'art/tools/place-workflow.mjs'), 'pixels', inputs, 'previews.json', join(root, 'previews')])
 run(process.execPath, [join(repo, 'art/tools/place-workflow.mjs'), 'pixels', inputs, 'preview.json', join(root, 'preview')])
 run(process.execPath, [join(repo, 'art/tools/place-workflow.mjs'), 'pixels', inputs, 'compose.json', join(root, 'composite')])
+run(process.execPath, [join(repo, 'art/tools/place-workflow.mjs'), 'pixels', inputs, 'normalize-icon.json', join(root, 'normalized-icon')])
 await build({ configFile: false, logLevel: 'error', build: { ssr: join(repo, 'scripts/fixtures/place-workflow-probe.ts'), outDir: root,
   emptyOutDir: false, minify: false, rollupOptions: { output: { entryFileNames: 'probe.mjs', paths: { zod: import.meta.resolve('zod') } } } } })
 run(process.execPath, [join(root, 'probe.mjs'), root])

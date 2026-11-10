@@ -42,7 +42,8 @@ const receipt = z.strictObject({ reportedModel: label.nullable(), providerReques
   usage: z.strictObject({ inputTokens: z.number().int().nonnegative().nullable(), outputTokens: z.number().int().nonnegative().nullable(),
     costMicros: money.nullable() }), evidenceRef: label })
 const resultSchema = z.discriminatedUnion('state', [
-  z.strictObject({ state: z.literal('succeeded'), outputHash: hash, bytes: z.number().int().positive(), receipt }),
+  z.strictObject({ state: z.literal('succeeded'), outputHash: hash, bytes: z.number().int().positive(), receipt,
+    canvasDeviation: z.strictObject({ width: z.number().int().positive(), height: z.number().int().positive(), normalization: z.literal('contain-transparent-icon') }).optional() }),
   z.strictObject({ state: z.enum(['failed', 'unknown']), reason: z.enum(['provider-failed', 'transport-unknown', 'invalid-output', 'cancelled-unknown']), receipt: receipt.nullable() }),
 ])
 const eventData = z.discriminatedUnion('kind', [
@@ -205,7 +206,7 @@ export function beginRequest(root: string, requestId: string) {
     return { ticket, spec: spec!, prompt: blob(root, spec!.prompt).toString('utf8'), inputs: inputs.map(ref => ({ ...ref, data: blob(root, ref) })) }
   })
 }
-export type ProviderResult = { state: 'succeeded'; output: Buffer; receipt: z.infer<typeof receipt> }
+export type ProviderResult = { state: 'succeeded'; output: Buffer; receipt: z.infer<typeof receipt>; canvasNormalization?: 'contain-transparent-icon' }
   | { state: 'failed' | 'unknown'; reason: 'provider-failed' | 'transport-unknown' | 'invalid-output' | 'cancelled-unknown'; receipt: z.infer<typeof receipt> | null }
 export function finishRequest(root: string, requestId: string, ticket: string, result: ProviderResult) {
   return locked(root, () => {
@@ -215,17 +216,24 @@ export function finishRequest(root: string, requestId: string, ticket: string, r
     if (result.state !== 'succeeded') { append(root, { kind: 'result', requestId, ticket, result: resultSchema.parse(result) }); return }
     const info = receipt.parse(result.receipt), bytes = result.output
     if (!Buffer.isBuffer(bytes) || bytes.length < 1 || bytes.length > 64 * 1024 * 1024) fail('OUTPUT_SIZE')
-    // PNG is decoded fully by the pixel QA stage. Here check dimensions/signature before archiving.
+    let canvasDeviation: { width: number; height: number; normalization: 'contain-transparent-icon' } | undefined
+    // PNG is decoded fully by the pixel QA stage. Preserve provider bytes, including declared icon size deviations.
     if (spec!.kind === 'image') {
       if (bytes.length < 33 || bytes.subarray(0, 8).toString('hex') !== '89504e470d0a1a0a' || bytes.toString('ascii', 12, 16) !== 'IHDR'
-        || bytes.readUInt32BE(16) !== spec!.parameters.width || bytes.readUInt32BE(20) !== spec!.parameters.height) fail('IMAGE_HEADER')
+        || !bytes.readUInt32BE(16) || !bytes.readUInt32BE(20) || Math.max(bytes.readUInt32BE(16), bytes.readUInt32BE(20)) > 8192
+        || bytes.readUInt32BE(16) * bytes.readUInt32BE(20) > 8 * 1024 * 1024) fail('IMAGE_HEADER')
+      const width = bytes.readUInt32BE(16), height = bytes.readUInt32BE(20)
+      if (width !== spec!.parameters.width || height !== spec!.parameters.height) {
+        if (result.canvasNormalization !== 'contain-transparent-icon' || !spec!.parameters.transparent || spec!.reviewPolicy.depictsCharacter) fail('IMAGE_HEADER')
+        canvasDeviation = { width, height, normalization: 'contain-transparent-icon' }
+      }
     } else {
       const observation = sceneObservationSchema.parse(json(bytes)), target = issue!.kind === 'issued' && issue!.inputs.find(ref => ref.role === 'edit-target')
       if (observation.observer.kind !== 'model' || !target || observation.imageHash !== target.sha256
         || !info.reportedModel || observation.observer.model !== info.reportedModel || observation.observer.requestId !== info.providerRequestId) fail('OBSERVATION_IDENTITY')
     }
     const saved = archive(root, bytes)
-    append(root, { kind: 'result', requestId, ticket, result: { state: 'succeeded', outputHash: saved.sha256, bytes: saved.bytes, receipt: info } })
+    append(root, { kind: 'result', requestId, ticket, result: { state: 'succeeded', outputHash: saved.sha256, bytes: saved.bytes, receipt: info, ...(canvasDeviation ? { canvasDeviation } : {}) } })
   })
 }
 /** The injected adapter is called once, only after durable issuance. Never retries, even on throw. */
@@ -254,20 +262,31 @@ function candidate(root: string, requestId: string) {
   verifyScene(root, manifest, spec)
   return { manifest, spec, events, output, imageHash }
 }
-/** Called only after the local pixel worker succeeds, preserving final composite provenance. */
+/** Called only after the local pixel worker succeeds, preserving derived image provenance. */
 export function recordDerived(root: string, requestId: string, recipe: Buffer, report: Buffer, output: Buffer) {
   return locked(root, () => {
     const current = candidate(root, requestId)
-    const reportSchema = z.object({ version: z.literal(1), kind: z.literal('compose'), candidateOnly: z.literal(true), recipeHash: hash,
-      layoutHash: hash, compositeOutside: z.object({ changedPixels: z.literal(0), maxChannelDifference: z.literal(0) }),
+    const reportSchema = z.object({ version: z.literal(1), kind: z.enum(['compose', 'normalize-icon']), candidateOnly: z.literal(true), recipeHash: hash,
+      layoutHash: hash,
       outputs: z.array(z.object({ path: z.string(), sha256: hash, bytes: z.number().int().positive() })) })
     const checked = reportSchema.parse(json(report)), refHash = z.object({ sha256: hash })
-    const instructions = z.object({ layout: refHash, base: refHash, edited: refHash, mask: refHash }).parse(json(recipe))
-    const composed = checked.outputs.find(row => row.path === 'composite.png')
-    if (checked.recipeHash !== digest(recipe) || checked.layoutHash !== current.manifest.layout.sha256 || instructions.layout.sha256 !== checked.layoutHash
-      || instructions.edited.sha256 !== current.imageHash || !composed || composed.sha256 !== digest(output) || composed.bytes !== output.length) fail('DERIVATION_HASH')
-    // All source bytes must already be in this batch's authorized archive, including the mask.
-    for (const ref of [instructions.base, instructions.edited, instructions.mask]) blob(root, ref)
+    if (checked.recipeHash !== digest(recipe) || checked.layoutHash !== current.manifest.layout.sha256) fail('DERIVATION_HASH')
+    const derived = checked.outputs.find(row => row.path === (checked.kind === 'compose' ? 'composite.png' : 'normalized.png'))
+    if (!derived || derived.sha256 !== digest(output) || derived.bytes !== output.length) fail('DERIVATION_HASH')
+    if (checked.kind === 'compose') {
+      z.object({ compositeOutside: z.object({ changedPixels: z.literal(0), maxChannelDifference: z.literal(0) }) }).parse(json(report))
+      const instructions = z.object({ kind: z.literal('compose'), layout: refHash, base: refHash, edited: refHash, mask: refHash }).parse(json(recipe))
+      if (instructions.layout.sha256 !== checked.layoutHash || instructions.edited.sha256 !== current.imageHash) fail('DERIVATION_HASH')
+      // All source bytes must already be in this batch's authorized archive, including the mask.
+      for (const ref of [instructions.base, instructions.edited, instructions.mask]) blob(root, ref)
+    } else {
+      const instructions = z.object({ kind: z.literal('normalize-icon'), layout: refHash, image: refHash, width: z.number().int(), height: z.number().int() }).parse(json(recipe))
+      if (!current.spec.parameters.transparent || current.spec.reviewPolicy.depictsCharacter || instructions.layout.sha256 !== checked.layoutHash
+        || instructions.image.sha256 !== current.imageHash || instructions.width !== current.spec.parameters.width || instructions.height !== current.spec.parameters.height
+        || output.length < 33 || output.subarray(0, 8).toString('hex') !== '89504e470d0a1a0a'
+        || output.readUInt32BE(16) !== instructions.width || output.readUInt32BE(20) !== instructions.height) fail('DERIVATION_HASH')
+      blob(root, instructions.image)
+    }
     const saved = archive(root, output), savedRecipe = archive(root, recipe), savedReport = archive(root, report)
     append(root, { kind: 'derived', requestId, sourceHash: current.imageHash, imageHash: saved.sha256, bytes: saved.bytes, recipeHash: savedRecipe.sha256, reportHash: savedReport.sha256 })
   })
@@ -281,13 +300,14 @@ export function recordHumanReview(root: string, requestId: string, value: unknow
   })
 }
 export function checkAdoption(root: string, requestId: string, value: unknown, policyInput: unknown) {
-  const { manifest, spec, events, imageHash } = candidate(root, requestId), decision = sceneAdoptionSchema.parse(value), policy = sceneReviewPolicySchema.parse(policyInput)
+  const { manifest, spec, events, imageHash, output } = candidate(root, requestId), decision = sceneAdoptionSchema.parse(value), policy = sceneReviewPolicySchema.parse(policyInput)
   if (canonical(policy) !== canonical(spec.reviewPolicy)) fail('REVIEW_POLICY_CHANGED')
   if (decision.imageHash !== imageHash || decision.briefHash !== spec.brief.sha256 || decision.layoutHash !== manifest.layout.sha256) fail('ADOPTION_HASH')
   const reviews = events.filter(row => row.kind === 'human-review' && row.requestId === requestId).map(row => row.kind === 'human-review' ? row.observation : fail('REVIEW'))
   const selected = decision.observationIds.map(ref => reviews.find(row => row.id === ref))
   if (selected.some(row => !row || row.observer.kind !== 'human' || row.observer.alias !== decision.reviewerAlias || row.atMs > decision.atMs)
     || !selected.some(row => row?.id === reviews.at(-1)?.id)) fail('ADOPTION_REVIEW')
+  if (decision.decision === 'adopt' && (output.readUInt32BE(16) !== spec.parameters.width || output.readUInt32BE(20) !== spec.parameters.height)) fail('ADOPTION_CANVAS')
   if (decision.decision === 'adopt' && selected.some(row => assessSceneObservation(row!, policy).state !== 'eligible-for-human-adoption')) fail('ADOPTION_UNCERTAIN')
   return { mode: manifest.mode, decision, candidateOnly: true as const }
 }

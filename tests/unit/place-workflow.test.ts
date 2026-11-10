@@ -9,7 +9,7 @@ import { placeBlueprintSchema } from '../../art/tools/place-blueprint'
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLttAAAAABJRU5ErkJggg==', 'base64')
 const receipt = { reportedModel: null, providerRequestId: null, usage: { inputTokens: null, outputTokens: null, costMicros: null }, evidenceRef: 'local-stub-only' }
 const policy = { version: '1.0.0', depictsCharacter: true, expectedRibbonScreenSide: 'right' as const, expectedFacing: 'front' as const, bookRequired: false }
-function fixture(patch: Partial<ProductionManifest> = {}, approved = true) {
+function fixture(patch: Partial<ProductionManifest> = {}, approved = true, icon = false) {
   const parent = mkdtempSync(join(tmpdir(), 'lca-art-ledger-')), input = join(parent, 'inputs'); mkdirSync(input)
   const put = (path: string, data: string | Buffer) => {
     const bytes = Buffer.from(data); writeFileSync(join(input, path), bytes)
@@ -20,12 +20,12 @@ function fixture(patch: Partial<ProductionManifest> = {}, approved = true) {
   const layout = put('layout.json', canonical({ schemaVersion: 1, location, canvas: { width: 1, height: 1 }, camera: { id: 'wide', frame: 'wide', angle: 'front', elevation: 'eye-level' },
     anchors: [{ id: 'face', role: 'character', region: rect }], protectedRegions: [], layers: [{ id: 'base', order: 0, occludes: [] }], detailSlots: [],
     views: ['book', 'mini', 'history'].map(id => ({ id, crop: rect, width: 1, height: 1, fit: 'contain', safeAnchorIds: ['face'] })),
-    backgrounds: ['day', 'evening', 'night'].map(daypart => ({ id: daypart, daypart, asset: { kind: 'builtin', id: 'lca.fixture.board', sha256: digest(png) }, lighting: daypart === 'night' ? 'baked-night' : 'ambient', depictsCharacter: true })) }))
+    backgrounds: ['day', 'evening', 'night'].map(daypart => ({ id: daypart, daypart, asset: { kind: 'builtin', id: 'lca.fixture.board', sha256: digest(png) }, lighting: daypart === 'night' ? 'baked-night' : 'ambient', depictsCharacter: !icon })) }))
   const brief = put('brief.json', canonical({ schemaVersion: 1, kind: 'place-board', location, layoutHash: layout.sha256, promptVersion: '1.0.0', backgroundId: 'day', daypart: 'day', worldEffect: 'none', variants: [] }))
   const reference = put('base.png', png), prompt = put('prompt.txt', 'LOCAL SYNTHETIC FIXTURE. No external service.')
   const manifest: ProductionManifest = { version: 1, id: 'fixture', mode: 'fixture', layout, currency: 'USD', maxCalls: 2, maxCostMicros: 200,
     failureCounts: true, unknownCounts: true, stopOnFailure: true, retry: 'never', requests: ['one', 'two'].map(id => ({ id, kind: 'image', provider: 'local-stub', requestedModel: 'requested-only',
-      prompt, brief, reviewPolicy: policy, reserveMicros: 100, inputs: [{ role: 'identity', source: { kind: 'file', file: reference } }], parameters: { width: 1, height: 1, format: 'png', quality: 'default', transparent: false } })), ...patch }
+      prompt, brief, reviewPolicy: icon ? { ...policy, depictsCharacter: false, expectedRibbonScreenSide: 'not-visible' } : policy, reserveMicros: 100, inputs: [{ role: 'identity', source: { kind: 'file', file: reference } }], parameters: { width: 1, height: 1, format: 'png', quality: 'default', transparent: icon } })), ...patch }
   const approval = approved ? { manifestHash: digest(canonical(manifest)), reference: 'synthetic-authorization', reviewerAlias: 'fixture', atMs: 1 } : null
   const prepared = initializeBatch(parent, input, manifest, approval)
   return { ...prepared, manifest, input }
@@ -37,6 +37,27 @@ function human(imageHash: string): SceneObservation {
 }
 
 describe('maintainer place production ledger', () => {
+  it('preserves declared icon size deviations but rejects board deviations and adoption before normalization', async () => {
+    for (const icon of [false, true]) {
+      const source = fixture({}, true, icon), manifest = structuredClone(source.manifest); manifest.id = 'size-deviation'
+      manifest.requests[0].parameters.width = 2
+      const { root } = initializeBatch(join(source.root, '..'), source.input, manifest,
+        { manifestHash: digest(canonical(manifest)), reference: 'local-size-fixture', reviewerAlias: 'fixture', atMs: 1 })
+      const issued = beginRequest(root, 'one')
+      expect(() => finishRequest(root, 'one', issued.ticket, { state: 'succeeded', output: png, receipt })).toThrow('IMAGE_HEADER')
+      if (!icon) {
+        expect(() => finishRequest(root, 'one', issued.ticket, { state: 'succeeded', output: png, receipt, canvasNormalization: 'contain-transparent-icon' })).toThrow('IMAGE_HEADER')
+        continue
+      }
+      finishRequest(root, 'one', issued.ticket, { state: 'succeeded', output: png, receipt, canvasNormalization: 'contain-transparent-icon' })
+      const row = JSON.parse(readFileSync(join(root, 'journal.jsonl'), 'utf8').trim().split('\n').at(-1)!)
+      expect(row.data.result).toMatchObject({ outputHash: digest(png), canvasDeviation: { width: 1, height: 1, normalization: 'contain-transparent-icon' } })
+      expect(readFileSync(join(root, 'blobs', digest(png)))).toEqual(png)
+      recordHumanReview(root, 'one', human(digest(png)), 'synthetic-size-review')
+      expect(() => checkAdoption(root, 'one', { schemaVersion: 1, id: 'decision', imageHash: digest(png), briefHash: manifest.requests[0].brief.sha256,
+        layoutHash: manifest.layout.sha256, decision: 'adopt', reviewerAlias: 'fixture', observationIds: ['human-one'], atMs: 3 }, manifest.requests[0].reviewPolicy)).toThrow('ADOPTION_CANVAS')
+    }
+  })
   it('durably halts after a successful response fails visual review, including untouched dependent batches', async () => {
     const { root } = fixture(); await runSingle(root, 'one', success)
     expect(haltBatch(root, 'visual-review', 'layout mismatch')).toMatchObject({ calls: 1, halted: true })

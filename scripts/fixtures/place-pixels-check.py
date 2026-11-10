@@ -57,8 +57,17 @@ def fixtures():
               "backgrounds": [{"id": name, "daypart": name, "asset": {"kind": "builtin", "id": f"lca.fixture.{name}", "sha256": ref(name + '.png')["sha256"]}, "lighting": "baked-night" if name == "night" else "ambient", "depictsCharacter": True} for name in ["day", "evening", "night"]],
               "detailSlots": [{"id": "paper", "anchorId": "table", "region": table, "layerId": "base", "variants": [{"id": "paper-red", "detailTemplateId": "lca.place.bookstore.detail.2", "asset": {"kind": "builtin", "id": "lca.fixture.paper", "sha256": ref('edited.png')["sha256"]}}]}]}
     layout_ref = put_json("layout.json", layout)
+    icon = Image.new("RGBA", (120, 80), (0, 0, 0, 0))
+    ImageDraw.Draw(icon).rectangle((0, 10, 110, 65), fill=(210, 140, 90, 180))
+    icon.save(ROOT / "icon.png")
+    icon_layout = copy.deepcopy(layout)
+    for background in icon_layout["backgrounds"]:
+        background["depictsCharacter"] = False
+    icon_layout_ref = put_json("icon-layout.json", icon_layout)
+    put_json("normalize-icon.json", {"kind": "normalize-icon", "layout": icon_layout_ref, "image": ref("icon.png"), "width": 80, "height": 80, "paddingFraction": .15})
     brief = {"schemaVersion": 1, "kind": "place-board", "location": location, "layoutHash": layout_ref["sha256"], "promptVersion": "1.0.0", "backgroundId": "day", "daypart": "day", "worldEffect": "none", "variants": []}
     put_json("brief.json", brief)
+    put_json("icon-brief.json", {**brief, "layoutHash": icon_layout_ref["sha256"]})
     (ROOT / "prompt.txt").write_text("Local deterministic fixture. No model request.", encoding="utf8")
     compose = {"kind": "compose", "layout": layout_ref, "base": ref("day.png"), "edited": ref("edited.png"), "mask": ref("mask.png"), "slotId": "paper", "alignment": {"method": "explicit", "scale": 1, "dx": 0, "dy": 0}}
     put_json("compose.json", compose)
@@ -117,6 +126,28 @@ class PixelChecks(unittest.TestCase):
         self.assertLess(result["alignedOutside"]["meanChannelDifference"], result["rawOutside"]["meanChannelDifference"])
         with self.assertRaisesRegex(ValueError, "alignment outside bound"):
             self.run_job({**COMPOSE, "alignment": {"method": "explicit", "scale": -1, "dx": 0, "dy": 0}}, "-mirror")
+
+    def test_icon_normalization_preserves_aspect_alpha_and_entire_source(self):
+        job = json.loads((ROOT / "normalize-icon.json").read_text())
+        result = self.run_job(job)
+        self.assertEqual(result["sourceSize"], [120, 80])
+        self.assertEqual(result["resizedSize"], [56, 37])
+        self.assertFalse(result["cropped"])
+        with Image.open(ROOT / self._testMethodName / "normalized.png") as image:
+            self.assertEqual(image.size, (80, 80))
+            alpha = np.asarray(image)[:, :, 3]
+            self.assertTrue(np.all(alpha[:12] == 0) and np.all(alpha[-12:] == 0))
+            self.assertTrue(np.all(alpha[:, :12] == 0) and np.all(alpha[:, -12:] == 0))
+            self.assertTrue(np.any((alpha > 0) & (alpha < 255)))
+            # Source starts at its left edge, which must survive contain rather than being cropped.
+            self.assertTrue(np.any(alpha[:, 12] > 0))
+        with self.assertRaisesRegex(ValueError, "invalid icon canvas"):
+            self.run_job({**job, "width": 8192, "height": 8192}, "-huge")
+        Image.new("RGBA", (80, 80), "white").save(ROOT / "opaque-icon.png")
+        with self.assertRaisesRegex(ValueError, "transparent icon"):
+            self.run_job({**job, "image": ref("opaque-icon.png")}, "-opaque")
+        with self.assertRaisesRegex(ValueError, "hash"):
+            self.run_job({**job, "image": {**job["image"], "sha256": "0" * 64}}, "-hash")
 
     def test_nine_previews_preserve_alpha_dimensions_and_safe_crop(self):
         job = json.loads((ROOT / "previews.json").read_text())
