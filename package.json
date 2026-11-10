@@ -18,6 +18,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "lint": "eslint .",
     "test": "vitest run",
+    "test:place-art": "node scripts/place-workflow-check.mjs",
     "test:continuity": "node scripts/accept-continuity.mjs",
     "test:continuity:storage": "node scripts/accept-continuity.mjs --gate storage",
     "test:continuity:conversation": "node scripts/memory-conversation-gate.mjs",

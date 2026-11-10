@@ -1,0 +1,61 @@
+import { readFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { spawnSync } from 'node:child_process'
+import { z } from 'zod'
+import { placeSceneLayoutSchema } from '../../src/shared/world-scenes'
+import { batchStatus, beginRequest, canonical, checkAdoption, digest, exportCandidate, finishRequest, initializeBatch, productionManifestSchema, recordAdoption, recordDerived, recordHumanReview, safePath, type ProviderResult } from './place-workflow-core'
+
+const readJson = (path: string) => JSON.parse(readFileSync(path, 'utf8')) as unknown
+const file = z.strictObject({ path: z.string().min(1).max(240), sha256: z.string().regex(/^[a-f0-9]{64}$/), bytes: z.number().int().positive().max(64 * 1024 * 1024) })
+const job = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('compose'), layout: file, base: file, edited: file, mask: file, slotId: z.string().min(1),
+    alignment: z.strictObject({ method: z.literal('explicit'), scale: z.number().finite().min(.9).max(1.1), dx: z.number().finite().min(-64).max(64), dy: z.number().finite().min(-64).max(64) }) }),
+  z.strictObject({ kind: z.literal('previews'), layout: file, dayparts: z.strictObject({ day: file, evening: file, night: file }) }),
+])
+export async function main(args: string[], repo: string) {
+  const [command, ...values] = args
+  const required = (index: number) => { if (!values[index]) throw new Error('Missing argument; use help'); return values[index] }
+  let result: unknown
+  switch (command) {
+    case 'hash-manifest': result = { manifestHash: digest(canonical(productionManifestSchema.parse(readJson(required(0))))) }; break
+    case 'init': result = initializeBatch(resolve(required(0)), resolve(required(1)), readJson(required(2)), required(3) === 'null' ? null : readJson(required(3))); break
+    case 'status': result = batchStatus(resolve(required(0))); break
+    case 'begin': {
+      const issued = beginRequest(resolve(required(0)), required(1))
+      // No prompt or image bytes in terminal logs. Tool adapters may consume runSingle in-process.
+      result = { ticket: issued.ticket, requestId: issued.spec.id, inputs: issued.inputs.map(({ role, sha256, bytes }) => ({ role, sha256, bytes })) }; break
+    }
+    case 'finish': {
+      const envelope = readJson(required(3)) as Omit<ProviderResult, 'output'> & { outputPath?: string }
+      const payload = envelope.state === 'succeeded' ? { state: 'succeeded' as const, receipt: envelope.receipt!, output: readFileSync(safePath(resolve(required(4)), envelope.outputPath!)) } : envelope as ProviderResult
+      finishRequest(resolve(required(0)), required(1), required(2), payload); result = batchStatus(resolve(required(0))); break
+    }
+    case 'human-review': recordHumanReview(resolve(required(0)), required(1), readJson(required(2)), required(3)); result = { recorded: true, adopted: false }; break
+    case 'check-adoption': result = checkAdoption(resolve(required(0)), required(1), readJson(required(2)), readJson(required(3))); break
+    case 'record-adoption': result = recordAdoption(resolve(required(0)), required(1), readJson(required(2)), readJson(required(3)), required(4)); break
+    case 'export': result = exportCandidate(resolve(required(0)), required(1), resolve(required(2))); break
+    case 'pixels': {
+      const root = resolve(required(0)), specification = job.parse(readJson(safePath(root, required(1))))
+      const layoutBytes = readFileSync(safePath(root, specification.layout.path))
+      if (digest(layoutBytes) !== specification.layout.sha256 || layoutBytes.length !== specification.layout.bytes) throw new Error('Layout hash mismatch')
+      placeSceneLayoutSchema.parse(JSON.parse(layoutBytes.toString('utf8')))
+      const python = process.env.LCA_ART_PYTHON
+      if (!python) throw new Error('Set LCA_ART_PYTHON to a Python with Pillow and NumPy')
+      const child = spawnSync(python, ['-B', join(repo, 'art/tools/place_pixels.py'), root, required(1), resolve(required(2))], { stdio: 'inherit', windowsHide: true, timeout: 60000 })
+      if (child.error || child.status !== 0) throw new Error('Pixel job failed; preserve its directory')
+      if (values[3] || values[4]) {
+        if (specification.kind !== 'compose') throw new Error('Only composites can be archived as derived candidates')
+        recordDerived(resolve(required(3)), required(4), readFileSync(safePath(root, required(1))), readFileSync(safePath(resolve(required(2)), 'report.json')), readFileSync(safePath(resolve(required(2)), 'composite.png')))
+      }
+      result = { completed: true, candidateOnly: true }; break
+    }
+    default: result = { usage: [
+      'hash-manifest MANIFEST.json', 'init EXISTING_PARENT INPUT_ROOT MANIFEST.json APPROVAL.json|null', 'status BATCH_DIR',
+      'begin BATCH_DIR REQUEST_ID', 'finish BATCH_DIR REQUEST_ID TICKET RESULT.json OUTPUT_ROOT',
+      'human-review BATCH_DIR REQUEST_ID OBSERVATION.json HUMAN_EVIDENCE_REF',
+      'check-adoption BATCH_DIR REQUEST_ID DECISION.json POLICY.json', 'record-adoption BATCH_DIR REQUEST_ID DECISION.json POLICY.json D4_EVIDENCE_REF',
+      'export BATCH_DIR REQUEST_ID NEW.png', 'pixels INPUT_ROOT JOB.json NEW_OUTPUT_DIR [BATCH_DIR REQUEST_ID]',
+    ], externalCalls: false }
+  }
+  console.log(JSON.stringify(result, null, 2))
+}

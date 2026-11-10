@@ -1,0 +1,88 @@
+# 地点素材离线制作与审图
+
+WB10 已实现维护者工具与本地夹具验收。它使用 [WB09 场景合同](world-scenes.md)，不启动应用、不读凭据、不调用外部模型、不写运行时素材。正式生产仍需[执行路径 D3](research/world-bubble-goal-execution-path-20261109.md#31-只在相关批次前收齐的决定)；采用需要 D4 的确切文件 hash 和人审。书店方向见[一页纸](research/world-bookstore-brief-20261110.md)。
+
+## 入口与依赖
+
+- [命令入口](../art/tools/place-workflow.mjs)：`node art/tools/place-workflow.mjs help`。复用仓库 Vite 编译维护者 TypeScript，临时编译产物留在忽略的 `test-results/`，不运行 Electron。
+- [账本与归档](../art/tools/place-workflow-core.ts)：实际 schema 为 `productionManifestSchema`，集成适配器调用 `runSingle`。CLI 的 `begin` / `finish` 用于工具调用无法放进 Node 回调时的人工交接。
+- [像素处理](../art/tools/place_pixels.py)：Python、Pillow、NumPy。设置 `LCA_ART_PYTHON`，不自动安装包。像素处理限单帧 PNG、边长 8192 以内、总像素 8 Mi 以内。
+- `pnpm test:place-art`：确定性几何夹具、实际 CLI、两个进程争一个请求名额、派生图归档与采用 hash 检查。没有正式人物素材或真实服务调用。
+
+```powershell
+$env:LCA_ART_PYTHON = (Get-Command python).Source # 选择已安装 Pillow / NumPy 的解释器
+pnpm test:place-art
+node art/tools/place-workflow.mjs help
+```
+
+## 固定一个生产批次
+
+在新的自有目录准备 manifest。不要把旧探针目录作为新批次继续执行。每批最多 64 项请求，串行发出。manifest 记录：
+
+| 内容 | 必填信息 |
+| --- | --- |
+| 批次 | ID、`fixture` 或 `production`、币种 USD、调用上限、费用上限（整数微美元） |
+| 行为 | 失败和未知都占次数、失败停止、`retry: never` |
+| 布局 | 受控本地文件、实际字节数 / SHA-256、来源、许可、对应授权证据 |
+| 每项请求 | ID、图片或观察、供应者、请求模型（可为空）、提示词文件、place-board brief、固定审图规则、参数、该次费用预留 |
+| 参考 | identity / edit-target / mask / scene；精确本地文件，或同一 manifest 中先前图片请求的结果 ID |
+
+文件引用都带 `path / sha256 / bytes / origin / license / permissionRef`。原文只放在维护者选定的输入根内；路径不得逃出根、经过符号链接 / junction 或多重硬链接。不接受密钥、任意供应者参数字典、签名 URL、原始错误正文或运行时聊天 / 日记。提示词最多 32,000 字节。
+
+从前项结果取参考时，D3 预先批准的是明确的依赖请求 ID；发出时再把该结果的实际 hash 和字节数写入本项回执。不能引用将来请求、观察 JSON 或其他批次未声明的输出。输入及提示词会复制到批次的内容寻址 `blobs/`；原始文件后来变化不影响这份冻结输入，归档被改动则拒绝发出或采用。
+
+1. `hash-manifest MANIFEST.json` 得到规范化 manifest 摘要。
+2. 在用户明确批准 D3 后，维护者记录 `APPROVAL.json`：`manifestHash / reference / reviewerAlias / atMs`。`reference` 指向该次用户答复或审阅记录。填写文件不是凭空授予权限，执行模型不能替用户批准。
+3. `init EXISTING_PARENT INPUT_ROOT MANIFEST.json APPROVAL.json` 创建全新批次。`null` 允许归档未批准方案，但之后 `begin` 一定拒绝。初始化失败也保留目录，核对后另建批次，不能覆盖。
+4. 请求模型与返回模型分别保存。返回没有报告型号、token 或实际费用时保留 `null`，不猜测、不填 0。
+
+生产批次每项费用预留必须大于 0。预留是 D3 批准的保守上界，不是价格预测或服务商账单保证；适配器若不能约束该上界，不能把本地检查称为服务商的硬消费限制，需先解决具体调用预算。
+
+## 单次请求、停止与未知结果
+
+`runSingle(batch, requestId, send)` 在调用 `send` **之前**完成：批准摘要、剩余次数 / 费用、输入与 brief / 布局、依赖回执检查；独占写锁下 append + fsync `issued`，带随机 ticket 和实际输入摘要，然后至多调用一次适配器。
+
+成功、失败、未知都保留原费用预留；如服务商报告更高费用，按更高值计入并停止超额后的请求。不会把未知费用当免费，也不会因失败释放次数。适配器抛错变成 `unknown`，日志不保存可能带凭据的异常正文。后续请求全部停止，无自动重试。
+
+进程退出、输出校验失败或回执保存失败时，已落盘的 `issued-unresolved` 留下并阻止下一次发出。同 ID 再次 `begin` 总是拒绝。对仍未终结的确切原请求，可以用原 ticket `finish` 补记真实回执；已经写为 failed / unknown 的结果不覆写，新调用需要新的明确授权。外部工具超时、取消等待都不能证明外部没有执行。
+
+```text
+begin BATCH_DIR REQUEST_ID
+# 获得 ticket；维护者按冻结输入只调用一次明确获准的工具
+finish BATCH_DIR REQUEST_ID TICKET RESULT.json OUTPUT_ROOT
+status BATCH_DIR
+```
+
+CLI 不替维护者调用外部工具，也无法约束绕过它的手工请求。调用前必须使用 `begin`，不能在真实调用之后补一个“已批准”账本。`finish` 的成功回执包含 `outputPath` 与 `receipt`；后者只接受 reportedModel、providerRequestId、inputTokens / outputTokens / costMicros 和 evidenceRef。合法图片先检查 PNG 头和尺寸，完整解码由像素 QA 完成；这不是图像语义通过证明。原始工具输出另行保留，不因校验失败删除。
+
+账本使用连续编号和 SHA-256 链，截断行或链摘要损坏即停止。独占锁遗留时不自动抢锁；先确认原进程和外部请求状态，保留证据再人工处理。哈希链检测意外损坏，不是防止有文件系统权限的操作者重写全部档案的签名系统。
+
+## 对齐、局部合成与九张预览
+
+像素 job 的文件引用为 `path / sha256 / bytes`，先校验实际字节。CLI 还按 WB09 校验完整布局。受控处理每次写新目录，失败目录和旧输出均不覆盖。
+
+- `compose`：layout、base、edited、mask、slotId、alignment。显式 scale 限 0.9–1.1，dx / dy 限 ±64 像素；不自动翻转或调整尺寸。变换定义为“源坐标乘 scale，再加 dx / dy”，操作由比较图辅助人工确定，不宣称自动找到了正确相机。
+- 遮罩是同尺寸、无透明通道含义的灰度图：0 保留原图，255 用编辑图，中间值混合。与服务商的上传遮罩格式是两个合同，适配器必须明确转换，不能直接假定相同。
+- 有效遮罩必须完全处于所选 detail slot 内，不能触及任何保护区；允许区取整向内、保护区取整向外。变换有效覆盖至少 80%，所有遮罩像素必须有有效来源。
+- 保存 aligned、composite、comparison。比较图从左到右为原图、合成图、对齐图与原图的差异热图。原输出和对齐输出分别统计遮罩外差异；漂移统计阈值为单通道差 > 8；**最终合成的遮罩外所有 RGBA 字节须完全一致**。
+- 透明像素的不可见 RGB 在插值中可能变化，差异报告仍保留这些差异；不能把它们解释为人物结构变化。合成外部字节保持验证不忽略 alpha 或透明 RGB。
+- `previews`：layout 和 day / evening / night 的三个文件。对 book / mini / history 各出一张精确目标尺寸 PNG，并附九宫对照页；使用 contain，按 safeAnchorIds 检查裁切，保留透明留边。
+
+```text
+pixels INPUT_ROOT COMPOSE.json NEW_OUTPUT_DIR [BATCH_DIR REQUEST_ID]
+pixels INPUT_ROOT PREVIEWS.json NEW_OUTPUT_DIR
+```
+
+局部合成的可选批次参数会把实际 composite、recipe、report 的 hash 追加为派生记录。base、edited、mask 必须已在该批次获授权的归档中，edited 必须是该请求当前候选。这样 D4 审的是最终合成图，不会误用模型原输出的旧 hash。只做外部合成而不登记派生图，不能拿原候选的采用记录覆盖新文件。
+
+## 观察与采用
+
+模型观察必须来自独立登记的 observation 请求，返回 WB09 `SceneObservation`；观察的 imageHash、返回模型和 providerRequestId 必须匹配。只有观察，不接受 pass / adopt 字段。未知识别送人工；当前没有证明模型可靠识别人物朝向、丝带侧别或书本朝向。
+
+`human-review` 只能由可信维护者入口转录真实人审，并写明确证据引用。D4 应逐项看：身份、成年比例、丝带侧别与形状、服装、手、书本朝向、透视、遮挡、光照、画风、可读文字，以及全部窗口裁切。几何夹具不证明这些人物识别能力。
+
+`check-adoption` 要求图片 / brief / layout hash 匹配、输入来源和字节仍完整、所选人审包含该图片最新一次人审且属于同一审阅者；不确定不能 adopt。审图规则固定在已批准请求里，不允许为了过审临时放宽。`record-adoption` 追加明确的 D4 决定与证据；**它仍不复制运行时文件**，采用接入由 WB12 完成。`fixture` 永远只是夹具，不能作为生产采用证据。
+
+`export` 只把当前候选复制到明确的新文件路径，拒绝覆盖。导出、像素不变、模型观察通过、目录中有图，均不等于用户采用。
+
+本工具处理维护者静态地点板。运行时 visit / event 事实、权限、隐私路由与预算仍由主进程和 IM02 / 后续 IM03 负责，不能拿此工具绕过它们。

@@ -1,0 +1,155 @@
+"""Deterministic geometric fixtures, not character art or orientation-recognition evidence."""
+import copy
+import importlib.util
+import json
+from pathlib import Path
+import sys
+import unittest
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageEnhance
+
+REPO, ROOT = map(lambda x: Path(x).absolute(), sys.argv[1:3])
+spec = importlib.util.spec_from_file_location("place_pixels", REPO / "art/tools/place_pixels.py")
+pixels = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(pixels)
+
+
+def ref(path):
+    data = (ROOT / path).read_bytes()
+    return {"path": path, "sha256": pixels.sha(data), "bytes": len(data)}
+
+
+def put_json(name, data):
+    (ROOT / name).write_text(json.dumps(data, indent=2), encoding="utf8")
+    return ref(name)
+
+
+def fixtures():
+    ROOT.mkdir(exist_ok=True)
+    image = Image.new("RGBA", (320, 180), "#dbc69e")
+    draw = ImageDraw.Draw(image)
+    for x in range(0, 320, 16):
+        draw.line((x, 0, x, 180), fill=(100 + x % 100, 90, 65, 255))
+    draw.rectangle((12, 12, 100, 80), fill="#abcbd8")
+    draw.rectangle((145, 28, 174, 98), fill="#e192a5")
+    draw.ellipse((148, 30, 170, 52), fill="#f9e7d8")
+    draw.rectangle((40, 112, 69, 131), fill="#eee3c3")
+    draw.rectangle((290, 158, 319, 179), fill=(50, 80, 90, 0))
+    draw.text((12, 86), "GEOMETRY FIXTURE", fill="#261d14")
+    image.save(ROOT / "day.png")
+    ImageEnhance.Brightness(image).enhance(.75).save(ROOT / "evening.png")
+    ImageEnhance.Brightness(image).enhance(.35).save(ROOT / "night.png")
+    edited = np.array(image); edited[:, :, 1] = np.clip(edited[:, :, 1].astype(np.int16) + 17, 0, 255)
+    edited[112:132, 40:70] = [220, 75, 50, 255]
+    Image.fromarray(edited).save(ROOT / "edited.png")
+    mask = Image.new("L", image.size, 0); ImageDraw.Draw(mask).rectangle((40, 112, 69, 131), fill=255); mask.save(ROOT / "mask.png")
+    location = {"worldId": "local", "placeId": "lca.place.bookstore", "packId": "lca.place.bookstore", "packVersion": "1.1.0", "layoutId": "fixture", "layoutVersion": "1.0.0"}
+    full = {"x": 0, "y": 0, "width": 1, "height": 1}
+    person = {"x": .45, "y": .15, "width": .1, "height": .4}
+    table = {"x": .1, "y": .6, "width": .15, "height": .15}
+    layout = {"schemaVersion": 1, "location": location, "canvas": {"width": 320, "height": 180},
+              "camera": {"id": "fixture", "frame": "wide", "angle": "front", "elevation": "eye-level"},
+              "anchors": [{"id": "figure", "role": "character", "region": person}, {"id": "table", "role": "detail", "region": table}],
+              "protectedRegions": [{"id": "face-ribbon", "region": person, "reason": "face"}],
+              "layers": [{"id": "base", "order": 0, "occludes": []}],
+              "views": [{"id": name, "crop": full, "width": w, "height": h, "fit": "contain", "safeAnchorIds": ["figure", "table"]} for name, w, h in [("book", 480, 540), ("mini", 180, 180), ("history", 256, 144)]],
+              "backgrounds": [{"id": name, "daypart": name, "asset": {"kind": "builtin", "id": f"lca.fixture.{name}", "sha256": ref(name + '.png')["sha256"]}, "lighting": "baked-night" if name == "night" else "ambient", "depictsCharacter": True} for name in ["day", "evening", "night"]],
+              "detailSlots": [{"id": "paper", "anchorId": "table", "region": table, "layerId": "base", "variants": [{"id": "paper-red", "detailTemplateId": "lca.place.bookstore.detail.2", "asset": {"kind": "builtin", "id": "lca.fixture.paper", "sha256": ref('edited.png')["sha256"]}}]}]}
+    layout_ref = put_json("layout.json", layout)
+    brief = {"schemaVersion": 1, "kind": "place-board", "location": location, "layoutHash": layout_ref["sha256"], "promptVersion": "1.0.0", "backgroundId": "day", "daypart": "day", "worldEffect": "none", "variants": []}
+    put_json("brief.json", brief)
+    (ROOT / "prompt.txt").write_text("Local deterministic fixture. No model request.", encoding="utf8")
+    compose = {"kind": "compose", "layout": layout_ref, "base": ref("day.png"), "edited": ref("edited.png"), "mask": ref("mask.png"), "slotId": "paper", "alignment": {"method": "explicit", "scale": 1, "dx": 0, "dy": 0}}
+    put_json("compose.json", compose)
+    put_json("previews.json", {"kind": "previews", "layout": layout_ref, "dayparts": {name: ref(name + '.png') for name in ["day", "evening", "night"]}})
+    return layout, compose
+
+
+LAYOUT, COMPOSE = fixtures()
+
+
+class PixelChecks(unittest.TestCase):
+    def run_job(self, job, suffix=""):
+        name = self._testMethodName + suffix
+        put_json(name + ".json", job)
+        return pixels.run(ROOT, name + ".json", ROOT / name)
+
+    def test_outside_drift_and_exact_composite(self):
+        result = self.run_job(COMPOSE)
+        self.assertTrue(result["outsideDriftDetected"])
+        self.assertGreater(result["alignedOutside"]["changedPixels"], 10000)
+        self.assertEqual(result["compositeOutside"]["changedPixels"], 0)
+        self.assertEqual(result["reviewState"], "needs-human")
+        image = Image.open(ROOT / self._testMethodName / "composite.png")
+        self.assertEqual(image.getpixel((50, 120)), (220, 75, 50, 255))
+        self.assertEqual(image.getpixel((310, 170)), (50, 80, 90, 0))
+
+    def test_mask_cannot_touch_other_region_or_protected_figure(self):
+        mask = Image.new("L", (320, 180), 0); mask.putpixel((160, 45), 255); mask.save(ROOT / "bad-mask.png")
+        job = {**COMPOSE, "mask": ref("bad-mask.png")}
+        with self.assertRaisesRegex(ValueError, "outside authorized slot"):
+            self.run_job(job)
+        layout = copy.deepcopy(LAYOUT); layout["detailSlots"][0]["region"] = {"x": 0, "y": 0, "width": 1, "height": 1}
+        job["layout"] = put_json("overlapping-layout.json", layout)
+        with self.assertRaisesRegex(ValueError, "protected"):
+            self.run_job(job, "-protected")
+
+    def test_known_translation_aligns_without_mirroring(self):
+        base = Image.open(ROOT / "day.png")
+        # Spatial alignment is measured on opaque pixels; RGBA resampling may discard hidden RGB.
+        # Transparent outside-mask bytes are independently checked by the composite invariant test.
+        base.putalpha(255); base.save(ROOT / "opaque.png")
+        shifted = base.transform(base.size, Image.Transform.AFFINE, (1, 0, -3, 0, 1, -2), Image.Resampling.NEAREST)
+        shifted.save(ROOT / "shifted.png")
+        result = self.run_job({**COMPOSE, "base": ref("opaque.png"), "edited": ref("shifted.png"), "alignment": {"method": "explicit", "scale": 1, "dx": -3, "dy": -2}})
+        self.assertGreater(result["rawOutside"]["changedPixels"], 1000)
+        self.assertEqual(result["alignedOutside"]["changedPixels"], 0)
+        self.assertGreater(result["alignmentCoverage"], .95)
+
+    def test_known_scale_reduces_error_and_out_of_bound_rejected(self):
+        base = Image.open(ROOT / "day.png")
+        zoom = base.transform(base.size, Image.Transform.AFFINE, (1 / 1.04, 0, 0, 0, 1 / 1.04, 0), Image.Resampling.BICUBIC); zoom.save(ROOT / "scaled.png")
+        result = self.run_job({**COMPOSE, "edited": ref("scaled.png"), "alignment": {"method": "explicit", "scale": 1 / 1.04, "dx": 0, "dy": 0}})
+        self.assertLess(result["alignedOutside"]["meanChannelDifference"], result["rawOutside"]["meanChannelDifference"])
+        with self.assertRaisesRegex(ValueError, "alignment outside bound"):
+            self.run_job({**COMPOSE, "alignment": {"method": "explicit", "scale": -1, "dx": 0, "dy": 0}}, "-mirror")
+
+    def test_nine_previews_preserve_alpha_dimensions_and_safe_crop(self):
+        job = json.loads((ROOT / "previews.json").read_text())
+        result = self.run_job(job)
+        self.assertEqual(len(result["outputs"]), 10)
+        for item in result["outputs"]:
+            self.assertEqual(pixels.sha((ROOT / self._testMethodName / item["path"]).read_bytes()), item["sha256"])
+        preview = Image.open(ROOT / self._testMethodName / "day-book.png")
+        self.assertEqual(preview.size, (480, 540)); self.assertEqual(preview.getpixel((0, 0))[3], 0)
+        bad = copy.deepcopy(LAYOUT); bad["views"][0]["crop"] = {"x": 0, "y": 0, "width": .2, "height": .2}
+        job["layout"] = put_json("bad-crop.json", bad)
+        with self.assertRaisesRegex(ValueError, "safe anchor"):
+            self.run_job(job, "-bad")
+
+    def test_hash_missing_or_mutated_stops_processing(self):
+        job = copy.deepcopy(COMPOSE); job["edited"]["sha256"] = "0" * 64
+        with self.assertRaisesRegex(ValueError, "hash"):
+            self.run_job(job)
+
+    def test_traversal_and_multi_link_inputs_rejected(self):
+        with self.assertRaisesRegex(ValueError, "unsafe path"):
+            pixels.read_ref(ROOT, {"path": "../day.png"})
+        linked = ROOT / "linked.png"; linked.hardlink_to(ROOT / "day.png")
+        try:
+            with self.assertRaisesRegex(ValueError, "unsafe input"):
+                pixels.read_ref(ROOT, ref("linked.png"))
+        finally:
+            linked.unlink()  # only the exact fixture link created above
+
+    def test_previous_outputs_never_overwritten(self):
+        self.run_job(COMPOSE)
+        with self.assertRaisesRegex(ValueError, "new owned output"):
+            self.run_job(COMPOSE)
+
+
+suite = unittest.defaultTestLoader.loadTestsFromTestCase(PixelChecks)
+result = unittest.TextTestRunner(verbosity=2).run(suite)
+(ROOT / "pixel-checks.json").write_text(json.dumps({"tests": result.testsRun, "failures": len(result.failures), "errors": len(result.errors), "externalCalls": 0}), encoding="utf8")
+raise SystemExit(0 if result.wasSuccessful() else 1)
