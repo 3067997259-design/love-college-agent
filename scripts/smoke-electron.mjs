@@ -81,7 +81,7 @@ try {
   assert.equal(contract.evidenceRejected, true)
   assert.equal(contract.connectionTestRejected, true)
   assert.equal(contract.memberStepsRejected, true)
-  assert.deepEqual(contract.methods, ['dispatch', 'getSnapshot', 'importFiles', 'readConnectionTest', 'readDiagnostics', 'readDiary', 'readEvidence', 'readHeartFlow', 'readMemberSteps', 'readOpticalMemory', 'readSession', 'readVoice', 'subscribe'])
+  assert.deepEqual(contract.methods, ['dispatch', 'getSnapshot', 'importFiles', 'readArtifact', 'readConnectionTest', 'readDiagnostics', 'readDiary', 'readEvidence', 'readExtensionOriginal', 'readHeartFlow', 'readMemberSteps', 'readOpticalMemory', 'readSession', 'readVoice', 'subscribe'])
   assert.equal(contract.requireType, 'undefined')
   assert.equal(contract.processType, 'undefined')
   await page.screenshot({ path: join(root, 'test-results', 'scaffold.png') })
