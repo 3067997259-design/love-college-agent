@@ -45,6 +45,50 @@ function setup(root = mkdtempSync(join(tmpdir(), 'lca-extension-ports-'))) {
   }
 }
 
+describe('read-only record collections', () => {
+  const page = (source: ReturnType<typeof setup>['source']) => ({ id: 'campus.items', title: '校园事项', cursor: 'p1', previousCursor: null,
+    asOfMs: 1000, complete: false, health: 'partial', summary: '一个来源失败；正在读取其余页。',
+    items: [{ id: 'undated', version: 1, source, title: '没有日期的通知', category: '通知', status: { label: '已确认', tone: 'neutral' }, fields: [{ label: '时间', value: '未提供日期' }], originalIds: [] }], tombstones: [] })
+  it('requires its own capability, orders incomplete pages and refuses rewind or conflicting versions', async () => {
+    const f = setup(), first = page(f.source)
+    expect(await f.publish('records.publish', first)).toEqual({ ok: false, error: 'permission-denied' })
+    f.auth.lease.capabilities.push('records.publish')
+    expect((await f.publish('records.publish', first)).ok).toBe(true)
+    expect(f.service.view().records![0].snapshot.complete).toBe(false)
+    const last = { ...first, cursor: 'p2', previousCursor: 'p1', complete: true, items: [{ ...first.items[0], id: 'cancelled', status: { label: '已取消', tone: 'muted' } }] }
+    expect(await f.publish('records.publish', { ...last, previousCursor: 'missing' })).toEqual({ ok: false, error: 'stale-version' })
+    expect((await f.publish('records.publish', last)).ok).toBe(true)
+    expect(f.service.view().records![0].snapshot.items.map(item => item.id)).toEqual(['undated', 'cancelled'])
+    expect(f.service.view().records![0].snapshot).toMatchObject({ complete: true, health: 'partial' })
+    expect(await f.publish('records.publish', first)).toEqual({ ok: false, error: 'stale-version' })
+    expect(await f.publish('records.publish', { ...first, cursor: 'p3', items: [{ ...first.items[0], title: '同版本被替换' }] })).toEqual({ ok: false, error: 'stale-version' })
+  })
+  it('keeps failed reads as stale history across restart, with no restored activity or source authority', async () => {
+    const f = setup(), first = { ...page(f.source), complete: true }
+    f.auth.lease.capabilities.push('records.publish')
+    await f.publish('records.publish', first)
+    const failed = { ...first, cursor: 'failed', asOfMs: 1001, health: 'failed', summary: '读取失败', items: [] }
+    expect((await f.publish('records.publish', failed)).ok).toBe(true)
+    expect(f.service.view().records![0].snapshot).toMatchObject({ asOfMs: 1000, health: 'failed', items: first.items })
+    f.setLive(false)
+    expect(f.service.view().records![0]).toMatchObject({ available: false, snapshot: { health: 'stale', items: first.items } })
+    const restored = setup(f.root)
+    expect(restored.service.view().records![0]).toMatchObject({ available: false, snapshot: { items: first.items } })
+    expect(restored.deliver).not.toHaveBeenCalled()
+    restored.auth.lease.scope.owner.characterId = 'other'
+    expect(restored.service.view().records).toEqual([])
+  })
+  it('enforces source retirement and keeps tombstone versions after later complete snapshots', async () => {
+    const f = setup(), first = { ...page(f.source), complete: true }
+    f.auth.lease.capabilities.push('records.publish')
+    await f.publish('records.publish', first)
+    expect((await f.publish('records.publish', { ...first, cursor: 'p2', items: [], tombstones: [{ id: 'undated', version: 2 }] })).ok).toBe(true)
+    expect(await f.publish('records.publish', { ...first, cursor: 'p3' })).toEqual({ ok: false, error: 'stale-version' })
+    await f.publish('originals.retire', { sources: [f.source] })
+    expect(await f.publish('records.publish', { ...first, cursor: 'p4', items: [{ ...first.items[0], version: 3 }] })).toEqual({ ok: false, error: 'source-retired' })
+  })
+})
+
 describe('durable extension events', () => {
   it('deduplicates per binding, refuses changed hashes and authority escalation, and atomically replays receipts', async () => {
     const f = setup(), first = await f.publish('events.publish', f.event, 'op1')

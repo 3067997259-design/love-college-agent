@@ -7,7 +7,9 @@
     "tools",
     "originals",
     "decisions",
-    "artifacts"
+    "artifacts",
+    "records",
+    "schedules"
   ],
   "hostApi": {
     "major": 1,
@@ -136,7 +138,9 @@
       "originals.provide",
       "decisions.publish",
       "decisions.resolve",
-      "artifacts.publish"
+      "artifacts.publish",
+      "records.publish",
+      "schedules.publish"
     ],
     "optional": []
   },

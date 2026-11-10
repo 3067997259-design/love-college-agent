@@ -37,6 +37,29 @@ function fixture(root = mkdtempSync(join(tmpdir(), 'lca-extension-interactions-'
 }
 
 describe('main-owned versioned decisions', () => {
+  it('records a terminal choice before applying updates that retire its displayed card', async () => {
+    const f = fixture(); await f.publish('decisions.publish', f.decision())
+    f.request.mockImplementation(async input => ({ ...f.reply(input), publications: [
+      { method: 'decisions.withdraw', payload: { id: f.decision().id, version: f.decision().version } },
+      { method: 'originals.retire', payload: { sources: [f.source] } },
+    ] } as ExtensionHostReply))
+    f.ports.decisionChoose(f.presented(), 'book:1', 'yes'); await drain()
+    expect(f.ports.view().decisions[0]).toMatchObject({ state: 'settled', operation: { outcome: 'committed' } })
+    expect(f.ports.records().some(row => row.type === 'publication' && row.publication.kind === 'decision-withdraw')).toBe(true)
+    expect(f.ports.records().some(row => row.type === 'publication' && row.publication.kind === 'retire')).toBe(true)
+    expect(f.request).toHaveBeenCalledTimes(1)
+  })
+  it('does not apply follow-up publications from a late response after recontinue', async () => {
+    const f = fixture(); await f.publish('decisions.publish', f.decision())
+    let resolve!: (reply: ExtensionHostReply) => void
+    let input!: ExtensionHostRequest
+    f.request.mockImplementation(async request => { input = request; return new Promise(done => { resolve = done }) })
+    f.ports.decisionChoose(f.presented(), 'book:1', 'yes'); await drain(); f.cut()
+    resolve({ ...f.reply(input), publications: [{ method: 'decisions.withdraw', payload: { id: f.decision().id, version: f.decision().version } }] } as ExtensionHostReply)
+    await drain()
+    expect(f.ports.view().decisions[0].operation?.outcome).toBe('outcome_unknown')
+    expect(f.ports.records().some(row => row.type === 'publication' && row.publication.kind === 'decision-withdraw')).toBe(false)
+  })
   it('requires actual presentation on the issuing client and consumes one choice across two clients', async () => {
     const f = fixture(); await f.publish('decisions.publish', f.decision())
     expect(f.ports.view().decisions[0].viewToken).toBeNull()

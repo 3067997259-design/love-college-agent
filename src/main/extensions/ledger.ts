@@ -3,6 +3,7 @@ import { dirname } from 'node:path'
 import { z } from 'zod'
 import { extensionConversationSchema, extensionEntityVersionSchema, extensionHashSchema, extensionIdSchema, extensionInstanceSchema, extensionOperationReceiptSchema, extensionScopeSchema, extensionSourceSchema, extensionTimeSchema } from '../../shared/extension-contract'
 import { extensionDecisionSchema, extensionDeliveryReceiptSchema, extensionEventSchema, extensionOriginalSchema, extensionScheduleSnapshotSchema } from '../../shared/extension-ports'
+import { extensionRecordsSnapshotSchema } from '../../shared/extension-records'
 
 const binding = z.strictObject({ instance: extensionInstanceSchema, bindingId: extensionIdSchema, scope: extensionScopeSchema })
 const publication = z.discriminatedUnion('kind', [
@@ -12,6 +13,7 @@ const publication = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('decision'), decision: extensionDecisionSchema }),
   z.strictObject({ kind: z.literal('decision-withdraw'), decision: extensionEntityVersionSchema }),
   z.strictObject({ kind: z.literal('schedule'), snapshot: extensionScheduleSnapshotSchema }),
+  z.strictObject({ kind: z.literal('records'), snapshot: extensionRecordsSnapshotSchema }),
 ])
 /** No text chunks, connection configuration, executable leases or UI tokens in this append-only log. */
 export const extensionFactSchema = z.discriminatedUnion('type', [

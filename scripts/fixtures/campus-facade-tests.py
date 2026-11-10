@@ -173,9 +173,11 @@ class FacadeClientTests(unittest.TestCase):
             return app.host("port",private)
         chosen=choose_action("planning.accept",dict(plan=plan["ref"],inputs_hash=plan["inputs_hash"]),[plan["ref"]],"accept-plan")
         self.assertEqual(chosen["operation"]["outcome"],"committed")
+        self.assertTrue(any(row["method"]=="schedules.publish" and all(block["state"]=="confirmed" for block in row["payload"]["items"]) for row in chosen["publications"]))
         self.assertEqual(app.call("planning.get",dict(id=plan["ref"]["id"]),"read")["value"]["state"],"accepted")
         exported=choose_action("exports.prepare",dict(mime="text/markdown",window=window,sources=[item["ref"]]),[item["ref"]],"export-document")
         self.assertEqual(exported["operation"]["outcome"],"committed")
+        self.assertTrue(any(row["method"]=="artifacts.offer" for row in exported["publications"]))
         published=app.call("exports.offer",dict(operationId="export-document"),"offer")["value"]
         self.assertEqual(published["export"]["external_sync_status"],"none")
         offer=published["publications"][0]["payload"];received=b""
@@ -193,7 +195,9 @@ class FacadeClientTests(unittest.TestCase):
         fresh=Application(self.config,state);self.addCleanup(fresh.close);fresh.open(host)
         query={**envelope,"method":"operations.reconcile","operationId":"query-operation","requestHash":"c"*64,
             "payload":dict(operationId="choice-operation",requestHash="b"*64)}
-        self.assertEqual(fresh.host("port",query),outcome)
+        reconciled=fresh.host("port",query)
+        self.assertEqual(reconciled["operation"],outcome["operation"])
+        self.assertTrue(any(row["method"]=="records.publish" for row in reconciled["publications"]))
         self.assertEqual(fresh.inputs,{})
 
     def test_two_adapter_clients_share_scan_but_cancel_only_their_own_interest(self):
@@ -280,6 +284,7 @@ class FacadeClientTests(unittest.TestCase):
         resolved=app.host("port",dict(bindingId=app.binding,method="decisions.resolve",operationId="read-attachment",requestHash="a"*64,conversation=conversation,
             payload=dict(decision=card,proof=dict(optionKey="execute"))))
         self.assertEqual(resolved["operation"]["outcome"],"committed")
+        self.assertTrue(any(row["method"]=="artifacts.offer" for row in resolved["publications"]))
         offered=app.call("attachments.offer",dict(operationId="read-attachment"),"offer")["value"]
         self.assertNotIn("Private extracted",json.dumps(offered))
         offer=offered["publications"][0]["payload"]
@@ -335,6 +340,58 @@ class MappingTests(unittest.TestCase):
             damaged=first.path.read_bytes()
             with self.assertRaises(ServiceFailure):first.get("operation","op")
             self.assertEqual(first.path.read_bytes(),damaged)
+
+
+class BookProjectionTests(unittest.TestCase):
+    def setUp(self):
+        from service import views
+        self.views=views
+        self.temp=tempfile.TemporaryDirectory();self.addCleanup(self.temp.cleanup)
+        self.app=Application(Path(self.temp.name)/"unused.toml",Path(self.temp.name));self.app.binding="binding"
+        self.app.journal=AdapterJournal(Path(self.temp.name))
+        self.content=dict(title="完整课程标题；"*80,item_type="task",course="合成课程",source_ids=["synthetic"],deadline=None,desired_finish=None,event_start=None,event_end=None,
+            timezone="Asia/Shanghai",location=None,all_day=False,calendar_role="advisory",hard_deadline=False,estimated_minutes=None,priority=2,not_before=None,planned_start=None,planned_end=None)
+    def test_full_item_types_dates_cancellation_and_revision_stay_distinct(self):
+        for kind in ("task","deadline","event","announcement"):
+            content={**self.content,"item_type":kind,"deadline":dict(kind="date",value="2030-01-02"),
+                "event_start":dict(kind="unresolved",source_text="下周三",reason="missing_timezone")}
+            after={**content,"title":"改后的完整标题","deadline":None}
+            item=dict(ref=dict(kind="item",id=kind,version=2),accepted=content,business_status="cancelled",review_status="open",overdue=None,
+                proposed=[dict(ref=dict(kind="revision",id=kind+"-revision",version=1),before=content,after=after,operation="reschedule",state="proposed")])
+            rows=self.views.project(self.app,"item",item)
+            self.assertEqual(rows[0]["title"],content["title"]);self.assertEqual(rows[0]["status"]["label"],"已取消")
+            fields={row["label"]:row["value"] for row in rows[0]["fields"]}
+            self.assertEqual(fields["生效：截止"],"2030-01-02（仅日期）")
+            self.assertIn("缺少时区",fields["生效：开始"]);self.assertEqual(fields["生效：期望完成"],"未提供日期")
+            changed={row["label"]:row["value"] for row in rows[1]["fields"]}
+            self.assertEqual(changed["原：标题"],content["title"]);self.assertEqual(changed["新：标题"],after["title"])
+            self.assertEqual(changed["新：截止"],"未提供日期")
+    def test_stale_overloaded_plan_keeps_all_gaps_without_inventing_old_titles(self):
+        old=dict(kind="item",id="old-item",version=1)
+        item=dict(ref=old,accepted=self.content,proposed=[])
+        self.app._cache([dict(kind="item",value=item)])
+        self.app._cache([dict(kind="item",value={**item,"ref":{**old,"version":2},"accepted":{**self.content,"title":"NEW TITLE"}})])
+        plan=dict(ref=dict(kind="plan",id="plan",version=2),state="stale",window=dict(start="2030-01-01T00:00:00Z",end="2030-01-01T01:00:00Z",timezone="Asia/Shanghai"),
+            capacity=dict(explicit_minutes=60,busy_minutes=20,buffer_minutes=8,usable_minutes=32,scheduled_minutes=25,break_minutes=0),accepted_at=None,blocks=[],
+            unscheduled=[dict(item=old,remaining_minutes=55,reason="capacity"),dict(item={**old,"id":"missing"},remaining_minutes=30,reason="unresolved_date")],
+            assumptions=["估时未知时采用 60 分钟"],warnings=["截止前排不下，请重新取舍"])
+        with patch.object(self.app,"_target",side_effect=ServiceFailure("stale-version")):
+            publications=self.views.plan(self.app,plan)
+        records=publications[0]["payload"]["items"];gaps=[row for row in records if row["category"]=="计划缺口"]
+        self.assertEqual(len(gaps),2);self.assertEqual(gaps[0]["title"],self.content["title"])
+        self.assertIn("标题未缓存",gaps[1]["title"]);self.assertNotIn("NEW TITLE",canonical(records))
+        self.assertIn("55 分钟",canonical(gaps));self.assertIn("30 分钟",canonical(gaps))
+        self.assertEqual(publications[-1]["payload"]["sourceHealth"],"stale")
+        self.assertEqual(len([row for row in records if row["category"] in {"计划假设","计划提醒"}]),2)
+    def test_large_projection_splits_without_losing_titles_or_inventing_completeness(self):
+        rows=[self.views.record(self.app,"item:"+str(index),index,"完整标题"+str(index)+"文"*1500,"任务","active",[]) for index in range(180)]
+        pages=self.views.pages(self.app,"campus.items","校园记录",rows,seed="first",previous=None,as_of=1000,complete=True,health="partial",summary="部分来源不可用")
+        self.assertGreater(len(pages),1);self.assertEqual([row for page in pages for row in page["payload"]["items"]],rows)
+        for index,page in enumerate(pages):
+            payload=page["payload"]
+            self.assertLess(len(canonical(payload).encode("utf-8")),262144)
+            self.assertEqual(payload["previousCursor"],pages[index-1]["payload"]["cursor"] if index else None)
+            self.assertEqual(payload["complete"],index==len(pages)-1);self.assertEqual(payload["health"],"partial")
 
 
 if __name__=="__main__":unittest.main()

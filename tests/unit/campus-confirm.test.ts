@@ -26,6 +26,7 @@ async function fixture(followMain?: () => boolean) {
   const store: SessionStore = { scope: journal.scope, projection: () => projectJournal(journal.records()), records: journal.records, append: journal.append, close: journal.close }
   const raw = new Map<string, { mail: SourceMail; quotes: CheckedMail['quotes'] }>()
   const vault: EvidenceVault = { put: (key, mail, quotes) => { const ref = 'e:' + digest(key + JSON.stringify(quotes)); raw.set(ref, { mail, quotes }); return ref },
+    isLegacyCampusSource: (ref) => { const mail = raw.get(ref)?.mail; return mail?.senderName === 'Student Hub' && (mail.senderAddress === 'student-hub@local' || mail.senderAddress.endsWith('@student-hub.local')) },
     readForModel: (ref) => { const data = raw.get(ref); if (!data) throw new Error('EVIDENCE_UNAVAILABLE'); return data.mail },
     read: (ref, scope) => { const data = raw.get(ref); if (!data || scope.userId !== 'u' || scope.characterId !== 'c') throw new Error('EVIDENCE_UNAVAILABLE'); return evidenceView(data.mail, data.quotes) }, cache: () => {}, close: () => {} }
   const scheduler = createScheduler(clock); const fake = createFakeMailbox(clock); const emitted: string[] = []
@@ -83,16 +84,36 @@ describe('user-only versioned campus confirmation', () => {
     expect(f.campus.dispatch(f.command({ type: 'candidate.confirm', expectedRevision: 1 }))).toBe('evidence-unavailable')
     expect(f.campus.candidates().find((item) => item.id === f.id)?.status).toBe('candidate')
   })
-  it('ingests a plugin candidate once, keeps its excerpt out of the journal, and exposes it as user-only evidence', async () => {
+  it('retires both v1 ingestion sinks without changing existing records', async () => {
     const f = await fixture()
     const seed = { externalId: 'item:test', title: '提交课程作业', kind: 'deadline' as const, deadlineIso: '2026-11-03T23:00:00+08:00',
       sourceLabel: 'Student Hub · 课程', excerpt: 'PRIVATE_EXCERPT from Student Hub' }
-    expect(f.campus.ingestCandidates([seed])).toBe(1)
-    const card = f.campus.candidates().find((item) => item.id.startsWith('sh:'))!
-    expect(card).toMatchObject({ title: '提交课程作业', kind: 'deadline', deadlineIso: '2026-11-03T15:00:00.000Z', sourceLabel: 'Student Hub · 课程', status: 'candidate' })
-    expect(f.vault.read(card.evidenceRef, f.store.scope).excerpt).toContain('PRIVATE_EXCERPT')
-    expect(JSON.stringify(f.store.records())).not.toContain('PRIVATE_EXCERPT')
+    const before = JSON.stringify(f.store.records())
     expect(f.campus.ingestCandidates([seed])).toBe(0)
+    expect(await f.campus.ingestSources([...f.raw.values()].map((value) => value.mail), new AbortController().signal)).toMatchObject({ ok: false, error: 'unavailable' })
+    expect(JSON.stringify(f.store.records())).toBe(before)
+  })
+  it('keeps sh and pseudo-mail histories readable but out of current actions, context and exports', async () => {
+    const f = await fixture(() => true)
+    const ordinary = f.campus.repository.view().items.find((item) => item.current.id === f.id)!.current
+    const mail = { ...f.raw.values().next().value!.mail, senderName: 'Student Hub', senderAddress: 'artifact-abcdef-1@student-hub.local', body: 'PRIVATE_LEGACY_BODY' }
+    const evidenceRef = f.vault.put('old-campus', mail, [])
+    for (const id of ['sh:legacy', 'c:legacy']) {
+      const candidate = { ...ordinary, id, evidenceRef }
+      f.campus.repository.append({ type: 'campus/proposed', candidate, calendarUid: id + '.original' })
+      f.campus.repository.append({ type: 'campus/confirmed', candidateId: id, revision: 1, plannedCompletionIso: null, requestId: 'old:' + id, commandHash: digest(id) })
+    }
+    f.campus.repository.append({ type: 'mail/processed', sharedWithMain: true, sourceKey: digest('old-notice'), contentHash: digest('old-body'), evidenceRef, result: 'notice' })
+    expect(f.campus.candidates().filter((item) => item.readOnly).map((item) => item.id)).toEqual(['sh:legacy', 'c:legacy'])
+    for (const id of ['sh:legacy', 'c:legacy']) for (const type of ['candidate.confirm', 'candidate.ignore'] as const) {
+      expect(f.campus.dispatch({ protocolVersion: 1, epoch: 'test', requestId: type + id, type, expectedRevision: 1, candidateId: id })).toBe('unavailable')
+    }
+    expect(f.vault.read(evidenceRef, f.store.scope).excerpt).toContain('PRIVATE_LEGACY_BODY')
+    expect(JSON.stringify(f.campus.mainContext())).not.toContain('PRIVATE_LEGACY_BODY')
+    const result = await mailTools(f.campus)[1].run({}, { signal: new AbortController().signal, turnId: 'test', callId: 'test', clock: f.clock, store: f.store })
+    expect(JSON.stringify(result.visible)).not.toContain('legacy')
+    f.campus.exportPending(); expect(f.campus.deliveries()).toHaveLength(0)
+    expect(f.campus.repository.view().items.filter((item) => item.current.id.endsWith('legacy')).map((item) => item.calendarUid)).toEqual(['sh:legacy.original', 'c:legacy.original'])
   })
   it('exports only confirmed revisions and updates the same calendar UID exactly once after change confirmation', async () => {
     const f = await fixture(); f.campus.exportPending(); expect(f.campus.deliveries()).toHaveLength(0)

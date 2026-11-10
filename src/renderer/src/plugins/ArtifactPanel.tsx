@@ -73,7 +73,7 @@ export function ArtifactPanel({ snapshot, bridge, search }: { snapshot: AppSnaps
       <strong>{entry.descriptor.title}</strong>
       <p className="plugin-meta">{entry.descriptor.usage === 'illustration' ? '表现性插图' : '交付文件'} · {Math.ceil(entry.descriptor.bytes / 1024)} KiB · {entry.hidden ? '已隐藏' : entry.available ? '已校验并保存在本机' : '来源权限已失效'}</p>
       <ArtifactPreview entry={entry} bridge={bridge} />
-      <button type="button" className="btn btn-small btn-ghost" disabled={pending || !entry.viewToken} onClick={() => entry.viewToken && void send({ type: entry.hidden ? 'artifact.show' : 'artifact.hide', viewToken: entry.viewToken })}>{entry.hidden ? '重新显示' : '隐藏文件'}</button>
+      {entry.historical ? <p>从私人存档恢复的本地文件，仅供查看。原始内容与身份已保留。</p> : <button type="button" className="btn btn-small btn-ghost" disabled={pending || !entry.viewToken} onClick={() => entry.viewToken && void send({ type: entry.hidden ? 'artifact.show' : 'artifact.hide', viewToken: entry.viewToken })}>{entry.hidden ? '重新显示' : '隐藏文件'}</button>}
     </article>)}
   </section>
 }

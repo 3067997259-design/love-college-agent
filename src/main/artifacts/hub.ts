@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { join } from 'node:path'
+import { readExtensionHistory, readHistoryArtifact, type HistoryOwner } from '../extensions/history'
 import { ARTIFACT_CHUNK_BYTES, artifactDescriptorSchema, artifactHostReplySchema, artifactHostRequestSchema, artifactPortRequestSchema, artifactProviderCommandSchema, artifactProviderInputSchema, artifactProvidersViewSchema, artifactTaskRequestSchema, artifactTaskStateSchema, artifactUserReadRequestSchema,
   type ArtifactCacheKey, type ArtifactDescriptor, type ArtifactFallback, type ArtifactHostRequest, type ArtifactHostReply, type ArtifactOffer, type ArtifactPortReply, type ArtifactPortRequest, type ArtifactProviderBinding, type ArtifactProviderCommand, type ArtifactProviderDeclaration, type ArtifactProviderInput, type ArtifactProviderSelection, type ArtifactProvidersView, type ArtifactReservation, type ArtifactTaskState, type ArtifactUserRead } from '../../shared/artifact-providers'
 import type { ExtensionConversation, ExtensionError, ExtensionLifecycle, ExtensionScope, ExtensionSource } from '../../shared/extension-contract'
@@ -20,13 +21,14 @@ const terminal = (state: ArtifactTaskState) => ['ready', 'failed', 'cancelled'].
 const errorCode = (error: unknown): ExtensionError => error instanceof ArtifactFailure ? error.code : 'unavailable'
 type Provider = { scope: ExtensionScope; declaration: ArtifactProviderDeclaration; binding: ArtifactProviderBinding; withdrawn: boolean }
 type Task = Extract<ArtifactFact, { kind: 'task' }>
-type Stored = { descriptor: ArtifactDescriptor; hidden: boolean }
+type Stored = { descriptor: ArtifactDescriptor; hidden: boolean; historical?: boolean }
 type Permit = { scope: ExtensionScope; conversation: ExtensionConversation | null; input: ArtifactProviderInput; sources: ExtensionSource[]; usage: ArtifactDescriptor['usage']; expires: number; valid(): boolean }
 /** Opaque in-process object identity. It is never serialized or accepted over IPC. */
 export type ArtifactInputPermit = Readonly<{ id: string }>
 
 export function createArtifactHub(options: {
   dataDir: string; clock: Clock; budget: ArtifactBudget; scope(): ExtensionScope | null; conversation(): ExtensionConversation
+  historyOwner?(): HistoryOwner
   blocked(): boolean; quiet(): boolean; safeText(text: string): string; changed(): void
   sourceAllowed(scope: ExtensionScope, source: ExtensionSource): boolean
   fallbackAllowed(assetId: string): boolean
@@ -43,6 +45,9 @@ export function createArtifactHub(options: {
   const validity = new Map<string, () => boolean>()
   let closed = !ledger || !store, revision = 0, imports = 0
   const scoped = (scope: ExtensionScope) => same(scope, options.scope())
+  const belongs = (entry: Stored) => entry.historical ? entry.descriptor.scope.owner.userId === options.historyOwner?.().userId
+    && entry.descriptor.scope.owner.characterId === options.historyOwner?.().characterId : scoped(entry.descriptor.scope)
+  const readable = (entry: Stored) => belongs(entry) && (!!entry.historical || sourcesAllowed(entry.descriptor.scope, entry.descriptor.sources))
   const sourcesAllowed = (scope: ExtensionScope, sources: ExtensionSource[]) => sources.every(source => options.sourceAllowed(scope, source))
   const publicationKey = (scope: ExtensionScope, request: Pick<ArtifactPortRequest, 'bindingId' | 'operationId'>) => extensionDigest([scope, request.bindingId, request.operationId])
   const apply = (row: ArtifactFact) => {
@@ -69,6 +74,14 @@ export function createArtifactHub(options: {
   const failClosed = () => { closed = true; tokens.clear(); for (const stop of timers.values()) stop(); timers.clear(); validity.clear() }
   const append = (row: ArtifactFact) => { try { if (closed || !ledger) throw new ArtifactFailure('unavailable'); ledger.append(row); apply(row) } catch (error) { failClosed(); throw error } }
   try { for (const row of ledger?.records() ?? []) apply(row) } catch { failClosed() }
+  try { const owner = options.historyOwner?.(); if (owner) for (const row of readExtensionHistory(options.dataDir, owner).artifacts) {
+    const existing = artifacts.get(row.descriptor.ref.id)
+    // A local pre-restore ledger may still describe this immutable file while
+    // its source is unavailable. The restored copy grants user viewing only.
+    if (!existing || !readable(existing) && same(existing.descriptor.ref, row.descriptor.ref)) {
+      artifacts.set(row.descriptor.ref.id, { ...row, hidden: row.hidden || !!existing?.hidden, historical: true })
+    }
+  } } catch { /* A damaged read-only archive cannot grant access or disable core services. */ }
   const context = (scope: ExtensionScope, binding: ArtifactProviderBinding, allowNewInstance = false) => {
     const auth = active.get(binding.bindingId)
     return !closed && scoped(scope) && auth?.current() && auth.lease.phase === 'active' && auth.lease.bindingId === binding.bindingId && same(auth.lease.scope, scope)
@@ -102,7 +115,7 @@ export function createArtifactHub(options: {
     if (closed) return
     try {
       for (const entry of tasks.values()) if (!terminal(entry.state) && entry.state.status !== 'outcome_unknown') { const reason = taskReason(entry); if (reason) endWait(entry, reason) }
-      for (const [id, token] of tokens) if (token.expires <= clock.nowMs() || !scoped(token.scope)) tokens.delete(id)
+      for (const [id, token] of tokens) { const entry = artifacts.get(token.id); if (token.expires <= clock.nowMs() || !entry || !belongs(entry)) tokens.delete(id) }
     } catch { failClosed() }
   }
   // Restart never replays a start. Even a crash between budget charge and task fsync is unknown.
@@ -225,7 +238,7 @@ export function createArtifactHub(options: {
     timers.get(id)?.(); timers.delete(id); validity.delete(id)
   }
   const fallbackValid = (value: ArtifactFallback, scope: ExtensionScope) => value.kind === 'none' || value.kind === 'builtin' && options.fallbackAllowed(value.assetId)
-    || value.kind === 'artifact' && (() => { const entry = artifacts.get(value.artifact.id); return !!entry && !entry.hidden && same(entry.descriptor.scope, scope) && same(entry.descriptor.ref, value.artifact) && sourcesAllowed(scope, entry.descriptor.sources) && entry.descriptor.mime === 'image/png' && !!store?.read(value.artifact.sha256) })()
+    || value.kind === 'artifact' && (() => { const entry = artifacts.get(value.artifact.id); return !!entry && !entry.historical && !entry.hidden && same(entry.descriptor.scope, scope) && same(entry.descriptor.ref, value.artifact) && sourcesAllowed(scope, entry.descriptor.sources) && entry.descriptor.mime === 'image/png' && !!store?.read(value.artifact.sha256) })()
   const service = {
     publish,
     /** Only a main-owned domain compiler calls this with its current authorization predicate. */
@@ -290,7 +303,7 @@ export function createArtifactHub(options: {
         }
         if (command.type === 'artifact.hide' || command.type === 'artifact.show') {
           const token = tokens.get(command.viewToken), entry = token && artifacts.get(token.id)
-          if (!token || token.client !== client || token.expires <= clock.nowMs() || !same(token.scope, scope) || !entry || entry.hidden !== token.hidden) return 'permission-denied'
+          if (!token || token.client !== client || token.expires <= clock.nowMs() || !same(token.scope, scope) || !entry || entry.historical || entry.hidden !== token.hidden) return 'permission-denied'
           append({ kind: 'visibility', scope, id: entry.descriptor.ref.id, hidden: command.type === 'artifact.hide', atMs: clock.nowMs() })
           for (const [id, value] of tokens) if (value.id === entry.descriptor.ref.id) tokens.delete(id)
           options.changed(); return
@@ -326,14 +339,14 @@ export function createArtifactHub(options: {
     },
     view(client?: string): ArtifactProvidersView {
       invalidate(); const scope = options.scope(), policy = (() => { try { return budget.policy() } catch { return { dailyCalls: 0, dailyMaximum: null } } })()
-      const rows = [...artifacts.values()].filter(entry => scoped(entry.descriptor.scope)).slice(-64).reverse().map(entry => {
-        const available = !closed && sourcesAllowed(entry.descriptor.scope, entry.descriptor.sources)
+      const rows = [...artifacts.values()].filter(belongs).slice(-64).reverse().map(entry => {
+        const available = !closed && readable(entry)
         let viewToken: string | null = null
         if (available && client?.startsWith('book:') && !options.blocked()) {
           viewToken = [...tokens].find(([, value]) => value.client === client && value.id === entry.descriptor.ref.id && value.hidden === entry.hidden && value.expires > clock.nowMs())?.[0] ?? null
           if (!viewToken && tokens.size < 2048) { viewToken = randomUUID(); tokens.set(viewToken, { client, id: entry.descriptor.ref.id, scope: entry.descriptor.scope, expires: clock.nowMs() + 300000, hidden: entry.hidden }) }
         }
-        return { descriptor: entry.descriptor, available, hidden: entry.hidden, viewToken }
+        return { descriptor: entry.descriptor, available, hidden: entry.hidden, viewToken, ...(entry.historical ? { historical: true } : {}) }
       })
       return artifactProvidersViewSchema.parse({ revision, policy, providers: [...providers.values()].filter(entry => scoped(entry.scope)).slice(-128).map(entry => ({ declaration: entry.declaration, binding: entry.binding, available: available(entry) })),
         selections: scope ? [...selections.entries()].filter(([id, value]) => id === selectedKey(scope, value.kind)).map(([, value]) => value) : [], tasks: [...tasks.values()].filter(entry => scoped(entry.request.scope)).slice(-64).reverse().map(entry => entry.state), artifacts: rows })
@@ -342,9 +355,9 @@ export function createArtifactHub(options: {
       invalidate(); const parsed = artifactUserReadRequestSchema.safeParse(raw)
       if (!parsed.success) return { ok: false, error: 'invalid' }
       const { viewToken, offset } = parsed.data, token = tokens.get(viewToken), entry = token && artifacts.get(token.id)
-      if (closed || options.blocked() || !token || token.client !== client || token.expires <= clock.nowMs() || !scoped(token.scope) || !entry || entry.hidden || token.hidden || !sourcesAllowed(entry.descriptor.scope, entry.descriptor.sources)) return { ok: false, error: 'permission-denied' }
+      if (closed || options.blocked() || !token || token.client !== client || token.expires <= clock.nowMs() || !entry || entry.hidden || token.hidden || !readable(entry)) return { ok: false, error: 'permission-denied' }
       if (offset >= entry.descriptor.bytes) return { ok: false, error: 'invalid' }
-      try { const bytes = store!.read(entry.descriptor.ref.sha256); if (bytes.length !== entry.descriptor.bytes) return { ok: false, error: 'integrity-mismatch' }; return { ok: true, ref: entry.descriptor.ref, mime: entry.descriptor.mime, offset, totalBytes: bytes.length, base64: bytes.subarray(offset, offset + ARTIFACT_CHUNK_BYTES).toString('base64') } } catch (error) { return { ok: false, error: errorCode(error) } }
+      try { const bytes = entry.historical ? readHistoryArtifact(options.dataDir, entry.descriptor) : store!.read(entry.descriptor.ref.sha256); if (bytes.length !== entry.descriptor.bytes) return { ok: false, error: 'integrity-mismatch' }; return { ok: true, ref: entry.descriptor.ref, mime: entry.descriptor.mime, offset, totalBytes: bytes.length, base64: bytes.subarray(offset, offset + ARTIFACT_CHUNK_BYTES).toString('base64') } } catch (error) { return { ok: false, error: errorCode(error) } }
     },
     stateChanged() { invalidate(); options.changed() },
     lifecycle(states: readonly ExtensionLifecycle[]) { for (const [id, auth] of active) if (!states.some(state => same(state.instance, auth.lease.instance) && state.admitsCalls)) active.delete(id); invalidate(); options.changed() },
@@ -352,6 +365,8 @@ export function createArtifactHub(options: {
     retireConversation() { for (const id of validity.keys()) validity.set(id, () => false); tokens.clear(); invalidate() },
     releaseClient(client: string) { for (const [id, value] of tokens) if (value.client === client) tokens.delete(id) },
     records: () => ledger?.records() ?? [],
+    archiveArtifacts: () => [...artifacts.values()].filter(belongs).map(({ descriptor, hidden }) => ({ descriptor, hidden })),
+    busy: () => imports > 0 || running.size > 0,
     close() { active.clear(); invalidate(); failClosed() },
   }
   return service

@@ -42,6 +42,7 @@ import { dshLocations } from './dsh/locations'
 import { startDshHost, type DshHost } from './dsh/host'
 import { createExtensions, type ExtensionsService, type ExtensionRuntime } from './dsh/extensions'
 import { createExtensionPorts, type ExtensionPorts } from './extensions/ports'
+import { exportExtensionHistory } from './extensions/history'
 import { createArtifactHub, type ArtifactHub } from './artifacts/hub'
 import { openArtifactBudget } from './artifacts/budget'
 import { openResourceMutex } from './resources/sqlite-mutex'
@@ -497,8 +498,7 @@ void app.whenReady().then(async () => {
       externalCurrent: link => extensionPorts?.focusCurrent(link) ?? false,
       emit: (id, text) => { postEvent('pomodoro', text, id) } })
     const plugins = createPluginRegistry({ root: join(dataDir, 'plugins'), settings: prepared.pluginSettings, clock,
-      get privacyModel() { return prepared.developer ? createFakePrivacyModel() : taskModels.narrow }, privacyEnabled, fileFiltering: () => prepared.pluginSettings.read().fileFilteringEnabled,
-      onCandidates: (seeds) => { campus?.ingestCandidates(seeds) }, onSources: (sources, signal) => campus!.ingestSources(sources, signal) })
+      get privacyModel() { return prepared.developer ? createFakePrivacyModel() : taskModels.narrow }, privacyEnabled, fileFiltering: () => prepared.pluginSettings.read().fileFilteringEnabled })
     // Her questions to you come through DSH's own ask_user_question (createDsh question), not an LCA tool.
     plugins.registerBuiltin('core', '时钟与任务计划', [...builtinTools()])
     plugins.registerBuiltin('pomodoro', '番茄钟', pomodoroTools(pomodoro))
@@ -843,6 +843,8 @@ void app.whenReady().then(async () => {
       return answer?.type === 'user/message' && answer.text === '本次允许'
     }
     extensionPorts = createExtensionPorts({ dataDir, clock,
+      historyOwner: () => ({ userId: store!.scope.userId, characterId: store!.scope.characterId }),
+      artifact: (input, context) => artifactHub?.publish(input, context) ?? Promise.resolve({ ok: false, error: 'unavailable' }),
       focus: link => !pomodoro || pomodoro.proposeExternal(link) ? 'unavailable' : undefined,
       retireFocus: () => pomodoro?.retireExternalProposal(),
       scope: () => { const catalog = readExtensionCatalog(dataDir); return catalog.owner && catalog.owner.userId === store!.scope.userId && catalog.owner.characterId === store!.scope.characterId
@@ -863,6 +865,7 @@ void app.whenReady().then(async () => {
       artifactMutex = openResourceMutex(root)
       const budget = openArtifactBudget({ root, clock, atomic: artifactMutex.atomic })
       artifactHub = createArtifactHub({ dataDir, clock, budget,
+        historyOwner: () => ({ userId: store!.scope.userId, characterId: store!.scope.characterId }),
         scope: () => { const catalog = readExtensionCatalog(dataDir); return catalog.owner && catalog.owner.userId === store!.scope.userId && catalog.owner.characterId === store!.scope.characterId
           ? { owner: { ...catalog.owner, profileId: catalog.profileId, dataRootId: catalog.dataRootId }, worldId: null, projectId: null } : null },
         conversation: () => dshExecution?.extensionConversation() ?? { sessionId: store!.scope.sessionId, revision: continuationPolicy(store!.records()).revision, turnId: 'idle' },
@@ -928,8 +931,9 @@ void app.whenReady().then(async () => {
     if (!dshExecution) modelSettings.setLevels(null)
     backup = createBackupService({ root: dataDir, store, clock, source: prepared.developer ? 'fake' : 'real', fileFilteringEnabled: () => prepared.pluginSettings.read().fileFilteringEnabled, credentials: privateCredentials, onboarding: () => controller!.getSnapshot().onboarding!,
       continuity: () => exportContinuity({ root: dataDir, owner: workOwner, memory: () => memoryFacts.archive(privateCredentials) }),
-      canStart: () => !herBusy() && !gifts?.isBusy() && !modelSettings?.isBusy() && !memorySettings?.isBusy() && !minecraft?.active() && campus!.view().status !== 'scanning' && !documents!.view().jobs.some((job) => job.status === 'processing'),
-      freeze: async () => { scheduler!.pauseBackground(true); voice?.interrupt(); memory!.foreground(); diary?.foreground(); lifeWork?.foreground(); optical?.foreground(); await Promise.all([memory!.idle(), diary?.idle(), photos?.idle(), lifeWork?.idle(), optical?.idle()]); if (herBusy() || gifts?.isBusy() || modelSettings?.isBusy() || memorySettings?.isBusy() || campus!.view().status === 'scanning' || documents!.view().jobs.some((job) => job.status === 'processing')) { scheduler!.pauseBackground(store!.projection().lightsOut); throw new Error('BACKUP_BUSY') }; return () => { scheduler!.pauseBackground(store!.projection().lightsOut); pomodoro?.reconcile() } },
+      extensionHistory: () => exportExtensionHistory(dataDir, { userId: store!.scope.userId, characterId: store!.scope.characterId }, extensionPorts?.view(), artifactHub?.archiveArtifacts() ?? []),
+      canStart: () => !herBusy() && !gifts?.isBusy() && !modelSettings?.isBusy() && !memorySettings?.isBusy() && !minecraft?.active() && !extensions?.busy() && !extensionPorts?.busy() && !artifactHub?.busy() && campus!.view().status !== 'scanning' && !documents!.view().jobs.some((job) => job.status === 'processing'),
+      freeze: async () => { scheduler!.pauseBackground(true); voice?.interrupt(); memory!.foreground(); diary?.foreground(); lifeWork?.foreground(); optical?.foreground(); await Promise.all([memory!.idle(), diary?.idle(), photos?.idle(), lifeWork?.idle(), optical?.idle()]); if (herBusy() || gifts?.isBusy() || modelSettings?.isBusy() || memorySettings?.isBusy() || extensions?.busy() || extensionPorts?.busy() || artifactHub?.busy() || campus!.view().status === 'scanning' || documents!.view().jobs.some((job) => job.status === 'processing')) { scheduler!.pauseBackground(store!.projection().lightsOut); throw new Error('BACKUP_BUSY') }; return () => { scheduler!.pauseBackground(store!.projection().lightsOut); pomodoro?.reconcile() } },
       chooseExport: async (name) => { const selected = await dialog.showSaveDialog({ title: '导出私人存档', defaultPath: name, filters: [{ name: '私人存档', extensions: ['lca-save'] }] }); return selected.canceled ? null : selected.filePath ?? null },
       chooseImport: async () => { const selected = await dialog.showOpenDialog({ title: '选择私人存档', properties: ['openFile'], filters: [{ name: '私人存档', extensions: ['lca-save'] }] }); return selected.canceled ? null : selected.filePaths[0] ?? null },
       restart: () => { systemClock.after(100, () => { app.relaunch(); app.quit() }) }, changed: () => { continuousWork?.stateChanged(); controller?.refresh('restore') } })

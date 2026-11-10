@@ -10,7 +10,7 @@ import { fingerprintExtensionArtifact } from '../../../dsh/lca-bridge/v2-files.j
 import { fingerprintDirectory } from '../../../dsh/lca-bridge/extension-files.js'
 
 /** Enable only implemented ports; adapter world writes remain a separate batch. */
-export const IMPLEMENTED_EXTENSION_CAPABILITIES: readonly ExtensionCapability[] = ['tools', 'events.publish', 'originals.provide', 'decisions.publish', 'decisions.resolve', 'schedules.publish', 'service.read', 'service.describe', 'artifacts.publish', 'providers.register']
+export const IMPLEMENTED_EXTENSION_CAPABILITIES: readonly ExtensionCapability[] = ['tools', 'events.publish', 'originals.provide', 'decisions.publish', 'decisions.resolve', 'schedules.publish', 'records.publish', 'service.read', 'service.describe', 'artifacts.publish', 'providers.register']
 const npmName = z.string().regex(/^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/)
 const packageSchema = z.object({ name: npmName, version: z.string(), type: z.literal('module'),
   main: z.string(), engines: z.object({ dsh: z.literal('0.2.2-rc.1') }),

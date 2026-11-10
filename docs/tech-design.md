@@ -116,9 +116,9 @@ DSH pi-ai 模型条目收到 contextWindow、maxTokens、input 和 reasoningEffo
 
 ## 校园与资料
 
-`plugin-packages/campus-assistant` 提供 health / import / scan / status / collect / cancel。新证据经主进程 `sourceMails` 窄接口进入现有提取、引用校验、候选、版本确认和本地交付；插件工具回执只含进度与计数。
+实验分支通过 `plugin-packages/campus-assistant/lca.json` 消费独立 Student Hub facade。后台拥有校园事实、版本、扫描和计划；LCA 通用端口拥有受限投影、原文路由、真实呈现和精确选择。records.publish 显示无日期事项与来源健康；schedules.publish 提供已接受学习块的番茄关联。操作终态先耐久保存，再处理有限刷新与制品接收，更新失败不重发决定。
 
-扫描与整理分开，jobId 可跨回合查询或取消；失败不作空结果解释。启用新版时旧 Student Hub MCP 和候选工具不重复暴露，已有确认 / 忽略决定保留。同源同版本不会因重扫复活忽略项。
+扫描与整理分开，显式选择后开始，scan.status 核对原操作的 job/lease，取消只撤销本客户端兴趣。失败不作空结果解释，未知写入只读核对，不自动重发。当前不启用校园自动简报/轮询。主程序的旧 sourceMails / candidates 接线退役，sh: 与伪邮件历史及原交付只读保留，普通 IMAP 兼容单列。有限存档历史不恢复后端、连接、旧批准或活动队列，见 [校园 facade](campus-facade.md)。
 
 资料正文在私有源库，PDF 使用独立解析子进程，不继承供应商环境。按模式整理后生成实际本地文件，错误、暂存和处理中分别显示。模型输出经 schema、长度、枚举、日期和引用校验，不能仅相信其自述。
 

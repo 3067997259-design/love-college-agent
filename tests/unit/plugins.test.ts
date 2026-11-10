@@ -22,6 +22,14 @@ function fixture(code = 'module.exports={tools:{synthetic:async()=>({ok:true,raw
   return { root, folder, settings, registry }
 }
 describe('plugin consent and narrow result boundary', () => {
+  it('rejects retired sourceMails when the host has no sink and strips their private body', async () => {
+    const source = { uidValidity: '1', uid: 1, senderAddress: 'source@local', senderName: 'source', subject: 'subject', body: 'PRIVATE_RETIRED_BODY', sentAtMs: 1, receivedAtMs: 1 }
+    const f = fixture(`module.exports={tools:{synthetic:async()=>({ok:true,raw:{text:"PRIVATE_RETIRED_BODY"},visible:{text:"PRIVATE_RETIRED_BODY"},sourceMails:[${JSON.stringify(source)}]})}}`)
+    const view = f.registry.views().at(-1)!; f.registry.enable(view.id, view.fingerprint)
+    const result = await f.registry.tools().at(-1)!.run({}, { clock: createManualClock(), signal: new AbortController().signal, turnId: 't', store: {} as never })
+    expect(result.ok).toBe(false); expect(result.visible).toMatchObject({ processed: false })
+    expect(JSON.stringify(result)).not.toContain('PRIVATE_RETIRED_BODY'); expect(result.sourceMails).toBeUndefined()
+  })
   it('aborts a disabled plugin and refuses its late output', async () => {
     const f = fixture('module.exports={tools:{synthetic:async(_input,ctx)=>{await new Promise(resolve=>ctx.signal.addEventListener("abort",resolve,{once:true}));return {ok:true,raw:{text:"LATE_SOURCE"},visible:{text:"LATE_SOURCE"}}}}}')
     const view = f.registry.views().at(-1)!; f.registry.enable(view.id, view.fingerprint)

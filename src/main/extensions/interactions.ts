@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { Clock } from '../clock'
 import type { ExtensionConversation, ExtensionError, ExtensionOperationReceipt, ExtensionScope, ExtensionSource } from '../../shared/extension-contract'
-import type { ExtensionDecision, ExtensionFocusLink, ExtensionHostReply, ExtensionHostRequest, ExtensionPortRequest, ExtensionPortsView, ExtensionPresentation, ExtensionScheduleItem, ExtensionScheduleSnapshot } from '../../shared/extension-ports'
+import type { ExtensionDecision, ExtensionFocusLink, ExtensionFollowup, ExtensionHostReply, ExtensionHostRequest, ExtensionPortRequest, ExtensionPortsView, ExtensionPresentation, ExtensionScheduleItem, ExtensionScheduleSnapshot } from '../../shared/extension-ports'
 import { extensionHostReplySchema } from '../../shared/extension-ports'
 import { extensionDigest } from '../../../dsh/lca-bridge/v2-files.js'
 import type { ExtensionCallContext } from './ports'
@@ -23,6 +23,7 @@ export function createExtensionInteractions(options: {
   retired(binding: ExtensionFactBinding, sources: ExtensionSource[]): boolean
   append(fact: ExtensionFact): void; request(input: ExtensionHostRequest): Promise<ExtensionHostReply>; changed(): void
   safeText(text: string): string
+  updates?(publications: ExtensionFollowup[], operationId: string, auth: ExtensionCallContext, current: () => boolean): Promise<void>
   focus?(link: ExtensionFocusLink): ExtensionError | undefined
   retireFocus?(): void
 }) {
@@ -70,6 +71,7 @@ export function createExtensionInteractions(options: {
     const old = receipts.get(key(choice.binding, receipt.operationId))!
     if (terminal(old) && !same(old, receipt)) return
     saveReceipt(choice, receipt)
+    return reply.data.publications ?? []
   }
   const apply = (fact: ExtensionFact) => {
     if (fact.type === 'publication') {
@@ -133,6 +135,7 @@ export function createExtensionInteractions(options: {
   }
   return {
     apply, prepare,
+    busy: () => running.size > 0,
     view(client?: string): Pick<ExtensionPortsView, 'decisions' | 'schedules'> {
       return {
         decisions: [...decisions].filter(([, entry]) => scoped(entry.binding)).slice(-64).reverse().map(([id, entry]) => {
@@ -176,7 +179,13 @@ export function createExtensionInteractions(options: {
           const reply = await options.request({ protocolVersion: 1, instance: auth.lease.instance, bindingId: auth.lease.bindingId, capabilityLease: auth.lease.id, operationId, requestHash, conversation,
             method: 'decisions.resolve', payload: { decision: entry.decision, proof } })
           // A late response is not a new authorization. Retain uncertainty until an explicit read.
-          if (options.context(entry.binding) === auth && same(conversation, options.conversation()) && !options.blocked() && available(entry) && decisions.get(found.key) === entry) acceptReply(choice, reply)
+          const current = () => options.context(entry.binding) === auth && same(conversation, options.conversation()) && !options.blocked()
+          if (current() && available(entry) && decisions.get(found.key) === entry) {
+            const publications = acceptReply(choice, reply)
+            // A refreshed decision/source may invalidate the old card. Persist
+            // its receipt BEFORE processing updates, so that cannot lose it.
+            if (publications?.length) await options.updates?.(publications, operationId, auth, current)
+          }
         } catch { /* Preserve outcome_unknown. Never submit another write. */ }
         finally { running.delete(id); options.changed() }
       })()
@@ -192,7 +201,10 @@ export function createExtensionInteractions(options: {
       const requestHash = extensionDigest({ protocolVersion: 1, pluginId: auth.lease.instance.pluginId, bindingId: auth.lease.bindingId, method: 'operations.reconcile', conversation, payload })
       running.add(id); options.changed()
       void options.request({ protocolVersion: 1, instance: auth.lease.instance, bindingId: auth.lease.bindingId, capabilityLease: auth.lease.id, operationId: randomUUID(), requestHash, conversation, method: 'operations.reconcile', payload })
-        .then(reply => { if (options.context(choice.binding, true) === auth && same(conversation, options.conversation()) && !options.blocked()) acceptReply(choice, reply) })
+        .then(async reply => {
+          const current = () => options.context(choice.binding, true) === auth && same(conversation, options.conversation()) && !options.blocked()
+          if (current()) { const publications = acceptReply(choice, reply); if (publications?.length) await options.updates?.(publications, operationId, auth, current) }
+        })
         .catch(() => {}).finally(() => { running.delete(id); options.changed() })
     },
     focus(value: unknown, client: string): ExtensionError | undefined {

@@ -8,8 +8,8 @@ import secrets
 from .client import BackendFailure,FacadeClient,identifier
 from .journal import AdapterJournal
 from .projection import evidence_original,entity_id,review_decision,review_references,operation_receipt,export_offer,units
-from .protocol import ServiceFailure,sha,error_code
-from . import actions
+from .protocol import ServiceFailure,canonical,sha,error_code
+from . import actions,views
 
 
 READS=("snapshot","changes","items.get","reviews.list","evidence.list","evidence.describe","courses.list",
@@ -62,13 +62,16 @@ class Application:
                 continue
             ref=value.get("ref") or dict(kind="source",id=value["source_id"],version=value["version"])
             self.journal.update("record",kind+":"+ref["id"],lambda _old:value)
+            if kind=="item":self.journal.update("record-version",sha(ref),lambda _old:value)
             if kind=="item":
                 for revision in value["proposed"]:
                     self.journal.update("revision-parent",revision["ref"]["id"],lambda _old,identity=ref["id"]:identity)
 
     def _target(self,reference):
         kind=reference["kind"];identity=reference["id"]
-        if kind=="item":value=self.client.invoke("items.get",dict(id=identity))
+        if kind=="item":
+            value=self.client.invoke("items.get",dict(id=identity))
+            self._cache([dict(kind="item",value=value)])
         elif kind=="revision":
             parent=self.journal.get("revision-parent",identity)
             if parent is None:raise ServiceFailure("not-found")
@@ -122,6 +125,12 @@ class Application:
                     if row:publications.append(dict(method="decisions.withdraw",payload=dict(id=row["offer"]["id"],version=row["version"])))
             except (BackendFailure,ServiceFailure) as error:
                 warnings.append(dict(kind=record["kind"],id=value.get("ref",{}).get("id"),error=error_code(error)))
+        try:publications.extend(views.refresh(self,params,page))
+        except (BackendFailure,ServiceFailure) as error:
+            warnings.append(dict(kind="records",error=error_code(error)))
+            publications.extend(views.pages(self,"campus."+".".join(sorted(set(params["kinds"]))),"校园记录",[],
+                seed=dict(snapshot=page["snapshot_cursor"],failed=True),previous=None,as_of=views.timestamp(page["as_of"]),complete=False,health="failed",
+                summary="本页无法完整显示。请缩小读取范围并重新核对；已有记录继续作为历史保留。"))
         return dict(page=page,publications=publications,warnings=warnings)
 
     def _operation(self,operation_id,method,params,expected,*,host_request=None):
@@ -186,7 +195,9 @@ class Application:
         if name in READS:
             result=self.client.invoke(name,params)
             if name in {"snapshot","changes","reviews.list","evidence.list","courses.list"}:self._cache(result["records"])
+            if name=="items.get":self._cache([dict(kind="item",value=result)])
             if name=="attachments.list":self._cache([dict(kind="attachment",value=item) for item in result])
+            if name=="planning.get":result={**result,"publications":views.plan(self,result)}
         elif name=="refresh":result=self.refresh(params)
         elif name=="action.prepare":result=actions.prepare(self,params,operation_id)
         elif name=="scan.status":result=self.scan_status(params)
@@ -275,11 +286,11 @@ class Application:
             self.conversation(request["conversation"],[])
             params=dict(case=review["ref"],option_key=proof["optionKey"],options_hash=review["options_hash"],choice_id="X"*32)
             receipt=self._operation(request["operationId"],"reviews.resolve",params,review_references(review),host_request=request)
-            return dict(kind="operation",operation=operation_receipt(self.binding,request,receipt,self.clock()))
+            return self.operation_reply(request,receipt)
         if method=="operations.reconcile":
             intent=self.journal.get("operation",identifier(request["payload"]["operationId"]))
             if not intent or not intent["host"] or intent["host"]["requestHash"]!=request["payload"]["requestHash"]:raise ServiceFailure("not-found")
-            return dict(kind="operation",operation=operation_receipt(self.binding,intent["host"],self._reconcile(intent),self.clock()))
+            return self.operation_reply(intent["host"],self._reconcile(intent))
         raise ServiceFailure("unsupported-capability")
 
     def resolve_action(self,request):
@@ -299,7 +310,30 @@ class Application:
             if saved["semantic"]!=intent["semantic"]:raise ServiceFailure("idempotency-conflict")
             receipt=self._reconcile(saved)
         else:raise ServiceFailure("invalid")
-        return dict(kind="operation",operation=operation_receipt(self.binding,request,receipt,self.clock()))
+        return self.operation_reply(request,receipt)
+
+    def operation_reply(self,request,receipt):
+        reply=dict(kind="operation",operation=operation_receipt(self.binding,request,receipt,self.clock()))
+        if receipt["status"]!="committed":return reply
+        publications=[]
+        try:
+            # The grant belongs to this exact completed host choice/current turn.
+            # Offer it immediately; never acquire another grant or repeat a write.
+            if receipt.get("read_grant"):
+                publications.extend(self.call("attachments.offer",dict(operationId=request["operationId"]),"choice-read")["value"]["publications"])
+            if any(ref["kind"]=="export" for ref in receipt["result_refs"]):
+                publications.extend(self.call("exports.offer",dict(operationId=request["operationId"]),"choice-read")["value"]["publications"])
+        except (BackendFailure,ServiceFailure):pass # A missing/expired delivery never changes the committed receipt.
+        try:
+            refreshed=self.refresh(dict(kinds=["item","review","course"],page_size=10,page_token=None))
+            publications.extend(refreshed["publications"])
+            plans={ref["id"] for ref in [*receipt["result_refs"],*receipt["affected"]] if ref["kind"]=="plan"}
+            if len(plans)==1:publications.extend(views.plan(self,self.client.invoke("planning.get",dict(id=next(iter(plans))))))
+        except (BackendFailure,ServiceFailure):pass # Keep the recorded data time; callers can explicitly refresh.
+        if publications:
+            candidate={**reply,"publications":publications}
+            if len(publications)<=32 and len(canonical(candidate).encode("utf-8"))<=524288:return candidate
+        return reply
 
     def artifact(self,request):
         if request["method"]!="artifacts.read":raise ServiceFailure("unsupported-capability")

@@ -4,11 +4,14 @@ import { z } from 'zod'
 import type { Clock } from '../clock'
 import type { ExtensionError, ExtensionLease, ExtensionLifecycle, ExtensionScope } from '../../shared/extension-contract'
 import { extensionIdSchema } from '../../shared/extension-contract'
+import { artifactPortRequestSchema, type ArtifactPortReply, type ArtifactPortRequest } from '../../shared/artifact-providers'
 import type { ExtensionDeliveryReceipt, ExtensionEvent, ExtensionFocusLink, ExtensionHostReply, ExtensionHostRequest, ExtensionOriginal, ExtensionOriginalGrant, ExtensionOriginalView, ExtensionPortReply, ExtensionPortRequest, ExtensionPortsView, ExtensionSourceInput } from '../../shared/extension-ports'
 import { extensionHostReplySchema, extensionOriginalGrantSchema, extensionPortRequestSchema } from '../../shared/extension-ports'
 import { extensionDigest } from '../../../dsh/lca-bridge/v2-files.js'
 import { openExtensionLedger, type ExtensionFact, type ExtensionFactBinding } from './ledger'
 import { createExtensionInteractions } from './interactions'
+import { createExtensionRecords } from './records'
+import { historyCollections, readExtensionHistory, type HistoryOwner } from './history'
 
 type Conversation = { sessionId: string; revision: string; turnId: string }
 /** Main-private authority obtained from the validated transport; never accepted from a tool or renderer. */
@@ -26,8 +29,10 @@ const factBinding = (lease: ExtensionLease): ExtensionFactBinding => ({ instance
 
 export function createExtensionPorts(options: {
   dataDir: string; clock: Clock; scope(): ExtensionScope | null; conversation(): Conversation; quiet(): boolean
+  historyOwner?(): HistoryOwner
   blocked(): boolean; deliveryBusy(): boolean; changed(): void; safeText(text: string): string; retireSources(): void
   request(input: ExtensionHostRequest): Promise<ExtensionHostReply>
+  artifact?(input: ArtifactPortRequest, auth: ExtensionCallContext): Promise<ArtifactPortReply>
   deliver(input: { id: string; text: string; valid(): boolean }): Promise<boolean>
   cancelDelivery(id: string): void
   privacy(): { route: 'follow-main' | 'isolated'; model: ExtensionExtractionModel | null }
@@ -35,6 +40,8 @@ export function createExtensionPorts(options: {
   retireFocus?(): void
 }) {
   const { clock } = options
+  const history = (() => { const owner = options.historyOwner?.(); if (!owner) return null
+    try { return readExtensionHistory(options.dataDir, owner) } catch { return null } })()
   let ledger: ReturnType<typeof openExtensionLedger> | undefined
   try { ledger = openExtensionLedger(join(options.dataDir, 'extension-ports', 'events.jsonl')) } catch { /* Preserve unreadable facts and disable these ports, not the whole application. */ }
   const events = new Map<string, EventEntry>(), originals = new Map<string, OriginalEntry>(), retired = new Set<string>()
@@ -54,7 +61,7 @@ export function createExtensionPorts(options: {
       operations.set(key(row.binding, row.receipt.operationId), row.receipt)
       const value = row.publication
       const sources = value.kind === 'original' ? [value.original.source] : value.kind === 'event' ? value.event.sources : value.kind === 'retire' ? value.sources
-        : value.kind === 'decision' ? [value.decision.source] : value.kind === 'schedule' ? value.snapshot.items.map(item => item.source) : []
+        : value.kind === 'decision' ? [value.decision.source] : value.kind === 'schedule' || value.kind === 'records' ? value.snapshot.items.map(item => item.source) : []
       for (const source of sources) { sourceHashes.set(key(row.binding, sourceKey(source)), source.sha256); sourceOwners.set(extensionDigest([row.binding.scope, source.bindingId]), row.binding) }
       if (value.kind === 'event') { const id = key(row.binding, value.event.id), old = events.get(id)
         dedupe.set(key(row.binding, value.event.dedupeKey), extensionDigest(value.event))
@@ -68,6 +75,7 @@ export function createExtensionPorts(options: {
     if (row.type === 'delivery') { const entry = events.get(key(row.binding, row.receipt.eventId)); if (entry?.event.version === row.receipt.eventVersion) entry[row.receipt.channel] = row.receipt.status }
     if (row.type === 'decision-choice' || row.type === 'decision-operation') operations.set(key(row.binding, row.receipt.operationId), row.receipt)
     interactions.apply(row)
+    records.apply(row)
   }
   const failClosed = () => {
     closed = true; timer?.(); tokens.clear(); inputs.clear()
@@ -83,8 +91,24 @@ export function createExtensionPorts(options: {
       && current.lease.expiresAtMs > clock.nowMs() ? current : undefined
   }
   const isRetired = (binding: ExtensionFactBinding, sources: ExtensionOriginal['source'][]) => sources.some(source => retired.has(key(binding, sourceKey(source))))
+  const records = createExtensionRecords({ clock, scope: options.scope, context, retired: isRetired })
   const interactions = createExtensionInteractions({ clock, scope: options.scope, conversation: options.conversation, blocked: () => closed || options.blocked(),
-    context, retired: isRetired, append, request: options.request, changed: options.changed, safeText: options.safeText, focus: options.focus, retireFocus: options.retireFocus })
+    context, retired: isRetired, append, request: options.request, changed: options.changed, safeText: options.safeText, focus: options.focus, retireFocus: options.retireFocus,
+    updates: async (publications, operationId, auth, current) => {
+      void operationId
+      for (const publication of publications) {
+        if (!current()) return
+        const conversation = null
+        const payload = { protocolVersion: 1 as const, instance: auth.lease.instance, bindingId: auth.lease.bindingId, capabilityLease: auth.lease.id,
+          operationId: 'extension.publish.' + extensionDigest(publication), conversation, ...publication,
+          requestHash: extensionDigest({ protocolVersion: 1, pluginId: auth.lease.instance.pluginId, bindingId: auth.lease.bindingId, conversation, ...publication }) }
+        const guarded = { lease: auth.lease, current: () => auth.current() && current() }
+        const reply = publication.method === 'artifacts.offer'
+          ? await options.artifact?.(artifactPortRequestSchema.parse(payload), guarded)
+          : await publish(extensionPortRequestSchema.parse(payload), auth)
+        if (!reply?.ok) return // Keep the terminal choice receipt; do not retry updates or writes.
+      }
+    } })
   for (const row of ledger?.records() ?? []) apply(row)
   const interaction = (run: () => ExtensionError | undefined): ExtensionError | undefined => { try { const error = run(); options.changed(); return error } catch { return 'unavailable' } }
   const eligible = (entry: EventEntry) => !!context(entry.binding) && entry.event.expiresAtMs > clock.nowMs() && !isRetired(entry.binding, entry.event.sources)
@@ -178,13 +202,13 @@ export function createExtensionPorts(options: {
       if (!auth.lease.capabilities.includes('originals.provide') || input.payload.sources.some(source => source.bindingId !== binding.bindingId)) return reject('permission-denied')
       publication = { kind: 'retire', sources: input.payload.sources }
     } else {
-      const capability = input.method === 'schedules.publish' ? 'schedules.publish' : 'decisions.publish'
+      const capability = input.method === 'records.publish' ? 'records.publish' : input.method === 'schedules.publish' ? 'schedules.publish' : 'decisions.publish'
       if (!auth.lease.capabilities.includes(capability)) return reject('permission-denied')
-      const result = interactions.prepare(binding, input)
+      const result = input.method === 'records.publish' ? records.prepare(binding, input.payload) : interactions.prepare(binding, input)
       if (!result) return reject('unsupported-capability')
       if ('error' in result) return reject(result.error)
       publication = result.publication
-      const sources = publication.kind === 'decision' ? [publication.decision.source] : publication.kind === 'schedule' ? publication.snapshot.items.map(item => item.source) : []
+      const sources = publication.kind === 'decision' ? [publication.decision.source] : publication.kind === 'schedule' || publication.kind === 'records' ? publication.snapshot.items.map(item => item.source) : []
       if (sources.some(source => { const known = sourceHashes.get(key(binding, sourceKey(source))); return known && known !== source.sha256 })) return reject('integrity-mismatch')
       if (options.safeText(JSON.stringify(publication)) !== JSON.stringify(publication)) return reject('invalid')
     }
@@ -240,7 +264,7 @@ export function createExtensionPorts(options: {
     disconnected() { active.clear(); tokens.clear(); inputs.clear(); options.retireSources(); invalidate(); options.changed() },
     view(client?: string): ExtensionPortsView {
       invalidate()
-      return { revision, ...interactions.view(client),
+      return { revision, ...interactions.view(client), records: [...(history && same(history.owner, options.historyOwner?.()) ? historyCollections(history) : []), ...records.view()],
         events: [...events].filter(([, entry]) => scoped(entry.binding)).slice(-64).reverse().map(([id, entry]) => ({ bindingId: entry.binding.bindingId, event: entry.event, bookStatus: entry.book, modelStatus: entry.model,
           available: eligible(entry), viewToken: eligible(entry) ? tokenFor(client, 'event', id, entry.binding, entry.event.version) : null })),
         originals: [...originals].filter(([, entry]) => scoped(entry.binding)).slice(-64).reverse().map(([id, entry]) => ({ bindingId: entry.binding.bindingId, original: entry.original,
@@ -312,6 +336,7 @@ export function createExtensionPorts(options: {
       return accepted.slice(-32)
     },
     records: (): readonly ExtensionFact[] => ledger?.records() ?? [],
+    busy: () => interactions.busy() || reads.size > 0,
     close() { service.retireConversation(); closed = true; timer?.(); active.clear() },
   }
   schedule()

@@ -91,6 +91,24 @@ try {
   await until(s => s.extensionPorts.originals.find(row => row.original.id === names[1] + '-original')?.available === false, 'retirement not projected')
   await original.waitFor({ state: 'hidden' }); assert.ok(await updates.getByRole('button', { name: '查看原文', exact: true }).first().isDisabled()); record('retired-source-removes-visible-original-and-read-action')
   const fullTitle = '课程计划：完整保留讨论、资料核对和后续说明；'.repeat(30)
+  const item = (id, title, category, label, fields) => ({ id, version: 1, title, category, status: { label, tone: 'neutral' }, fields: fields.map(([label, value]) => ({ label, value })), originalIds: [] })
+  await command(names[0], { kind: 'records', complete: false, health: 'partial', items: [
+    item('long-task', fullTitle, '任务', '进行中', [['截止', '未提供日期'], ['估时', '未知']]),
+    item('date-event', '只给日期的活动', '活动', '已取消', [['开始', '2030-01-02（仅日期）'], ['时区', 'Asia/Shanghai']]),
+    item('plan-gap', '尚未排下的工作', '计划缺口', '待澄清', [['还需', '55 分钟'], ['原因', '可用时间不足']]),
+    item('source-health', '合成来源', '来源健康', '读取失败', [['最后成功', '2030-01-01T00:00:00Z'], ['失败类别', 'source_unavailable']]),
+  ] })
+  const records = page.locator('[data-collection-id="' + names[0] + '-records"]')
+  assert.equal(await records.locator('[data-record-id="long-task"] h3').textContent(), fullTitle)
+  assert.ok((await records.textContent()).includes('尚未读完')); assert.ok((await records.textContent()).includes('已取消'))
+  assert.ok((await records.textContent()).includes('55 分钟')); assert.ok((await records.textContent()).includes('仅日期'))
+  assert.equal(await records.getByRole('button').count(), 0)
+  await records.screenshot({ path: join(pictures, 'records-partial.png') })
+  await command(names[0], { kind: 'records', health: 'failed' })
+  assert.ok((await records.textContent()).includes('本次读取失败，保留上次记录'))
+  assert.equal(await records.locator('[data-record-id="long-task"] h3').textContent(), fullTitle)
+  assert.equal(await records.locator('[data-record-id]').count(), 4)
+  record('book-keeps-full-metadata-date-only-cancellation-gaps-and-partial-history-after-failed-refresh')
   await command(names[0], { kind: 'schedule', title: fullTitle })
   const schedule = page.locator('[data-schedule-id="' + names[0] + '-block"]')
   assert.equal(await schedule.locator('strong').textContent(), fullTitle)

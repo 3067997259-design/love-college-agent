@@ -10,6 +10,7 @@ import { SettingsIssue } from '../../tools/SettingsIssue'
 import { visibleWorks } from './schedule'
 import { ExtensionUpdates } from './ExtensionUpdates'
 import { ExtensionInteractions } from './ExtensionInteractions'
+import { ExtensionRecords } from './ExtensionRecords'
 
 /**
  * 日程用来看今天：专注排到哪了、她在哪、接下来有什么事。
@@ -56,6 +57,7 @@ export function ScheduleSheet({ snapshot, bridge }: { snapshot: AppSnapshot; bri
       <div className="sheet-body">
         <ExtensionUpdates snapshot={snapshot} bridge={bridge} />
         <ExtensionInteractions snapshot={snapshot} bridge={bridge} />
+        <ExtensionRecords snapshot={snapshot} />
         <h2 className="sheet-section">{copy.schedule.focus}</h2>
         {plan ? (
           <div className="schedule-plan">
@@ -92,14 +94,14 @@ export function ScheduleSheet({ snapshot, bridge }: { snapshot: AppSnapshot; bri
           <ul className="schedule-next">
             {next.map(({ candidate, iso }) => (
               <li key={candidate.id}>
-                <span className="card-tag">{copy.schedule.kinds[candidate.kind]}</span>
+                <span className="card-tag">{candidate.readOnly ? '历史 · ' : ''}{copy.schedule.kinds[candidate.kind]}</span>
                 <span className="schedule-title">{candidate.title}</span>
                 <time>{formatIso(iso)}</time>
               </li>
             ))}
           </ul>
           <div className="card-actions">
-            <button type="button" className="btn btn-ghost btn-small" disabled={snapshot.companion.lightsOut} onClick={() => void exportCalendar()}>{copy.schedule.export}</button>
+            {next.some(({ candidate }) => !candidate.readOnly) && <button type="button" className="btn btn-ghost btn-small" disabled={snapshot.companion.lightsOut} onClick={() => void exportCalendar()}>{copy.schedule.export}</button>}
           </div>
           <SettingsIssue code={exportError} />
         </>}

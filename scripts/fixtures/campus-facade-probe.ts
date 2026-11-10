@@ -77,6 +77,7 @@ const { profile } = prepareDshProfile({ dataDir, dshRoot, bridge: join(repo, 'ds
 writeFileSync(join(profile, '.npmrc'), 'registry=http://127.0.0.1:9/\nfetch-retries=0\nmanage-package-manager-versions=false\n')
 const scope = () => { const value = readExtensionCatalog(dataDir); return value.owner ? { owner: { ...value.owner, dataRootId: value.dataRootId, profileId: value.profileId }, projectId: null, worldId: null } : null }
 const ports = createExtensionPorts({ dataDir, clock, scope, conversation: execution.extensionConversation, quiet: () => false, blocked: () => false, deliveryBusy: () => execution.busy(), changed: () => {}, safeText: value => value,
+  artifact: (input, context) => hub.publish(input, context),
   request: execution.requestExtension, deliver: execution.deliverExtension, cancelDelivery: execution.cancelExtension, retireSources: () => execution.cancelExtension(), privacy: () => ({ route: 'isolated', model: taskModels.extension }) })
 const hub = createArtifactHub({ dataDir, clock, budget, scope, conversation: execution.extensionConversation, blocked: () => false, quiet: () => false, safeText: value => value, changed: () => {},
   sourceAllowed: (ownerScope, source) => ports.sourceCurrent(ownerScope, source), fallbackAllowed: () => false, request: execution.requestArtifact })
@@ -102,7 +103,7 @@ const choose = async (id: string, option: string) => {
   assert.equal(ports.decisionChoose(entry.viewToken, 'book:synthetic', option), 'not-presented')
   assert.equal(ports.decisionPresented(entry.viewToken, 'book:synthetic'), undefined)
   assert.equal(ports.decisionChoose(entry.viewToken, 'book:synthetic', option), undefined)
-  await until(() => ports.view().decisions.find(row => row.decision.id === id)?.operation?.outcome === 'committed', 'exact choice did not commit')
+  await until(() => { const row = ports.view().decisions.find(row => row.decision.id === id); return row?.operation?.outcome === 'committed' && row.state === 'settled' }, 'exact choice did not commit')
   return ports.view().decisions.find(row => row.decision.id === id)!.operation!
 }
 const timeout = clock.after(180000, () => { console.error('CAMPUS_FACADE_TIMEOUT', root); void execution.close(); server.close(); process.exitCode = 1 })
@@ -142,6 +143,7 @@ try {
   await call('action.prepare', { action: 'exports.prepare', params: { mime: 'text/markdown', window, sources: [task.ref] }, expected: [task.ref] })
   const exportCard = ports.view().decisions.find(row => row.decision.title === '生成本地校园文件')!
   const exported = await choose(exportCard.decision.id, 'execute')
+  assert.equal(hub.view().artifacts.length, 1, 'choice follow-up must import the exact export without another model turn')
   await call('exports.offer', { operationId: exported.operationId }); assert.equal(hub.view().artifacts.length, 1)
   const artifact = hub.view().artifacts[0].descriptor; assert.equal(artifact.mime, 'text/markdown'); assert.ok(artifact.bytes > 0); record('exact-export-bytes-imported-through-main-artifact-port')
   writeFileSync(join(root, 'backend/crash-service.fixture'), 'synthetic owned service only')

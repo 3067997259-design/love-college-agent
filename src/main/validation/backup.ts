@@ -17,6 +17,7 @@ import { createLife } from '../life/service'
 import { createScheduler } from '../scheduler'
 import type { AppCommand } from '../../shared'
 import { createAcquiringWorld } from './world-fixture'
+import { probeExtensionHistoryBackup } from './extension-history'
 
 export async function probeBackup(root: string) {
   const clock = createManualClock(0); clock.advanceBy(clock.parse('2026-10-16T20:00:00+08:00'))
@@ -117,7 +118,9 @@ export async function probeBackup(root: string) {
       credentialVault.put(new Uint8Array(Buffer.from('APPLICATION_CREDENTIAL_CANARY')), 'text')
       if (!(await exportPrivateSave({ root, store: credentialStore, clock, source: 'fake', fileFilteringEnabled: false, credentials: ['APPLICATION_CREDENTIAL_CANARY'] }).then(() => false, () => true))) throw new Error('SAVE_EMBEDDED_CREDENTIAL_EXPORTED')
     } finally { credentialVault.close(); credentialStore.close() }
-    return { ok: true, probe: 'backup', nonEmptyLifeRestored: true, lifeRestoreGapSkipped: true, sqliteBackupApi: true, privateSourcesPreserved: true, applicationSecretsExcluded: true, embeddedKnownCredentialRefused: true, manifestHashesChecked: true, scopeChecked: true, otherUserPreserved: true, actualRestore: true, preRestoreDataPreserved: true, interruptedRestoreRolledBack: true, rejectedDeskWritesNotRestored: true, multibyteDeskBoundary: true, dshSessionsRetiredTransactionally: true, unsafeSessionIndexRefusesRestore: true, interruptedSessionRetirementRolledBack: true }
+    stage = 100
+    const extensionHistory = await probeExtensionHistoryBackup(join(root, 'extension-history-probe'))
+    return { ok: true, probe: 'backup', nonEmptyLifeRestored: true, lifeRestoreGapSkipped: true, sqliteBackupApi: true, privateSourcesPreserved: true, applicationSecretsExcluded: true, embeddedKnownCredentialRefused: true, manifestHashesChecked: true, scopeChecked: true, otherUserPreserved: true, actualRestore: true, preRestoreDataPreserved: true, interruptedRestoreRolledBack: true, rejectedDeskWritesNotRestored: true, multibyteDeskBoundary: true, dshSessionsRetiredTransactionally: true, unsafeSessionIndexRefusesRestore: true, interruptedSessionRetirementRolledBack: true, extensionHistory }
   } catch { return { ok: false, probe: 'backup', stage } }
   finally { try { memory.close(); evidence.close(); documents.close(); store.close() } catch { /* Probe may have closed all handles before replacement. */ } }
 }

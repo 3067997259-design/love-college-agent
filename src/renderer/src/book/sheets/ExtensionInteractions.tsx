@@ -32,7 +32,7 @@ function DecisionCard({ entry, bridge, epoch }: { entry: ExtensionPortsView['dec
     setFailed(!result.ok); setBusy(false)
   }
   const outcome = entry.operation?.outcome
-  const status = entry.state === 'submitting' ? '正在核对结果…' : outcome === 'committed' ? '已完成这次选择。'
+  const status = entry.state === 'submitting' ? '正在核对结果…' : outcome === 'committed' ? '这次选择已写入来源；事项记录以最近同步为准。'
     : outcome === 'rejected' ? '这次选择未获通过。' : outcome === 'cancelled' ? '这次操作已取消。'
     : outcome === 'pending' ? '已收到，结果尚待确认。' : outcome === 'outcome_unknown' ? '结果尚不确定，请核对原操作。'
     : entry.state === 'stale' ? '这组选项已失效。' : entry.state === 'unavailable' ? '当前无法操作。' : '请查看各选项的说明后选择。'

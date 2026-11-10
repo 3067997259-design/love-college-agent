@@ -4,8 +4,8 @@ import { join } from 'node:path'
 /** Synthetic third-party code. A control file drives known fixture actions; no user data or network. */
 export function extensionPortsPackage(root, name, llmVersion) {
   const directory = join(root, name), adapter = join(directory, 'adapter'); mkdirSync(adapter, { recursive: true })
-  const capabilities = ['events.publish', 'originals.provide', 'decisions.publish', 'decisions.resolve', 'schedules.publish', 'service.read']
-  writeFileSync(join(directory, 'lca.json'), JSON.stringify({ lca: 2, id: name, name, version: '1.0.0', uses: ['events', 'originals', 'decisions', 'schedules'], hostApi: { major: 1, minimumMinor: 0 },
+  const capabilities = ['events.publish', 'originals.provide', 'decisions.publish', 'decisions.resolve', 'schedules.publish', 'records.publish', 'service.read']
+  writeFileSync(join(directory, 'lca.json'), JSON.stringify({ lca: 2, id: name, name, version: '1.0.0', uses: ['events', 'originals', 'decisions', 'schedules', 'records'], hostApi: { major: 1, minimumMinor: 0 },
     dsh: { directory: 'adapter', package: name, engine: '0.2.2-rc.1' }, capabilities: { required: capabilities, optional: [] }, dependencies: [], exclusiveSlots: [],
     service: { protocol: 'http', connectionKey: 'endpoint', permissions: ['read', 'write'] }, configSchema: [{ key: 'endpoint', label: '合成后端', type: 'string', required: false, secret: false, maxLength: 200 }], dataSchemaVersion: 1 }))
   writeFileSync(join(adapter, 'package.json'), JSON.stringify({ name, version: '1.0.0', type: 'module', main: './index.js', engines: { dsh: '0.2.2-rc.1' },
@@ -26,6 +26,7 @@ export function apply(ctx){let binding, source, last=null, running=false, loseRe
      let publication=command.kind==='retire'?{method:'originals.retire',payload:{sources:[source]}}:command.kind==='event'?{method:'events.publish',payload:event}:{method:'originals.offer',payload:{id:name+'-original',source,title:'合成资料 '+name,mediaType:'text/plain',totalChars:body.length,expiresAtMs:command.expires}};
      if(command.kind==='decision'){loseReply=!!command.loseReply;const decision={id:name+'-decision',version:command.version??1,source,title:'决定：'+name,summary:'这是一项合成安排，请核对再选择。',options:[{key:'accept',label:'接受安排',effect:'确认这次合成安排。'},{key:'reject',label:'保留原安排',effect:'不写入这次合成安排。'}],expectedVersions:[{id:name+'-task',version:command.version??1}],expiresAtMs:command.expires};publication={method:'decisions.publish',payload:{...decision,optionsHash:sha(canonical(decision))}};}
      if(command.kind==='schedule'){publication={method:'schedules.publish',payload:{cursor:command.id,asOfMs:command.now,sourceHealth:command.health??'ready',window:{startsAtMs:command.now,endsAtMs:command.expires},previousCursor:null,complete:true,tombstones:[],items:command.health==='failed'?[]:[{id:name+'-block',version:command.version??1,source,title:command.title??'完整的合成计划工作块',kind:'block',state:'confirmed',time:{kind:'interval',startsAtMs:command.now,endsAtMs:command.expires,timeZone:'Asia/Shanghai'},location:'书桌',replaces:null,planId:name+'-plan',blockId:name+'-block'}]}};}
+     if(command.kind==='records'){publication={method:'records.publish',payload:{id:name+'-records',title:'合成校园记录',cursor:command.id,previousCursor:null,asOfMs:command.now,complete:command.complete??true,health:command.health??'ready',summary:'完整标题与来源日期',items:(command.items??[]).map(row=>({...row,source})),tombstones:[]}};}
      log({id:command.id,reply:await api.call({...publication,operationId:command.id,conversation:null})});}
    }catch{log({id:command.id,error:'fixture-failed'})}finally{running=false}};
   const timer=setInterval(()=>void poll(),50);api.own('subscriptions',()=>clearInterval(timer));},

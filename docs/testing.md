@@ -172,3 +172,5 @@ DSH 运行时与 `resources/lca-bridge` 位于 asar 外；修改桥接时 app.as
 确定性研究脚本及其局限见 [研究索引](research/README.md)。
 
 SH04 新增 `pnpm test:campus-facade`：显式提供 `LCA_TEST_PYTHON` 和 `LCA_TEST_STUDENT_HUB_ROOT`，在全新临时数据中运行实际 Cordis、主进程、Python facade 与 loopback 模型替身，验证原文/提案/决定/规划/制品及后端失联。`scripts/fixtures/campus-facade-tests.py` 检查两个客户端、合成扫描 worker、私有授权、精确版本与冷恢复；`campus-contracts.py --check` 检查有限目录未漂移。它们不打开所选后端 checkout 的真实数据库、配置或浏览器，不等于真实学校或安装验收，详见[接入说明](campus-facade.md)。
+
+SH05 扩展同一校园组合检查：决定终态后及时导入制品、显式 offer 幂等、完整只读记录与计划时段。Python 检查加入四类事项、仅日期/待澄清日期、取消/改期与过载陈旧计划全部缺口；`test:extension-ports-book` 实际显示完整标题、部分分页、来源失败和历史保留。`test:backup` 包含非空书本、有限扩展历史和精确 ICS 字节的空目录恢复、旧存档恢复退役后来的历史；独立后端标记/连接文件不变。标记文件不是实际后端数据库迁移验收。旧 IMAP 流程仍由 `test:campus` 验证。详情和失败记录见 [SH05 回执](research/world-goals/SH05-receipt.md)。

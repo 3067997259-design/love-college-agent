@@ -300,3 +300,10 @@ svg[data-drawing='true'] .sketch-motif { animation: sketch-fill 700ms 1600ms var
 .extension-event p { margin: 0.4rem 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .extension-event small { opacity: 0.7; }
 .extension-original { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 22rem; overflow: auto; font: inherit; }
+.extension-record { padding: 14px 0; border-bottom: 1px dashed var(--pencil); overflow-wrap: anywhere; }
+.extension-record h3 { font-size: 16px; white-space: normal; }
+.extension-record dl { margin: 10px 0; }
+.extension-record dl > div { margin: 7px 0; }
+.extension-record dt, .extension-record-category { font-size: 12px; opacity: .75; }
+.extension-record dd { margin: 2px 0 0; white-space: pre-wrap; }
+.extension-record [data-tone="attention"], .extension-record-warning { color: var(--ink); font-weight: 600; }
