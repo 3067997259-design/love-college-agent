@@ -37,10 +37,16 @@ export function apply(ctx) {
   const lcaSources = new Map() // LCA tool name -> the third-party source its results carry (mail, documents, plugins)
   const live = new Map() // root session id -> { handle, cwd }
   const inputGate = createInputGate()
-  const extensionCalls = new Map(), artifactCalls = new Map()
+  const extensionCalls = new Map(), artifactCalls = new Map(), serviceCalls = new Map()
   const extensionBridge = createExtensionBridge(ctx, Service, {
     affectedSessions: () => live.size,
     changed: (states) => send({ t: 'extension-lifecycle', states }),
+    serviceCall: (request) => new Promise(done => {
+      if (serviceCalls.size >= 16) { done({ kind: 'error', error: 'busy' }); return }
+      const id = randomUUID(), timer = setTimeout(() => { serviceCalls.delete(id); done({ kind: 'error', error: 'timeout' }) }, 9000)
+      serviceCalls.set(id, value => { clearTimeout(timer); serviceCalls.delete(id); done(value) })
+      send({ t: 'service-port-call', id, request })
+    }),
     artifactCall: (request) => new Promise(done => {
       if (artifactCalls.size >= 16) { done({ ok: false, error: 'busy' }); return }
       const id = randomUUID(), timer = setTimeout(() => { artifactCalls.delete(id); done({ ok: false, error: 'timeout' }) }, 5000)
@@ -553,6 +559,7 @@ export function apply(ctx) {
         }
         case 'extension-port-reply': extensionCalls.get(message.id)?.(message.value); break
         case 'artifact-port-reply': artifactCalls.get(message.id)?.(message.value); break
+        case 'service-port-reply': serviceCalls.get(message.id)?.(message.value); break
         case 'collaboration': {
           const value = await collaboration.request(message.input)
           send({ t: 'collaboration-reply', ref: message.ref, ...value }); break

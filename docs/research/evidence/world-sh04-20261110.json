@@ -1,0 +1,88 @@
+{
+  "batch": "SH04",
+  "date": "2026-11-10",
+  "implementationCommit": "SELF",
+  "base": "b9d05951c9810f3fe6c77888c2bd2976214ac367",
+  "backendCommit": "19ea311862518506776ef591b4652bb2738f75b0",
+  "evidenceKind": "synthetic-only; source checkout; no real school/model/installation",
+  "independentReview": false,
+  "checks": [
+    {
+      "log": "test-results/world-goals/SH04/typecheck-final.txt",
+      "sha256": "a209825cc54936b003881cdb0df17bd613eec37149150c7788c2b6acdc32238f",
+      "scope": "node/web and campus probe typecheck",
+      "count": null,
+      "exitCode": 0
+    },
+    {
+      "log": "test-results/world-goals/SH04/lint-final.txt",
+      "sha256": "cc5a0b39c7052d24c24888403c48018b4fcccc9d799f81be6c9c30c9e19c85fc",
+      "scope": "repository ESLint",
+      "count": null,
+      "exitCode": 0
+    },
+    {
+      "log": "test-results/world-goals/SH04/unit.txt",
+      "sha256": "4d624035c78ae7d937938589e0cba5cd14e6c6b87795b029e62469cf07f8b5a5",
+      "scope": "repository unit suite before final small refinements",
+      "count": 1244,
+      "exitCode": 0
+    },
+    {
+      "log": "test-results/world-goals/SH04/unit-final.txt",
+      "sha256": "3360814ce4a52f625fd205cc64dab1d296bd28e7b53a5829442c2e760fc5362c",
+      "scope": "final affected TS contracts/ports/lifecycle/transport",
+      "count": 52,
+      "exitCode": 0
+    },
+    {
+      "log": "test-results/world-goals/SH04/python-final.txt",
+      "sha256": "efbca6fe21343e92ca146817ee33c927c27c78489870c4cf9a2e96e41d5a88aa",
+      "scope": "final Python adapter and temporary backend tests",
+      "count": 13,
+      "exitCode": 0
+    },
+    {
+      "log": "test-results/world-goals/SH04/runtime-final.txt",
+      "sha256": "773d9808c02ea183eb17c779c793eb4b3fd8313d2419c5d8f0c969d67d112092",
+      "scope": "actual Cordis/main/Python loopback workflow and crash/missing executable",
+      "count": 9,
+      "exitCode": 0
+    },
+    {
+      "log": "test-results/world-goals/SH04/ports-runtime.txt",
+      "sha256": "a7387a42eaafd716b83e34bb00fc94ba6e98dd09c572ee9ed50c2062ebb545de",
+      "scope": "two existing generic packages in actual Cordis",
+      "count": 14,
+      "exitCode": 0
+    },
+    {
+      "log": "test-results/world-goals/SH04/electron.txt",
+      "sha256": "e8568ec14df7b3207f5d100eadcb1d4f2174be1b46b546c619409fa2c87127c2",
+      "scope": "basic Electron and restart regression",
+      "count": null,
+      "exitCode": 0
+    }
+  ],
+  "compiledPythonFiles": 11,
+  "preservation": {
+    "originalStudentHubHead": "432c81cf17c8ef9ee248b48fd7fede6b1ab6fee2",
+    "sourceFilesMatched": 44,
+    "realDataRead": false
+  },
+  "runtimeRoot": "C:\\Users\\86130\\AppData\\Local\\Temp\\lca-campus-facade-iqBJeF",
+  "portsRoot": "C:\\Users\\86130\\AppData\\Local\\Temp\\lca-extension-ports-runtime-cCBjfZ",
+  "finalPythonOnlyRefinement": "After the runtime run, refresh now explicitly retires old original hashes before republishing. The 13 final Python tests include this new case.",
+  "failureRoots": [
+    "C:\\Users\\86130\\AppData\\Local\\Temp\\lca-campus-facade-w5rs9M",
+    "C:\\Users\\86130\\AppData\\Local\\Temp\\lca-campus-facade-HWRaMp",
+    "C:\\Users\\86130\\AppData\\Local\\Temp\\lca-campus-facade-qGBz7M"
+  ],
+  "exclusions": [
+    "SH05 specialized campus UI and timely attachment receive",
+    "legacy M0-M7 migration",
+    "real services and extraction quality",
+    "installed package and second machine",
+    "automatic adoption, push, merge or release"
+  ]
+}

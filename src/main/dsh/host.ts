@@ -20,7 +20,7 @@ import { CAPABILITY_LEVELS } from '../config/model-capabilities'
 import type { ResolvedModelCapabilities } from '../../shared/model-capabilities'
 import { prepareV2Boot, quarantineV2Instance } from './extension-catalog'
 import { IMPLEMENTED_EXTENSION_CAPABILITIES } from './extension-package'
-import { extensionLifecycleSchema } from '../../shared/extension-contract'
+import { EXTENSION_ERRORS, extensionLifecycleSchema } from '../../shared/extension-contract'
 import type { ExtensionCapability, ExtensionLifecycle } from '../../shared/extension-contract'
 import { extensionPortReplySchema, extensionPortRequestSchema } from '../../shared/extension-ports'
 import type { ExtensionPortReply, ExtensionPortRequest } from '../../shared/extension-ports'
@@ -30,6 +30,10 @@ import { extensionDigest } from '../../../dsh/lca-bridge/v2-files.js'
 import type { ExtensionCallContext } from '../extensions/ports'
 import { artifactPortReplySchema, artifactPortRequestSchema } from '../../shared/artifact-providers'
 import type { ArtifactPortReply, ArtifactPortRequest } from '../../shared/artifact-providers'
+import { extensionServiceReplySchema, extensionServiceRequestSchema } from '../../shared/extension-services'
+import type { ExtensionServiceReply } from '../../shared/extension-services'
+import { readServiceLaunch } from '../extensions/service-config'
+import { startExtensionService } from '../extensions/service-transport'
 
 /**
  * DSH host launcher (spike). Runs the forked DSH runtime as an Electron-Node child with LCA's `lca`
@@ -64,6 +68,9 @@ export interface DshHostOptions {
   onExtensionChanged?(states: ExtensionLifecycle[]): void
   onExtensionCall?(request: ExtensionPortRequest, context: ExtensionCallContext): Promise<ExtensionPortReply>
   onArtifactCall?(request: ArtifactPortRequest, context: ExtensionCallContext): Promise<ArtifactPortReply>
+  /** Main-owned conversation. An adapter cannot select a retired turn for a service proposal. */
+  serviceConversation?(): import('../../shared/extension-contract').ExtensionConversation | null
+  serviceInputs?(bindingId: string): import('../../shared/extension-ports').ExtensionSourceInput[]
   persona: string; suffix?: string; tools: readonly DshTool[]
   onEvent(event: DshEvent): void
   /** Before each model step of her family: may it run (resource ledger)? */
@@ -88,7 +95,13 @@ export function startDshHost(options: DshHostOptions) {
   const { home, cli } = prepareDshProfile({ ...options, managedBundles: { all: boot.packages.map((item) => item.manifest.dsh.package), enabled: boot.bindings.map((item) => item.manifest.dsh.package) } })
   const extensionStates = new Map<string, ExtensionLifecycle>(), extensionGrants = new Map<string, ExtensionRuntimeBinding>()
   const extensionExpiries = new Map<string, () => void>()
-  const withdrawExtensionGrant = (id: string) => { extensionGrants.delete(id); extensionExpiries.get(id)?.(); extensionExpiries.delete(id) }
+  const services = new Map<string, { transport: ReturnType<typeof startExtensionService>; description?: Extract<ExtensionServiceReply, { kind: 'description' }>['description'] }>()
+  const serviceFailures = new Map<string, import('../../shared/extension-contract').ExtensionError>()
+  const serviceState = (state: ExtensionLifecycle): ExtensionLifecycle => {
+    const error = serviceFailures.get(state.instance.instanceId)
+    return error ? { ...state, phase: 'failed', admitsCalls: false, enabledIntent: true, error } : state
+  }
+  const withdrawExtensionGrant = (id: string) => { extensionGrants.delete(id); extensionExpiries.get(id)?.(); extensionExpiries.delete(id); services.get(id)?.transport.stop(); services.delete(id) }
   const quarantine = (binding: ExtensionRuntimeBinding, error: 'timeout' | 'unavailable') => {
     try { quarantineV2Instance(options.dataDir, binding.instance, error) }
     catch { console.error('EXTENSION_QUARANTINE_FAILED') }
@@ -128,7 +141,8 @@ export function startDshHost(options: DshHostOptions) {
     const first = !disconnected
     disconnected = true
     identities.clear()
-    extensionGrants.clear()
+    for (const service of services.values()) service.transport.stop()
+    services.clear(); extensionGrants.clear()
     for (const stop of extensionExpiries.values()) stop()
     extensionExpiries.clear()
     const error = new Error('DSH_HOST_EXITED')
@@ -173,7 +187,7 @@ export function startDshHost(options: DshHostOptions) {
         if (!binding || binding.instance.pluginId !== state.instance.pluginId || binding.instance.generation !== state.instance.generation) continue
         const before = extensionStates.get(state.instance.instanceId)
         if (before && state.revision < before.revision) continue
-        extensionStates.set(state.instance.instanceId, state)
+        extensionStates.set(state.instance.instanceId, serviceState(state))
         if (state.stop !== 'not-requested' || ['inactive', 'failed'].includes(state.phase)) withdrawExtensionGrant(state.instance.instanceId)
       }
       options.onExtensionChanged?.(structuredClone([...extensionStates.values()])); return
@@ -198,6 +212,26 @@ export function startDshHost(options: DshHostOptions) {
         if (!current()) { answer({ ok: false, error: 'stale-generation' }); return }
         const reply = extensionPortReplySchema.safeParse(value); answer(reply.success ? reply.data : { ok: false, error: 'invalid' })
       }, () => answer({ ok: false, error: current() ? 'internal' : 'stale-generation' }))
+      return
+    }
+    if (message.t === 'service-port-call') {
+      const parsed = extensionServiceRequestSchema.safeParse(message.request)
+      const answer = (value: ExtensionServiceReply) => send({ t: 'service-port-reply', id: message.id, value })
+      if (!parsed.success) { answer({ kind: 'error', error: 'invalid' }); return }
+      const input = parsed.data, binding = extensionGrants.get(input.instance.instanceId), service = services.get(input.instance.instanceId)
+      const current = () => !!binding && extensionGrants.get(input.instance.instanceId) === binding
+        && binding.lease.id === input.capabilityLease && binding.lease.bindingId === input.bindingId && extensionDigest(binding.instance) === extensionDigest(input.instance)
+        && binding.lease.expiresAtMs > options.clock.nowMs() && !!extensionStates.get(input.instance.instanceId)?.admitsCalls && !!service?.transport.alive()
+      if (!current()) { answer({ kind: 'error', error: 'lease-revoked' }); return }
+      if (input.requestHash !== extensionDigest({ protocolVersion: 1, pluginId: input.instance.pluginId, bindingId: input.bindingId, method: input.method, conversation: null, payload: input.payload })) { answer({ kind: 'error', error: 'integrity-mismatch' }); return }
+      const declared = input.method === 'service.call' ? binding!.manifest.service?.methods?.find(method => method.name === input.payload.name) : undefined
+      if (!binding!.lease.capabilities.includes(input.method === 'service.describe' ? 'service.describe' : 'service.read')
+        || input.method === 'service.call' && (!declared || declared.effect === 'proposal' && !binding!.manifest.service!.permissions.includes('write'))) { answer({ kind: 'error', error: 'unsupported-capability' }); return }
+      if (input.method === 'service.describe') { answer(service!.description ? { kind: 'description', description: service!.description } : { kind: 'error', error: 'unavailable' }); return }
+      void service!.transport.call(input.payload.name, input.payload.input, input.operationId, options.serviceConversation?.() ?? null, options.serviceInputs?.(input.bindingId) ?? []).then(value => {
+        if (!current()) { answer({ kind: 'error', error: 'stale-generation' }); return }
+        const reply = extensionServiceReplySchema.safeParse(value); answer(reply.success ? reply.data : { kind: 'error', error: 'invalid' })
+      }, error => answer({ kind: 'error', error: error instanceof Error && EXTENSION_ERRORS.includes(error.message as typeof EXTENSION_ERRORS[number]) ? error.message as typeof EXTENSION_ERRORS[number] : 'unavailable' }))
       return
     }
     if (message.t === 'artifact-port-call') {
@@ -312,6 +346,23 @@ export function startDshHost(options: DshHostOptions) {
     for (const initial of boot.bindings) {
       if (initial.manifest.dependencies.some((dependency) => !succeeded.has(dependency.id)) || options.clock.nowMs() >= deadline || closed || disconnected) continue
       try {
+        if (initial.manifest.service?.protocol === 'stdio-v1') {
+          const id = initial.instance.instanceId
+          const transport = startExtensionService({ dataDir: options.dataDir, clock: options.clock, binding: initial,
+            launch: readServiceLaunch(options.dataDir, initial.manifest, initial.config[initial.manifest.service.connectionKey]),
+            fault: error => {
+              const active = extensionGrants.has(id)
+              withdrawExtensionGrant(id)
+              if (!active) return
+              serviceFailures.set(id, error)
+              quarantine(initial, 'unavailable')
+              const state = extensionStates.get(id)
+              if (state) { extensionStates.set(id, { ...state, revision: state.revision + 1, admitsCalls: false, phase: 'failed', error }); options.onExtensionChanged?.(structuredClone([...extensionStates.values()])) }
+              void request({ t: 'extensions', input: { action: 'bridge', input: { action: 'revoke', instance: initial.instance, reason: 'disconnect' } } }, 6000).catch(() => child.kill())
+            } })
+          const service: { transport: typeof transport; description?: Extract<ExtensionServiceReply, { kind: 'description' }>['description'] } = { transport }
+          services.set(id, service); service.description = await transport.open()
+        }
         const prepared = await request({ t: 'extensions', input: { action: 'bridge', input: { action: 'prepare', binding: initial } } }, Math.min(5000, deadline - options.clock.nowMs()))
         const result = extensionRuntimeReplySchema.parse((prepared.value as DshExtensionReply).bridge)
         if (result.error || !result.handshake) throw new Error('EXTENSION_PREPARE_FAILED')
@@ -411,6 +462,13 @@ export function startDshHost(options: DshHostOptions) {
             payload = task
           }
           if (input.requestHash !== extensionDigest({ protocolVersion: 1, pluginId: input.instance.pluginId, bindingId: input.bindingId, method: input.method, conversation: input.conversation, payload })) return reject('integrity-mismatch')
+          const service = services.get(input.instance.instanceId)
+          if (grant.manifest.service?.protocol === 'stdio-v1') {
+            if (!service) return reject('unavailable')
+            const answer = await service.transport.host({ kind: 'artifact', request: input })
+            if (extensionGrants.get(input.instance.instanceId) !== grant || !extensionStates.get(input.instance.instanceId)?.admitsCalls || answer.kind !== 'artifact') return reject('lease-revoked')
+            return { items: [], bridge: { states: [...extensionStates.values()], handshake: null, reply: null, artifactReply: answer.reply, error: null } }
+          }
           const answer = await request({ t: 'extensions', input: { action: 'bridge', input: control } }, 10000)
           if (extensionGrants.get(input.instance.instanceId) !== grant || !extensionStates.get(input.instance.instanceId)?.admitsCalls || grant.lease.expiresAtMs <= options.clock.nowMs()) return reject('lease-revoked')
           const bridge = extensionRuntimeReplySchema.parse((answer.value as DshExtensionReply).bridge)
@@ -439,6 +497,12 @@ export function startDshHost(options: DshHostOptions) {
             payload })
           // Original/choice expiry uses the application Clock in the owning ports service, not this process watchdog clock.
           if (digest !== input.requestHash) return { items: [], bridge: { states: [...extensionStates.values()], handshake: null, reply: null, error: 'permission-denied' } }
+          const service = services.get(input.instance.instanceId)
+          if (grant.manifest.service?.protocol === 'stdio-v1') {
+            const answer = await service?.transport.host({ kind: 'port', request: input })
+            if (extensionGrants.get(input.instance.instanceId) !== grant || !extensionStates.get(input.instance.instanceId)?.admitsCalls || answer?.kind !== 'port') return { items: [], bridge: { states: [...extensionStates.values()], handshake: null, reply: null, error: 'lease-revoked' } }
+            return { items: [], bridge: { states: [...extensionStates.values()], handshake: null, reply: answer.reply, error: null } }
+          }
           const answer = await request({ t: 'extensions', input: { action: 'bridge', input: control } }, 10_000)
           if (extensionGrants.get(grant.instance.instanceId) !== grant || !extensionStates.get(grant.instance.instanceId)?.admitsCalls || grant.lease.expiresAtMs <= options.clock.nowMs()) return { items: [], bridge: { states: [...extensionStates.values()], handshake: null, reply: null, error: 'lease-revoked' } }
           return { items: [], bridge: extensionRuntimeReplySchema.parse((answer.value as DshExtensionReply).bridge) }
@@ -446,7 +510,16 @@ export function startDshHost(options: DshHostOptions) {
       }
       const answer = await request({ t: 'extensions', input }, input.action === 'bridge' ? 10_000 : ['list', 'skills', 'skill-inspect', 'cancel', 'reconcile'].includes(input.action) ? 30_000 : 660_000)
       const value = answer.value as unknown as DshExtensionReply
-      if (value.bridge) value.bridge = extensionRuntimeReplySchema.parse(value.bridge)
+      if (input.action === 'disable' && value.operation?.outcome === 'succeeded') {
+        const binding = boot.bindings.find(binding => binding.manifest.dsh.package === input.target)
+        if (binding && serviceFailures.delete(binding.instance.instanceId)) {
+          const state = extensionStates.get(binding.instance.instanceId)
+          if (state) extensionStates.set(binding.instance.instanceId, { ...state, revision: state.revision + 1, enabledIntent: false,
+            phase: state.stop === 'disposed' ? 'inactive' : 'stopping', admitsCalls: false, error: null })
+          options.onExtensionChanged?.(structuredClone([...extensionStates.values()]))
+        }
+      }
+      if (value.bridge) { value.bridge = extensionRuntimeReplySchema.parse(value.bridge); value.bridge.states = value.bridge.states.map(serviceState) }
       return value
     },
     /** `degraded`: the resumed session still holds third-party content LCA could not retire before a restart. */

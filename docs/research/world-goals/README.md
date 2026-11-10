@@ -27,7 +27,11 @@
 | IM01 | 受控制品、供应者与任务接口完成；尚未启用消费方 | [回执](IM01-receipt.md)、[合同](../../artifact-providers.md) |
 | IM02-I1 | 制品请求 / 结果的独立私有传输封套完成 | [回执](IM02-I1-receipt.md) |
 | IM02 | 受控制品、持久任务 / 预算、双合成供应者与书页验收完成；工程自审通过 | [回执](IM02-receipt.md)、[证据](../evidence/world-im02-20261110.json) |
-| SH01–SH05 | 待执行；下一批 SH01 | 独立 Student Hub facade 与校园闭环 |
+| IM02-R1 | 基础 Electron 的原文/制品接口清单修订完成 | [回执](IM02-R1-receipt.md) |
+| SH00–SH03 | 独立后端 facade、版本化操作、扫描/规划/交付完成，工程自审通过 | 对应 Student Hub checkout 回执与精确提交见 [SH04](SH04-receipt.md) |
+| SH04-I1 / I3 / I4 | 通用服务、完整文本/成功输入和版本回执接口完成 | [I1](SH04-I1-receipt.md)、[I3](SH04-I3-receipt.md)、[I4](SH04-I4-receipt.md)；后端 I2/R1 见 SH04 |
+| SH04 | 独立 Python 服务、DSH 包和读取/决定/规划/制品合成闭环完成，工程自审通过 | [回执](SH04-receipt.md)、[证据](../evidence/world-sh04-20261110.json) |
+| SH05 | 下一批：校园专用界面、历史兼容与组合验收 | 不包含 M0–M7 或真实服务验收 |
 | WB09–WB12、IM03–IM04、AN01–AN04 | 待执行 | 仍需相应产品/美术/具体调用决定 |
 | PK01–PK02、CP 六批、BL01–BL02、QA01 | 待执行 | 顺序 9–12 |
 

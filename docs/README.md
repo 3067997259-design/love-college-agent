@@ -8,6 +8,7 @@
 | 安装、配置模型、完成第一次工作 | [开始使用](getting-started.md) |
 | 原文发给谁、数据保存与恢复 | [隐私与数据](privacy-and-data.md) |
 | 校园助手、MCP 与本地插件 | [插件与校园助手](plugins.md) |
+| 实验校园 v2：独立后端、有限工具、精确选择与本地制品 | [校园 facade 接入](campus-facade.md)、[SH04 回执](research/world-goals/SH04-receipt.md) |
 | 通用扩展桥：生命周期、事件、受限原文、决定与日程 | [扩展桥 v1 合同](extension-bridge.md)、[EX03 回执](research/world-goals/EX03-receipt.md)、[EX04 回执](research/world-goals/EX04-receipt.md)、[EX05 回执](research/world-goals/EX05-receipt.md) |
 | 受控制品、供应者选择与任务（合成验收，生产额度默认 0） | [制品与供应者合同与实现](artifact-providers.md)、[IM01 回执](research/world-goals/IM01-receipt.md)、[IM02 回执](research/world-goals/IM02-receipt.md) |
 | 内置地点包、访问与纪念品实例、旧日志兼容 | [地点内容包](place-packs.md)、[0A 阶段回执](research/world-bubble-0a-receipt-20261110.md)、[0B 事实合同](research/world-bubble-0b-facts-20261110.md)、[0B 阶段回执](research/world-bubble-0b-receipt-20261110.md) |

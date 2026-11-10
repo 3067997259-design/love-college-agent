@@ -1,0 +1,17 @@
+{
+  "config": {
+    "account": "YOUR_REGISTERED_ACCOUNT_SCOPE",
+    "source-ids": "[\"YOUR_SOURCE_ID\"]",
+    "backend-instance": "YOUR_BACKEND_INSTANCE",
+    "dataset-epoch": "YOUR_DATASET_EPOCH"
+  },
+  "service": {
+    "command": "C:/YourPython/python.exe",
+    "args": ["-B", "D:/YourPlugins/campus-assistant/serve.py", "--config", "D:/YourStudentHub/config/application.toml"],
+    "cwd": "D:/YourPlugins/campus-assistant",
+    "files": [
+      {"path": "C:/YourPython/python.exe", "sha256": "0000000000000000000000000000000000000000000000000000000000000000"},
+      {"path": "D:/YourPlugins/campus-assistant/serve.py", "sha256": "0000000000000000000000000000000000000000000000000000000000000000"}
+    ]
+  }
+}

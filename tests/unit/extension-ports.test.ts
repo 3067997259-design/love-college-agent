@@ -161,6 +161,37 @@ describe('private originals and input eligibility', () => {
     expect((await pending).ok).toBe(false)
     expect(f.service.records().some(row => row.type === 'original-input')).toBe(false)
   })
+  it('signs only current successful model ranges; viewing/failure/restart cannot create service proposal evidence', async () => {
+    const f = setup(); await f.publish('originals.offer', f.original)
+    await f.service.readUser(f.service.view('book').originals[0].viewToken!, 'book')
+    expect(f.service.successfulInputs('binding')).toEqual([])
+    f.extract.mockRejectedValueOnce(new Error('synthetic isolated route failure'))
+    await f.service.extract('binding', 'original', f.getConversation(), new AbortController().signal)
+    expect(f.service.successfulInputs('binding')).toEqual([])
+    const result = await f.service.extract('binding', 'original', f.getConversation(), new AbortController().signal)
+    expect(result.ok).toBe(true)
+    if (!result.ok) throw new Error('expected successful extraction')
+    expect(f.service.successfulInputs('binding')).toEqual([result.citation])
+    expect(f.service.successfulInputs('foreign')).toEqual([])
+    expect(JSON.stringify(result.citation)).not.toContain(f.body)
+    const restored = setup(f.root); await restored.publish('originals.offer', f.original)
+    expect(restored.service.successfulInputs('binding')).toEqual([])
+    f.setRoute('follow-main'); expect(f.service.successfulInputs('binding')).toEqual([])
+    await f.service.extract('binding', 'original', f.getConversation(), new AbortController().signal)
+    f.cut(); expect(f.service.successfulInputs('binding')).toEqual([])
+  })
+  it('accepts a complete-codepoint prefix below the UTF-16 maximum and expires its actual range', async () => {
+    const f = setup(); await f.publish('originals.offer', f.original)
+    f.request.mockImplementationOnce(async request => {
+      if (request.method !== 'originals.read') throw new Error('wrong method')
+      const text = f.body.slice(0, 10)
+      return { kind: 'original', chunk: { grantId: request.payload.grant.id, source: f.source, start: 0, end: 10, totalChars: f.body.length, text, sha256: sha(text), truncated: true } }
+    })
+    const result = await f.service.extract('binding', 'original', f.getConversation(), new AbortController().signal)
+    expect(result).toMatchObject({ ok: true, truncated: true, citation: { start: 0, end: 10, sha256: sha(f.body.slice(0, 10)) } })
+    expect(f.service.successfulInputs('binding')).toHaveLength(1)
+    f.clock.advanceBy(19_000); expect(f.service.successfulInputs('binding')).toEqual([])
+  })
   it('rejects tampered chunks, retired handles and a different source hash for a retired version', async () => {
     const f = setup(); await f.publish('originals.offer', f.original)
     const originalRequest = f.request.getMockImplementation()!

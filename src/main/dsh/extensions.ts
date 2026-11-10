@@ -286,6 +286,7 @@ export function createExtensions(options: {
         if (!state) continue
         item.bridge = structuredClone(state); item.revision++
         item.applied = state.phase === 'active' ? 'ready' : state.phase === 'failed' ? 'failed' : ['inactive', 'paused'].includes(state.phase) ? 'disabled' : 'unknown'
+        item.error = state.error ? { code: 'configuration-failed', retryable: false } : null
         if (state.stop === 'restart-required') item.restartReason = 'enablement'
       }
       notify()

@@ -4,7 +4,7 @@ import { z } from 'zod'
 import type { Clock } from '../clock'
 import type { ExtensionError, ExtensionLease, ExtensionLifecycle, ExtensionScope } from '../../shared/extension-contract'
 import { extensionIdSchema } from '../../shared/extension-contract'
-import type { ExtensionDeliveryReceipt, ExtensionEvent, ExtensionFocusLink, ExtensionHostReply, ExtensionHostRequest, ExtensionOriginal, ExtensionOriginalGrant, ExtensionOriginalView, ExtensionPortReply, ExtensionPortRequest, ExtensionPortsView } from '../../shared/extension-ports'
+import type { ExtensionDeliveryReceipt, ExtensionEvent, ExtensionFocusLink, ExtensionHostReply, ExtensionHostRequest, ExtensionOriginal, ExtensionOriginalGrant, ExtensionOriginalView, ExtensionPortReply, ExtensionPortRequest, ExtensionPortsView, ExtensionSourceInput } from '../../shared/extension-ports'
 import { extensionHostReplySchema, extensionOriginalGrantSchema, extensionPortRequestSchema } from '../../shared/extension-ports'
 import { extensionDigest } from '../../../dsh/lca-bridge/v2-files.js'
 import { openExtensionLedger, type ExtensionFact, type ExtensionFactBinding } from './ledger'
@@ -44,6 +44,8 @@ export function createExtensionPorts(options: {
   const sourceOwners = new Map<string, ExtensionFactBinding>()
   const active = new Map<string, ExtensionCallContext>(), tokens = new Map<string, { client: string; kind: 'event' | 'original'; key: string; version: number; generation: number; conversation: Conversation; expires: number }>()
   const reads = new Map<string, { abort: AbortController; binding: ExtensionFactBinding; source: ExtensionOriginal['source']; conversation: Conversation | null }>()
+  // Volatile successful-input authority is never rebuilt from a journal/backup after a restart.
+  const inputs = new Map<string, { binding: ExtensionFactBinding; input: ExtensionSourceInput; model: ExtensionExtractionModel; route: 'follow-main' | 'isolated' }>()
   const batches = new Map<string, { keys: string[]; versions: number[]; binding: ExtensionFactBinding; conversation: Conversation }>()
   let revision = 0, closed = !ledger, flushing = false, timer: (() => void) | undefined
   const apply = (row: ExtensionFact) => {
@@ -68,7 +70,7 @@ export function createExtensionPorts(options: {
     interactions.apply(row)
   }
   const failClosed = () => {
-    closed = true; timer?.(); tokens.clear()
+    closed = true; timer?.(); tokens.clear(); inputs.clear()
     for (const read of reads.values()) read.abort.abort(); reads.clear()
     options.retireSources(); batches.clear()
   }
@@ -221,7 +223,8 @@ export function createExtensionPorts(options: {
       if (!current()) throw new Error('lease-revoked')
       if (reply.kind !== 'original') throw new Error(reply.kind === 'error' ? reply.error : 'invalid')
       const chunk = reply.chunk
-      if (chunk.grantId !== grant.id || !same(chunk.source, entry.original.source) || chunk.start !== 0 || chunk.end !== Math.min(grant.maxChars, entry.original.totalChars)
+      if (chunk.grantId !== grant.id || !same(chunk.source, entry.original.source) || chunk.start !== 0 || chunk.end > Math.min(grant.maxChars, entry.original.totalChars)
+        || entry.original.totalChars > 0 && chunk.end === 0
         || chunk.totalChars !== entry.original.totalChars || chunk.sha256 !== hash(chunk.text) || !chunk.truncated && chunk.sha256 !== entry.original.source.sha256) throw new Error('integrity-mismatch')
       return { grant, chunk, signal, current, release: () => { stop(); abort.abort(); reads.delete(grant.id) } }
     } catch (error) { stop(); abort.abort(); reads.delete(grant.id); throw error }
@@ -234,7 +237,7 @@ export function createExtensionPorts(options: {
       return !closed && !!binding && sourceHashes.get(key(binding, sourceKey(source))) === source.sha256 && !isRetired(binding, [source])
     },
     lifecycle(states: readonly ExtensionLifecycle[]) { for (const [id, auth] of active) if (!states.some(state => same(state.instance, auth.lease.instance) && state.admitsCalls)) { active.delete(id); options.retireSources() } invalidate(); options.changed() },
-    disconnected() { active.clear(); tokens.clear(); options.retireSources(); invalidate(); options.changed() },
+    disconnected() { active.clear(); tokens.clear(); inputs.clear(); options.retireSources(); invalidate(); options.changed() },
     view(client?: string): ExtensionPortsView {
       invalidate()
       return { revision, ...interactions.view(client),
@@ -260,7 +263,7 @@ export function createExtensionPorts(options: {
       try { const result = await read(entry, 'user', null); try { if (!checkToken(value, client, 'original')) return { ok: false, error: 'permission-denied' }; return { ok: true, title: entry.original.title, text: result.chunk.text, truncated: result.chunk.truncated } } finally { result.release() } }
       catch { return { ok: false, error: 'unavailable' } }
     },
-    async extract(bindingId: string, originalId: string, conversation: Conversation, parent: AbortSignal): Promise<{ ok: true; extraction: Extraction; truncated: boolean } | { ok: false; error: ExtensionError }> {
+    async extract(bindingId: string, originalId: string, conversation: Conversation, parent: AbortSignal): Promise<{ ok: true; extraction: Extraction; truncated: boolean; citation: ExtensionSourceInput } | { ok: false; error: ExtensionError }> {
       if (!extensionIdSchema.safeParse(bindingId).success || !extensionIdSchema.safeParse(originalId).success || !same(conversation, options.conversation()) || conversation.turnId === 'idle') return { ok: false, error: 'stale-conversation' }
       const entry = [...originals.values()].find(entry => scoped(entry.binding) && entry.binding.bindingId === bindingId && entry.original.id === originalId)
       if (!entry) return { ok: false, error: 'not-found' }
@@ -274,7 +277,11 @@ export function createExtensionPorts(options: {
         if (options.safeText(JSON.stringify(extraction)) !== JSON.stringify(extraction)) return { ok: false, error: 'invalid' }
         append({ type: 'original-input', binding: entry.binding, source: entry.original.source, grantId: result.grant.id, sourceLeaseId: result.grant.sourceLeaseId!, conversation,
           route: privacy.route, purpose: 'extract', start: result.chunk.start, end: result.chunk.end, sha256: result.chunk.sha256, atMs: clock.nowMs(), memoryEligible: false })
-        return { ok: true, extraction, truncated: result.chunk.truncated }
+        const citation: ExtensionSourceInput = { id: result.grant.id, source: entry.original.source, conversation,
+          start: result.chunk.start, end: result.chunk.end, sha256: result.chunk.sha256, expiresAtMs: result.grant.expiresAtMs }
+        inputs.set(citation.id, { binding: entry.binding, input: citation, model: privacy.model, route: privacy.route })
+        while (inputs.size > 128) inputs.delete(inputs.keys().next().value!)
+        return { ok: true, extraction, truncated: result.chunk.truncated, citation }
       } catch { return { ok: false, error: 'privacy-unavailable' } } finally { result?.release() }
     },
     succeeded(ids: readonly string[]) {
@@ -289,10 +296,21 @@ export function createExtensionPorts(options: {
       interactions.retireConversation()
       const conversation = options.conversation(), scope = options.scope()
       if (scope && !closed) try { append({ type: 'input-retired', scope, sessionId: conversation.sessionId, revision: conversation.revision, atMs: clock.nowMs() }) } catch { /* The unavailable ledger remains preserved. */ }
-      tokens.clear(); for (const read of reads.values()) read.abort.abort(); reads.clear()
+      tokens.clear(); inputs.clear(); for (const read of reads.values()) read.abort.abort(); reads.clear()
       for (const id of batches.keys()) options.cancelDelivery(id); batches.clear()
     },
     stateChanged() { invalidate(); schedule() },
+    successfulInputs(bindingId: string): ExtensionSourceInput[] {
+      const privacy = options.privacy(), conversation = options.conversation()
+      const accepted: ExtensionSourceInput[] = []
+      for (const [id, row] of inputs) {
+        if (row.input.expiresAtMs <= clock.nowMs() || !same(row.input.conversation, conversation) || row.model !== privacy.model || row.route !== privacy.route
+          || !context(row.binding) || isRetired(row.binding, [row.input.source])
+          || ![...originals.values()].some(entry => same(entry.binding, row.binding) && same(entry.original.source, row.input.source) && !entry.retired && entry.original.expiresAtMs > clock.nowMs())) { inputs.delete(id); continue }
+        if (row.binding.bindingId === bindingId) accepted.push(structuredClone(row.input))
+      }
+      return accepted.slice(-32)
+    },
     records: (): readonly ExtensionFact[] => ledger?.records() ?? [],
     close() { service.retireConversation(); closed = true; timer?.(); active.clear() },
   }

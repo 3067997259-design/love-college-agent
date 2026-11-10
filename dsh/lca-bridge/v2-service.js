@@ -15,7 +15,7 @@ const frozen = (value) => {
 }
 
 /** A Cordis service backed by its calling fiber and child effects; no new code loader or execution loop. */
-export function createExtensionBridge(ctx, Service, { call, artifactCall, changed = () => {}, watchdogMs = 5000, affectedSessions = () => 0 }) {
+export function createExtensionBridge(ctx, Service, { call, artifactCall, serviceCall, changed = () => {}, watchdogMs = 5000, affectedSessions = () => 0 }) {
   const registrations = new Map(), entries = new Map()
   const snapshot = () => [...entries.values()].map((entry) => copy(entry.state))
   const notify = (entry) => { entry.state.revision++; changed(snapshot()) }
@@ -133,6 +133,16 @@ export function createExtensionBridge(ctx, Service, { call, artifactCall, change
             entry.fiber = entry.registration.owner.plugin({ name: 'lca-extension-activation', apply(child) {
               child.effect(() => () => cleanup(entry))
               return entry.registration.adapter.activate({ instance: frozen(copy(binding.instance)), bindingId: binding.lease.bindingId, scope: frozen(copy(binding.lease.scope)), config: frozen(copy(binding.config)), signal: entry.abort.signal,
+                services: serviceCall && binding.manifest.service?.protocol === 'stdio-v1' ? { async call(submission) {
+                  assertCurrent(entry)
+                  if (!['service.describe', 'service.call'].includes(submission.method) || !binding.lease.capabilities.includes(submission.method === 'service.describe' ? 'service.describe' : 'service.read')) throw new Error('unsupported-capability')
+                  const envelope = { protocolVersion: 1, instance: copy(binding.instance), bindingId: binding.lease.bindingId, capabilityLease: binding.lease.id,
+                    operationId: submission.operationId, conversation: null, method: submission.method, payload: submission.payload }
+                  envelope.requestHash = extensionDigest({ protocolVersion: 1, pluginId: binding.instance.pluginId, bindingId: envelope.bindingId, method: envelope.method, conversation: null, payload: envelope.payload })
+                  entry.state.resources.calls++; notify(entry)
+                  try { const value = await bounded(serviceCall(envelope), 9500); assertCurrent(entry); return value }
+                  finally { entry.state.resources.calls--; notify(entry) }
+                } } : undefined,
                 artifacts: artifactCall ? { async call(submission) {
                   assertCurrent(entry)
                   const capability = submission.method === 'artifacts.offer' ? 'artifacts.publish' : ['providers.register', 'providers.withdraw'].includes(submission.method) ? 'providers.register' : null

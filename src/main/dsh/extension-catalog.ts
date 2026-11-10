@@ -10,6 +10,7 @@ import type { ExtensionError, ExtensionInstance, ExtensionLifecycle } from '../.
 import { extensionConfigValuesSchema } from '../../shared/extension-runtime'
 import type { DshExtensionPackageProof, ExtensionConfigValues, ExtensionRuntimeBinding } from '../../shared/extension-runtime'
 import { extensionActivationOrder, extensionDependentOrder, extensionPackageError, IMPLEMENTED_EXTENSION_CAPABILITIES, inspectExtensionPackage, validateExtensionConfig } from './extension-package'
+import { prepareServiceConfiguration } from '../extensions/service-config'
 
 const recordSchema = z.strictObject({
   manifest: extensionCodeManifestSchema, root: z.string().min(1).max(1024), artifactFingerprint: extensionHashSchema, adapterFingerprint: extensionHashSchema,
@@ -73,7 +74,7 @@ export function rememberV2Package(dataDir: string, proof: DshExtensionPackagePro
 export function configureV2Package(dataDir: string, instanceId: string, value: unknown) {
   const catalog = readExtensionCatalog(dataDir), entry = catalog.packages.find((item) => item.instanceId === instanceId)
   if (!entry || entry.enabledIntent) throw new Error('inactive')
-  const config = validateExtensionConfig(entry.manifest, value)
+  const config = validateExtensionConfig(entry.manifest, prepareServiceConfiguration(dataDir, entry.manifest, value, entry.config))
   // Never publish a digest of secret configuration as a binding identity. Even a credential-only
   // change may select another account; require fresh publications and never reconcile across it.
   if (extensionDigest(config) !== extensionDigest(entry.config)) entry.bindingId = randomUUID()

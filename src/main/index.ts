@@ -643,7 +643,7 @@ void app.whenReady().then(async () => {
     // DSH: your chat and her own events go to her DSH session. The runtime ships with the app (resources/dsh-runtime,
     // prepared by scripts/prepare-dsh-runtime.mjs).
     // LCA private data never becomes her working material, whatever folder the user picks.
-    const guardedRoots = [...new Set([dataRoot, dataDir])].flatMap((root) => ['connections', 'journals', 'dsh-home', 'continuous-work', 'extensions.json', 'extension-events.jsonl', 'extension-ports', 'extension-candidates', 'skills-imports.json', 'skill-events.jsonl', 'skill-candidates', 'runtime-resources', 'memory', 'continuity.json', 'memory.sqlite', 'campus.sqlite', 'documents.sqlite', 'projections.sqlite', 'settings.json'].map((name) => join(root, name)))
+    const guardedRoots = [...new Set([dataRoot, dataDir])].flatMap((root) => ['connections', 'journals', 'dsh-home', 'continuous-work', 'extensions.json', 'extension-events.jsonl', 'extension-ports', 'extension-services', 'extension-candidates', 'skills-imports.json', 'skill-events.jsonl', 'skill-candidates', 'runtime-resources', 'memory', 'continuity.json', 'memory.sqlite', 'campus.sqlite', 'documents.sqlite', 'projections.sqlite', 'settings.json'].map((name) => join(root, name)))
     const projects = createProjects({ settings: prepared.pluginSettings, desk: join(roomRoot, '书桌'), privateRoots: guardedRoots,
       trusted: (path) => dshExecution?.trusted(path) ?? false, untrust: (path) => { dshExecution?.untrust(path); continuousWork?.untrust(path) }, busy: () => !!dshExecution?.busy() || !!extensions?.busy() || !!skills?.busy(),
       choose: async () => {
@@ -702,6 +702,7 @@ void app.whenReady().then(async () => {
         extensionChanged: (states) => { extensions?.lifecycle(states); extensionPorts?.lifecycle(states); artifactHub?.lifecycle(states) },
         extensionCall: (input, context) => extensionPorts?.publish(input, context) ?? Promise.resolve({ ok: false, error: 'unavailable' }),
         artifactCall: (input, context) => artifactHub?.publish(input, context) ?? Promise.resolve({ ok: false, error: 'unavailable' }),
+        serviceInputs: bindingId => extensionPorts?.successfulInputs(bindingId) ?? [],
         routes: dshRoutes(chat, (scriptedEndpoint ? undefined : providers.get('work')) ?? chat, efforts),
         project: () => worker?.work.projectPath ?? projects.current(), persona,
         // After DSH's first-party guidance: the reminder that keeps her in character outranks the coding-agent style.
@@ -825,6 +826,8 @@ void app.whenReady().then(async () => {
         onExtensionChanged: (states) => { extensions?.lifecycle(states); extensionPorts?.lifecycle(states); artifactHub?.lifecycle(states) },
         onExtensionCall: (input, context) => extensionPorts?.publish(input, context) ?? Promise.resolve({ ok: false, error: 'unavailable' }),
         onArtifactCall: (input, context) => artifactHub?.publish(input, context) ?? Promise.resolve({ ok: false, error: 'unavailable' }),
+        serviceConversation: () => dshExecution?.extensionConversation() ?? null,
+        serviceInputs: bindingId => extensionPorts?.successfulInputs(bindingId) ?? [],
         persona: '', tools: [], onEvent: (event) => { if (event.t === 'host-unavailable') { extensions?.disconnected(); extensionPorts?.disconnected(); artifactHub?.disconnected(); skills?.disconnected() } },
         onCall: async () => { throw new Error('DSH_NO_AGENT') }, onApproval: async () => 'rejected' })
       const restart = async () => { await extensionHost?.close(); return start() }

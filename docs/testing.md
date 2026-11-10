@@ -170,3 +170,5 @@ DSH 运行时与 `resources/lca-bridge` 位于 asar 外；修改桥接时 app.as
 每次发布核对源码 revision、trackedDirty、构建回执、安装器哈希与该包结果。第二机、真实账号和长期日用另行记录。v0.1.10 的历史证据见 [版本记录](releases/0.1.10.md)，不自动代表当前 main 已重新验收。
 
 确定性研究脚本及其局限见 [研究索引](research/README.md)。
+
+SH04 新增 `pnpm test:campus-facade`：显式提供 `LCA_TEST_PYTHON` 和 `LCA_TEST_STUDENT_HUB_ROOT`，在全新临时数据中运行实际 Cordis、主进程、Python facade 与 loopback 模型替身，验证原文/提案/决定/规划/制品及后端失联。`scripts/fixtures/campus-facade-tests.py` 检查两个客户端、合成扫描 worker、私有授权、精确版本与冷恢复；`campus-contracts.py --check` 检查有限目录未漂移。它们不打开所选后端 checkout 的真实数据库、配置或浏览器，不等于真实学校或安装验收，详见[接入说明](campus-facade.md)。

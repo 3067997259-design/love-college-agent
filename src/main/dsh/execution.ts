@@ -153,6 +153,7 @@ export function createDshExecution(options: {
   extensionChanged?: DshHostOptions['onExtensionChanged']
   extensionCall?: DshHostOptions['onExtensionCall']
   artifactCall?: DshHostOptions['onArtifactCall']
+  serviceInputs?: DshHostOptions['serviceInputs']
   changed(reason: AppEvent['reason']): void
   /**
    * Real time for watching the DSH process (killing it when a shutdown stalls). The business clock may be frozen in
@@ -620,6 +621,8 @@ export function createDshExecution(options: {
     onExtensionChanged: options.extensionChanged,
     onExtensionCall: options.extensionCall,
     onArtifactCall: options.artifactCall,
+    serviceConversation: () => ({ sessionId: store.scope.sessionId, revision: continuationPolicy(store.records()).revision, turnId: turn?.lcaTurnId ?? 'idle' }),
+    serviceInputs: options.serviceInputs,
     persona: options.persona(), suffix: options.suffix(), tools: (() => { const schemas = toolSchemas(); toolsSent = JSON.stringify(schemas); return schemas })(),
     onEvent, onCall: call, onApproval: approve, onAdmit: admitStep, onQuestion: question, onState: requestState })
   let opening: Promise<Live> | undefined

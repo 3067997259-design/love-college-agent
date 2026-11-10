@@ -1,4 +1,14 @@
-# 校园助手
+# 校园助手 v2 实验适配包
+
+本目录的 `lca.json` 是 SH04 通用扩展入口，DSH 包名为 `lca-campus-assistant`。它消费独立安装的 Student Hub 应用 facade，不内嵌 Python、学校登录环境或数据库。当前仅在世界泡实验分支完成合成验证。
+
+安装本目录，停用状态下通过插件页导入 `{config, service}` JSON，再显式启用并重启。配置、能力与精确后端版本见 [校园 facade 说明](../../docs/campus-facade.md)。启用只握手，不扫描或导入。`lca_campus_facade_help` 提供有限输入合同；`lca_campus_facade describe` 返回实际能力。原文由主进程按当前隐私路由读取；用户查看、失败提取或旧会话不能授予提案引用权。
+
+扫描、课程范围、附件提取件、计划接受和本地导出先 action.prepare，再由书页精确选择。scan.status 只读原操作，取消只撤销本连接的兴趣；计时结束不自动完成事项。exports.offer / attachments.offer 按本适配器原操作 ID 向主进程交付确切文件，不回传正文或授权令牌。断开后缓存标为历史或不可用，已校验文件保留；未知结果只核对原操作。
+
+下方是旧 v1 安装的兼容说明。v2 不调用旧 Python/SQL/sourceMails 路径；SH05 验证完整校园页、存档及旧入口退役后再更新其可用范围，不自动迁移旧数据。
+
+## 旧 v1 兼容路径
 
 需要 LCA v0.1.10。在插件页安装本目录并启用即可；不再导入 `student-hub/mcp.json` 或安装 `student-hub-candidates`。已装旧版时，新版启用后聊天不再重复提供旧两项工具；可以在插件页关闭旧入口，原有候选和忽略状态保留。
 

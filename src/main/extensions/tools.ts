@@ -16,7 +16,7 @@ export function extensionTools(service: ExtensionPorts, conversation: () => { se
       if (current.turnId !== context.turnId) return { ok: false, raw: { error: 'stale-conversation' }, visible: { error: 'stale-conversation' } }
       const result = await service.extract(value.bindingId, value.originalId, current, context.signal)
       return { ok: result.ok, raw: result.ok ? { sourceRead: true, trust: 'untrusted', truncated: result.truncated } : result,
-        visible: result.ok ? { sourceRead: true, trust: 'untrusted', extraction: result.extraction, truncated: result.truncated } : result }
+        visible: result.ok ? { sourceRead: true, trust: 'untrusted', extraction: result.extraction, truncated: result.truncated, citation: result.citation } : result }
     },
   }]
 }
