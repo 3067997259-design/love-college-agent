@@ -113,7 +113,7 @@ export const extensionOperationReceiptSchema = z.strictObject({
   outcome: z.enum(['pending', 'committed', 'rejected', 'cancelled', 'outcome_unknown']),
   effect: z.enum(['none', 'possible', 'confirmed']), error: z.enum(EXTENSION_ERRORS).nullable(),
   atMs: extensionTimeSchema, externalReceiptId: extensionIdSchema.nullable(),
-  versions: z.array(extensionEntityVersionSchema).max(64).refine((items) => distinct(items.map((item) => item.id))),
+  versions: z.array(extensionEntityVersionSchema).max(128).refine((items) => distinct(items.map((item) => item.id))),
 }).superRefine((receipt, ctx) => {
   if ((receipt.outcome === 'committed' && (receipt.effect !== 'confirmed' || receipt.error !== null))
     || (receipt.outcome === 'outcome_unknown' && (receipt.effect !== 'possible' || receipt.error !== 'outcome-unknown'))

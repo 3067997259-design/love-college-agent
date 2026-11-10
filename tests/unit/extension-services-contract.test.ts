@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { extensionCodeManifestSchema } from '../../src/shared/extension-contract'
+import { extensionCodeManifestSchema, extensionOperationReceiptSchema } from '../../src/shared/extension-contract'
 import { extensionServiceFrameSchema, extensionServiceRequestSchema, boundedServiceValue } from '../../src/shared/extension-services'
 import { extensionDecisionSchema, extensionOriginalSchema, extensionSourceInputSchema } from '../../src/shared/extension-ports'
 
@@ -50,6 +50,8 @@ describe('separate local service contract', () => {
       options: Array.from({ length: 20 }, (_, i) => ({ key: 'option-' + i, label: '😀'.repeat(4000), effect: '显示完整影响' })),
       expectedVersions: Array.from({ length: 128 }, (_, i) => ({ id: 'entity-' + i, version: 1 })), expiresAtMs: 1000 }
     expect(extensionDecisionSchema.safeParse(decision).success).toBe(true)
+    expect(extensionOperationReceiptSchema.safeParse({ operationId: 'operation', requestHash: 'a'.repeat(64), bindingId: 'binding',
+      outcome: 'committed', effect: 'confirmed', error: null, atMs: 1000, externalReceiptId: 'backend-operation', versions: decision.expectedVersions }).success).toBe(true)
     expect(extensionDecisionSchema.safeParse({ ...decision, options: [...decision.options, { key: '21', label: 'x', effect: 'x' }] }).success).toBe(false)
     const input = { id: 'read', source, conversation: { sessionId: 'session', revision: 'revision', turnId: 'turn' }, start: 0, end: 100, sha256: source.sha256, expiresAtMs: 1000 }
     expect(extensionSourceInputSchema.parse(input)).toEqual(input)
