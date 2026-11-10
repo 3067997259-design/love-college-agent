@@ -13,6 +13,7 @@ const run = (command, args) => {
 console.log('Local synthetic evidence:', root)
 run(python, ['-B', join(repo, 'scripts/fixtures/place-pixels-check.py'), repo, inputs])
 run(process.execPath, [join(repo, 'art/tools/place-workflow.mjs'), 'pixels', inputs, 'previews.json', join(root, 'previews')])
+run(process.execPath, [join(repo, 'art/tools/place-workflow.mjs'), 'pixels', inputs, 'preview.json', join(root, 'preview')])
 run(process.execPath, [join(repo, 'art/tools/place-workflow.mjs'), 'pixels', inputs, 'compose.json', join(root, 'composite')])
 await build({ configFile: false, logLevel: 'error', build: { ssr: join(repo, 'scripts/fixtures/place-workflow-probe.ts'), outDir: root,
   emptyOutDir: false, minify: false, rollupOptions: { output: { entryFileNames: 'probe.mjs', paths: { zod: import.meta.resolve('zod') } } } } })

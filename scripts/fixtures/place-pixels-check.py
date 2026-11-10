@@ -63,6 +63,7 @@ def fixtures():
     compose = {"kind": "compose", "layout": layout_ref, "base": ref("day.png"), "edited": ref("edited.png"), "mask": ref("mask.png"), "slotId": "paper", "alignment": {"method": "explicit", "scale": 1, "dx": 0, "dy": 0}}
     put_json("compose.json", compose)
     put_json("previews.json", {"kind": "previews", "layout": layout_ref, "dayparts": {name: ref(name + '.png') for name in ["day", "evening", "night"]}})
+    put_json("preview.json", {"kind": "preview", "layout": layout_ref, "daypart": "day", "image": ref("day.png")})
     return layout, compose
 
 
@@ -121,6 +122,7 @@ class PixelChecks(unittest.TestCase):
         job = json.loads((ROOT / "previews.json").read_text())
         result = self.run_job(job)
         self.assertEqual(len(result["outputs"]), 10)
+        self.assertTrue(result["completeDaypartSet"])
         for item in result["outputs"]:
             self.assertEqual(pixels.sha((ROOT / self._testMethodName / item["path"]).read_bytes()), item["sha256"])
         preview = Image.open(ROOT / self._testMethodName / "day-book.png")
@@ -129,6 +131,21 @@ class PixelChecks(unittest.TestCase):
         job["layout"] = put_json("bad-crop.json", bad)
         with self.assertRaisesRegex(ValueError, "safe anchor"):
             self.run_job(job, "-bad")
+
+    def test_single_daypart_does_not_claim_or_render_missing_dayparts(self):
+        job = json.loads((ROOT / "preview.json").read_text())
+        result = self.run_job(job)
+        self.assertEqual(result["availableDayparts"], ["day"])
+        self.assertFalse(result["completeDaypartSet"])
+        self.assertEqual({row["path"] for row in result["outputs"]}, {"day-book.png", "day-mini.png", "day-history.png", "review-sheet.png"})
+        with Image.open(ROOT / self._testMethodName / "day-book.png") as preview:
+            self.assertEqual(preview.size, (480, 540))
+            self.assertEqual(preview.getpixel((0, 0))[3], 0)
+            self.assertEqual(preview.getpixel((240, 270)), (225, 146, 165, 255))
+        with self.assertRaisesRegex(ValueError, "unknown daypart"):
+            self.run_job({**job, "daypart": "morning"}, "-unknown")
+        with self.assertRaisesRegex(ValueError, "three dayparts"):
+            self.run_job({"kind": "previews", "layout": job["layout"], "dayparts": {"day": job["image"]}}, "-incomplete")
 
     def test_hash_missing_or_mutated_stops_processing(self):
         job = copy.deepcopy(COMPOSE); job["edited"]["sha256"] = "0" * 64

@@ -142,13 +142,20 @@ def compose(root, job, layout, directory):
 
 
 def previews(root, job, layout, directory):
-    images = {key: image_ref(root, job["dayparts"][key]) for key in ("day", "evening", "night")}
+    if job["kind"] == "preview":
+        if job["daypart"] not in ("day", "evening", "night"):
+            raise ValueError("unknown daypart")
+        images = {job["daypart"]: image_ref(root, job["image"])}
+    else:
+        if set(job["dayparts"]) != {"day", "evening", "night"}:
+            raise ValueError("three dayparts required")
+        images = {key: image_ref(root, job["dayparts"][key]) for key in ("day", "evening", "night")}
     if any(image.size != (layout["canvas"]["width"], layout["canvas"]["height"]) for image in images.values()):
         raise ValueError("canvas mismatch")
     if sorted(row["id"] for row in layout["views"]) != ["book", "history", "mini"]:
         raise ValueError("three distinct views required")
     anchors = {row["id"]: row["region"] for row in layout["anchors"]}
-    sheet = Image.new("RGBA", (900, 3 * 230), "#eee6db")
+    sheet = Image.new("RGBA", (900, len(images) * 230), "#eee6db")
     draw = ImageDraw.Draw(sheet)
     outputs = []
     for y, (daypart, image) in enumerate(images.items()):
@@ -168,7 +175,8 @@ def previews(root, job, layout, directory):
             sheet.paste(thumb, (x * 300 + (300 - thumb.width) // 2, y * 230 + 25), thumb)
             draw.text((x * 300 + 10, y * 230 + 6), f"{daypart} / {view['id']}", fill="#332c26")
     outputs.append(save(sheet, directory, "review-sheet.png"))
-    return {"kind": "previews", "reviewState": "needs-human", "outputs": outputs}
+    return {"kind": job["kind"], "availableDayparts": list(images), "completeDaypartSet": len(images) == 3,
+            "reviewState": "needs-human", "outputs": outputs}
 
 
 def run(root, job_path, output):
@@ -186,7 +194,7 @@ def run(root, job_path, output):
     directory.mkdir()  # never overwrites a previous result, including a failed run
     if job["kind"] == "compose":
         report = compose(root, job, layout, directory)
-    elif job["kind"] == "previews":
+    elif job["kind"] in ("preview", "previews"):
         report = previews(root, job, layout, directory)
     else:
         raise ValueError("unknown operation")

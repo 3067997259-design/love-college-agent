@@ -10,6 +10,7 @@ const file = z.strictObject({ path: z.string().min(1).max(240), sha256: z.string
 const job = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('compose'), layout: file, base: file, edited: file, mask: file, slotId: z.string().min(1),
     alignment: z.strictObject({ method: z.literal('explicit'), scale: z.number().finite().min(.9).max(1.1), dx: z.number().finite().min(-64).max(64), dy: z.number().finite().min(-64).max(64) }) }),
+  z.strictObject({ kind: z.literal('preview'), layout: file, daypart: z.enum(['day', 'evening', 'night']), image: file }),
   z.strictObject({ kind: z.literal('previews'), layout: file, dayparts: z.strictObject({ day: file, evening: file, night: file }) }),
 ])
 export async function main(args: string[], repo: string) {
@@ -56,6 +57,7 @@ export async function main(args: string[], repo: string) {
       'human-review BATCH_DIR REQUEST_ID OBSERVATION.json HUMAN_EVIDENCE_REF',
       'check-adoption BATCH_DIR REQUEST_ID DECISION.json POLICY.json', 'record-adoption BATCH_DIR REQUEST_ID DECISION.json POLICY.json D4_EVIDENCE_REF',
       'export BATCH_DIR REQUEST_ID NEW.png', 'pixels INPUT_ROOT JOB.json NEW_OUTPUT_DIR [BATCH_DIR REQUEST_ID]',
+      'Pixel JOB kinds: compose, preview (one existing daypart), previews (all three dayparts)',
     ], externalCalls: false }
   }
   console.log(JSON.stringify(result, null, 2))

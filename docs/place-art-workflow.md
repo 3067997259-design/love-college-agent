@@ -63,7 +63,7 @@ CLI 不替维护者调用外部工具，也无法约束绕过它的手工请求�
 
 账本使用连续编号和 SHA-256 链，截断行或链摘要损坏即停止。独占锁遗留时不自动抢锁；先确认原进程和外部请求状态，保留证据再人工处理。哈希链检测意外损坏，不是防止有文件系统权限的操作者重写全部档案的签名系统。
 
-## 对齐、局部合成与九张预览
+## 对齐、局部合成与窗口预览
 
 像素 job 的文件引用为 `path / sha256 / bytes`，先校验实际字节。CLI 还按 WB09 校验完整布局。受控处理每次写新目录，失败目录和旧输出均不覆盖。
 
@@ -73,9 +73,11 @@ CLI 不替维护者调用外部工具，也无法约束绕过它的手工请求�
 - 保存 aligned、composite、comparison 和 target-review。比较图从左到右为原图、合成图、对齐图与原图的差异热图；局部审图页按遮罩包围框外扩 24 像素，展示原图、对齐后的服务输出、最终合成图，方便检查修改目标和接缝。原输出和对齐输出分别统计遮罩外差异；漂移统计阈值为单通道差 > 8；**最终合成的遮罩外所有 RGBA 字节须完全一致**。`targetDifference` 另记遮罩内 RGBA 差异，像素发生变化不等于语义目标实现，仍需查看实际图片。
 - 透明像素的不可见 RGB 在插值中可能变化，差异报告仍保留这些差异；不能把它们解释为人物结构变化。合成外部字节保持验证不忽略 alpha 或透明 RGB。
 - `previews`：layout 和 day / evening / night 的三个文件。对 book / mini / history 各出一张精确目标尺寸 PNG，并附九宫对照页；使用 contain，按 safeAnchorIds 检查裁切，保留透明留边。
+- `preview`：layout、一个明确的 daypart 和现有 image，先对单张候选输出同样三个窗口尺寸及一行审图页，方便逐次生产后立即复查。报告列出 `availableDayparts` 与 `completeDaypartSet: false`；它不能代替三个时段齐全的 `previews` 验收，不填充或伪造缺少的时段。
 
 ```text
 pixels INPUT_ROOT COMPOSE.json NEW_OUTPUT_DIR [BATCH_DIR REQUEST_ID]
+pixels INPUT_ROOT PREVIEW.json NEW_OUTPUT_DIR
 pixels INPUT_ROOT PREVIEWS.json NEW_OUTPUT_DIR
 ```
 
