@@ -34,7 +34,14 @@ export const extensionCodeManifestSchema = z.strictObject({
   hostApi: z.strictObject({ major: z.literal(1), minimumMinor: z.literal(0) }),
   dsh: z.strictObject({ directory: worldRelativeFileSchema, engine: z.literal('0.2.2-rc.1'), package: z.string().regex(/^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/).max(214) }),
   content: worldContentManifestSchema.shape.content.optional(),
-  service: z.strictObject({ protocol: z.enum(['mcp', 'http']), connectionKey: worldPackIdSchema, permissions: z.array(z.enum(['read', 'write'])).min(1).max(2).refine(distinct) }).optional(),
+  service: z.strictObject({
+    protocol: z.enum(['mcp', 'http', 'stdio-v1']), connectionKey: worldPackIdSchema,
+    permissions: z.array(z.enum(['read', 'write'])).min(1).max(2).refine(distinct),
+    /** Finite reviewed operations. Proposals may not mint a choice, read grant or execute a decision. */
+    methods: z.array(z.strictObject({ name: z.string().regex(/^[a-z][a-z0-9_.-]{0,63}$/), effect: z.enum(['read', 'proposal']) })).min(1).max(64)
+      .refine((items) => distinct(items.map((item) => item.name))).optional(),
+  }).refine((value) => value.protocol === 'stdio-v1' ? !!value.methods && value.permissions.includes('read')
+    && (!value.methods.some((method) => method.effect === 'proposal') || value.permissions.includes('write')) : value.methods === undefined).optional(),
   capabilities: z.strictObject({ required: capabilities, optional: capabilities }),
   dependencies: z.array(z.strictObject({ id: worldPackIdSchema, version: worldVersionSchema })).max(32),
   /** Host-selected providers may claim an exclusive slot; registration is not selection. */

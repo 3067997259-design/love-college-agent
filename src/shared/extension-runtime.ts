@@ -83,6 +83,8 @@ export interface ExtensionActivation {
   call(input: ExtensionPortSubmission): Promise<ExtensionPortReply>
   /** Separate bounded artifact/provider family. Absent until its host implementation is enabled. */
   readonly artifacts?: { call(input: import('./artifact-providers').ArtifactPortSubmission): Promise<import('./artifact-providers').ArtifactPortReply> }
+  /** Named operations on a separately configured local service. No host control/signing API. */
+  readonly services?: { call(input: import('./extension-services').ExtensionServiceSubmission): Promise<import('./extension-services').ExtensionServiceReply> }
 }
 export interface ExtensionAdapter {
   /** Metadata/health only. No scan, model, write, autonomous timer or external registration. */
