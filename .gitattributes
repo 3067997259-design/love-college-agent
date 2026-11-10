@@ -1,3 +1,3 @@
 # These reviewed production inputs are hash-pinned; preserve exact text bytes across checkouts.
-art/prompts/2026-11-10-bookstore/**/*.txt text eol=lf
-art/prompts/2026-11-10-bookstore/**/*.json text eol=lf
+art/prompts/2026-11-10-bookstore/**/*.txt -text
+art/prompts/2026-11-10-bookstore/**/*.json -text
