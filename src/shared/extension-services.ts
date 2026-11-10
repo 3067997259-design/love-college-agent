@@ -3,7 +3,7 @@ import {
   EXTENSION_ERRORS, extensionConversationSchema, extensionEnvelopeShape, extensionHashSchema,
   extensionIdSchema, extensionScopeSchema, extensionTimeSchema,
 } from './extension-contract'
-import { extensionHostReplySchema, extensionHostRequestSchema } from './extension-ports'
+import { extensionHostReplySchema, extensionHostRequestSchema, extensionSourceInputSchema } from './extension-ports'
 import { artifactHostReplySchema, artifactHostRequestSchema } from './artifact-providers'
 
 /** A separate local-service family, never an AppCommand, tool authorization or arbitrary renderer RPC. */
@@ -67,7 +67,7 @@ export const extensionServiceControlSchema = z.discriminatedUnion('kind', [
     config: extensionServiceValueSchema, sessionId: extensionIdSchema }),
   z.strictObject({ kind: z.literal('port'), request: extensionHostRequestSchema }),
   z.strictObject({ kind: z.literal('artifact'), request: artifactHostRequestSchema }),
-  z.strictObject({ kind: z.literal('conversation'), conversation: extensionConversationSchema.nullable() }),
+  z.strictObject({ kind: z.literal('conversation'), conversation: extensionConversationSchema.nullable(), inputs: z.array(extensionSourceInputSchema).max(32).optional() }),
 ])
 export const extensionServiceFrameSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('control'), id: extensionIdSchema, expiresAtMs: extensionTimeSchema,

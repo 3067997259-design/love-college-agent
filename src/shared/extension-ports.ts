@@ -9,7 +9,8 @@ import {
 
 const distinct = <T>(values: T[]) => new Set(values).size === values.length
 const text = z.string().min(1).max(2000)
-const title = text.refine((value) => [...value].every((char) => char.charCodeAt(0) > 31 && char.charCodeAt(0) !== 127))
+const fullText = z.string().min(1).max(32000)
+const title = fullText.refine((value) => [...value].every((char) => char.charCodeAt(0) > 31 && char.charCodeAt(0) !== 127))
 const sourceList = z.array(extensionSourceSchema).max(16).refine((sources) => distinct(sources.map((source) => JSON.stringify([source.bindingId, source.id, source.version]))))
 
 export const extensionEventSchema = z.strictObject({
@@ -31,7 +32,7 @@ export const extensionDeliveryReceiptSchema = z.strictObject({
 export type ExtensionDeliveryReceipt = z.infer<typeof extensionDeliveryReceiptSchema>
 
 export const extensionOriginalSchema = z.strictObject({
-  id: extensionIdSchema, source: extensionSourceSchema, title: extensionLabelSchema,
+  id: extensionIdSchema, source: extensionSourceSchema, title,
   mediaType: z.enum(['text/plain', 'text/markdown']), totalChars: z.number().int().min(0).max(2_000_000),
   expiresAtMs: extensionTimeSchema,
 })
@@ -57,11 +58,20 @@ export const extensionOriginalChunkSchema = z.strictObject({
   && chunk.truncated === (chunk.start > 0 || chunk.end < chunk.totalChars), 'invalid-original-range')
 export type ExtensionOriginalChunk = z.infer<typeof extensionOriginalChunkSchema>
 
+/** Main records this only after successful model input/extraction, never after user viewing.
+ * Offsets are UTF-16. The independent adapter must map them to its own exact read range. */
+export const extensionSourceInputSchema = z.strictObject({
+  id: extensionIdSchema, source: extensionSourceSchema, conversation: extensionConversationSchema,
+  start: z.number().int().min(0).max(2_000_000), end: z.number().int().min(0).max(2_000_000),
+  sha256: extensionHashSchema, expiresAtMs: extensionTimeSchema,
+}).refine(value => value.end >= value.start && value.end - value.start <= 32000)
+export type ExtensionSourceInput = z.infer<typeof extensionSourceInputSchema>
+
 export const extensionDecisionSchema = z.strictObject({
   id: extensionIdSchema, version: extensionVersionSchema, source: extensionSourceSchema,
-  title, summary: text, optionsHash: extensionHashSchema,
-  options: z.array(z.strictObject({ key: extensionIdSchema, label: extensionLabelSchema, effect: text })).min(1).max(8).refine((options) => distinct(options.map((option) => option.key))),
-  expectedVersions: z.array(extensionEntityVersionSchema).min(1).max(32).refine((items) => distinct(items.map((item) => item.id))),
+  title, summary: fullText, optionsHash: extensionHashSchema,
+  options: z.array(z.strictObject({ key: extensionIdSchema, label: z.string().min(1).max(8000), effect: fullText })).min(1).max(20).refine((options) => distinct(options.map((option) => option.key))),
+  expectedVersions: z.array(extensionEntityVersionSchema).min(1).max(128).refine((items) => distinct(items.map((item) => item.id))),
   expiresAtMs: extensionTimeSchema,
 })
 export type ExtensionDecision = z.infer<typeof extensionDecisionSchema>
@@ -92,7 +102,7 @@ const scheduleTime = z.discriminatedUnion('kind', [
 export const extensionScheduleItemSchema = z.strictObject({
   id: extensionIdSchema, version: extensionVersionSchema, source: extensionSourceSchema, title,
   kind: z.enum(['deadline', 'event', 'block']), state: z.enum(['proposed', 'confirmed', 'completed', 'cancelled', 'superseded']),
-  time: scheduleTime, location: extensionLabelSchema.nullable(),
+  time: scheduleTime, location: z.string().min(1).max(8000).nullable(),
   /** Pending changes never overwrite the accepted version; both can be displayed separately. */
   replaces: extensionEntityVersionSchema.nullable(), planId: extensionIdSchema.nullable(), blockId: extensionIdSchema.nullable(),
 }).refine((item) => (item.kind !== 'block' || (item.planId !== null && item.blockId !== null && item.time.kind === 'interval'))

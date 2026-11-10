@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { extensionCodeManifestSchema } from '../../src/shared/extension-contract'
 import { extensionServiceFrameSchema, extensionServiceRequestSchema, boundedServiceValue } from '../../src/shared/extension-services'
+import { extensionDecisionSchema, extensionOriginalSchema, extensionSourceInputSchema } from '../../src/shared/extension-ports'
 
 const envelope = { protocolVersion: 1, instance: { pluginId: 'example', instanceId: 'instance', generation: 1 },
   bindingId: 'binding', capabilityLease: 'lease', operationId: 'operation', requestHash: 'a'.repeat(64), conversation: null }
@@ -40,5 +41,21 @@ describe('separate local service contract', () => {
     for (const value of [undefined, Number.NaN, 1.5, Number.MAX_SAFE_INTEGER + 1, '\uD800', '\uDC00', deep, cycle,
       new Map(), { text: 'x'.repeat(131073) }, { a: '学'.repeat(100000), b: '学'.repeat(100000) },
       Array.from({ length: 2001 }, () => null), JSON.parse('{"__proto__":{}}')]) expect(boundedServiceValue(value)).toBe(false)
+  })
+  it('preserves backend-sized titles and options, while successful-input evidence stays a separate signed control field', () => {
+    const source = { bindingId: 'binding', id: 'source', version: 1, sha256: 'a'.repeat(64) }
+    const original = { id: 'original', source, title: '😀'.repeat(16000), mediaType: 'text/plain', totalChars: 100, expiresAtMs: 1000 }
+    expect(extensionOriginalSchema.parse(original).title).toBe(original.title)
+    const decision = { id: 'decision', version: 1, source, title: original.title, summary: original.title, optionsHash: 'b'.repeat(64),
+      options: Array.from({ length: 20 }, (_, i) => ({ key: 'option-' + i, label: '😀'.repeat(4000), effect: '显示完整影响' })),
+      expectedVersions: Array.from({ length: 128 }, (_, i) => ({ id: 'entity-' + i, version: 1 })), expiresAtMs: 1000 }
+    expect(extensionDecisionSchema.safeParse(decision).success).toBe(true)
+    expect(extensionDecisionSchema.safeParse({ ...decision, options: [...decision.options, { key: '21', label: 'x', effect: 'x' }] }).success).toBe(false)
+    const input = { id: 'read', source, conversation: { sessionId: 'session', revision: 'revision', turnId: 'turn' }, start: 0, end: 100, sha256: source.sha256, expiresAtMs: 1000 }
+    expect(extensionSourceInputSchema.parse(input)).toEqual(input)
+    expect(extensionSourceInputSchema.safeParse({ ...input, text: 'original' }).success).toBe(false)
+    expect(extensionServiceRequestSchema.safeParse({ ...envelope, method: 'service.call', payload: { name: 'propose', input: {} }, inputs: [input] }).success).toBe(false)
+    expect(extensionServiceFrameSchema.safeParse({ kind: 'control', id: 'frame', expiresAtMs: 1000, mac: 'a'.repeat(64),
+      control: { kind: 'conversation', conversation: input.conversation, inputs: [input] } }).success).toBe(true)
   })
 })

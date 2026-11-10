@@ -183,9 +183,9 @@ describe('host choice and schedule contracts', () => {
     expect(extensionScheduleSnapshotSchema.safeParse({ ...snapshot, tombstones: [{ id: item.id, version: 8 }] }).success).toBe(false)
   })
   it('preserves full titles on main-bound focus links without making plan inputs an authorization path', () => {
-    const link = { bindingId: 'binding', itemId: 'item', version: 3, planId: 'plan', blockId: 'block', title: '题'.repeat(2000) }
+    const link = { bindingId: 'binding', itemId: 'item', version: 3, planId: 'plan', blockId: 'block', title: '😀'.repeat(16000) }
     expect(extensionFocusLinkSchema.parse(link)).toEqual(link)
-    expect(extensionFocusLinkSchema.safeParse({ ...link, title: '题'.repeat(2001) }).success).toBe(false)
+    expect(extensionFocusLinkSchema.safeParse({ ...link, title: '题'.repeat(32001) }).success).toBe(false)
     expect(extensionFocusLinkSchema.safeParse({ ...link, title: 'title\nsecond line' }).success).toBe(false)
     expect(extensionFocusLinkSchema.safeParse({ ...link, onPomodoroEnd: 'complete' }).success).toBe(false)
     expectTypeOf<PomodoroPlanView['external']>().toEqualTypeOf<ExtensionFocusLink | undefined>()
