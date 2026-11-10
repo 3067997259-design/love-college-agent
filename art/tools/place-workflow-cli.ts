@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { z } from 'zod'
-import { placeSceneLayoutSchema } from '../../src/shared/world-scenes'
+import { productionLayoutSchema } from './place-blueprint'
 import { batchStatus, beginRequest, canonical, checkAdoption, digest, exportCandidate, finishRequest, initializeBatch, productionManifestSchema, recordAdoption, recordDerived, recordHumanReview, safePath, type ProviderResult } from './place-workflow-core'
 
 const readJson = (path: string) => JSON.parse(readFileSync(path, 'utf8')) as unknown
@@ -38,7 +38,7 @@ export async function main(args: string[], repo: string) {
       const root = resolve(required(0)), specification = job.parse(readJson(safePath(root, required(1))))
       const layoutBytes = readFileSync(safePath(root, specification.layout.path))
       if (digest(layoutBytes) !== specification.layout.sha256 || layoutBytes.length !== specification.layout.bytes) throw new Error('Layout hash mismatch')
-      placeSceneLayoutSchema.parse(JSON.parse(layoutBytes.toString('utf8')))
+      productionLayoutSchema.parse(JSON.parse(layoutBytes.toString('utf8')))
       const python = process.env.LCA_ART_PYTHON
       if (!python) throw new Error('Set LCA_ART_PYTHON to a Python with Pillow and NumPy')
       const child = spawnSync(python, ['-B', join(repo, 'art/tools/place_pixels.py'), root, required(1), resolve(required(2))], { stdio: 'inherit', windowsHide: true, timeout: 60000 })

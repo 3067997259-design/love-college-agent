@@ -3,7 +3,8 @@ import { createHash, randomUUID } from 'node:crypto'
 import { closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { z } from 'zod'
-import { assessSceneObservation, placeSceneLayoutSchema, sceneAdoptionSchema, sceneBriefSchema, sceneObservationSchema, sceneReviewPolicySchema } from '../../src/shared/world-scenes'
+import { assessSceneObservation, sceneAdoptionSchema, sceneBriefSchema, sceneObservationSchema, sceneReviewPolicySchema } from '../../src/shared/world-scenes'
+import { productionLayoutSchema } from './place-blueprint'
 
 const id = z.string().regex(/^[a-z0-9][a-z0-9-]{0,79}$/)
 const hash = z.string().regex(/^[a-f0-9]{64}$/)
@@ -15,17 +16,21 @@ const input = z.strictObject({ role: z.enum(['identity', 'edit-target', 'mask', 
   z.strictObject({ kind: z.literal('file'), file }), z.strictObject({ kind: z.literal('result'), requestId: id }),
 ]) })
 const request = z.strictObject({ id, kind: z.enum(['image', 'observation']), provider: id, requestedModel: label.nullable(),
-  prompt: file, brief: file, reviewPolicy: sceneReviewPolicySchema, inputs: z.array(input).max(8), reserveMicros: money,
+  prompt: file, brief: file, reviewPolicy: sceneReviewPolicySchema, inputs: z.array(input).max(8), reserveMicros: money.nullable(),
   parameters: z.strictObject({ width: z.number().int().min(1).max(8192), height: z.number().int().min(1).max(8192),
     format: z.enum(['png', 'json']), quality: z.enum(['default', 'low', 'medium', 'high']), transparent: z.boolean() }) })
 export const productionManifestSchema = z.strictObject({ version: z.literal(1), id, mode: z.enum(['fixture', 'production']),
-  layout: file, currency: z.literal('USD'), maxCalls: z.number().int().min(0).max(64), maxCostMicros: money,
+  layout: file, currency: z.enum(['USD', 'tool-quota']), maxCalls: z.number().int().min(0).max(64), maxCostMicros: money.nullable(),
   failureCounts: z.literal(true), unknownCounts: z.literal(true), stopOnFailure: z.literal(true), retry: z.literal('never'),
   requests: z.array(request).min(1).max(64) }).superRefine((value, ctx) => {
   const seen = new Map<string, string>()
+  if ((value.currency === 'USD') !== (value.maxCostMicros !== null)) ctx.addIssue({ code: 'custom', message: 'budget-unit-mismatch' })
   for (const row of value.requests) {
     if (seen.has(row.id) || row.inputs.some(ref => ref.source.kind === 'result' && seen.get(ref.source.requestId) !== 'image')) ctx.addIssue({ code: 'custom', message: 'duplicate-or-forward-request' })
-    if ((row.kind === 'image') !== (row.parameters.format === 'png') || (value.mode === 'production' && row.reserveMicros === 0)) ctx.addIssue({ code: 'custom', message: 'format-or-reservation' })
+    if ((row.kind === 'image') !== (row.parameters.format === 'png')
+      || (value.currency === 'USD' && (row.reserveMicros === null || (value.mode === 'production' && row.reserveMicros === 0)))
+      || (value.currency === 'tool-quota' && (row.reserveMicros !== null || row.provider !== 'builtin-image-gen' || row.requestedModel !== null || row.kind !== 'image' || row.parameters.quality !== 'default')))
+      ctx.addIssue({ code: 'custom', message: 'format-or-reservation' })
     if (row.kind === 'observation' && row.inputs.filter(ref => ref.role === 'edit-target').length !== 1) ctx.addIssue({ code: 'custom', message: 'observation-target-required' })
     seen.set(row.id, row.kind)
   }
@@ -131,7 +136,7 @@ function locked<T>(root: string, action: () => T): T {
   finally { closeSync(fd); unlinkSync(path) }
 }
 function verifyScene(root: string, manifest: ProductionManifest, row: ProductionManifest['requests'][number]) {
-  const layout = placeSceneLayoutSchema.parse(json(blob(root, manifest.layout)))
+  const layout = productionLayoutSchema.parse(json(blob(root, manifest.layout)))
   const brief = sceneBriefSchema.parse(json(blob(root, row.brief)))
   if (brief.kind !== 'place-board' || brief.layoutHash !== manifest.layout.sha256 || canonical(brief.location) !== canonical(layout.location)
     || !layout.backgrounds.some(bg => bg.id === brief.backgroundId && bg.daypart === brief.daypart)
@@ -160,15 +165,17 @@ export function initializeBatch(parent: string, inputRoot: string, value: unknow
 }
 export function batchStatus(root: string) {
   const { manifest, manifestHash, approval } = load(root), rows = journal(root), events = rows.map(row => row.data)
-  let committedMicros = 0, calls = 0
+  let reserved = 0, calls = 0, unexpectedCharge = false
   const requests = manifest.requests.map(spec => {
     const issue = events.find(row => row.kind === 'issued' && row.requestId === spec.id)
     const result = events.find(row => row.kind === 'result' && row.requestId === spec.id)
-    if (issue) { calls++; committedMicros += Math.max(spec.reserveMicros, result?.kind === 'result' ? result.result.receipt?.usage.costMicros ?? 0 : 0) }
+    const reported = result?.kind === 'result' ? result.result.receipt?.usage.costMicros ?? null : null
+    if (issue) { calls++; reserved += Math.max(spec.reserveMicros ?? 0, reported ?? 0) }
+    if (manifest.currency === 'tool-quota' && reported !== null && reported > 0) unexpectedCharge = true
     return { id: spec.id, state: result?.kind === 'result' ? result.result.state : issue ? 'issued-unresolved' : 'unissued' }
   })
-  return { manifestHash, authorized: !!approval, calls, committedMicros, maxCalls: manifest.maxCalls, maxCostMicros: manifest.maxCostMicros,
-    halted: requests.some(row => ['issued-unresolved', 'failed', 'unknown'].includes(row.state)) || committedMicros > manifest.maxCostMicros, requests }
+  return { manifestHash, authorized: !!approval, calls, currency: manifest.currency, committedMicros: manifest.currency === 'USD' ? reserved : null, maxCalls: manifest.maxCalls, maxCostMicros: manifest.maxCostMicros,
+    halted: requests.some(row => ['issued-unresolved', 'failed', 'unknown'].includes(row.state)) || (manifest.maxCostMicros !== null && reserved > manifest.maxCostMicros) || unexpectedCharge, requests }
 }
 export function beginRequest(root: string, requestId: string) {
   return locked(root, () => {
@@ -176,7 +183,7 @@ export function beginRequest(root: string, requestId: string) {
     if (!approval) fail('NO_APPROVAL')
     if (!spec || status.requests.find(row => row.id === requestId)?.state !== 'unissued') fail('REPLAY')
     if (status.halted) fail('HALTED')
-    if (status.calls >= manifest.maxCalls || status.committedMicros + spec!.reserveMicros > manifest.maxCostMicros) fail('BUDGET')
+    if (status.calls >= manifest.maxCalls || (manifest.currency === 'USD' && status.committedMicros! + spec!.reserveMicros! > manifest.maxCostMicros!)) fail('BUDGET')
     // Re-read every frozen byte before issuing; mutation of the archive closes the gate.
     for (const ref of files(manifest)) blob(root, ref)
     verifyScene(root, manifest, spec!)

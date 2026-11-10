@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { batchStatus, beginRequest, canonical, checkAdoption, digest, finishRequest, initializeBatch, productionManifestSchema, recordHumanReview, runSingle, safePath, type ProductionManifest } from '../../art/tools/place-workflow-core'
 import type { SceneObservation } from '../../src/shared/world-scenes'
+import { placeBlueprintSchema } from '../../art/tools/place-blueprint'
 
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLttAAAAABJRU5ErkJggg==', 'base64')
 const receipt = { reportedModel: null, providerRequestId: null, usage: { inputTokens: null, outputTokens: null, costMicros: null }, evidenceRef: 'local-stub-only' }
@@ -126,5 +127,29 @@ describe('maintainer place production ledger', () => {
       else { await attempt; expect(batchStatus(batch.root).requests[0].state).toBe('succeeded') }
       expect(() => recordHumanReview(batch.root, 'one', human(digest(png)), 'never')).toThrow('NO_CANDIDATE')
     }
+  })
+  it('accepts asset-free blueprints with the same crop protection and never reports unavailable tool cost as zero', async () => {
+    const original = fixture(), layout = JSON.parse(readFileSync(join(original.input, 'layout.json'), 'utf8'))
+    layout.stage = 'blueprint'
+    for (const background of layout.backgrounds) delete background.asset
+    expect(placeBlueprintSchema.parse(layout).backgrounds[0]).not.toHaveProperty('asset')
+    const bad = structuredClone(layout); bad.views[0].crop.width = .5
+    expect(placeBlueprintSchema.safeParse(bad).success).toBe(false)
+    const bytes = Buffer.from(canonical(layout)); writeFileSync(join(original.input, 'blueprint.json'), bytes)
+    const manifest = structuredClone(original.manifest); manifest.id = 'quota'; manifest.currency = 'tool-quota'; manifest.maxCostMicros = null; manifest.maxCalls = 1
+    manifest.layout = { ...manifest.layout, path: 'blueprint.json', bytes: bytes.length, sha256: digest(bytes) }
+    const brief = JSON.parse(readFileSync(join(original.input, 'brief.json'), 'utf8')); brief.layoutHash = digest(bytes)
+    const briefBytes = Buffer.from(canonical(brief)); writeFileSync(join(original.input, 'quota-brief.json'), briefBytes)
+    manifest.requests = manifest.requests.map(row => ({ ...row, provider: 'builtin-image-gen', requestedModel: null, reserveMicros: null,
+      brief: { ...row.brief, path: 'quota-brief.json', bytes: briefBytes.length, sha256: digest(briefBytes) } }))
+    const batch = initializeBatch(join(original.root, '..'), original.input, manifest,
+      { manifestHash: digest(canonical(manifest)), reference: 'quota-fixture', reviewerAlias: 'fixture', atMs: 1 })
+    await runSingle(batch.root, 'one', success)
+    expect(batchStatus(batch.root)).toMatchObject({ calls: 1, currency: 'tool-quota', committedMicros: null, maxCostMicros: null })
+    await expect(runSingle(batch.root, 'two', success)).rejects.toThrow('BUDGET')
+    const unsafe = structuredClone(manifest); unsafe.requests[0].provider = 'paid-api'
+    expect(productionManifestSchema.safeParse(unsafe).success).toBe(false)
+    unsafe.requests[0].provider = 'builtin-image-gen'; unsafe.maxCostMicros = 0
+    expect(productionManifestSchema.safeParse(unsafe).success).toBe(false)
   })
 })
