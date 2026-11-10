@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "state": "approved-manual-recovery",
+  "previousMaxCalls": 15,
+  "approvedMaxCalls": 16,
+  "actualCallsBeforeRecovery": 3,
+  "addedCalls": 1,
+  "requestId": "face-guided-day-recovery1",
+  "userDecision": "不行吗？可能刚才卡了，再试一次。允许提高上限到16次",
+  "preserveOriginal14Requests": true,
+  "sourceAndPromptUnchanged": true,
+  "manifestHash": "269f5420ddbe008118a783b893149cf0a35adbcac681c3f8deeef9e1798d73c2",
+  "failureCounts": true,
+  "unknownCounts": true,
+  "automaticRetry": false
+}

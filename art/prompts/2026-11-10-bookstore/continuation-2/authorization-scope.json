@@ -1,0 +1,30 @@
+{
+  "state": "authorized-continuation",
+  "approvedMaxCalls": 16,
+  "priorActualCalls": 4,
+  "additionalMaxCalls": 12,
+  "requests": [
+    "board-evening",
+    "board-night",
+    "detail-window-day",
+    "detail-gap-day",
+    "detail-window-evening",
+    "detail-bookmark-evening",
+    "detail-gap-evening",
+    "detail-window-night",
+    "detail-bookmark-night",
+    "detail-gap-night",
+    "souvenir-bookmark",
+    "souvenir-book"
+  ],
+  "userReview": "这张图我也看了，好消息是图里没有出现任何物理结构错误，坏消息是桃子还是一个样子。这个问题记下来吧，先不阻碍后面的测试了。",
+  "knownIssue": "Face identity correction not achieved; retained as an explicit failed semantic check, not an adoption pass.",
+  "knownIssueDoesNotBlockWorkflowTesting": true,
+  "canonicalDayBase": "art/retouch/2026-11-10-bookstore-wb11/raw/board-day.png",
+  "completedBookmarkVariantRetained": true,
+  "faceProbeOutputPreservedSeparately": true,
+  "sourceScope": "Previously approved v2, batch outputs and fitted masks only. Existing prompts remain byte-identical.",
+  "technicalFailureOrUnknownStops": true,
+  "automaticRetry": false,
+  "adopted": false
+}

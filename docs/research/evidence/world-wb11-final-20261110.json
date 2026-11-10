@@ -1,0 +1,1944 @@
+{
+  "version": 1,
+  "batch": "WB11",
+  "state": "workflow-candidates-complete-with-known-issues",
+  "originalCandidates": 14,
+  "approvedMaxCalls": 16,
+  "actualCalls": 16,
+  "successfulImageCalls": 15,
+  "unknownCalls": 1,
+  "unresolvedCalls": 0,
+  "remainingCalls": 0,
+  "dollarCost": null,
+  "reportedModel": null,
+  "adopted": false,
+  "runtimeWrites": 0,
+  "independentReviewer": false,
+  "previewVisualReview": {"observer":"execution-model","views":9,"daypartsDistinct":true,"visibleSafeAnchorsRetained":true,"bookViewContainLeavesWhitespace":true,"runtimeWindowTest":false},
+  "userKnownIssueDecision": "这张图我也看了，好消息是图里没有出现任何物理结构错误，坏消息是桃子还是一个样子。这个问题记下来吧，先不阻碍后面的测试了。",
+  "knownIssues": [
+    "Face identity correction not achieved; initial self-review missed it.",
+    "Rigid pose deferred for workflow tests.",
+    "Fixed window mask partly recolors the first/last spines.",
+    "Evening bookmark target change is weak; pixel difference alone is not semantic success.",
+    "Transparent icon edges retain minor matte/fringe. Both provider canvases 1254 square, normalized separately to 1024."
+  ],
+  "approvalTimePrecision": "Continuation approval atMs was transcribed to the minute; not a claimed exact issue timestamp.",
+  "ledgers": [
+    {
+      "batch": "bookstore-boards-20261110",
+      "manifestHash": "9a042b7b3f290ff8567110940641af0eaa63770fec606b56410f175bf1f70595",
+      "authorized": true,
+      "calls": 1,
+      "currency": "tool-quota",
+      "committedMicros": null,
+      "maxCalls": 12,
+      "maxCostMicros": null,
+      "halted": true,
+      "requests": [
+        {
+          "id": "board-day",
+          "state": "succeeded"
+        },
+        {
+          "id": "board-evening",
+          "state": "unissued"
+        },
+        {
+          "id": "board-night",
+          "state": "unissued"
+        },
+        {
+          "id": "detail-window-day",
+          "state": "unissued"
+        },
+        {
+          "id": "detail-bookmark-day",
+          "state": "unissued"
+        },
+        {
+          "id": "detail-gap-day",
+          "state": "unissued"
+        },
+        {
+          "id": "detail-window-evening",
+          "state": "unissued"
+        },
+        {
+          "id": "detail-bookmark-evening",
+          "state": "unissued"
+        },
+        {
+          "id": "detail-gap-evening",
+          "state": "unissued"
+        },
+        {
+          "id": "detail-window-night",
+          "state": "unissued"
+        },
+        {
+          "id": "detail-bookmark-night",
+          "state": "unissued"
+        },
+        {
+          "id": "detail-gap-night",
+          "state": "unissued"
+        }
+      ],
+      "manifest": {
+        "path": "art/retouch/2026-11-10-bookstore-wb11/bookstore-boards-20261110/manifest.json",
+        "sha256": "9a042b7b3f290ff8567110940641af0eaa63770fec606b56410f175bf1f70595",
+        "bytes": 21432
+      },
+      "approval": {
+        "path": "art/retouch/2026-11-10-bookstore-wb11/bookstore-boards-20261110/approval.json",
+        "sha256": "9c773b26a4f25d6141c36f2dec4e5d630e81d93ca247d8e174eb6fe390f8fca1",
+        "bytes": 235
+      },
+      "journal": {
+        "path": "art/retouch/2026-11-10-bookstore-wb11/bookstore-boards-20261110/journal.jsonl",
+        "sha256": "d1a30cd7b67ce22281b5a84cf55389f7f5c7f2820ee6205f9e0c0f804a4a1317",
+        "bytes": 1405
+      }
+    },
+    {
+      "batch": "bookstore-items-20261110",
+      "manifestHash": "26100aef0add561a067fba6013b802bda42c7fe7443864f2a3c5d4bc9e85ccee",
+      "authorized": true,
+      "calls": 0,
+      "currency": "tool-quota",
+      "committedMicros": null,
+      "maxCalls": 2,
+      "maxCostMicros": null,
+      "halted": true,
+      "requests": [
+        {
+          "id": "souvenir-bookmark",
+          "state": "unissued"
+        },
+        {
+          "id": "souvenir-book",
+          "state": "unissued"
+        }
+      ],
+      "manifest": {
+        "path": "art/retouch/2026-11-10-bookstore-wb11/bookstore-items-20261110/manifest.json",
+        "sha256": "26100aef0add561a067fba6013b802bda42c7fe7443864f2a3c5d4bc9e85ccee",
+        "bytes": 4018
+      },
+      "approval": {
+        "path": "art/retouch/2026-11-10-bookstore-wb11/bookstore-items-20261110/approval.json",
+        "sha256": "db80890c41c55daf856f5d9360aece3583168391373491384659bbcd69aa476c",
+        "bytes": 235
+      },
+      "journal": {
+        "path": "art/retouch/2026-11-10-bookstore-wb11/bookstore-items-20261110/journal.jsonl",
+        "sha256": "abbaf1d814bb75949a1b9654b1d79c9f68a9790c5f22710eec3c9b123df040ff",
+        "bytes": 309
+      }
+    },
+    {
+      "batch": "bookstore-bookmark-workflow",
+      "manifestHash": "0e1a132426a00cc0ef44ef8a728b257a010e2b1707dc26f5f86ee090428a8c85",
+      "authorized": true,
+      "calls": 1,
+      "currency": "tool-quota",
+      "committedMicros": null,
+      "maxCalls": 1,
+      "maxCostMicros": null,
+      "halted": false,
+      "requests": [
+        {
+          "id": "detail-bookmark-day",
+          "state": "succeeded"
+        }
+      ],
+      "manifest": {
+        "path": "art/retouch/2026-11-10-bookstore-wb11/bookstore-bookmark-workflow/manifest.json",
+        "sha256": "0e1a132426a00cc0ef44ef8a728b257a010e2b1707dc26f5f86ee090428a8c85",
+        "bytes": 2751
+      },
+      "approval": {
+        "path": "art/retouch/2026-11-10-bookstore-wb11/bookstore-bookmark-workflow/approval.json",
+        "sha256": "bb5174f388d7f1c3aa8c701666bd70357a8d1f7995a62a8ea60e0e6fb9602872",
+        "bytes": 370
+      },
+      "journal": {
+        "path": "art/retouch/2026-11-10-bookstore-wb11/bookstore-bookmark-workflow/journal.jsonl",
+        "sha256": "6d8fd379a37dd69d2a9d6894234fe79866cfa8e61489d5dc97b7767a57508b67",
+        "bytes": 1722
+      }
+    },
+    {
+      "batch": "bookstore-face-guided-probe",
+      "manifestHash": "550d813d99a1737ed4548ba45509ad14477043f3ca53ad9033da242f966b9d90",
+      "authorized": true,
+      "calls": 1,
+      "currency": "tool-quota",
+      "committedMicros": null,
+      "maxCalls": 1,
+      "maxCostMicros": null,
+      "halted": true,
+      "requests": [
+        {
+          "id": "face-guided-day",
+          "state": "unknown"
+        }
+      ],
+      "manifest": {
+        "path": "art/retouch/2026-11-10-bookstore-wb11/bookstore-face-guided-probe/manifest.json",
+        "sha256": "550d813d99a1737ed4548ba45509ad14477043f3ca53ad9033da242f966b9d90",
+        "bytes": 3268
+      },
+      "approval": {
+        "path": "art/retouch/2026-11-10-bookstore-wb11/bookstore-face-guided-probe/approval.json",
+        "sha256": "fee7ad5ea07edad9716122d08a5e45970c9e302238e97b8d352c9c3b620155c9",
+        "bytes": 396
+      },
+      "journal": {
+        "path": "art/retouch/2026-11-10-bookstore-wb11/bookstore-face-guided-probe/journal.jsonl",
+        "sha256": "17d34f7631ea89c1afc9684576f552f05052cbf8ebfa6926d5a51bf4b09aa799",
+        "bytes": 1308
+      }
+    },
+    {
+      "batch": "bookstore-face-guided-recovery1",
+      "manifestHash": "269f5420ddbe008118a783b893149cf0a35adbcac681c3f8deeef9e1798d73c2",
+      "authorized": true,
+      "calls": 1,
+      "currency": "tool-quota",
+      "committedMicros": null,
+      "maxCalls": 1,
+      "maxCostMicros": null,
+      "halted": false,
+      "requests": [
+        {
+          "id": "face-guided-day-recovery1",
+          "state": "succeeded"
+        }
+      ],
+      "manifest": {
+        "path": "art/retouch/2026-11-10-bookstore-wb11/bookstore-face-guided-recovery1/manifest.json",
+        "sha256": "269f5420ddbe008118a783b893149cf0a35adbcac681c3f8deeef9e1798d73c2",
+        "bytes": 3282
+      },
+      "approval": {
+        "path": "art/retouch/2026-11-10-bookstore-wb11/bookstore-face-guided-recovery1/approval.json",
+        "sha256": "4b67c3c6ca9a8ca773a6c33e8e18ef4da958054704ab6efae9ee1daa9e993dba",
+        "bytes": 357
+      },
+      "journal": {
+        "path": "art/retouch/2026-11-10-bookstore-wb11/bookstore-face-guided-recovery1/journal.jsonl",
+        "sha256": "bb4ee9031e0d703b283164f69d269a8bdc574162ee69597b6d26064517f53035",
+        "bytes": 1852
+      }
+    },
+    {
+      "batch": "bookstore-boards-continuation2",
+      "manifestHash": "e55cea73da4376236d4ca3c5feded40f3b60f21747d83c809f464aac10b7c0e1",
+      "authorized": true,
+      "calls": 10,
+      "currency": "tool-quota",
+      "committedMicros": null,
+      "maxCalls": 10,
+      "maxCostMicros": null,
+      "halted": false,
+      "requests": [
+        {
+          "id": "board-evening",
+          "state": "succeeded"
+        },
+        {
+          "id": "board-night",
+          "state": "succeeded"
+        },
+        {
+          "id": "detail-window-day",
+          "state": "succeeded"
+        },
+        {
+          "id": "detail-gap-day",
+          "state": "succeeded"
+        },
+        {
+          "id": "detail-window-evening",
+          "state": "succeeded"
+        },
+        {
+          "id": "detail-bookmark-evening",
+          "state": "succeeded"
+        },
+        {
+          "id": "detail-gap-evening",
+          "state": "succeeded"
+        },
+        {
+          "id": "detail-window-night",
+          "state": "succeeded"
+        },
+        {
+          "id": "detail-bookmark-night",
+          "state": "succeeded"
+        },
+        {
+          "id": "detail-gap-night",
+          "state": "succeeded"
+        }
+      ],
+      "manifest": {
+        "path": "art/retouch/2026-11-10-bookstore-wb11/bookstore-boards-continuation2/manifest.json",
+        "sha256": "e55cea73da4376236d4ca3c5feded40f3b60f21747d83c809f464aac10b7c0e1",
+        "bytes": 19360
+      },
+      "approval": {
+        "path": "art/retouch/2026-11-10-bookstore-wb11/bookstore-boards-continuation2/approval.json",
+        "sha256": "54269c395bb2a86c978c1e7ed33e0e5c48669710ebea22a2228f1f9278bd923f",
+        "bytes": 382
+      },
+      "journal": {
+        "path": "art/retouch/2026-11-10-bookstore-wb11/bookstore-boards-continuation2/journal.jsonl",
+        "sha256": "c9009f56b30f3de9a5329ca8ea4c8545059852829e0ebe1bdd74d12f05e789a9",
+        "bytes": 16088
+      }
+    },
+    {
+      "batch": "bookstore-items-continuation2",
+      "manifestHash": "4c91826865b016b1b025cef817aa98ceb4e691cfd58193e341ec8278a3f83567",
+      "authorized": true,
+      "calls": 2,
+      "currency": "tool-quota",
+      "committedMicros": null,
+      "maxCalls": 2,
+      "maxCostMicros": null,
+      "halted": false,
+      "requests": [
+        {
+          "id": "souvenir-bookmark",
+          "state": "succeeded"
+        },
+        {
+          "id": "souvenir-book",
+          "state": "succeeded"
+        }
+      ],
+      "manifest": {
+        "path": "art/retouch/2026-11-10-bookstore-wb11/bookstore-items-continuation2/manifest.json",
+        "sha256": "4c91826865b016b1b025cef817aa98ceb4e691cfd58193e341ec8278a3f83567",
+        "bytes": 4023
+      },
+      "approval": {
+        "path": "art/retouch/2026-11-10-bookstore-wb11/bookstore-items-continuation2/approval.json",
+        "sha256": "38ad2245ed023105666caaeb15f5d265fc2c5347d5e85b014157e71746413101",
+        "bytes": 382
+      },
+      "journal": {
+        "path": "art/retouch/2026-11-10-bookstore-wb11/bookstore-items-continuation2/journal.jsonl",
+        "sha256": "988c29212d72a0aed121fa6c7965737feb2c539f0db4b37880250e8f078fe599",
+        "bytes": 3379
+      }
+    }
+  ],
+  "calls": [
+    {
+      "batch": "bookstore-boards-20261110",
+      "requestId": "board-day",
+      "ticket": "8b3456db-b818-4837-a23c-d0bfae1e83ee",
+      "inputs": [
+        {
+          "bytes": 2402592,
+          "role": "identity",
+          "sha256": "9b66353021a6d872d2efc740011940fd1bceecbb07c5e43553a885a22a9f51b2"
+        }
+      ],
+      "prompt": {
+        "bytes": 2424,
+        "license": "Project-maintained original material; see art/design-sheet/README.md for identity reference provenance",
+        "origin": "WB11 authored production preparation",
+        "path": "art/prompts/2026-11-10-bookstore/board-day.txt",
+        "permissionRef": "Pending D3: docs/research/world-bookstore-production-request-20261110.md",
+        "sha256": "b4cff4c8c9fc6616e36a101f4a95a69273bd68e9ef68f9d6940a5e5311187a68"
+      },
+      "brief": {
+        "bytes": 479,
+        "license": "Project-maintained original material; see art/design-sheet/README.md for identity reference provenance",
+        "origin": "WB11 authored production preparation",
+        "path": "art/prompts/2026-11-10-bookstore/board-day-brief.json",
+        "permissionRef": "Pending D3: docs/research/world-bookstore-production-request-20261110.md",
+        "sha256": "e25acc561dcf5a5a14dd7b42832b6ddf198b7aefeceae5c634151f4e8af80df3"
+      },
+      "result": {
+        "bytes": 2872999,
+        "outputHash": "3246d160188195e4dc238e0794b30c55d6d408b612e9a580191678a513ef6762",
+        "receipt": {
+          "evidenceRef": "builtin image_gen returned exec-af721543-2249-4576-bc5c-7a3923f9b95f.png; response contains no reported model or usage",
+          "providerRequestId": null,
+          "reportedModel": null,
+          "usage": {
+            "costMicros": null,
+            "inputTokens": null,
+            "outputTokens": null
+          }
+        },
+        "state": "succeeded"
+      }
+    },
+    {
+      "batch": "bookstore-bookmark-workflow",
+      "requestId": "detail-bookmark-day",
+      "ticket": "dc9f6780-da79-494f-8ae3-9a68a250dda9",
+      "inputs": [
+        {
+          "bytes": 2872999,
+          "role": "edit-target",
+          "sha256": "3246d160188195e4dc238e0794b30c55d6d408b612e9a580191678a513ef6762"
+        },
+        {
+          "bytes": 1827,
+          "role": "mask",
+          "sha256": "b6b0792b5e7f8741c7ab34c6507654a16daa48650df93a84e780ba93f6a9351b"
+        }
+      ],
+      "prompt": {
+        "bytes": 835,
+        "license": "Project candidate/authoring source; WB11 attempt 1 provenance retained",
+        "origin": "WB11 revision 1 authored preparation",
+        "path": "art/prompts/2026-11-10-bookstore/revision-1/detail-bookmark-day.txt",
+        "permissionRef": "Pending D3 amendment: docs/research/world-bookstore-layout-revision-20261110.md",
+        "sha256": "c11922135d0ced79759be149781f277b0c4e63102ce4d3bf9ed253b23ba43ad6"
+      },
+      "brief": {
+        "bytes": 558,
+        "license": "Project candidate/authoring source; WB11 attempt 1 provenance retained",
+        "origin": "WB11 revision 1 authored preparation",
+        "path": "art/prompts/2026-11-10-bookstore/revision-1/detail-bookmark-day-brief.json",
+        "permissionRef": "Pending D3 amendment: docs/research/world-bookstore-layout-revision-20261110.md",
+        "sha256": "4d9dc5505027c2cbab7a0fd59e7c3731686956d8224a3ff820f4adae7c49b90e"
+      },
+      "result": {
+        "bytes": 2553483,
+        "outputHash": "b37f82a61988377052c9c8bd3ac26f4c703604da35bed95f051a4456e1a0d949",
+        "receipt": {
+          "evidenceRef": "builtin image_gen response exec-ee4beaa8-29e5-4010-a82b-0d3245fc61e9.png; model/version/usage not reported",
+          "providerRequestId": null,
+          "reportedModel": null,
+          "usage": {
+            "costMicros": null,
+            "inputTokens": null,
+            "outputTokens": null
+          }
+        },
+        "state": "succeeded"
+      }
+    },
+    {
+      "batch": "bookstore-face-guided-probe",
+      "requestId": "face-guided-day",
+      "ticket": "8ea3814c-360a-4494-9671-ab84ba8b170a",
+      "inputs": [
+        {
+          "bytes": 2872999,
+          "role": "edit-target",
+          "sha256": "3246d160188195e4dc238e0794b30c55d6d408b612e9a580191678a513ef6762"
+        },
+        {
+          "bytes": 2402592,
+          "role": "identity",
+          "sha256": "9b66353021a6d872d2efc740011940fd1bceecbb07c5e43553a885a22a9f51b2"
+        },
+        {
+          "bytes": 2829,
+          "role": "mask",
+          "sha256": "1526ca79b02db9d4bc9e790190084f7fed8cc43419f97a8a46891acdfeb69888"
+        }
+      ],
+      "prompt": {
+        "bytes": 1608,
+        "license": "Project source or candidate; see art/design-sheet/README.md and WB11 receipts.",
+        "origin": "Face correction prompt; pending user scope decision.",
+        "path": "art/prompts/2026-11-10-bookstore/face-probe/prompt.txt",
+        "permissionRef": "Pending face-probe decision; not authorized by the original detail-slot list.",
+        "sha256": "5265262a99074fa0f4f3a52fe235efbf54b794a2f82c21be5aa346d0b5d23c97"
+      },
+      "brief": {
+        "bytes": 543,
+        "license": "Project source or candidate; see art/design-sheet/README.md and WB11 receipts.",
+        "origin": "Authoring-only guided repair brief; no world event or reading claim.",
+        "path": "art/prompts/2026-11-10-bookstore/face-probe/brief.json",
+        "permissionRef": "Pending face-probe decision; not authorized by the original detail-slot list.",
+        "sha256": "33f89355cb51b4d38603e150fe42b13d96b1c322022ed355998aad0e3dab927b"
+      },
+      "result": {
+        "reason": "transport-unknown",
+        "receipt": null,
+        "state": "unknown"
+      }
+    },
+    {
+      "batch": "bookstore-face-guided-recovery1",
+      "requestId": "face-guided-day-recovery1",
+      "ticket": "b129a324-984b-4cc6-9172-b17b31a39312",
+      "inputs": [
+        {
+          "bytes": 2872999,
+          "role": "edit-target",
+          "sha256": "3246d160188195e4dc238e0794b30c55d6d408b612e9a580191678a513ef6762"
+        },
+        {
+          "bytes": 2402592,
+          "role": "identity",
+          "sha256": "9b66353021a6d872d2efc740011940fd1bceecbb07c5e43553a885a22a9f51b2"
+        },
+        {
+          "bytes": 2829,
+          "role": "mask",
+          "sha256": "1526ca79b02db9d4bc9e790190084f7fed8cc43419f97a8a46891acdfeb69888"
+        }
+      ],
+      "prompt": {
+        "bytes": 1608,
+        "license": "Project source or candidate; see art/design-sheet/README.md and WB11 receipts.",
+        "origin": "Face correction prompt; pending user scope decision.",
+        "path": "art/prompts/2026-11-10-bookstore/face-probe/prompt.txt",
+        "permissionRef": "Pending face-probe decision; not authorized by the original detail-slot list.",
+        "sha256": "5265262a99074fa0f4f3a52fe235efbf54b794a2f82c21be5aa346d0b5d23c97"
+      },
+      "brief": {
+        "bytes": 543,
+        "license": "Project source or candidate; see art/design-sheet/README.md and WB11 receipts.",
+        "origin": "Authoring-only guided repair brief; no world event or reading claim.",
+        "path": "art/prompts/2026-11-10-bookstore/face-probe/brief.json",
+        "permissionRef": "Pending face-probe decision; not authorized by the original detail-slot list.",
+        "sha256": "33f89355cb51b4d38603e150fe42b13d96b1c322022ed355998aad0e3dab927b"
+      },
+      "result": {
+        "bytes": 2543025,
+        "outputHash": "1d543c15ba59ad6b52e1c388f914387bc7e65ac7b3c62077fa920ac211a5e4af",
+        "receipt": {
+          "evidenceRef": "builtin image_gen response exec-c598266f-b0f5-43b3-b496-a65465ca08ba.png; model/version/usage not reported",
+          "providerRequestId": null,
+          "reportedModel": null,
+          "usage": {
+            "costMicros": null,
+            "inputTokens": null,
+            "outputTokens": null
+          }
+        },
+        "state": "succeeded"
+      },
+      "semanticOutcome": "face-correction-not-achieved-user-review",
+      "final": {
+        "path": "art/retouch/2026-11-10-bookstore-wb11/face-recovery1-composite/composite.png",
+        "sha256": "d9c30b2bea93076ab531ccbca0a476dff1afbd3698ff8465e8ef8ea8d941df19",
+        "bytes": 2900493
+      }
+    },
+    {
+      "batch": "bookstore-boards-continuation2",
+      "requestId": "board-evening",
+      "ticket": "1c85e65b-efa9-4afc-a865-38997d701c45",
+      "inputs": [
+        {
+          "bytes": 2872999,
+          "role": "edit-target",
+          "sha256": "3246d160188195e4dc238e0794b30c55d6d408b612e9a580191678a513ef6762"
+        },
+        {
+          "bytes": 2402592,
+          "role": "identity",
+          "sha256": "9b66353021a6d872d2efc740011940fd1bceecbb07c5e43553a885a22a9f51b2"
+        }
+      ],
+      "prompt": {
+        "bytes": 1780,
+        "license": "Project candidate/authoring source; WB11 attempt 1 provenance retained",
+        "origin": "WB11 revision 1 authored preparation",
+        "path": "art/prompts/2026-11-10-bookstore/revision-1/board-evening.txt",
+        "permissionRef": "Pending D3 amendment: docs/research/world-bookstore-layout-revision-20261110.md",
+        "sha256": "c4d23d43bb9348e763715fed7128ff3b4796ab240d3228eb492a6459c705b49a"
+      },
+      "brief": {
+        "bytes": 487,
+        "license": "Project candidate/authoring source; WB11 attempt 1 provenance retained",
+        "origin": "WB11 revision 1 authored preparation",
+        "path": "art/prompts/2026-11-10-bookstore/revision-1/board-evening-brief.json",
+        "permissionRef": "Pending D3 amendment: docs/research/world-bookstore-layout-revision-20261110.md",
+        "sha256": "0fda1a4d735ae14bef52b3b17a1a941a868dea9dca40a4e262da4d1feac533f5"
+      },
+      "result": {
+        "bytes": 2655850,
+        "outputHash": "91d92227529a63e18930cb99a9283d0f50d0c4b1c83989f4cf21cb3b40cb6673",
+        "receipt": {
+          "evidenceRef": "builtin image_gen response exec-f0d731fd-3b33-4c65-835c-adc725f37f7d.png; model/version/usage not reported",
+          "providerRequestId": null,
+          "reportedModel": null,
+          "usage": {
+            "costMicros": null,
+            "inputTokens": null,
+            "outputTokens": null
+          }
+        },
+        "state": "succeeded"
+      }
+    },
+    {
+      "batch": "bookstore-boards-continuation2",
+      "requestId": "board-night",
+      "ticket": "bbd27671-9696-41a5-9df6-c562ebea63fe",
+      "inputs": [
+        {
+          "bytes": 2872999,
+          "role": "edit-target",
+          "sha256": "3246d160188195e4dc238e0794b30c55d6d408b612e9a580191678a513ef6762"
+        },
+        {
+          "bytes": 2402592,
+          "role": "identity",
+          "sha256": "9b66353021a6d872d2efc740011940fd1bceecbb07c5e43553a885a22a9f51b2"
+        }
+      ],
+      "prompt": {
+        "bytes": 1845,
+        "license": "Project candidate/authoring source; WB11 attempt 1 provenance retained",
+        "origin": "WB11 revision 1 authored preparation",
+        "path": "art/prompts/2026-11-10-bookstore/revision-1/board-night.txt",
+        "permissionRef": "Pending D3 amendment: docs/research/world-bookstore-layout-revision-20261110.md",
+        "sha256": "7610bcf949fc64d65493f27b0c7cdf2f3ec59e1da73b23c0878a673f3e5c1770"
+      },
+      "brief": {
+        "bytes": 483,
+        "license": "Project candidate/authoring source; WB11 attempt 1 provenance retained",
+        "origin": "WB11 revision 1 authored preparation",
+        "path": "art/prompts/2026-11-10-bookstore/revision-1/board-night-brief.json",
+        "permissionRef": "Pending D3 amendment: docs/research/world-bookstore-layout-revision-20261110.md",
+        "sha256": "a68f84166426b830d8d3d9cebeb5c6fa27c55cceff8e7a7f3669df0cdc34f8bf"
+      },
+      "result": {
+        "bytes": 2600456,
+        "outputHash": "855cc2d3407a3b7f95f3df023ad148a2cc0765e36124d0dfc9b30760b25fd45b",
+        "receipt": {
+          "evidenceRef": "builtin image_gen response exec-65de9ce0-3fd7-441d-8a8d-414cb7415939.png; model/version/usage not reported",
+          "providerRequestId": null,
+          "reportedModel": null,
+          "usage": {
+            "costMicros": null,
+            "inputTokens": null,
+            "outputTokens": null
+          }
+        },
+        "state": "succeeded"
+      }
+    },
+    {
+      "batch": "bookstore-boards-continuation2",
+      "requestId": "detail-window-day",
+      "ticket": "da243d29-4fbe-49d6-af32-6898fafb55e9",
+      "inputs": [
+        {
+          "bytes": 2872999,
+          "role": "edit-target",
+          "sha256": "3246d160188195e4dc238e0794b30c55d6d408b612e9a580191678a513ef6762"
+        },
+        {
+          "bytes": 1891,
+          "role": "mask",
+          "sha256": "f8e59ea8cebdb10eee3760dcbc7d9b4296d9ca3419e81f76fa36653a9c4ca4d1"
+        }
+      ],
+      "prompt": {
+        "bytes": 815,
+        "license": "Project candidate/authoring source; WB11 attempt 1 provenance retained",
+        "origin": "WB11 revision 1 authored preparation",
+        "path": "art/prompts/2026-11-10-bookstore/revision-1/detail-window-day.txt",
+        "permissionRef": "Pending D3 amendment: docs/research/world-bookstore-layout-revision-20261110.md",
+        "sha256": "909773654ac2b0913bea7ad7c78d2aca1357df8f5a4c8ebe1d7df64559ffd82a"
+      },
+      "brief": {
+        "bytes": 556,
+        "license": "Project candidate/authoring source; WB11 attempt 1 provenance retained",
+        "origin": "WB11 revision 1 authored preparation",
+        "path": "art/prompts/2026-11-10-bookstore/revision-1/detail-window-day-brief.json",
+        "permissionRef": "Pending D3 amendment: docs/research/world-bookstore-layout-revision-20261110.md",
+        "sha256": "8c6d515d5f5e58ca8515230932b309cb1a9322585517d352fd2d77205d0c26ba"
+      },
+      "result": {
+        "bytes": 2534986,
+        "outputHash": "ce70a05653bc31ee612632a96dce53c2ba9178aaf85af78b6b478adee4a0ee4b",
+        "receipt": {
+          "evidenceRef": "builtin image_gen response exec-7d4151a3-8bf2-4be2-a371-7c1050e4f277.png; model/version/usage not reported",
+          "providerRequestId": null,
+          "reportedModel": null,
+          "usage": {
+            "costMicros": null,
+            "inputTokens": null,
+            "outputTokens": null
+          }
+        },
+        "state": "succeeded"
+      }
+    },
+    {
+      "batch": "bookstore-boards-continuation2",
+      "requestId": "detail-gap-day",
+      "ticket": "1c20f1db-88c5-4724-a8f5-9ae59ca20dd0",
+      "inputs": [
+        {
+          "bytes": 2872999,
+          "role": "edit-target",
+          "sha256": "3246d160188195e4dc238e0794b30c55d6d408b612e9a580191678a513ef6762"
+        },
+        {
+          "bytes": 1918,
+          "role": "mask",
+          "sha256": "82036e5107c641f2b3d273790077455b21cd65069a3d6a386fdbea0354e6ea4e"
+        }
+      ],
+      "prompt": {
+        "bytes": 835,
+        "license": "Project candidate/authoring source; WB11 attempt 1 provenance retained",
+        "origin": "WB11 revision 1 authored preparation",
+        "path": "art/prompts/2026-11-10-bookstore/revision-1/detail-gap-day.txt",
+        "permissionRef": "Pending D3 amendment: docs/research/world-bookstore-layout-revision-20261110.md",
+        "sha256": "1856a17256d1ececeab9b3cba28fece5bde5fcf7c8079a7284467bb781caccc0"
+      },
+      "brief": {
+        "bytes": 553,
+        "license": "Project candidate/authoring source; WB11 attempt 1 provenance retained",
+        "origin": "WB11 revision 1 authored preparation",
+        "path": "art/prompts/2026-11-10-bookstore/revision-1/detail-gap-day-brief.json",
+        "permissionRef": "Pending D3 amendment: docs/research/world-bookstore-layout-revision-20261110.md",
+        "sha256": "9de57a6d2c0a6a6af3ff98493ffa92b9548dc95b2f69bc465a26d39fd69b5b84"
+      },
+      "result": {
+        "bytes": 2539817,
+        "outputHash": "270219ac6bb75420dfea4d2a40c44191d48311b4c246715e762d01be412ed6b3",
+        "receipt": {
+          "evidenceRef": "builtin image_gen response exec-cceb7252-9946-4d75-b9ac-5c4d2b375fd1.png; model/version/usage not reported",
+          "providerRequestId": null,
+          "reportedModel": null,
+          "usage": {
+            "costMicros": null,
+            "inputTokens": null,
+            "outputTokens": null
+          }
+        },
+        "state": "succeeded"
+      }
+    },
+    {
+      "batch": "bookstore-boards-continuation2",
+      "requestId": "detail-window-evening",
+      "ticket": "38b7b8a1-df74-46be-ae92-506e0bf4afc7",
+      "inputs": [
+        {
+          "bytes": 2655850,
+          "role": "edit-target",
+          "sha256": "91d92227529a63e18930cb99a9283d0f50d0c4b1c83989f4cf21cb3b40cb6673"
+        },
+        {
+          "bytes": 1891,
+          "role": "mask",
+          "sha256": "f8e59ea8cebdb10eee3760dcbc7d9b4296d9ca3419e81f76fa36653a9c4ca4d1"
+        }
+      ],
+      "prompt": {
+        "bytes": 827,
+        "license": "Project candidate/authoring source; WB11 attempt 1 provenance retained",
+        "origin": "WB11 revision 1 authored preparation",
+        "path": "art/prompts/2026-11-10-bookstore/revision-1/detail-window-evening.txt",
+        "permissionRef": "Pending D3 amendment: docs/research/world-bookstore-layout-revision-20261110.md",
+        "sha256": "00fb9dc2ee9ebc9153f5f7480328e2d160c6693091b2b5026dbf2bc88cb3c788"
+      },
+      "brief": {
+        "bytes": 564,
+        "license": "Project candidate/authoring source; WB11 attempt 1 provenance retained",
+        "origin": "WB11 revision 1 authored preparation",
+        "path": "art/prompts/2026-11-10-bookstore/revision-1/detail-window-evening-brief.json",
+        "permissionRef": "Pending D3 amendment: docs/research/world-bookstore-layout-revision-20261110.md",
+        "sha256": "4da3b81778d338f49b7b44dac4e31316340af2be4caeb8bc77915d5870f4c784"
+      },
+      "result": {
+        "bytes": 2340402,
+        "outputHash": "f6b66940b53519efe764c2478124e0387241fdaa245992ac8f45334f448de8f4",
+        "receipt": {
+          "evidenceRef": "builtin image_gen response exec-822d31fe-e42d-4c92-a106-351069c33b78.png; model/version/usage not reported",
+          "providerRequestId": null,
+          "reportedModel": null,
+          "usage": {
+            "costMicros": null,
+            "inputTokens": null,
+            "outputTokens": null
+          }
+        },
+        "state": "succeeded"
+      }
+    },
+    {
+      "batch": "bookstore-boards-continuation2",
+      "requestId": "detail-bookmark-evening",
+      "ticket": "83a37762-1bdb-4ef1-9aa2-737bcb51cef2",
+      "inputs": [
+        {
+          "bytes": 2655850,
+          "role": "edit-target",
+          "sha256": "91d92227529a63e18930cb99a9283d0f50d0c4b1c83989f4cf21cb3b40cb6673"
+        },
+        {
+          "bytes": 1827,
+          "role": "mask",
+          "sha256": "b6b0792b5e7f8741c7ab34c6507654a16daa48650df93a84e780ba93f6a9351b"
+        }
+      ],
+      "prompt": {
+        "bytes": 847,
+        "license": "Project candidate/authoring source; WB11 attempt 1 provenance retained",
+        "origin": "WB11 revision 1 authored preparation",
+        "path": "art/prompts/2026-11-10-bookstore/revision-1/detail-bookmark-evening.txt",
+        "permissionRef": "Pending D3 amendment: docs/research/world-bookstore-layout-revision-20261110.md",
+        "sha256": "9ab9444cb06fec89c9ffaf2a0839124c8b15bdaf29072f24f853b9ea3978ffa2"
+      },
+      "brief": {
+        "bytes": 566,
+        "license": "Project candidate/authoring source; WB11 attempt 1 provenance retained",
+        "origin": "WB11 revision 1 authored preparation",
+        "path": "art/prompts/2026-11-10-bookstore/revision-1/detail-bookmark-evening-brief.json",
+        "permissionRef": "Pending D3 amendment: docs/research/world-bookstore-layout-revision-20261110.md",
+        "sha256": "3df8ecedebb8d6ca5da49eeb88252e0f8fbb7db57800cee6d38969cfd8743499"
+      },
+      "result": {
+        "bytes": 2354094,
+        "outputHash": "d17cee5613fd559527a207b9726fb87b8fddc1e369012378251f2dbb9662574b",
+        "receipt": {
+          "evidenceRef": "builtin image_gen response exec-d8135786-02f1-4f5c-8252-1d849a253351.png; model/version/usage not reported",
+          "providerRequestId": null,
+          "reportedModel": null,
+          "usage": {
+            "costMicros": null,
+            "inputTokens": null,
+            "outputTokens": null
+          }
+        },
+        "state": "succeeded"
+      }
+    },
+    {
+      "batch": "bookstore-boards-continuation2",
+      "requestId": "detail-gap-evening",
+      "ticket": "86e8aef4-a2a2-4eed-84f7-2db770a9ec8d",
+      "inputs": [
+        {
+          "bytes": 2655850,
+          "role": "edit-target",
+          "sha256": "91d92227529a63e18930cb99a9283d0f50d0c4b1c83989f4cf21cb3b40cb6673"
+        },
+        {
+          "bytes": 1918,
+          "role": "mask",
+          "sha256": "82036e5107c641f2b3d273790077455b21cd65069a3d6a386fdbea0354e6ea4e"
+        }
+      ],
+      "prompt": {
+        "bytes": 847,
+        "license": "Project candidate/authoring source; WB11 attempt 1 provenance retained",
+        "origin": "WB11 revision 1 authored preparation",
+        "path": "art/prompts/2026-11-10-bookstore/revision-1/detail-gap-evening.txt",
+        "permissionRef": "Pending D3 amendment: docs/research/world-bookstore-layout-revision-20261110.md",
+        "sha256": "a43a0f50cdfd3840234c876a1ea088a0f73ce7101f6a12e017e1802498d89da5"
+      },
+      "brief": {
+        "bytes": 561,
+        "license": "Project candidate/authoring source; WB11 attempt 1 provenance retained",
+        "origin": "WB11 revision 1 authored preparation",
+        "path": "art/prompts/2026-11-10-bookstore/revision-1/detail-gap-evening-brief.json",
+        "permissionRef": "Pending D3 amendment: docs/research/world-bookstore-layout-revision-20261110.md",
+        "sha256": "36c84cfef04301fde1892358ea646356e447666ed0e45c05140b5219956ef6d0"
+      },
+      "result": {
+        "bytes": 2364003,
+        "outputHash": "ad419811a7bb87edb37693d1c608aae4ba58d183c47f8f8294eff8f7302809b7",
+        "receipt": {
+          "evidenceRef": "builtin image_gen response exec-d9090ff8-6a0c-48a7-95de-1a8bd6027a0c.png; model/version/usage not reported",
+          "providerRequestId": null,
+          "reportedModel": null,
+          "usage": {
+            "costMicros": null,
+            "inputTokens": null,
+            "outputTokens": null
+          }
+        },
+        "state": "succeeded"
+      }
+    },
+    {
+      "batch": "bookstore-boards-continuation2",
+      "requestId": "detail-window-night",
+      "ticket": "c799cb55-1338-4e19-861b-d16bdb3241ed",
+      "inputs": [
+        {
+          "bytes": 2600456,
+          "role": "edit-target",
+          "sha256": "855cc2d3407a3b7f95f3df023ad148a2cc0765e36124d0dfc9b30760b25fd45b"
+        },
+        {
+          "bytes": 1891,
+          "role": "mask",
+          "sha256": "f8e59ea8cebdb10eee3760dcbc7d9b4296d9ca3419e81f76fa36653a9c4ca4d1"
+        }
+      ],
+      "prompt": {
+        "bytes": 821,
+        "license": "Project candidate/authoring source; WB11 attempt 1 provenance retained",
+        "origin": "WB11 revision 1 authored preparation",
+        "path": "art/prompts/2026-11-10-bookstore/revision-1/detail-window-night.txt",
+        "permissionRef": "Pending D3 amendment: docs/research/world-bookstore-layout-revision-20261110.md",
+        "sha256": "f5e6db73c906ff372971fdbf1526a0f236c6d559f3d07cd9bbbf5379f0264cd2"
+      },
+      "brief": {
+        "bytes": 560,
+        "license": "Project candidate/authoring source; WB11 attempt 1 provenance retained",
+        "origin": "WB11 revision 1 authored preparation",
+        "path": "art/prompts/2026-11-10-bookstore/revision-1/detail-window-night-brief.json",
+        "permissionRef": "Pending D3 amendment: docs/research/world-bookstore-layout-revision-20261110.md",
+        "sha256": "fc4efe4bb93d244a94b1ef85300d53723a56e4520dfe0881b05b323783a2ebb7"
+      },
+      "result": {
+        "bytes": 2354116,
+        "outputHash": "a51cecb906e83e067fab6a1dc7b6282b193bf3952e6ebdc95fa8a7fef46c373f",
+        "receipt": {
+          "evidenceRef": "builtin image_gen response exec-b3aeaac0-1cc0-42d3-ae83-a16168f475f9.png; model/version/usage not reported",
+          "providerRequestId": null,
+          "reportedModel": null,
+          "usage": {
+            "costMicros": null,
+            "inputTokens": null,
+            "outputTokens": null
+          }
+        },
+        "state": "succeeded"
+      }
+    },
+    {
+      "batch": "bookstore-boards-continuation2",
+      "requestId": "detail-bookmark-night",
+      "ticket": "d8f5e7b4-92ed-48b9-9292-808606b6da3b",
+      "inputs": [
+        {
+          "bytes": 2600456,
+          "role": "edit-target",
+          "sha256": "855cc2d3407a3b7f95f3df023ad148a2cc0765e36124d0dfc9b30760b25fd45b"
+        },
+        {
+          "bytes": 1827,
+          "role": "mask",
+          "sha256": "b6b0792b5e7f8741c7ab34c6507654a16daa48650df93a84e780ba93f6a9351b"
+        }
+      ],
+      "prompt": {
+        "bytes": 841,
+        "license": "Project candidate/authoring source; WB11 attempt 1 provenance retained",
+        "origin": "WB11 revision 1 authored preparation",
+        "path": "art/prompts/2026-11-10-bookstore/revision-1/detail-bookmark-night.txt",
+        "permissionRef": "Pending D3 amendment: docs/research/world-bookstore-layout-revision-20261110.md",
+        "sha256": "c1805d6108c72504b3935dc9cf859f5da0f6af17da7d0e0d4cb91af1fbbd562d"
+      },
+      "brief": {
+        "bytes": 562,
+        "license": "Project candidate/authoring source; WB11 attempt 1 provenance retained",
+        "origin": "WB11 revision 1 authored preparation",
+        "path": "art/prompts/2026-11-10-bookstore/revision-1/detail-bookmark-night-brief.json",
+        "permissionRef": "Pending D3 amendment: docs/research/world-bookstore-layout-revision-20261110.md",
+        "sha256": "a13a1c51aeb53642b98568d87005d9279efd54584aac60e4124337fa2e42204a"
+      },
+      "result": {
+        "bytes": 2295788,
+        "outputHash": "bf2435a05895ee7c77fff3d906a9275f6178154764d7cd9f8d9886552d10cd3d",
+        "receipt": {
+          "evidenceRef": "builtin image_gen response exec-c66128c1-36b1-4d3e-9d96-0588aca2710d.png; model/version/usage not reported",
+          "providerRequestId": null,
+          "reportedModel": null,
+          "usage": {
+            "costMicros": null,
+            "inputTokens": null,
+            "outputTokens": null
+          }
+        },
+        "state": "succeeded"
+      }
+    },
+    {
+      "batch": "bookstore-boards-continuation2",
+      "requestId": "detail-gap-night",
+      "ticket": "19ed31b7-d279-4d29-a64b-fcd383d399f8",
+      "inputs": [
+        {
+          "bytes": 2600456,
+          "role": "edit-target",
+          "sha256": "855cc2d3407a3b7f95f3df023ad148a2cc0765e36124d0dfc9b30760b25fd45b"
+        },
+        {
+          "bytes": 1918,
+          "role": "mask",
+          "sha256": "82036e5107c641f2b3d273790077455b21cd65069a3d6a386fdbea0354e6ea4e"
+        }
+      ],
+      "prompt": {
+        "bytes": 841,
+        "license": "Project candidate/authoring source; WB11 attempt 1 provenance retained",
+        "origin": "WB11 revision 1 authored preparation",
+        "path": "art/prompts/2026-11-10-bookstore/revision-1/detail-gap-night.txt",
+        "permissionRef": "Pending D3 amendment: docs/research/world-bookstore-layout-revision-20261110.md",
+        "sha256": "ea03cfe44ad480db0902c900c87436dc6374b4907c7cf5e4644860cbcfe85f37"
+      },
+      "brief": {
+        "bytes": 557,
+        "license": "Project candidate/authoring source; WB11 attempt 1 provenance retained",
+        "origin": "WB11 revision 1 authored preparation",
+        "path": "art/prompts/2026-11-10-bookstore/revision-1/detail-gap-night-brief.json",
+        "permissionRef": "Pending D3 amendment: docs/research/world-bookstore-layout-revision-20261110.md",
+        "sha256": "e786e1efd432af641c3b019b39988ab373fce7d38947984e68a4591ba8b8faa9"
+      },
+      "result": {
+        "bytes": 2330206,
+        "outputHash": "d28438b1010fa91a412438457960f9a12057cd83ba89a6f5008a4fb415149258",
+        "receipt": {
+          "evidenceRef": "builtin image_gen response exec-ea81ef80-3b86-48b2-9b3c-e42af088803c.png; model/version/usage not reported",
+          "providerRequestId": null,
+          "reportedModel": null,
+          "usage": {
+            "costMicros": null,
+            "inputTokens": null,
+            "outputTokens": null
+          }
+        },
+        "state": "succeeded"
+      }
+    },
+    {
+      "batch": "bookstore-items-continuation2",
+      "requestId": "souvenir-bookmark",
+      "ticket": "6b690cb3-4fe2-422f-b409-61ce74fcbaab",
+      "inputs": [
+        {
+          "bytes": 2402592,
+          "role": "identity",
+          "sha256": "9b66353021a6d872d2efc740011940fd1bceecbb07c5e43553a885a22a9f51b2"
+        }
+      ],
+      "prompt": {
+        "bytes": 700,
+        "license": "Project-maintained original material; see art/design-sheet/README.md for identity reference provenance",
+        "origin": "WB11 authored production preparation",
+        "path": "art/prompts/2026-11-10-bookstore/souvenir-bookmark.txt",
+        "permissionRef": "Pending D3: docs/research/world-bookstore-production-request-20261110.md",
+        "sha256": "b2cff6d97cdfe46c41acce85b0be06ab21b206b2086de8363bf1d6b17ecf483b"
+      },
+      "brief": {
+        "bytes": 484,
+        "license": "Project-maintained original material; see art/design-sheet/README.md for identity reference provenance",
+        "origin": "WB11 authored production preparation",
+        "path": "art/prompts/2026-11-10-bookstore/souvenir-bookmark-brief.json",
+        "permissionRef": "Pending D3: docs/research/world-bookstore-production-request-20261110.md",
+        "sha256": "25e0d9dd8d7331b4ea8eeae5516e0c08e28f1f375d948cb801a7f0ef84e00fa1"
+      },
+      "result": {
+        "bytes": 295200,
+        "canvasDeviation": {
+          "height": 1254,
+          "normalization": "contain-transparent-icon",
+          "width": 1254
+        },
+        "outputHash": "691b67c2be5b0b55b19249ad89d04c45150ce5e5cf5cc4a29f99525a382bf74e",
+        "receipt": {
+          "evidenceRef": "builtin image_gen response exec-24276244-e11c-41ee-bb02-85d863db4f21.png; model/version/usage not reported",
+          "providerRequestId": null,
+          "reportedModel": null,
+          "usage": {
+            "costMicros": null,
+            "inputTokens": null,
+            "outputTokens": null
+          }
+        },
+        "state": "succeeded"
+      }
+    },
+    {
+      "batch": "bookstore-items-continuation2",
+      "requestId": "souvenir-book",
+      "ticket": "6cb8b4d5-1e14-4f91-849f-74ee10ffd31c",
+      "inputs": [
+        {
+          "bytes": 2402592,
+          "role": "identity",
+          "sha256": "9b66353021a6d872d2efc740011940fd1bceecbb07c5e43553a885a22a9f51b2"
+        }
+      ],
+      "prompt": {
+        "bytes": 717,
+        "license": "Project-maintained original material; see art/design-sheet/README.md for identity reference provenance",
+        "origin": "WB11 authored production preparation",
+        "path": "art/prompts/2026-11-10-bookstore/souvenir-book.txt",
+        "permissionRef": "Pending D3: docs/research/world-bookstore-production-request-20261110.md",
+        "sha256": "bc1b5b6857a41a6cce54e47eb82121ebe325c3c51efd10386c4fc2a60a3d4fbf"
+      },
+      "brief": {
+        "bytes": 484,
+        "license": "Project-maintained original material; see art/design-sheet/README.md for identity reference provenance",
+        "origin": "WB11 authored production preparation",
+        "path": "art/prompts/2026-11-10-bookstore/souvenir-book-brief.json",
+        "permissionRef": "Pending D3: docs/research/world-bookstore-production-request-20261110.md",
+        "sha256": "25e0d9dd8d7331b4ea8eeae5516e0c08e28f1f375d948cb801a7f0ef84e00fa1"
+      },
+      "result": {
+        "bytes": 696049,
+        "canvasDeviation": {
+          "height": 1254,
+          "normalization": "contain-transparent-icon",
+          "width": 1254
+        },
+        "outputHash": "679fc00084ce1379e856df2e5505ec6e4a46c5432fd191d584c8231dd15cba56",
+        "receipt": {
+          "evidenceRef": "builtin image_gen response exec-fb909a04-00ca-4dd6-83e0-ba2ee704e717.png; model/version/usage not reported",
+          "providerRequestId": null,
+          "reportedModel": null,
+          "usage": {
+            "costMicros": null,
+            "inputTokens": null,
+            "outputTokens": null
+          }
+        },
+        "state": "succeeded"
+      }
+    }
+  ],
+  "candidates": [
+    {
+      "id": "board-day",
+      "batch": "bookstore-boards-20261110",
+      "raw": {
+        "path": "art/retouch/2026-11-10-bookstore-wb11/raw/board-day.png",
+        "sha256": "3246d160188195e4dc238e0794b30c55d6d408b612e9a580191678a513ef6762",
+        "bytes": 2872999
+      },
+      "providerCanvas": [
+        1536,
+        1024
+      ],
+      "requestedCanvas": [
+        1536,
+        1024
+      ],
+      "final": {
+        "path": "art/retouch/2026-11-10-bookstore-wb11/raw/board-day.png",
+        "sha256": "3246d160188195e4dc238e0794b30c55d6d408b612e9a580191678a513ef6762",
+        "bytes": 2872999
+      },
+      "derivedEvents": [],
+      "review": {
+        "observer": "user plus execution-model follow-up",
+        "result": "workflow-candidate-known-identity-failure",
+        "findings": "User accepted scene for workflow testing, found face mismatch and stiff pose. Initial execution-model identity review missed this defect.",
+        "identityPass": false,
+        "adopted": false,
+        "checks": {
+          "identity": "known-mismatch",
+          "pose": "stiff-deferred",
+          "ribbonScreenSide": "right-observed",
+          "clothing": "visually-retained",
+          "hands": "no-new-obvious-error-observed",
+          "bookOrientation": "not-held",
+          "perspective": "no-new-obvious-error-observed",
+          "occlusion": "no-new-obvious-error-observed",
+          "light": "daypart-appropriate-observed",
+          "independentRecognitionValidated": false
+        }
+      },
+      "adopted": false
+    },
+    {
+      "id": "detail-bookmark-day",
+      "batch": "bookstore-bookmark-workflow",
+      "raw": {
+        "path": "art/retouch/2026-11-10-bookstore-wb11/raw/bookmark-day-provider.png",
+        "sha256": "b37f82a61988377052c9c8bd3ac26f4c703604da35bed95f051a4456e1a0d949",
+        "bytes": 2553483
+      },
+      "providerCanvas": [
+        1536,
+        1024
+      ],
+      "requestedCanvas": [
+        1536,
+        1024
+      ],
+      "final": {
+        "path": "art/retouch/2026-11-10-bookstore-wb11/bookmark-composite/composite.png",
+        "sha256": "c9fc6975b02b865874adaaeb24757866267f8cf34a2d686fa20a5d1f27059040",
+        "bytes": 2899135
+      },
+      "derivedEvents": [
+        {
+          "bytes": 2899135,
+          "imageHash": "c9fc6975b02b865874adaaeb24757866267f8cf34a2d686fa20a5d1f27059040",
+          "kind": "derived",
+          "recipeHash": "743df793f8537db2b34b58c823919158e6186f3620f8b7713298f67953f52afc",
+          "reportHash": "17cbf89584ddbc198bc8d11420bcdc972f764d43d084ed9df0ca73ee2b50d581",
+          "requestId": "detail-bookmark-day",
+          "sourceHash": "b37f82a61988377052c9c8bd3ac26f4c703604da35bed95f051a4456e1a0d949"
+        }
+      ],
+      "review": {
+        "observer": "execution-model guided local comparison",
+        "result": "workflow-candidate",
+        "findings": "Pale peach and rounder bookmark corners visible. Outside, body and face protected pixels exact. Known face mismatch unchanged.",
+        "identityPass": false,
+        "adopted": false,
+        "checks": {
+          "identity": "known-mismatch",
+          "pose": "stiff-deferred",
+          "ribbonScreenSide": "right-observed",
+          "clothing": "visually-retained",
+          "hands": "no-new-obvious-error-observed",
+          "bookOrientation": "not-held",
+          "perspective": "no-new-obvious-error-observed",
+          "occlusion": "no-new-obvious-error-observed",
+          "light": "daypart-appropriate-observed",
+          "independentRecognitionValidated": false
+        }
+      },
+      "adopted": false
+    },
+    {
+      "id": "board-evening",
+      "batch": "bookstore-boards-continuation2",
+      "raw": {
+        "path": "art/retouch/2026-11-10-bookstore-wb11/raw/board-evening.png",
+        "sha256": "91d92227529a63e18930cb99a9283d0f50d0c4b1c83989f4cf21cb3b40cb6673",
+        "bytes": 2655850
+      },
+      "providerCanvas": [
+        1536,
+        1024
+      ],
+      "requestedCanvas": [
+        1536,
+        1024
+      ],
+      "final": {
+        "path": "art/retouch/2026-11-10-bookstore-wb11/raw/board-evening.png",
+        "sha256": "91d92227529a63e18930cb99a9283d0f50d0c4b1c83989f4cf21cb3b40cb6673",
+        "bytes": 2655850
+      },
+      "derivedEvents": [],
+      "review": {
+        "observer": "execution-model self-review",
+        "result": "workflow-candidate",
+        "findings": "Low warm light from the existing left window; same composition, book positions, figure pose and ribbon side; no obvious new structural defect observed. Known face mismatch remains.",
+        "identityPass": false,
+        "adopted": false,
+        "checks": {
+          "identity": "known-mismatch",
+          "pose": "stiff-deferred",
+          "ribbonScreenSide": "right-observed",
+          "clothing": "visually-retained",
+          "hands": "no-new-obvious-error-observed",
+          "bookOrientation": "not-held",
+          "perspective": "no-new-obvious-error-observed",
+          "occlusion": "no-new-obvious-error-observed",
+          "light": "daypart-appropriate-observed",
+          "independentRecognitionValidated": false
+        }
+      },
+      "adopted": false
+    },
+    {
+      "id": "board-night",
+      "batch": "bookstore-boards-continuation2",
+      "raw": {
+        "path": "art/retouch/2026-11-10-bookstore-wb11/raw/board-night.png",
+        "sha256": "855cc2d3407a3b7f95f3df023ad148a2cc0765e36124d0dfc9b30760b25fd45b",
+        "bytes": 2600456
+      },
+      "providerCanvas": [
+        1536,
+        1024
+      ],
+      "requestedCanvas": [
+        1536,
+        1024
+      ],
+      "final": {
+        "path": "art/retouch/2026-11-10-bookstore-wb11/raw/board-night.png",
+        "sha256": "855cc2d3407a3b7f95f3df023ad148a2cc0765e36124d0dfc9b30760b25fd45b",
+        "bytes": 2600456
+      },
+      "derivedEvents": [],
+      "review": {
+        "observer": "execution-model self-review",
+        "result": "workflow-candidate",
+        "findings": "Dark blue outside the original window and warm indoor illumination; no added lamp/prop, pose and scene geometry visually stable. Known face mismatch remains.",
+        "identityPass": false,
+        "adopted": false,
+        "checks": {
+          "identity": "known-mismatch",
+          "pose": "stiff-deferred",
+          "ribbonScreenSide": "right-observed",
+          "clothing": "visually-retained",
+          "hands": "no-new-obvious-error-observed",
+          "bookOrientation": "not-held",
+          "perspective": "no-new-obvious-error-observed",
+          "occlusion": "no-new-obvious-error-observed",
+          "light": "daypart-appropriate-observed",
+          "independentRecognitionValidated": false
+        }
+      },
+      "adopted": false
+    },
+    {
+      "id": "detail-window-day",
+      "batch": "bookstore-boards-continuation2",
+      "raw": {
+        "path": "art/retouch/2026-11-10-bookstore-wb11/raw/detail-window-day.png",
+        "sha256": "ce70a05653bc31ee612632a96dce53c2ba9178aaf85af78b6b478adee4a0ee4b",
+        "bytes": 2534986
+      },
+      "providerCanvas": [
+        1536,
+        1024
+      ],
+      "requestedCanvas": [
+        1536,
+        1024
+      ],
+      "final": {
+        "path": "art/retouch/2026-11-10-bookstore-wb11/continuation2-composites/detail-window-day/composite.png",
+        "sha256": "9ea46a73210d8276ae1a5a1cfbc9bab06893c7357ddd9094bbebdb7c14d146c2",
+        "bytes": 2894164
+      },
+      "derivedEvents": [
+        {
+          "bytes": 2894164,
+          "imageHash": "9ea46a73210d8276ae1a5a1cfbc9bab06893c7357ddd9094bbebdb7c14d146c2",
+          "kind": "derived",
+          "recipeHash": "079bd25e237b4b66df632353d7bc2c4a7714201de7e9ffede737d0a600d0b65d",
+          "reportHash": "964bf5880ba3ba268abb442d292f8f94854561503572475636da22ed27a44bf5",
+          "requestId": "detail-window-day",
+          "sourceHash": "ce70a05653bc31ee612632a96dce53c2ba9178aaf85af78b6b478adee4a0ee4b"
+        }
+      ],
+      "review": {
+        "observer": "execution-model guided local comparison",
+        "result": "workflow-candidate-with-known-mask-boundary-issue",
+        "findings": "Requested blue-grey and ochre recolor visible; shelf geometry retained. Leftmost spine is only partly recolored because the fixed mask crosses it; preserve as a polish issue, not final adoption. Composite outside pixels unchanged.",
+        "identityPass": false,
+        "adopted": false,
+        "checks": {
+          "identity": "known-mismatch",
+          "pose": "stiff-deferred",
+          "ribbonScreenSide": "right-observed",
+          "clothing": "visually-retained",
+          "hands": "no-new-obvious-error-observed",
+          "bookOrientation": "not-held",
+          "perspective": "no-new-obvious-error-observed",
+          "occlusion": "no-new-obvious-error-observed",
+          "light": "daypart-appropriate-observed",
+          "independentRecognitionValidated": false
+        }
+      },
+      "adopted": false
+    },
+    {
+      "id": "detail-gap-day",
+      "batch": "bookstore-boards-continuation2",
+      "raw": {
+        "path": "art/retouch/2026-11-10-bookstore-wb11/raw/detail-gap-day.png",
+        "sha256": "270219ac6bb75420dfea4d2a40c44191d48311b4c246715e762d01be412ed6b3",
+        "bytes": 2539817
+      },
+      "providerCanvas": [
+        1536,
+        1024
+      ],
+      "requestedCanvas": [
+        1536,
+        1024
+      ],
+      "final": {
+        "path": "art/retouch/2026-11-10-bookstore-wb11/continuation2-composites/detail-gap-day/composite.png",
+        "sha256": "af9c1f82787f38e4c8a5775b5770a1d9791cc9beaa6bf9b433068745b8f60617",
+        "bytes": 2899224
+      },
+      "derivedEvents": [
+        {
+          "bytes": 2899224,
+          "imageHash": "af9c1f82787f38e4c8a5775b5770a1d9791cc9beaa6bf9b433068745b8f60617",
+          "kind": "derived",
+          "recipeHash": "4b3f75c1a128dd2c57fc59874d9ec9548fa8e58e31d12c0de5efb5ce30f132dd",
+          "reportHash": "230f75bb727c1cd6867c5404d25927898e07f00ccccc074bd0b69d88ef548903",
+          "requestId": "detail-gap-day",
+          "sourceHash": "270219ac6bb75420dfea4d2a40c44191d48311b4c246715e762d01be412ed6b3"
+        }
+      ],
+      "review": {
+        "observer": "execution-model guided local comparison",
+        "result": "workflow-candidate",
+        "findings": "Neighboring slim books become more upright and the gap changes slightly while remaining open; shelf edges remain plausible. Composite outside pixels unchanged. Known face issue carried forward.",
+        "identityPass": false,
+        "adopted": false,
+        "checks": {
+          "identity": "known-mismatch",
+          "pose": "stiff-deferred",
+          "ribbonScreenSide": "right-observed",
+          "clothing": "visually-retained",
+          "hands": "no-new-obvious-error-observed",
+          "bookOrientation": "not-held",
+          "perspective": "no-new-obvious-error-observed",
+          "occlusion": "no-new-obvious-error-observed",
+          "light": "daypart-appropriate-observed",
+          "independentRecognitionValidated": false
+        }
+      },
+      "adopted": false
+    },
+    {
+      "id": "detail-window-evening",
+      "batch": "bookstore-boards-continuation2",
+      "raw": {
+        "path": "art/retouch/2026-11-10-bookstore-wb11/raw/detail-window-evening.png",
+        "sha256": "f6b66940b53519efe764c2478124e0387241fdaa245992ac8f45334f448de8f4",
+        "bytes": 2340402
+      },
+      "providerCanvas": [
+        1536,
+        1024
+      ],
+      "requestedCanvas": [
+        1536,
+        1024
+      ],
+      "final": {
+        "path": "art/retouch/2026-11-10-bookstore-wb11/continuation2-composites/detail-window-evening/composite.png",
+        "sha256": "32258f5dadbc28acad71f86dd49c3548ded40d8ce388496369578f334b6d66b3",
+        "bytes": 2758373
+      },
+      "derivedEvents": [
+        {
+          "bytes": 2758373,
+          "imageHash": "32258f5dadbc28acad71f86dd49c3548ded40d8ce388496369578f334b6d66b3",
+          "kind": "derived",
+          "recipeHash": "52f354510e798ef0cf82ad05c5e3a86d9a2bdad4926a4d23ad8fc1ba23ada471",
+          "reportHash": "be01effc3e4820336ef25c7c4280902a36e7c28fd76aed48ae1fb4e21ff34f9f",
+          "requestId": "detail-window-evening",
+          "sourceHash": "f6b66940b53519efe764c2478124e0387241fdaa245992ac8f45334f448de8f4"
+        }
+      ],
+      "review": {
+        "observer": "execution-model guided local comparison",
+        "result": "workflow-candidate-with-known-mask-boundary-issue",
+        "findings": "Blue-grey/ochre recolor retains warm evening illumination; fixed mask again crosses outer book spines and leaves partial recolor. Record coverage polish issue; outside pixels exact.",
+        "identityPass": false,
+        "adopted": false,
+        "checks": {
+          "identity": "known-mismatch",
+          "pose": "stiff-deferred",
+          "ribbonScreenSide": "right-observed",
+          "clothing": "visually-retained",
+          "hands": "no-new-obvious-error-observed",
+          "bookOrientation": "not-held",
+          "perspective": "no-new-obvious-error-observed",
+          "occlusion": "no-new-obvious-error-observed",
+          "light": "daypart-appropriate-observed",
+          "independentRecognitionValidated": false
+        }
+      },
+      "adopted": false
+    },
+    {
+      "id": "detail-bookmark-evening",
+      "batch": "bookstore-boards-continuation2",
+      "raw": {
+        "path": "art/retouch/2026-11-10-bookstore-wb11/raw/detail-bookmark-evening.png",
+        "sha256": "d17cee5613fd559527a207b9726fb87b8fddc1e369012378251f2dbb9662574b",
+        "bytes": 2354094
+      },
+      "providerCanvas": [
+        1536,
+        1024
+      ],
+      "requestedCanvas": [
+        1536,
+        1024
+      ],
+      "final": {
+        "path": "art/retouch/2026-11-10-bookstore-wb11/continuation2-composites/detail-bookmark-evening/composite.png",
+        "sha256": "9d2df9ab96f9aaab7a1ee77c118b574f65ace125c70d6f5027a2b1ec8d3c349e",
+        "bytes": 2759150
+      },
+      "derivedEvents": [
+        {
+          "bytes": 2759150,
+          "imageHash": "9d2df9ab96f9aaab7a1ee77c118b574f65ace125c70d6f5027a2b1ec8d3c349e",
+          "kind": "derived",
+          "recipeHash": "603f231b5fd337ddac79a375dddc8b3f53a67977a4962739754305e01ec636f2",
+          "reportHash": "a417d8e0bf22904bc3b667d82fb91a3e2fee4fb578702ead8ddfd07aa1916d03",
+          "requestId": "detail-bookmark-evening",
+          "sourceHash": "d17cee5613fd559527a207b9726fb87b8fddc1e369012378251f2dbb9662574b"
+        }
+      ],
+      "review": {
+        "observer": "execution-model guided local comparison",
+        "result": "workflow-candidate-weak-semantic-change",
+        "findings": "Single bookmark position and evening illumination retained. Color/edge change is subtle; rounded-corner improvement is not clearly established by this pair. Outside pixels exact; do not equate pixel change with semantic success.",
+        "identityPass": false,
+        "adopted": false,
+        "checks": {
+          "identity": "known-mismatch",
+          "pose": "stiff-deferred",
+          "ribbonScreenSide": "right-observed",
+          "clothing": "visually-retained",
+          "hands": "no-new-obvious-error-observed",
+          "bookOrientation": "not-held",
+          "perspective": "no-new-obvious-error-observed",
+          "occlusion": "no-new-obvious-error-observed",
+          "light": "daypart-appropriate-observed",
+          "independentRecognitionValidated": false
+        }
+      },
+      "adopted": false
+    },
+    {
+      "id": "detail-gap-evening",
+      "batch": "bookstore-boards-continuation2",
+      "raw": {
+        "path": "art/retouch/2026-11-10-bookstore-wb11/raw/detail-gap-evening.png",
+        "sha256": "ad419811a7bb87edb37693d1c608aae4ba58d183c47f8f8294eff8f7302809b7",
+        "bytes": 2364003
+      },
+      "providerCanvas": [
+        1536,
+        1024
+      ],
+      "requestedCanvas": [
+        1536,
+        1024
+      ],
+      "final": {
+        "path": "art/retouch/2026-11-10-bookstore-wb11/continuation2-composites/detail-gap-evening/composite.png",
+        "sha256": "5f5c3fda96ccdb27895d78280abe0db159d666411624419f3208e4a063c37a2c",
+        "bytes": 2759831
+      },
+      "derivedEvents": [
+        {
+          "bytes": 2759831,
+          "imageHash": "5f5c3fda96ccdb27895d78280abe0db159d666411624419f3208e4a063c37a2c",
+          "kind": "derived",
+          "recipeHash": "a942370f81d7d3381a86644a8cf2d68ccfa72eb6149b9a176a6352d82599a05d",
+          "reportHash": "c3d964eed30e553de6b81289ee9ef72b26a54f355f78df26bf1c47967d82a7a4",
+          "requestId": "detail-gap-evening",
+          "sourceHash": "ad419811a7bb87edb37693d1c608aae4ba58d183c47f8f8294eff8f7302809b7"
+        }
+      ],
+      "review": {
+        "observer": "execution-model guided local comparison",
+        "result": "workflow-candidate",
+        "findings": "Adjacent narrow books shift slightly and remain grounded on the same shelf; gap retained, warm evening light retained. Outside pixels unchanged.",
+        "identityPass": false,
+        "adopted": false,
+        "checks": {
+          "identity": "known-mismatch",
+          "pose": "stiff-deferred",
+          "ribbonScreenSide": "right-observed",
+          "clothing": "visually-retained",
+          "hands": "no-new-obvious-error-observed",
+          "bookOrientation": "not-held",
+          "perspective": "no-new-obvious-error-observed",
+          "occlusion": "no-new-obvious-error-observed",
+          "light": "daypart-appropriate-observed",
+          "independentRecognitionValidated": false
+        }
+      },
+      "adopted": false
+    },
+    {
+      "id": "detail-window-night",
+      "batch": "bookstore-boards-continuation2",
+      "raw": {
+        "path": "art/retouch/2026-11-10-bookstore-wb11/raw/detail-window-night.png",
+        "sha256": "a51cecb906e83e067fab6a1dc7b6282b193bf3952e6ebdc95fa8a7fef46c373f",
+        "bytes": 2354116
+      },
+      "providerCanvas": [
+        1536,
+        1024
+      ],
+      "requestedCanvas": [
+        1536,
+        1024
+      ],
+      "final": {
+        "path": "art/retouch/2026-11-10-bookstore-wb11/continuation2-composites/detail-window-night/composite.png",
+        "sha256": "6153dfd87393daecc4c4ed5ca610642dafc832a62048c20906632c5cc8dc66bc",
+        "bytes": 2707046
+      },
+      "derivedEvents": [
+        {
+          "bytes": 2707046,
+          "imageHash": "6153dfd87393daecc4c4ed5ca610642dafc832a62048c20906632c5cc8dc66bc",
+          "kind": "derived",
+          "recipeHash": "acba3994a78eaa5c289050f2204d84147929940018f68f6fd54fbffc61feecf8",
+          "reportHash": "196eec9e7ad2344bed2fb20dd4dca4b5dd86a69fccc1887a56c9e29b238e0c6c",
+          "requestId": "detail-window-night",
+          "sourceHash": "a51cecb906e83e067fab6a1dc7b6282b193bf3952e6ebdc95fa8a7fef46c373f"
+        }
+      ],
+      "review": {
+        "observer": "execution-model guided local comparison",
+        "result": "workflow-candidate-with-known-mask-boundary-issue",
+        "findings": "Blue-grey/ochre recolor visible under baked warm night illumination; same partial-spine mask boundary issue remains. Outside pixels exact.",
+        "identityPass": false,
+        "adopted": false,
+        "checks": {
+          "identity": "known-mismatch",
+          "pose": "stiff-deferred",
+          "ribbonScreenSide": "right-observed",
+          "clothing": "visually-retained",
+          "hands": "no-new-obvious-error-observed",
+          "bookOrientation": "not-held",
+          "perspective": "no-new-obvious-error-observed",
+          "occlusion": "no-new-obvious-error-observed",
+          "light": "daypart-appropriate-observed",
+          "independentRecognitionValidated": false
+        }
+      },
+      "adopted": false
+    },
+    {
+      "id": "detail-bookmark-night",
+      "batch": "bookstore-boards-continuation2",
+      "raw": {
+        "path": "art/retouch/2026-11-10-bookstore-wb11/raw/detail-bookmark-night.png",
+        "sha256": "bf2435a05895ee7c77fff3d906a9275f6178154764d7cd9f8d9886552d10cd3d",
+        "bytes": 2295788
+      },
+      "providerCanvas": [
+        1536,
+        1024
+      ],
+      "requestedCanvas": [
+        1536,
+        1024
+      ],
+      "final": {
+        "path": "art/retouch/2026-11-10-bookstore-wb11/continuation2-composites/detail-bookmark-night/composite.png",
+        "sha256": "d9235bfd28ee866877aeec352f6b18121a0a110cdb8162f1acc66599548092ed",
+        "bytes": 2706699
+      },
+      "derivedEvents": [
+        {
+          "bytes": 2706699,
+          "imageHash": "d9235bfd28ee866877aeec352f6b18121a0a110cdb8162f1acc66599548092ed",
+          "kind": "derived",
+          "recipeHash": "9841e1bc5ede9e815f0f27c63cb939134279cc4bcb6350d00f9ecbd1174833fe",
+          "reportHash": "da9c6b90d510524260a2cdc1daf961d87653299e967cc34f17e2e57125bc4541",
+          "requestId": "detail-bookmark-night",
+          "sourceHash": "bf2435a05895ee7c77fff3d906a9275f6178154764d7cd9f8d9886552d10cd3d"
+        }
+      ],
+      "review": {
+        "observer": "execution-model guided local comparison",
+        "result": "workflow-candidate",
+        "findings": "Pale peach paper and rounder corners visible at native closeup; single bookmark, string, perspective and warm night light retained. Composite outside pixels unchanged.",
+        "identityPass": false,
+        "adopted": false,
+        "checks": {
+          "identity": "known-mismatch",
+          "pose": "stiff-deferred",
+          "ribbonScreenSide": "right-observed",
+          "clothing": "visually-retained",
+          "hands": "no-new-obvious-error-observed",
+          "bookOrientation": "not-held",
+          "perspective": "no-new-obvious-error-observed",
+          "occlusion": "no-new-obvious-error-observed",
+          "light": "daypart-appropriate-observed",
+          "independentRecognitionValidated": false
+        }
+      },
+      "adopted": false
+    },
+    {
+      "id": "detail-gap-night",
+      "batch": "bookstore-boards-continuation2",
+      "raw": {
+        "path": "art/retouch/2026-11-10-bookstore-wb11/raw/detail-gap-night.png",
+        "sha256": "d28438b1010fa91a412438457960f9a12057cd83ba89a6f5008a4fb415149258",
+        "bytes": 2330206
+      },
+      "providerCanvas": [
+        1536,
+        1024
+      ],
+      "requestedCanvas": [
+        1536,
+        1024
+      ],
+      "final": {
+        "path": "art/retouch/2026-11-10-bookstore-wb11/continuation2-composites/detail-gap-night/composite.png",
+        "sha256": "e258864d8248c718a91063239e06810ff23c9e4e15003b9aef59416d4624e0cf",
+        "bytes": 2707889
+      },
+      "derivedEvents": [
+        {
+          "bytes": 2707889,
+          "imageHash": "e258864d8248c718a91063239e06810ff23c9e4e15003b9aef59416d4624e0cf",
+          "kind": "derived",
+          "recipeHash": "6bac0af9aa661b90c7ed2006fb49c4dc68e54d24664d7bb670c3f0def54f8443",
+          "reportHash": "546dbb3d775df02aabb00033047f863916bbc696f58750bf6af187f1fe1fa6c9",
+          "requestId": "detail-gap-night",
+          "sourceHash": "d28438b1010fa91a412438457960f9a12057cd83ba89a6f5008a4fb415149258"
+        }
+      ],
+      "review": {
+        "observer": "execution-model guided local comparison",
+        "result": "workflow-candidate",
+        "findings": "Adjacent narrow books become slightly straighter; existing gap and shelf remain plausible under night light. Composite outside pixels unchanged.",
+        "identityPass": false,
+        "adopted": false,
+        "checks": {
+          "identity": "known-mismatch",
+          "pose": "stiff-deferred",
+          "ribbonScreenSide": "right-observed",
+          "clothing": "visually-retained",
+          "hands": "no-new-obvious-error-observed",
+          "bookOrientation": "not-held",
+          "perspective": "no-new-obvious-error-observed",
+          "occlusion": "no-new-obvious-error-observed",
+          "light": "daypart-appropriate-observed",
+          "independentRecognitionValidated": false
+        }
+      },
+      "adopted": false
+    },
+    {
+      "id": "souvenir-bookmark",
+      "batch": "bookstore-items-continuation2",
+      "raw": {
+        "path": "art/retouch/2026-11-10-bookstore-wb11/raw/souvenir-bookmark.png",
+        "sha256": "691b67c2be5b0b55b19249ad89d04c45150ce5e5cf5cc4a29f99525a382bf74e",
+        "bytes": 295200
+      },
+      "providerCanvas": [
+        1254,
+        1254
+      ],
+      "requestedCanvas": [
+        1024,
+        1024
+      ],
+      "final": {
+        "path": "art/retouch/2026-11-10-bookstore-wb11/continuation2-composites/souvenir-bookmark/normalized.png",
+        "sha256": "e91fb30b58297fa684097f220590480cbae6a05f4a895d9c8d161b830608f343",
+        "bytes": 95446
+      },
+      "derivedEvents": [
+        {
+          "bytes": 95446,
+          "imageHash": "e91fb30b58297fa684097f220590480cbae6a05f4a895d9c8d161b830608f343",
+          "kind": "derived",
+          "recipeHash": "4492dfa1b2575b47c77c6afe1273346e1fd8226c30c3eb56f3a8b82453f92d9d",
+          "reportHash": "b8567be7fe07b7946118241200869ab11e1cafdf29dbcd67791bd161961780f6",
+          "requestId": "souvenir-bookmark",
+          "sourceHash": "691b67c2be5b0b55b19249ad89d04c45150ce5e5cf5cc4a29f99525a382bf74e"
+        }
+      ],
+      "review": {
+        "observer": "execution-model visual review",
+        "result": "workflow-candidate",
+        "findings": "Single plain cream bookmark with rounded corners, no string/text/additional object. True alpha; actual provider canvas 1254 square recorded, normalized separately to 1024 square with whole-source contain and transparent padding. Minor low-alpha fringe retained.",
+        "depictsCharacter": false,
+        "adopted": false,
+        "checks": {
+          "identity": "not-depicted",
+          "ribbon": "not-depicted",
+          "clothing": "not-depicted",
+          "hands": "not-depicted",
+          "perspective": "plausible-observed",
+          "light": "isolated-soft-illustration",
+          "independentRecognitionValidated": false
+        }
+      },
+      "adopted": false
+    },
+    {
+      "id": "souvenir-book",
+      "batch": "bookstore-items-continuation2",
+      "raw": {
+        "path": "art/retouch/2026-11-10-bookstore-wb11/raw/souvenir-book.png",
+        "sha256": "679fc00084ce1379e856df2e5505ec6e4a46c5432fd191d584c8231dd15cba56",
+        "bytes": 696049
+      },
+      "providerCanvas": [
+        1254,
+        1254
+      ],
+      "requestedCanvas": [
+        1024,
+        1024
+      ],
+      "final": {
+        "path": "art/retouch/2026-11-10-bookstore-wb11/continuation2-composites/souvenir-book/normalized.png",
+        "sha256": "b7b0e9714c7011284db155c2e77e44e00aa4e103fff46899af2f99df06e7c741",
+        "bytes": 202582
+      },
+      "derivedEvents": [
+        {
+          "bytes": 202582,
+          "imageHash": "b7b0e9714c7011284db155c2e77e44e00aa4e103fff46899af2f99df06e7c741",
+          "kind": "derived",
+          "recipeHash": "144337955aec66cfff37736e7feffcd575d3697f8dd6bb4c674160d5ca3e012d",
+          "reportHash": "07aedda7ee2dcda379d420fbce4f97235d795f8a174b2a16914d29a813c2e422",
+          "requestId": "souvenir-book",
+          "sourceHash": "679fc00084ce1379e856df2e5505ec6e4a46c5432fd191d584c8231dd15cba56"
+        }
+      ],
+      "review": {
+        "observer": "execution-model visual review",
+        "result": "workflow-candidate",
+        "findings": "Single closed muted lavender worn cloth book, ivory page edges, plausible spine and cover geometry, no text/person. Edge matte/fringe visible on black; record for future polish. Visual appearance does not establish real material or reading.",
+        "depictsCharacter": false,
+        "adopted": false,
+        "checks": {
+          "identity": "not-depicted",
+          "ribbon": "not-depicted",
+          "clothing": "not-depicted",
+          "hands": "not-depicted",
+          "perspective": "plausible-observed",
+          "light": "isolated-soft-illustration",
+          "independentRecognitionValidated": false
+        }
+      },
+      "adopted": false
+    }
+  ],
+  "independentPixelChecks": [
+    {
+      "requestId": "detail-bookmark-day",
+      "outsidePixels": 1553573,
+      "outsideChangedPixels": 0,
+      "targetChangedPixels": 19270,
+      "providerOutsideChangedAbove8": 346719
+    },
+    {
+      "requestId": "face-guided-day-recovery1",
+      "outsidePixels": 1565739,
+      "outsideChangedPixels": 0,
+      "targetChangedPixels": 6647,
+      "providerOutsideChangedAbove8": 655538
+    },
+    {
+      "requestId": "detail-window-day",
+      "outsidePixels": 1546596,
+      "outsideChangedPixels": 0,
+      "targetChangedPixels": 26266,
+      "providerOutsideChangedAbove8": 365080
+    },
+    {
+      "requestId": "detail-gap-day",
+      "outsidePixels": 1553901,
+      "outsideChangedPixels": 0,
+      "targetChangedPixels": 18960,
+      "providerOutsideChangedAbove8": 566185
+    },
+    {
+      "requestId": "detail-window-evening",
+      "outsidePixels": 1546596,
+      "outsideChangedPixels": 0,
+      "targetChangedPixels": 26254,
+      "providerOutsideChangedAbove8": 242866
+    },
+    {
+      "requestId": "detail-bookmark-evening",
+      "outsidePixels": 1553573,
+      "outsideChangedPixels": 0,
+      "targetChangedPixels": 19204,
+      "providerOutsideChangedAbove8": 253577
+    },
+    {
+      "requestId": "detail-gap-evening",
+      "outsidePixels": 1553901,
+      "outsideChangedPixels": 0,
+      "targetChangedPixels": 18903,
+      "providerOutsideChangedAbove8": 285210
+    },
+    {
+      "requestId": "detail-window-night",
+      "outsidePixels": 1546596,
+      "outsideChangedPixels": 0,
+      "targetChangedPixels": 26264,
+      "providerOutsideChangedAbove8": 297882
+    },
+    {
+      "requestId": "detail-bookmark-night",
+      "outsidePixels": 1553573,
+      "outsideChangedPixels": 0,
+      "targetChangedPixels": 19262,
+      "providerOutsideChangedAbove8": 323799
+    },
+    {
+      "requestId": "detail-gap-night",
+      "outsidePixels": 1553901,
+      "outsideChangedPixels": 0,
+      "targetChangedPixels": 18901,
+      "providerOutsideChangedAbove8": 296841
+    },
+    {
+      "requestId": "souvenir-bookmark",
+      "sourceSize": [
+        1254,
+        1254
+      ],
+      "normalizedSize": [
+        1024,
+        1024
+      ],
+      "transparentOuterPaddingPx": 154,
+      "alphaMin": 0,
+      "alphaMax": 255,
+      "cropped": false
+    },
+    {
+      "requestId": "souvenir-book",
+      "sourceSize": [
+        1254,
+        1254
+      ],
+      "normalizedSize": [
+        1024,
+        1024
+      ],
+      "transparentOuterPaddingPx": 154,
+      "alphaMin": 0,
+      "alphaMax": 255,
+      "cropped": false
+    }
+  ],
+  "previewsReport": {
+    "path": "art/retouch/2026-11-10-bookstore-wb11/final-review/previews/report.json",
+    "sha256": "ac16efd45f6f6afe60ef22971f9f65b8613d2f5cbef938e89b476ea25848f243",
+    "bytes": 3384
+  },
+  "reviewArtifacts": [
+    {
+      "path": "art/retouch/2026-11-10-bookstore-wb11/final-review/edit-slots.png",
+      "sha256": "8da4cf23935764336b8d5861111ab8188d23d4604caf76cf84b85c00c8d8f069",
+      "bytes": 2609747
+    },
+    {
+      "path": "art/retouch/2026-11-10-bookstore-wb11/final-review/icons-review.png",
+      "sha256": "8bff8ffbc96b961183738a5e6c2569f7be4d696a7183a6ba7363fa2df07f0dc7",
+      "bytes": 44412
+    },
+    {
+      "path": "art/retouch/2026-11-10-bookstore-wb11/final-review/previews/review-sheet.png",
+      "sha256": "001d4c9b9594ab57a02b31e529125d333d617323045ca9cb4c9213f656a59382",
+      "bytes": 588741
+    }
+  ]
+}
