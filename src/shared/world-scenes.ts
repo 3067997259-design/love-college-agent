@@ -1,0 +1,138 @@
+import { z } from 'zod'
+import { artifactCacheKeySchema, artifactRefSchema } from './artifact-providers'
+import { extensionHashSchema, extensionIdSchema, extensionTimeSchema } from './extension-contract'
+import { placeBelongsToPack, worldIdSchema, worldPackIdSchema, worldPlaceIdSchema, worldVersionSchema } from './world-schema'
+
+/** WB09 data contracts. Parsing a record never grants generation or adoption permission. */
+const id = extensionIdSchema
+const hash = extensionHashSchema
+const distinct = <T>(rows: T[]) => new Set(rows).size === rows.length
+const unique = <T extends { id: string }>(rows: T[]) => distinct(rows.map(row => row.id))
+const number = z.number().finite().min(0).max(1)
+const text = z.string().min(1).max(1000)
+export const sceneRectSchema = z.strictObject({ x: number, y: number, width: number.positive(), height: number.positive() })
+  .refine(rect => rect.x + rect.width <= 1 && rect.y + rect.height <= 1, 'scene-region-outside-canvas')
+export type SceneRect = z.infer<typeof sceneRectSchema>
+export const sceneContains = (outer: SceneRect, inner: SceneRect) => inner.x >= outer.x && inner.y >= outer.y
+  && inner.x + inner.width <= outer.x + outer.width + 1e-9 && inner.y + inner.height <= outer.y + outer.height + 1e-9
+export const sceneImageRefSchema = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('builtin'), id: worldPackIdSchema, sha256: hash }),
+  z.strictObject({ kind: z.literal('artifact'), ref: artifactRefSchema }),
+])
+export const sceneLocationSchema = z.strictObject({ worldId: worldIdSchema, placeId: worldPlaceIdSchema,
+  packId: worldPackIdSchema, packVersion: worldVersionSchema, layoutId: id, layoutVersion: worldVersionSchema })
+const artDaypart = z.enum(['day', 'evening', 'night'])
+const anchor = z.strictObject({ id, role: z.enum(['character', 'detail', 'object', 'window', 'foreground']), region: sceneRectSchema })
+export const placeSceneLayoutSchema = z.strictObject({
+  schemaVersion: z.literal(1), location: sceneLocationSchema,
+  canvas: z.strictObject({ width: z.number().int().min(1).max(8192), height: z.number().int().min(1).max(8192) }),
+  camera: z.strictObject({ id, frame: z.enum(['wide', 'medium-wide', 'medium']), angle: z.enum(['front', 'three-quarter-left', 'three-quarter-right']), elevation: z.enum(['eye-level', 'raised']) }),
+  anchors: z.array(anchor).min(1).max(32).refine(unique),
+  protectedRegions: z.array(z.strictObject({ id, region: sceneRectSchema, reason: z.enum(['face', 'ribbon', 'clothes', 'structure']) })).max(32).refine(unique),
+  layers: z.array(z.strictObject({ id, order: z.number().int().min(0).max(32), occludes: z.array(id).max(32).refine(distinct) })).min(1).max(32).refine(unique),
+  views: z.array(z.strictObject({ id: z.enum(['book', 'mini', 'history']), crop: sceneRectSchema,
+    width: z.number().int().min(1).max(8192), height: z.number().int().min(1).max(8192), fit: z.literal('contain'),
+    safeAnchorIds: z.array(id).min(1).max(32).refine(distinct) })).length(3).refine(unique),
+  backgrounds: z.array(z.strictObject({ id, daypart: artDaypart, asset: sceneImageRefSchema, lighting: z.enum(['ambient', 'baked-night']), depictsCharacter: z.boolean() })).length(3).refine(unique),
+  detailSlots: z.array(z.strictObject({ id, anchorId: id, region: sceneRectSchema, layerId: id,
+    variants: z.array(z.strictObject({ id, detailTemplateId: worldPlaceIdSchema, asset: sceneImageRefSchema })).min(1).max(16).refine(unique) })).max(4).refine(unique),
+}).superRefine((layout, ctx) => {
+  const anchors = new Map(layout.anchors.map(row => [row.id, row])), layers = new Set(layout.layers.map(row => row.id))
+  if (!placeBelongsToPack(layout.location.placeId, layout.location.packId)) ctx.addIssue({ code: 'custom', message: 'scene-place-namespace' })
+  if (layout.backgrounds.some(row => row.lighting !== (row.daypart === 'night' ? 'baked-night' : 'ambient'))) ctx.addIssue({ code: 'custom', message: 'scene-lighting-mismatch' })
+  if (!distinct(layout.layers.map(row => row.order)) || !distinct(layout.backgrounds.map(row => row.daypart))) ctx.addIssue({ code: 'custom', message: 'duplicate-scene-order-or-daypart' })
+  for (const view of layout.views) for (const name of view.safeAnchorIds) {
+    const target = anchors.get(name)
+    if (!target || !sceneContains(view.crop, target.region)) ctx.addIssue({ code: 'custom', message: 'scene-crop-cuts-safe-anchor' })
+  }
+  for (const layer of layout.layers) if (layer.occludes.some(name => !anchors.has(name))) ctx.addIssue({ code: 'custom', message: 'unknown-occlusion-anchor' })
+  for (const slot of layout.detailSlots) {
+    const target = anchors.get(slot.anchorId)
+    if (!target || !sceneContains(target.region, slot.region) || !layers.has(slot.layerId)) ctx.addIssue({ code: 'custom', message: 'invalid-scene-slot' })
+    for (const protectedRegion of layout.protectedRegions) {
+      const a = slot.region, b = protectedRegion.region
+      if (a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height) ctx.addIssue({ code: 'custom', message: 'scene-slot-overlaps-protected-region' })
+    }
+  }
+})
+export type PlaceSceneLayout = z.infer<typeof placeSceneLayoutSchema>
+
+const variant = z.strictObject({ slotId: id, variantId: id })
+const variants = z.array(variant).max(4).refine(rows => distinct(rows.map(row => row.slotId)))
+const common = { schemaVersion: z.literal(1), location: sceneLocationSchema, backgroundId: id, daypart: artDaypart,
+  layoutHash: hash, promptVersion: worldVersionSchema, worldEffect: z.literal('none') }
+export const sceneBriefSchema = z.discriminatedUnion('kind', [
+  z.strictObject({ ...common, kind: z.literal('place-board'), variants }),
+  z.strictObject({ ...common, kind: z.literal('visit-scene'), visitId: id, depictsCharacter: z.literal(false),
+    detailFactIds: z.array(id).max(32).refine(distinct), eventFactIds: z.array(id).max(64).refine(distinct),
+    variants: z.array(variant.extend({ factId: id })).max(4).refine(rows => distinct(rows.map(row => row.slotId))),
+    items: z.array(z.strictObject({ instanceId: id, eventId: id, anchorId: id })).max(16).refine(rows => distinct(rows.map(row => row.instanceId))) }),
+])
+export type SceneBrief = z.infer<typeof sceneBriefSchema>
+
+/** Reusable adopted boards contain no owner, event or visit-specific data. */
+export const placeBoardCacheKeySchema = z.strictObject({ namespace: z.literal('place-board'), location: sceneLocationSchema,
+  layoutHash: hash, backgroundId: id, daypart: artDaypart, variants, compositionVersion: worldVersionSchema, assetsHash: hash })
+/** Wrap IM02's cache identity rather than inventing another provider or scope identity. */
+export const visitSceneCacheKeySchema = z.strictObject({ namespace: z.literal('visit-scene'), location: sceneLocationSchema,
+  artifact: artifactCacheKeySchema, authorizedBriefHash: hash, eventFactIds: z.array(id).max(64).refine(distinct), layoutHash: hash,
+}).refine(value => value.artifact.namespace === 'world-scene' && value.artifact.scope.worldId === value.location.worldId, 'scene-cache-authority-mismatch')
+export const sceneCacheKeySchema = z.discriminatedUnion('namespace', [placeBoardCacheKeySchema, visitSceneCacheKeySchema])
+export type SceneCacheKey = z.infer<typeof sceneCacheKeySchema>
+export function sceneCacheKeyForBrief(briefInput: SceneBrief, context:
+  | { kind: 'place-board'; assetsHash: string; compositionVersion: string }
+  | { kind: 'visit-scene'; artifact: z.infer<typeof artifactCacheKeySchema>; authorizedBriefHash: string }): SceneCacheKey {
+  const brief = sceneBriefSchema.parse(briefInput)
+  if (brief.kind === 'place-board' && context.kind === 'place-board') return placeBoardCacheKeySchema.parse({ namespace: 'place-board', location: brief.location,
+    layoutHash: brief.layoutHash, backgroundId: brief.backgroundId, daypart: brief.daypart,
+    variants: [...brief.variants].sort((a, b) => a.slotId < b.slotId ? -1 : a.slotId > b.slotId ? 1 : 0),
+    assetsHash: context.assetsHash, compositionVersion: context.compositionVersion })
+  if (brief.kind !== 'visit-scene' || context.kind !== 'visit-scene' || context.artifact.visitId !== brief.visitId) throw new Error('SCENE_CACHE_VISIT_MISMATCH')
+  return visitSceneCacheKeySchema.parse({ namespace: 'visit-scene', location: brief.location, layoutHash: brief.layoutHash,
+    artifact: context.artifact, authorizedBriefHash: context.authorizedBriefHash, eventFactIds: [...brief.eventFactIds].sort() })
+}
+export const sceneArtifactSchema = z.strictObject({ schemaVersion: z.literal(1), artifact: artifactRefSchema,
+  briefHash: hash, layoutHash: hash, cache: sceneCacheKeySchema, mime: z.enum(['image/png', 'image/webp', 'image/jpeg']),
+  width: z.number().int().min(1).max(8192), height: z.number().int().min(1).max(8192), usage: z.literal('illustration'), worldEffect: z.literal('none'),
+}).refine(value => value.layoutHash === value.cache.layoutHash && (value.cache.namespace !== 'visit-scene' || value.briefHash === value.cache.authorizedBriefHash), 'scene-artifact-identity-mismatch')
+export type SceneArtifact = z.infer<typeof sceneArtifactSchema>
+
+/** Observations contain no pass/adopt field; recognition is not a fact or an authority. */
+export const sceneObservationSchema = z.strictObject({ schemaVersion: z.literal(1), id, imageHash: hash, atMs: extensionTimeSchema,
+  observer: z.discriminatedUnion('kind', [z.strictObject({ kind: z.literal('model'), model: id, requestId: id }), z.strictObject({ kind: z.literal('human'), alias: id })]),
+  visiblePeople: z.number().int().min(0).max(32).nullable(), identity: z.enum(['consistent', 'different', 'uncertain', 'not-visible']),
+  adultAppearance: z.enum(['adult', 'childlike', 'uncertain', 'not-visible']),
+  ribbonScreenSide: z.enum(['left', 'right', 'not-visible', 'uncertain']), facing: z.enum(['left', 'right', 'front', 'back', 'uncertain']),
+  bookOrientation: z.enum(['toward-reader', 'away-from-reader', 'not-visible', 'uncertain']),
+  hands: z.enum(['coherent', 'anomaly', 'not-visible', 'uncertain']), perspective: z.enum(['coherent', 'anomaly', 'uncertain']),
+  light: z.enum(['consistent', 'inconsistent', 'uncertain']), readableText: z.enum(['visible', 'absent', 'uncertain']),
+  notes: z.array(text).max(16),
+})
+export type SceneObservation = z.infer<typeof sceneObservationSchema>
+export const sceneReviewPolicySchema = z.strictObject({ version: worldVersionSchema, depictsCharacter: z.boolean(),
+  expectedRibbonScreenSide: z.enum(['left', 'right', 'not-visible']), expectedFacing: z.enum(['left', 'right', 'front', 'back']), bookRequired: z.boolean() })
+  .refine(rule => !rule.depictsCharacter ? rule.expectedRibbonScreenSide === 'not-visible'
+    : rule.expectedFacing === 'front' ? rule.expectedRibbonScreenSide === 'right'
+      : rule.expectedFacing === 'back' ? rule.expectedRibbonScreenSide === 'left' : true, 'ribbon-canon-mismatch')
+export function assessSceneObservation(observation: SceneObservation, policy: z.infer<typeof sceneReviewPolicySchema>) {
+  const row = sceneObservationSchema.parse(observation), rule = sceneReviewPolicySchema.parse(policy)
+  const reject: string[] = [], uncertain: string[] = []
+  if (row.visiblePeople === null) uncertain.push('people-unknown')
+  else if (row.visiblePeople !== (rule.depictsCharacter ? 1 : 0)) reject.push('people-count')
+  if (rule.depictsCharacter) {
+    if (row.identity === 'different' || row.adultAppearance === 'childlike') reject.push('character-identity')
+    if (row.identity !== 'consistent' || row.adultAppearance !== 'adult') uncertain.push('character-uncertain')
+    if (row.ribbonScreenSide === 'uncertain' || row.facing === 'uncertain') uncertain.push('orientation-uncertain')
+    else if (row.ribbonScreenSide !== rule.expectedRibbonScreenSide || row.facing !== rule.expectedFacing) reject.push('orientation-mismatch')
+    // Existing probe did not establish reliable automatic orientation recognition.
+    if (row.observer.kind === 'model') uncertain.push('human-character-check-required')
+  }
+  if (rule.bookRequired && row.bookOrientation !== 'toward-reader') (row.bookOrientation === 'away-from-reader' ? reject : uncertain).push('book-orientation')
+  if (row.hands === 'anomaly' || row.perspective === 'anomaly' || row.light === 'inconsistent' || row.readableText === 'visible') reject.push('visible-defect')
+  if ([row.hands, row.perspective, row.light, row.readableText].includes('uncertain')) uncertain.push('observation-uncertain')
+  return { state: reject.length ? 'reject' as const : uncertain.length ? 'needs-human' as const : 'eligible-for-human-adoption' as const, reasons: [...reject, ...uncertain] }
+}
+/** Host-recorded explicit human decision for exact bytes. Not supplied by VLM or inferred from a filename. */
+export const sceneAdoptionSchema = z.strictObject({ schemaVersion: z.literal(1), id, imageHash: hash, briefHash: hash, layoutHash: hash,
+  decision: z.enum(['adopt', 'reject']), reviewerAlias: id, observationIds: z.array(id).min(1).max(32).refine(distinct), atMs: extensionTimeSchema })
+export type SceneAdoption = z.infer<typeof sceneAdoptionSchema>

@@ -1,0 +1,40 @@
+# 地点画面与场景描述合同
+
+WB09 定义 `src/shared/world-scenes.ts` 和纯函数 `world-scene-facts.ts`。这是经验证的公共数据合同；当前运行时尚不加载场景布局，不新增生图、图片采用、UI 或私人材料入口。现有 `manifest.json` / `place.json` / `assets.json` 保持兼容，布局先作为制作侧的独立输入，WB12 再将获采用资产接入。书店的 D2 决定见[一页纸](research/world-bookstore-brief-20261110.md)。
+
+## 布局与引用
+
+`PlaceSceneLayout` 锁定 world/place/pack/version/layout 身份、有限镜头、画布、锚点、保护区和层次。图片复用既有内置素材 ID+SHA-256 或 IM02 `ArtifactRef`，没有 URL、绝对路径、可执行组件或脚本字段。
+
+- 背景正好三个时段：day / evening / night；morning 沿用 day。夜景已烘焙光照，不再次叠夜色。
+- 最多四个局部细节槽，每个变体引用地点的既有 detail template。槽位必须落在锚点内，不能碰到脸、丝带、服装和结构保护区。实际像素遮罩及合成检查属于 WB10。
+- book / mini / history 各有裁切范围、输出尺寸和保留锚点。范围必须包含完整安全锚点，预览以 contain 保持比例；此合同不预先宣称现有 renderer 已采用这些裁切。
+- 层次与遮挡只引用已声明锚点，不接受任意渲染代码。新包的实际资产和画面仍需 D4 人审。
+
+## SceneBrief 与有效事实
+
+`place-board` 只描述可复用的地点背景与模板变体，不允许携带出行、事件或个人材料。`visit-scene` 带确切 visit ID、已观察 detail/event occurrence IDs 和已取得的物品实例；固定 `depictsCharacter: false`，只能画她看到的景物与物件。两者均为 `worldEffect: none`。
+
+主进程先取得可信地点/出行/物品快照及核验过的布局摘要，再调用 `validateSceneBrief`。函数核对世界、地点、包版本、背景时段、模板与锚点。未来 plannedEvent 不算已发生事件；物品必须属于本次出行、来自已发生且匹配物品类型的事件，并已取得。旧记录没有见闻字段时不能补造一份来通过检查。调用不得修改原事实。
+
+这只是数据一致性检查，不能代替当前用户/角色/数据根、来源租约、隐私路由、生成预算或批准。布局摘要由可信调用方从实际布局计算，不能接受模型自行声称已验证。Brief 没有聊天、日记、记忆、任意 prompt 或其他原文字段；正式 prompt 由后续有限编译器生成。
+
+## 两种缓存
+
+`place-board` 缓存包含世界、地点、包/布局版本、布局摘要、背景/时段、排序后的槽位变体、素材集摘要和合成版本。它不承载个人事件，可以复用已采用的静态地点板。
+
+`visit-scene` 缓存包装 IM02 的 `ArtifactCacheKey`，保留完整 owner/profile/dataRoot/world scope、provider/version/binding、生成输入与参数摘要及精确 visit ID，另加授权 brief 摘要和事件实例 ID。`sceneCacheKeyForBrief` 拒绝世界或 visit 不一致。相同名字、不同世界/出行/事件/批准输入不能当成同一张图。授权 brief 摘要与实际 provider 输入摘要分别保存：prompt 编译后文本与引用可能不同，不能把两者强行视为相等。
+
+`SceneArtifact` 绑定实际 ArtifactRef、布局与 brief 摘要、缓存身份、图像格式和尺寸。格式检查不证明字节已读到、不证明来源当前有效，也不证明素材获采用；这些分别由 IM02 与制作/采用入口核验。
+
+## 观察、判定与采用
+
+`SceneObservation` 只记录可见人数、身份外观、成人比例、丝带在画面哪侧、朝向、书本方向、手、透视、光线及文字等观察，保留 image hash、观察者、请求 ID 和时间，不含通过或采用字段。
+
+`assessSceneObservation` 按固定规则返回 reject / needs-human / eligible-for-human-adoption。人物身份、朝向和丝带即使被模型报告为符合，仍需要人工核查；旧探针没有证明朝向识别可靠。未知不能当作通过。最后一种状态也只是可以交给人决定，不会自动采用。
+
+`SceneAdoption` 记录用户对确切 image/brief/layout hash 的采用或拒绝、审图 ID、网名和时间。它必须由可信采用入口根据明确用户决定写入；解析一份 JSON、目录里出现图片或模型给出好评都不能产生权限。WB11 候选仍保持未采用；WB12 按 D4 的确切清单接入。
+
+## 阅读材料的后续接口
+
+D2 已选择“绑定合格真实材料后参与阅读”。WB12 前追加独立 WB12-I1，声明物品实例、真实材料来源/hash/允许范围、阅读资格与成功进度。当前 `life/material` 只接受合成材料；本批不将它扩大到真实原文，也不把薄书纪念品当成已获得全文。选择 A 不改变日记类别、加密、解锁或离线不补算工作规则。

@@ -2,6 +2,8 @@
 
 世界泡将六个已有地点放在 `packs/builtin/`，由主进程注册。0A 的兼容与画面证据见 [0A 回执](research/world-bubble-0a-receipt-20261110.md)；0B 已接入访问决定、六处文字池、见闻和纪念品实例表达，并完成源码合成验收，见 [0B 回执](research/world-bubble-0b-receipt-20261110.md)。第三方安装、运行时代码扩展、运行时生图和新美术尚未接入。
 
+WB09 已定义[地点画面与场景描述合同](world-scenes.md)，包括布局、事实引用、两种缓存和人工采用记录；制作侧使用独立输入，运行时尚不加载。旧包格式与资产保持原样，书店方向已由 D2 确定，正式候选与采用分别属于 WB11 / WB12。
+
 ## 文件与清单
 
 一个内置地点包是一个目录，例如 [海岸包](../packs/builtin/lca.place.coast/manifest.json)：
