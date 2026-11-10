@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { WORLD_AUTHORITIES } from './world'
 import { worldIdSchema } from './world-schema'
 import { extensionRecordsSnapshotSchema, type ExtensionRecordsView } from './extension-records'
+import { artifactOfferSchema } from './artifact-providers'
 import {
   EXTENSION_ERRORS, extensionConversationSchema, extensionEntityVersionSchema, extensionEnvelopeShape, extensionHashSchema,
   extensionIdSchema, extensionInstanceSchema, extensionLabelSchema, extensionOperationReceiptSchema, extensionScopeSchema,
@@ -150,10 +151,26 @@ export const extensionHostRequestSchema = z.discriminatedUnion('method', [
   }
 })
 export type ExtensionHostRequest = z.infer<typeof extensionHostRequestSchema>
+/** After a terminal choice/read receipt, an adapter may supply bounded updates.
+ * Main first records the exact receipt, then rechecks current scope, conversation
+ * and each publication capability. This cannot start another action or model turn. */
+export const extensionFollowupSchema = z.discriminatedUnion('method', [
+  z.strictObject({ method: z.literal('records.publish'), payload: extensionRecordsSnapshotSchema }),
+  z.strictObject({ method: z.literal('schedules.publish'), payload: extensionScheduleSnapshotSchema }),
+  z.strictObject({ method: z.literal('originals.offer'), payload: extensionOriginalSchema }),
+  z.strictObject({ method: z.literal('originals.retire'), payload: z.strictObject({ sources: sourceList.min(1) }) }),
+  z.strictObject({ method: z.literal('decisions.publish'), payload: extensionDecisionSchema }),
+  z.strictObject({ method: z.literal('decisions.withdraw'), payload: extensionEntityVersionSchema }),
+  z.strictObject({ method: z.literal('artifacts.offer'), payload: artifactOfferSchema }),
+])
+export type ExtensionFollowup = z.infer<typeof extensionFollowupSchema>
 /** Main accepts raw chunks on this private reply path only, and checks the outstanding grant. */
 export const extensionHostReplySchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('original'), chunk: extensionOriginalChunkSchema }),
-  z.strictObject({ kind: z.literal('operation'), operation: extensionOperationReceiptSchema }),
+  z.strictObject({ kind: z.literal('operation'), operation: extensionOperationReceiptSchema,
+    publications: z.array(extensionFollowupSchema).max(32).optional(),
+  }).refine(reply => !reply.publications?.length || ['committed', 'rejected', 'cancelled'].includes(reply.operation.outcome), 'unsettled-operation-followup')
+    .refine(reply => new TextEncoder().encode(JSON.stringify(reply)).length <= 524288, 'operation-reply-too-large'),
   z.strictObject({ kind: z.literal('error'), error: z.enum(EXTENSION_ERRORS) }),
 ])
 export type ExtensionHostReply = z.infer<typeof extensionHostReplySchema>
