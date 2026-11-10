@@ -46,6 +46,7 @@ const resultSchema = z.discriminatedUnion('state', [
   z.strictObject({ state: z.enum(['failed', 'unknown']), reason: z.enum(['provider-failed', 'transport-unknown', 'invalid-output', 'cancelled-unknown']), receipt: receipt.nullable() }),
 ])
 const eventData = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('halt'), reason: z.enum(['visual-review', 'operator-stop']), evidenceRef: label }),
   z.strictObject({ kind: z.literal('issued'), requestId: id, ticket: z.uuid(), inputs: z.array(resolvedInput).max(8) }),
   z.strictObject({ kind: z.literal('result'), requestId: id, ticket: z.uuid(), result: resultSchema }),
   z.strictObject({ kind: z.literal('human-review'), requestId: id, observation: sceneObservationSchema, evidenceRef: label }),
@@ -175,7 +176,11 @@ export function batchStatus(root: string) {
     return { id: spec.id, state: result?.kind === 'result' ? result.result.state : issue ? 'issued-unresolved' : 'unissued' }
   })
   return { manifestHash, authorized: !!approval, calls, currency: manifest.currency, committedMicros: manifest.currency === 'USD' ? reserved : null, maxCalls: manifest.maxCalls, maxCostMicros: manifest.maxCostMicros,
-    halted: requests.some(row => ['issued-unresolved', 'failed', 'unknown'].includes(row.state)) || (manifest.maxCostMicros !== null && reserved > manifest.maxCostMicros) || unexpectedCharge, requests }
+    halted: events.some(row => row.kind === 'halt') || requests.some(row => ['issued-unresolved', 'failed', 'unknown'].includes(row.state)) || (manifest.maxCostMicros !== null && reserved > manifest.maxCostMicros) || unexpectedCharge, requests }
+}
+/** A successful provider response can still fail visual review. A halt is append-only, never resumed implicitly. */
+export function haltBatch(root: string, reason: 'visual-review' | 'operator-stop', evidenceRef: string) {
+  return locked(root, () => { load(root); append(root, { kind: 'halt', reason, evidenceRef: label.parse(evidenceRef) }); return batchStatus(root) })
 }
 export function beginRequest(root: string, requestId: string) {
   return locked(root, () => {

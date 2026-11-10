@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { batchStatus, beginRequest, canonical, checkAdoption, digest, finishRequest, initializeBatch, productionManifestSchema, recordHumanReview, runSingle, safePath, type ProductionManifest } from '../../art/tools/place-workflow-core'
+import { batchStatus, beginRequest, canonical, checkAdoption, digest, finishRequest, haltBatch, initializeBatch, productionManifestSchema, recordHumanReview, runSingle, safePath, type ProductionManifest } from '../../art/tools/place-workflow-core'
 import type { SceneObservation } from '../../src/shared/world-scenes'
 import { placeBlueprintSchema } from '../../art/tools/place-blueprint'
 
@@ -37,6 +37,15 @@ function human(imageHash: string): SceneObservation {
 }
 
 describe('maintainer place production ledger', () => {
+  it('durably halts after a successful response fails visual review, including untouched dependent batches', async () => {
+    const { root } = fixture(); await runSingle(root, 'one', success)
+    expect(haltBatch(root, 'visual-review', 'layout mismatch')).toMatchObject({ calls: 1, halted: true })
+    expect(batchStatus(root).requests[0].state).toBe('succeeded')
+    await expect(runSingle(root, 'two', success)).rejects.toThrow('HALTED')
+    const dependent = fixture(); haltBatch(dependent.root, 'operator-stop', 'same D3 group stopped')
+    await expect(runSingle(dependent.root, 'one', success)).rejects.toThrow('HALTED')
+    expect(batchStatus(dependent.root).calls).toBe(0)
+  })
   it('sends zero calls without exact approval or sufficient call/money allowance', async () => {
     let sent = 0; const send = () => { sent++; return success() }
     for (const data of [fixture({}, false), fixture({ maxCalls: 0 }), fixture({ maxCostMicros: 99 })]) await expect(runSingle(data.root, 'one', send)).rejects.toThrow()

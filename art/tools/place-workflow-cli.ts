@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { z } from 'zod'
 import { productionLayoutSchema } from './place-blueprint'
-import { batchStatus, beginRequest, canonical, checkAdoption, digest, exportCandidate, finishRequest, initializeBatch, productionManifestSchema, recordAdoption, recordDerived, recordHumanReview, safePath, type ProviderResult } from './place-workflow-core'
+import { batchStatus, beginRequest, canonical, checkAdoption, digest, exportCandidate, finishRequest, haltBatch, initializeBatch, productionManifestSchema, recordAdoption, recordDerived, recordHumanReview, safePath, type ProviderResult } from './place-workflow-core'
 
 const readJson = (path: string) => JSON.parse(readFileSync(path, 'utf8')) as unknown
 const file = z.strictObject({ path: z.string().min(1).max(240), sha256: z.string().regex(/^[a-f0-9]{64}$/), bytes: z.number().int().positive().max(64 * 1024 * 1024) })
@@ -20,6 +20,7 @@ export async function main(args: string[], repo: string) {
     case 'hash-manifest': result = { manifestHash: digest(canonical(productionManifestSchema.parse(readJson(required(0))))) }; break
     case 'init': result = initializeBatch(resolve(required(0)), resolve(required(1)), readJson(required(2)), required(3) === 'null' ? null : readJson(required(3))); break
     case 'status': result = batchStatus(resolve(required(0))); break
+    case 'halt': result = haltBatch(resolve(required(0)), z.enum(['visual-review', 'operator-stop']).parse(required(1)), required(2)); break
     case 'begin': {
       const issued = beginRequest(resolve(required(0)), required(1))
       // No prompt or image bytes in terminal logs. Tool adapters may consume runSingle in-process.
@@ -50,7 +51,7 @@ export async function main(args: string[], repo: string) {
       result = { completed: true, candidateOnly: true }; break
     }
     default: result = { usage: [
-      'hash-manifest MANIFEST.json', 'init EXISTING_PARENT INPUT_ROOT MANIFEST.json APPROVAL.json|null', 'status BATCH_DIR',
+      'hash-manifest MANIFEST.json', 'init EXISTING_PARENT INPUT_ROOT MANIFEST.json APPROVAL.json|null', 'status BATCH_DIR', 'halt BATCH_DIR visual-review|operator-stop EVIDENCE_REF',
       'begin BATCH_DIR REQUEST_ID', 'finish BATCH_DIR REQUEST_ID TICKET RESULT.json OUTPUT_ROOT',
       'human-review BATCH_DIR REQUEST_ID OBSERVATION.json HUMAN_EVIDENCE_REF',
       'check-adoption BATCH_DIR REQUEST_ID DECISION.json POLICY.json', 'record-adoption BATCH_DIR REQUEST_ID DECISION.json POLICY.json D4_EVIDENCE_REF',
