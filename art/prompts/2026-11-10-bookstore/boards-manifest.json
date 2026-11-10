@@ -1,0 +1,735 @@
+{
+  "version": 1,
+  "id": "bookstore-boards-20261110",
+  "mode": "production",
+  "layout": {
+    "path": "art/prompts/2026-11-10-bookstore/boards-blueprint.json",
+    "sha256": "93a703945449eaf416c487f369d18e961b4916e845bba81386da1bfb42850b5b",
+    "bytes": 4572,
+    "origin": "WB11 authored production preparation",
+    "license": "Project-maintained original material; see art/design-sheet/README.md for identity reference provenance",
+    "permissionRef": "Pending D3: docs/research/world-bookstore-production-request-20261110.md"
+  },
+  "currency": "tool-quota",
+  "maxCalls": 12,
+  "maxCostMicros": null,
+  "failureCounts": true,
+  "unknownCounts": true,
+  "stopOnFailure": true,
+  "retry": "never",
+  "requests": [
+    {
+      "id": "board-day",
+      "kind": "image",
+      "provider": "builtin-image-gen",
+      "requestedModel": null,
+      "prompt": {
+        "path": "art/prompts/2026-11-10-bookstore/board-day.txt",
+        "sha256": "b4cff4c8c9fc6616e36a101f4a95a69273bd68e9ef68f9d6940a5e5311187a68",
+        "bytes": 2424,
+        "origin": "WB11 authored production preparation",
+        "license": "Project-maintained original material; see art/design-sheet/README.md for identity reference provenance",
+        "permissionRef": "Pending D3: docs/research/world-bookstore-production-request-20261110.md"
+      },
+      "brief": {
+        "path": "art/prompts/2026-11-10-bookstore/board-day-brief.json",
+        "sha256": "e25acc561dcf5a5a14dd7b42832b6ddf198b7aefeceae5c634151f4e8af80df3",
+        "bytes": 479,
+        "origin": "WB11 authored production preparation",
+        "license": "Project-maintained original material; see art/design-sheet/README.md for identity reference provenance",
+        "permissionRef": "Pending D3: docs/research/world-bookstore-production-request-20261110.md"
+      },
+      "reviewPolicy": {
+        "version": "1.0.0",
+        "depictsCharacter": true,
+        "expectedRibbonScreenSide": "right",
+        "expectedFacing": "front",
+        "bookRequired": false
+      },
+      "inputs": [
+        {
+          "role": "identity",
+          "source": {
+            "kind": "file",
+            "file": {
+              "path": "art/design-sheet/design-sheet-v2.webp",
+              "sha256": "9b66353021a6d872d2efc740011940fd1bceecbb07c5e43553a885a22a9f51b2",
+              "bytes": 2402592,
+              "origin": "Adopted Taozi identity reference, 2026-10-28; no external reference screenshot",
+              "license": "Project-maintained original material; see art/design-sheet/README.md for identity reference provenance",
+              "permissionRef": "Pending D3: docs/research/world-bookstore-production-request-20261110.md"
+            }
+          }
+        }
+      ],
+      "reserveMicros": null,
+      "parameters": {
+        "width": 1536,
+        "height": 1024,
+        "format": "png",
+        "quality": "default",
+        "transparent": false
+      }
+    },
+    {
+      "id": "board-evening",
+      "kind": "image",
+      "provider": "builtin-image-gen",
+      "requestedModel": null,
+      "prompt": {
+        "path": "art/prompts/2026-11-10-bookstore/board-evening.txt",
+        "sha256": "c4d23d43bb9348e763715fed7128ff3b4796ab240d3228eb492a6459c705b49a",
+        "bytes": 1780,
+        "origin": "WB11 authored production preparation",
+        "license": "Project-maintained original material; see art/design-sheet/README.md for identity reference provenance",
+        "permissionRef": "Pending D3: docs/research/world-bookstore-production-request-20261110.md"
+      },
+      "brief": {
+        "path": "art/prompts/2026-11-10-bookstore/board-evening-brief.json",
+        "sha256": "19d65b532ba53db2df3140c6f58a8f254968171ebf27456326648386858a966e",
+        "bytes": 487,
+        "origin": "WB11 authored production preparation",
+        "license": "Project-maintained original material; see art/design-sheet/README.md for identity reference provenance",
+        "permissionRef": "Pending D3: docs/research/world-bookstore-production-request-20261110.md"
+      },
+      "reviewPolicy": {
+        "version": "1.0.0",
+        "depictsCharacter": true,
+        "expectedRibbonScreenSide": "right",
+        "expectedFacing": "front",
+        "bookRequired": false
+      },
+      "inputs": [
+        {
+          "role": "edit-target",
+          "source": {
+            "kind": "result",
+            "requestId": "board-day"
+          }
+        },
+        {
+          "role": "identity",
+          "source": {
+            "kind": "file",
+            "file": {
+              "path": "art/design-sheet/design-sheet-v2.webp",
+              "sha256": "9b66353021a6d872d2efc740011940fd1bceecbb07c5e43553a885a22a9f51b2",
+              "bytes": 2402592,
+              "origin": "Adopted Taozi identity reference, 2026-10-28; no external reference screenshot",
+              "license": "Project-maintained original material; see art/design-sheet/README.md for identity reference provenance",
+              "permissionRef": "Pending D3: docs/research/world-bookstore-production-request-20261110.md"
+            }
+          }
+        }
+      ],
+      "reserveMicros": null,
+      "parameters": {
+        "width": 1536,
+        "height": 1024,
+        "format": "png",
+        "quality": "default",
+        "transparent": false
+      }
+    },
+    {
+      "id": "board-night",
+      "kind": "image",
+      "provider": "builtin-image-gen",
+      "requestedModel": null,
+      "prompt": {
+        "path": "art/prompts/2026-11-10-bookstore/board-night.txt",
+        "sha256": "7610bcf949fc64d65493f27b0c7cdf2f3ec59e1da73b23c0878a673f3e5c1770",
+        "bytes": 1845,
+        "origin": "WB11 authored production preparation",
+        "license": "Project-maintained original material; see art/design-sheet/README.md for identity reference provenance",
+        "permissionRef": "Pending D3: docs/research/world-bookstore-production-request-20261110.md"
+      },
+      "brief": {
+        "path": "art/prompts/2026-11-10-bookstore/board-night-brief.json",
+        "sha256": "3da81313e238f02bf6000902f255a1fa94033aa55493e76386b81a9a2d75152c",
+        "bytes": 483,
+        "origin": "WB11 authored production preparation",
+        "license": "Project-maintained original material; see art/design-sheet/README.md for identity reference provenance",
+        "permissionRef": "Pending D3: docs/research/world-bookstore-production-request-20261110.md"
+      },
+      "reviewPolicy": {
+        "version": "1.0.0",
+        "depictsCharacter": true,
+        "expectedRibbonScreenSide": "right",
+        "expectedFacing": "front",
+        "bookRequired": false
+      },
+      "inputs": [
+        {
+          "role": "edit-target",
+          "source": {
+            "kind": "result",
+            "requestId": "board-day"
+          }
+        },
+        {
+          "role": "identity",
+          "source": {
+            "kind": "file",
+            "file": {
+              "path": "art/design-sheet/design-sheet-v2.webp",
+              "sha256": "9b66353021a6d872d2efc740011940fd1bceecbb07c5e43553a885a22a9f51b2",
+              "bytes": 2402592,
+              "origin": "Adopted Taozi identity reference, 2026-10-28; no external reference screenshot",
+              "license": "Project-maintained original material; see art/design-sheet/README.md for identity reference provenance",
+              "permissionRef": "Pending D3: docs/research/world-bookstore-production-request-20261110.md"
+            }
+          }
+        }
+      ],
+      "reserveMicros": null,
+      "parameters": {
+        "width": 1536,
+        "height": 1024,
+        "format": "png",
+        "quality": "default",
+        "transparent": false
+      }
+    },
+    {
+      "id": "detail-window-day",
+      "kind": "image",
+      "provider": "builtin-image-gen",
+      "requestedModel": null,
+      "prompt": {
+        "path": "art/prompts/2026-11-10-bookstore/detail-window-day.txt",
+        "sha256": "909773654ac2b0913bea7ad7c78d2aca1357df8f5a4c8ebe1d7df64559ffd82a",
+        "bytes": 815,
+        "origin": "WB11 authored production preparation",
+        "license": "Project-maintained original material; see art/design-sheet/README.md for identity reference provenance",
+        "permissionRef": "Pending D3: docs/research/world-bookstore-production-request-20261110.md"
+      },
+      "brief": {
+        "path": "art/prompts/2026-11-10-bookstore/detail-window-day-brief.json",
+        "sha256": "f56594d151ce93de0c864778000db84f68fd7168f8e7bbb1cd3f7b041a19d128",
+        "bytes": 556,
+        "origin": "WB11 authored production preparation",
+        "license": "Project-maintained original material; see art/design-sheet/README.md for identity reference provenance",
+        "permissionRef": "Pending D3: docs/research/world-bookstore-production-request-20261110.md"
+      },
+      "reviewPolicy": {
+        "version": "1.0.0",
+        "depictsCharacter": true,
+        "expectedRibbonScreenSide": "right",
+        "expectedFacing": "front",
+        "bookRequired": false
+      },
+      "inputs": [
+        {
+          "role": "edit-target",
+          "source": {
+            "kind": "result",
+            "requestId": "board-day"
+          }
+        },
+        {
+          "role": "mask",
+          "source": {
+            "kind": "file",
+            "file": {
+              "path": "art/prompts/2026-11-10-bookstore/window-mask.png",
+              "sha256": "3f2e3545d7139c79fb3dc28815a356e806a08658361cb8a344ff89c18b7a2ee4",
+              "bytes": 2034,
+              "origin": "WB11 authored production preparation",
+              "license": "Project-maintained original material; see art/design-sheet/README.md for identity reference provenance",
+              "permissionRef": "Pending D3: docs/research/world-bookstore-production-request-20261110.md"
+            }
+          }
+        }
+      ],
+      "reserveMicros": null,
+      "parameters": {
+        "width": 1536,
+        "height": 1024,
+        "format": "png",
+        "quality": "default",
+        "transparent": false
+      }
+    },
+    {
+      "id": "detail-bookmark-day",
+      "kind": "image",
+      "provider": "builtin-image-gen",
+      "requestedModel": null,
+      "prompt": {
+        "path": "art/prompts/2026-11-10-bookstore/detail-bookmark-day.txt",
+        "sha256": "c11922135d0ced79759be149781f277b0c4e63102ce4d3bf9ed253b23ba43ad6",
+        "bytes": 835,
+        "origin": "WB11 authored production preparation",
+        "license": "Project-maintained original material; see art/design-sheet/README.md for identity reference provenance",
+        "permissionRef": "Pending D3: docs/research/world-bookstore-production-request-20261110.md"
+      },
+      "brief": {
+        "path": "art/prompts/2026-11-10-bookstore/detail-bookmark-day-brief.json",
+        "sha256": "5f21534ad51aaae7f17ebc7309e1f292b1cec760b0231e740215e6cbf1968235",
+        "bytes": 558,
+        "origin": "WB11 authored production preparation",
+        "license": "Project-maintained original material; see art/design-sheet/README.md for identity reference provenance",
+        "permissionRef": "Pending D3: docs/research/world-bookstore-production-request-20261110.md"
+      },
+      "reviewPolicy": {
+        "version": "1.0.0",
+        "depictsCharacter": true,
+        "expectedRibbonScreenSide": "right",
+        "expectedFacing": "front",
+        "bookRequired": false
+      },
+      "inputs": [
+        {
+          "role": "edit-target",
+          "source": {
+            "kind": "result",
+            "requestId": "board-day"
+          }
+        },
+        {
+          "role": "mask",
+          "source": {
+            "kind": "file",
+            "file": {
+              "path": "art/prompts/2026-11-10-bookstore/bookmark-mask.png",
+              "sha256": "9d205b6fab28f295639b1d3a6f8943258e93a228eb13c5cd695c446e5cded7aa",
+              "bytes": 1831,
+              "origin": "WB11 authored production preparation",
+              "license": "Project-maintained original material; see art/design-sheet/README.md for identity reference provenance",
+              "permissionRef": "Pending D3: docs/research/world-bookstore-production-request-20261110.md"
+            }
+          }
+        }
+      ],
+      "reserveMicros": null,
+      "parameters": {
+        "width": 1536,
+        "height": 1024,
+        "format": "png",
+        "quality": "default",
+        "transparent": false
+      }
+    },
+    {
+      "id": "detail-gap-day",
+      "kind": "image",
+      "provider": "builtin-image-gen",
+      "requestedModel": null,
+      "prompt": {
+        "path": "art/prompts/2026-11-10-bookstore/detail-gap-day.txt",
+        "sha256": "1856a17256d1ececeab9b3cba28fece5bde5fcf7c8079a7284467bb781caccc0",
+        "bytes": 835,
+        "origin": "WB11 authored production preparation",
+        "license": "Project-maintained original material; see art/design-sheet/README.md for identity reference provenance",
+        "permissionRef": "Pending D3: docs/research/world-bookstore-production-request-20261110.md"
+      },
+      "brief": {
+        "path": "art/prompts/2026-11-10-bookstore/detail-gap-day-brief.json",
+        "sha256": "9e9c9ceefd5da0aafede1517abe1f24d2353c9925866e6d935bfff9b1b1864a0",
+        "bytes": 553,
+        "origin": "WB11 authored production preparation",
+        "license": "Project-maintained original material; see art/design-sheet/README.md for identity reference provenance",
+        "permissionRef": "Pending D3: docs/research/world-bookstore-production-request-20261110.md"
+      },
+      "reviewPolicy": {
+        "version": "1.0.0",
+        "depictsCharacter": true,
+        "expectedRibbonScreenSide": "right",
+        "expectedFacing": "front",
+        "bookRequired": false
+      },
+      "inputs": [
+        {
+          "role": "edit-target",
+          "source": {
+            "kind": "result",
+            "requestId": "board-day"
+          }
+        },
+        {
+          "role": "mask",
+          "source": {
+            "kind": "file",
+            "file": {
+              "path": "art/prompts/2026-11-10-bookstore/gap-mask.png",
+              "sha256": "5906d2b942133fd4f08f5a479cd174103cf3a7a212036c4d09cdd396a6c76f0f",
+              "bytes": 1870,
+              "origin": "WB11 authored production preparation",
+              "license": "Project-maintained original material; see art/design-sheet/README.md for identity reference provenance",
+              "permissionRef": "Pending D3: docs/research/world-bookstore-production-request-20261110.md"
+            }
+          }
+        }
+      ],
+      "reserveMicros": null,
+      "parameters": {
+        "width": 1536,
+        "height": 1024,
+        "format": "png",
+        "quality": "default",
+        "transparent": false
+      }
+    },
+    {
+      "id": "detail-window-evening",
+      "kind": "image",
+      "provider": "builtin-image-gen",
+      "requestedModel": null,
+      "prompt": {
+        "path": "art/prompts/2026-11-10-bookstore/detail-window-evening.txt",
+        "sha256": "00fb9dc2ee9ebc9153f5f7480328e2d160c6693091b2b5026dbf2bc88cb3c788",
+        "bytes": 827,
+        "origin": "WB11 authored production preparation",
+        "license": "Project-maintained original material; see art/design-sheet/README.md for identity reference provenance",
+        "permissionRef": "Pending D3: docs/research/world-bookstore-production-request-20261110.md"
+      },
+      "brief": {
+        "path": "art/prompts/2026-11-10-bookstore/detail-window-evening-brief.json",
+        "sha256": "5f926d9a3a37a1e2c18ca11f767159991685d9e950da93b73d6203ff0bd77a67",
+        "bytes": 564,
+        "origin": "WB11 authored production preparation",
+        "license": "Project-maintained original material; see art/design-sheet/README.md for identity reference provenance",
+        "permissionRef": "Pending D3: docs/research/world-bookstore-production-request-20261110.md"
+      },
+      "reviewPolicy": {
+        "version": "1.0.0",
+        "depictsCharacter": true,
+        "expectedRibbonScreenSide": "right",
+        "expectedFacing": "front",
+        "bookRequired": false
+      },
+      "inputs": [
+        {
+          "role": "edit-target",
+          "source": {
+            "kind": "result",
+            "requestId": "board-evening"
+          }
+        },
+        {
+          "role": "mask",
+          "source": {
+            "kind": "file",
+            "file": {
+              "path": "art/prompts/2026-11-10-bookstore/window-mask.png",
+              "sha256": "3f2e3545d7139c79fb3dc28815a356e806a08658361cb8a344ff89c18b7a2ee4",
+              "bytes": 2034,
+              "origin": "WB11 authored production preparation",
+              "license": "Project-maintained original material; see art/design-sheet/README.md for identity reference provenance",
+              "permissionRef": "Pending D3: docs/research/world-bookstore-production-request-20261110.md"
+            }
+          }
+        }
+      ],
+      "reserveMicros": null,
+      "parameters": {
+        "width": 1536,
+        "height": 1024,
+        "format": "png",
+        "quality": "default",
+        "transparent": false
+      }
+    },
+    {
+      "id": "detail-bookmark-evening",
+      "kind": "image",
+      "provider": "builtin-image-gen",
+      "requestedModel": null,
+      "prompt": {
+        "path": "art/prompts/2026-11-10-bookstore/detail-bookmark-evening.txt",
+        "sha256": "9ab9444cb06fec89c9ffaf2a0839124c8b15bdaf29072f24f853b9ea3978ffa2",
+        "bytes": 847,
+        "origin": "WB11 authored production preparation",
+        "license": "Project-maintained original material; see art/design-sheet/README.md for identity reference provenance",
+        "permissionRef": "Pending D3: docs/research/world-bookstore-production-request-20261110.md"
+      },
+      "brief": {
+        "path": "art/prompts/2026-11-10-bookstore/detail-bookmark-evening-brief.json",
+        "sha256": "09071b1920bff5924d169b69be90c32e43013510f436f6ecc8716a055fe991f8",
+        "bytes": 566,
+        "origin": "WB11 authored production preparation",
+        "license": "Project-maintained original material; see art/design-sheet/README.md for identity reference provenance",
+        "permissionRef": "Pending D3: docs/research/world-bookstore-production-request-20261110.md"
+      },
+      "reviewPolicy": {
+        "version": "1.0.0",
+        "depictsCharacter": true,
+        "expectedRibbonScreenSide": "right",
+        "expectedFacing": "front",
+        "bookRequired": false
+      },
+      "inputs": [
+        {
+          "role": "edit-target",
+          "source": {
+            "kind": "result",
+            "requestId": "board-evening"
+          }
+        },
+        {
+          "role": "mask",
+          "source": {
+            "kind": "file",
+            "file": {
+              "path": "art/prompts/2026-11-10-bookstore/bookmark-mask.png",
+              "sha256": "9d205b6fab28f295639b1d3a6f8943258e93a228eb13c5cd695c446e5cded7aa",
+              "bytes": 1831,
+              "origin": "WB11 authored production preparation",
+              "license": "Project-maintained original material; see art/design-sheet/README.md for identity reference provenance",
+              "permissionRef": "Pending D3: docs/research/world-bookstore-production-request-20261110.md"
+            }
+          }
+        }
+      ],
+      "reserveMicros": null,
+      "parameters": {
+        "width": 1536,
+        "height": 1024,
+        "format": "png",
+        "quality": "default",
+        "transparent": false
+      }
+    },
+    {
+      "id": "detail-gap-evening",
+      "kind": "image",
+      "provider": "builtin-image-gen",
+      "requestedModel": null,
+      "prompt": {
+        "path": "art/prompts/2026-11-10-bookstore/detail-gap-evening.txt",
+        "sha256": "a43a0f50cdfd3840234c876a1ea088a0f73ce7101f6a12e017e1802498d89da5",
+        "bytes": 847,
+        "origin": "WB11 authored production preparation",
+        "license": "Project-maintained original material; see art/design-sheet/README.md for identity reference provenance",
+        "permissionRef": "Pending D3: docs/research/world-bookstore-production-request-20261110.md"
+      },
+      "brief": {
+        "path": "art/prompts/2026-11-10-bookstore/detail-gap-evening-brief.json",
+        "sha256": "44d56896cb14cb23c61bc407517be91e4c37f8210bceea7102ff5b18f02b80bf",
+        "bytes": 561,
+        "origin": "WB11 authored production preparation",
+        "license": "Project-maintained original material; see art/design-sheet/README.md for identity reference provenance",
+        "permissionRef": "Pending D3: docs/research/world-bookstore-production-request-20261110.md"
+      },
+      "reviewPolicy": {
+        "version": "1.0.0",
+        "depictsCharacter": true,
+        "expectedRibbonScreenSide": "right",
+        "expectedFacing": "front",
+        "bookRequired": false
+      },
+      "inputs": [
+        {
+          "role": "edit-target",
+          "source": {
+            "kind": "result",
+            "requestId": "board-evening"
+          }
+        },
+        {
+          "role": "mask",
+          "source": {
+            "kind": "file",
+            "file": {
+              "path": "art/prompts/2026-11-10-bookstore/gap-mask.png",
+              "sha256": "5906d2b942133fd4f08f5a479cd174103cf3a7a212036c4d09cdd396a6c76f0f",
+              "bytes": 1870,
+              "origin": "WB11 authored production preparation",
+              "license": "Project-maintained original material; see art/design-sheet/README.md for identity reference provenance",
+              "permissionRef": "Pending D3: docs/research/world-bookstore-production-request-20261110.md"
+            }
+          }
+        }
+      ],
+      "reserveMicros": null,
+      "parameters": {
+        "width": 1536,
+        "height": 1024,
+        "format": "png",
+        "quality": "default",
+        "transparent": false
+      }
+    },
+    {
+      "id": "detail-window-night",
+      "kind": "image",
+      "provider": "builtin-image-gen",
+      "requestedModel": null,
+      "prompt": {
+        "path": "art/prompts/2026-11-10-bookstore/detail-window-night.txt",
+        "sha256": "f5e6db73c906ff372971fdbf1526a0f236c6d559f3d07cd9bbbf5379f0264cd2",
+        "bytes": 821,
+        "origin": "WB11 authored production preparation",
+        "license": "Project-maintained original material; see art/design-sheet/README.md for identity reference provenance",
+        "permissionRef": "Pending D3: docs/research/world-bookstore-production-request-20261110.md"
+      },
+      "brief": {
+        "path": "art/prompts/2026-11-10-bookstore/detail-window-night-brief.json",
+        "sha256": "2d60d5ed1f984fd6332c03786b519ed5e4489d910abe36cf596f601f0e1e115c",
+        "bytes": 560,
+        "origin": "WB11 authored production preparation",
+        "license": "Project-maintained original material; see art/design-sheet/README.md for identity reference provenance",
+        "permissionRef": "Pending D3: docs/research/world-bookstore-production-request-20261110.md"
+      },
+      "reviewPolicy": {
+        "version": "1.0.0",
+        "depictsCharacter": true,
+        "expectedRibbonScreenSide": "right",
+        "expectedFacing": "front",
+        "bookRequired": false
+      },
+      "inputs": [
+        {
+          "role": "edit-target",
+          "source": {
+            "kind": "result",
+            "requestId": "board-night"
+          }
+        },
+        {
+          "role": "mask",
+          "source": {
+            "kind": "file",
+            "file": {
+              "path": "art/prompts/2026-11-10-bookstore/window-mask.png",
+              "sha256": "3f2e3545d7139c79fb3dc28815a356e806a08658361cb8a344ff89c18b7a2ee4",
+              "bytes": 2034,
+              "origin": "WB11 authored production preparation",
+              "license": "Project-maintained original material; see art/design-sheet/README.md for identity reference provenance",
+              "permissionRef": "Pending D3: docs/research/world-bookstore-production-request-20261110.md"
+            }
+          }
+        }
+      ],
+      "reserveMicros": null,
+      "parameters": {
+        "width": 1536,
+        "height": 1024,
+        "format": "png",
+        "quality": "default",
+        "transparent": false
+      }
+    },
+    {
+      "id": "detail-bookmark-night",
+      "kind": "image",
+      "provider": "builtin-image-gen",
+      "requestedModel": null,
+      "prompt": {
+        "path": "art/prompts/2026-11-10-bookstore/detail-bookmark-night.txt",
+        "sha256": "c1805d6108c72504b3935dc9cf859f5da0f6af17da7d0e0d4cb91af1fbbd562d",
+        "bytes": 841,
+        "origin": "WB11 authored production preparation",
+        "license": "Project-maintained original material; see art/design-sheet/README.md for identity reference provenance",
+        "permissionRef": "Pending D3: docs/research/world-bookstore-production-request-20261110.md"
+      },
+      "brief": {
+        "path": "art/prompts/2026-11-10-bookstore/detail-bookmark-night-brief.json",
+        "sha256": "41e7404ed11234fffa8976a3c3ea59550f1736855bdcf88194de98731185ce3f",
+        "bytes": 562,
+        "origin": "WB11 authored production preparation",
+        "license": "Project-maintained original material; see art/design-sheet/README.md for identity reference provenance",
+        "permissionRef": "Pending D3: docs/research/world-bookstore-production-request-20261110.md"
+      },
+      "reviewPolicy": {
+        "version": "1.0.0",
+        "depictsCharacter": true,
+        "expectedRibbonScreenSide": "right",
+        "expectedFacing": "front",
+        "bookRequired": false
+      },
+      "inputs": [
+        {
+          "role": "edit-target",
+          "source": {
+            "kind": "result",
+            "requestId": "board-night"
+          }
+        },
+        {
+          "role": "mask",
+          "source": {
+            "kind": "file",
+            "file": {
+              "path": "art/prompts/2026-11-10-bookstore/bookmark-mask.png",
+              "sha256": "9d205b6fab28f295639b1d3a6f8943258e93a228eb13c5cd695c446e5cded7aa",
+              "bytes": 1831,
+              "origin": "WB11 authored production preparation",
+              "license": "Project-maintained original material; see art/design-sheet/README.md for identity reference provenance",
+              "permissionRef": "Pending D3: docs/research/world-bookstore-production-request-20261110.md"
+            }
+          }
+        }
+      ],
+      "reserveMicros": null,
+      "parameters": {
+        "width": 1536,
+        "height": 1024,
+        "format": "png",
+        "quality": "default",
+        "transparent": false
+      }
+    },
+    {
+      "id": "detail-gap-night",
+      "kind": "image",
+      "provider": "builtin-image-gen",
+      "requestedModel": null,
+      "prompt": {
+        "path": "art/prompts/2026-11-10-bookstore/detail-gap-night.txt",
+        "sha256": "ea03cfe44ad480db0902c900c87436dc6374b4907c7cf5e4644860cbcfe85f37",
+        "bytes": 841,
+        "origin": "WB11 authored production preparation",
+        "license": "Project-maintained original material; see art/design-sheet/README.md for identity reference provenance",
+        "permissionRef": "Pending D3: docs/research/world-bookstore-production-request-20261110.md"
+      },
+      "brief": {
+        "path": "art/prompts/2026-11-10-bookstore/detail-gap-night-brief.json",
+        "sha256": "a3e2b00fdf44a31398d5b1b6d9e8aaaf24a6931c772bcc33ecc82e8c7064ef3d",
+        "bytes": 557,
+        "origin": "WB11 authored production preparation",
+        "license": "Project-maintained original material; see art/design-sheet/README.md for identity reference provenance",
+        "permissionRef": "Pending D3: docs/research/world-bookstore-production-request-20261110.md"
+      },
+      "reviewPolicy": {
+        "version": "1.0.0",
+        "depictsCharacter": true,
+        "expectedRibbonScreenSide": "right",
+        "expectedFacing": "front",
+        "bookRequired": false
+      },
+      "inputs": [
+        {
+          "role": "edit-target",
+          "source": {
+            "kind": "result",
+            "requestId": "board-night"
+          }
+        },
+        {
+          "role": "mask",
+          "source": {
+            "kind": "file",
+            "file": {
+              "path": "art/prompts/2026-11-10-bookstore/gap-mask.png",
+              "sha256": "5906d2b942133fd4f08f5a479cd174103cf3a7a212036c4d09cdd396a6c76f0f",
+              "bytes": 1870,
+              "origin": "WB11 authored production preparation",
+              "license": "Project-maintained original material; see art/design-sheet/README.md for identity reference provenance",
+              "permissionRef": "Pending D3: docs/research/world-bookstore-production-request-20261110.md"
+            }
+          }
+        }
+      ],
+      "reserveMicros": null,
+      "parameters": {
+        "width": 1536,
+        "height": 1024,
+        "format": "png",
+        "quality": "default",
+        "transparent": false
+      }
+    }
+  ]
+}

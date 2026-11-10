@@ -1,0 +1,5 @@
+Use case: precise-object-edit
+Asset type: local detail variant for the day bookstore board, 1536 x 1024.
+Input images: Image 1 is the exact board-day result, the EDIT TARGET. Image 2 is a grayscale region guide: white means the only permitted change; black means preserve. It is NOT scene content and must not appear in the result.
+Primary request: Change only the same small row of faded book spines inside the white mask to a subdued blue-grey and warm ochre arrangement. Preserve the number of books and shelf geometry. No lettering.
+Invariants: same day lighting, identical camera, entire character including face/ribbon/clothes/hands, all non-target shelves, objects and image scale. Return a complete scene for controlled offline compositing. No mirroring, no global recolor, no new highlights, no text.

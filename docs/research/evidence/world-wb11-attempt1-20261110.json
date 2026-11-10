@@ -1,0 +1,73 @@
+{
+  "version": 1,
+  "batch": "WB11",
+  "state": "stopped-after-first-visual-review",
+  "actualCalls": 1,
+  "approvedMaxCalls": 14,
+  "remainingUnissued": 13,
+  "externalApiCalls": 0,
+  "dollarCost": null,
+  "image": {
+    "path": "art/retouch/2026-11-10-bookstore-wb11/raw/board-day.png",
+    "sha256": "3246d160188195e4dc238e0794b30c55d6d408b612e9a580191678a513ef6762",
+    "width": 1536,
+    "height": 1024,
+    "bytes": 2872999
+  },
+  "tool": "builtin-image-gen",
+  "reportedModel": null,
+  "providerRequestId": null,
+  "usage": null,
+  "providerOutcome": "succeeded",
+  "visualOutcome": "layout-mismatch",
+  "observer": "execution-model visual self-review, not human adoption",
+  "findings": [
+    {
+      "region": "window",
+      "finding": "Approved slot includes much of wall/window area and only part of the faded-spine row."
+    },
+    {
+      "region": "bookmark",
+      "finding": "Visible paper extends left of the approved slot."
+    },
+    {
+      "region": "gap",
+      "finding": "Visible bottom-shelf gap lies substantially above the approved slot."
+    },
+    {
+      "region": "taozi",
+      "finding": "Head extends above the declared protection region; enlarge protection before local edits."
+    }
+  ],
+  "identityNote": "Outfit, adult proportions and frontal screen-right ribbon appear consistent; final human identity/hand/style review remains pending.",
+  "proposedRegions": {
+    "window": {
+      "x": 0.36,
+      "y": 0.255,
+      "width": 0.13,
+      "height": 0.13
+    },
+    "bookmark": {
+      "x": 0.245,
+      "y": 0.755,
+      "width": 0.125,
+      "height": 0.1
+    },
+    "gap": {
+      "x": 0.765,
+      "y": 0.52,
+      "width": 0.085,
+      "height": 0.145
+    },
+    "taozi": {
+      "x": 0.495,
+      "y": 0.065,
+      "width": 0.19,
+      "height": 0.825
+    }
+  },
+  "coordinateSource": "manual visual bounds, not automatic object detection",
+  "adopted": false,
+  "retryIssued": false,
+  "runtimeWrites": 0
+}

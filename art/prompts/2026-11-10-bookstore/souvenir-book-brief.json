@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "kind": "place-board",
+  "location": {
+    "worldId": "local",
+    "placeId": "lca.place.bookstore",
+    "packId": "lca.place.bookstore",
+    "packVersion": "1.1.0",
+    "layoutId": "bookstore-souvenirs",
+    "layoutVersion": "1.0.0"
+  },
+  "backgroundId": "day",
+  "daypart": "day",
+  "layoutHash": "bc7472ea27409ea71e3f2663f08661660f2166d4d93ccc818b7ec0410e7dd7b1",
+  "promptVersion": "1.0.0",
+  "worldEffect": "none",
+  "variants": []
+}

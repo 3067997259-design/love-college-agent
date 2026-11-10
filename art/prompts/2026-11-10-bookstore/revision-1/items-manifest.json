@@ -1,0 +1,128 @@
+{
+  "version": 1,
+  "id": "bookstore-items-revision1",
+  "mode": "production",
+  "layout": {
+    "path": "art/prompts/2026-11-10-bookstore/items-blueprint.json",
+    "sha256": "bc7472ea27409ea71e3f2663f08661660f2166d4d93ccc818b7ec0410e7dd7b1",
+    "bytes": 2023,
+    "origin": "WB11 authored production preparation",
+    "license": "Project-maintained original material; see art/design-sheet/README.md for identity reference provenance",
+    "permissionRef": "Pending D3: docs/research/world-bookstore-production-request-20261110.md"
+  },
+  "currency": "tool-quota",
+  "maxCalls": 2,
+  "maxCostMicros": null,
+  "failureCounts": true,
+  "unknownCounts": true,
+  "stopOnFailure": true,
+  "retry": "never",
+  "requests": [
+    {
+      "id": "souvenir-bookmark",
+      "kind": "image",
+      "provider": "builtin-image-gen",
+      "requestedModel": null,
+      "prompt": {
+        "path": "art/prompts/2026-11-10-bookstore/souvenir-bookmark.txt",
+        "sha256": "b2cff6d97cdfe46c41acce85b0be06ab21b206b2086de8363bf1d6b17ecf483b",
+        "bytes": 700,
+        "origin": "WB11 authored production preparation",
+        "license": "Project-maintained original material; see art/design-sheet/README.md for identity reference provenance",
+        "permissionRef": "Pending D3: docs/research/world-bookstore-production-request-20261110.md"
+      },
+      "brief": {
+        "path": "art/prompts/2026-11-10-bookstore/souvenir-bookmark-brief.json",
+        "sha256": "25e0d9dd8d7331b4ea8eeae5516e0c08e28f1f375d948cb801a7f0ef84e00fa1",
+        "bytes": 484,
+        "origin": "WB11 authored production preparation",
+        "license": "Project-maintained original material; see art/design-sheet/README.md for identity reference provenance",
+        "permissionRef": "Pending D3: docs/research/world-bookstore-production-request-20261110.md"
+      },
+      "reviewPolicy": {
+        "version": "1.0.0",
+        "depictsCharacter": false,
+        "expectedRibbonScreenSide": "not-visible",
+        "expectedFacing": "front",
+        "bookRequired": false
+      },
+      "inputs": [
+        {
+          "role": "identity",
+          "source": {
+            "kind": "file",
+            "file": {
+              "path": "art/design-sheet/design-sheet-v2.webp",
+              "sha256": "9b66353021a6d872d2efc740011940fd1bceecbb07c5e43553a885a22a9f51b2",
+              "bytes": 2402592,
+              "origin": "Adopted Taozi identity reference, 2026-10-28; no external reference screenshot",
+              "license": "Project-maintained original material; see art/design-sheet/README.md for identity reference provenance",
+              "permissionRef": "Pending D3: docs/research/world-bookstore-production-request-20261110.md"
+            }
+          }
+        }
+      ],
+      "reserveMicros": null,
+      "parameters": {
+        "width": 1024,
+        "height": 1024,
+        "format": "png",
+        "quality": "default",
+        "transparent": true
+      }
+    },
+    {
+      "id": "souvenir-book",
+      "kind": "image",
+      "provider": "builtin-image-gen",
+      "requestedModel": null,
+      "prompt": {
+        "path": "art/prompts/2026-11-10-bookstore/souvenir-book.txt",
+        "sha256": "bc1b5b6857a41a6cce54e47eb82121ebe325c3c51efd10386c4fc2a60a3d4fbf",
+        "bytes": 717,
+        "origin": "WB11 authored production preparation",
+        "license": "Project-maintained original material; see art/design-sheet/README.md for identity reference provenance",
+        "permissionRef": "Pending D3: docs/research/world-bookstore-production-request-20261110.md"
+      },
+      "brief": {
+        "path": "art/prompts/2026-11-10-bookstore/souvenir-book-brief.json",
+        "sha256": "25e0d9dd8d7331b4ea8eeae5516e0c08e28f1f375d948cb801a7f0ef84e00fa1",
+        "bytes": 484,
+        "origin": "WB11 authored production preparation",
+        "license": "Project-maintained original material; see art/design-sheet/README.md for identity reference provenance",
+        "permissionRef": "Pending D3: docs/research/world-bookstore-production-request-20261110.md"
+      },
+      "reviewPolicy": {
+        "version": "1.0.0",
+        "depictsCharacter": false,
+        "expectedRibbonScreenSide": "not-visible",
+        "expectedFacing": "front",
+        "bookRequired": false
+      },
+      "inputs": [
+        {
+          "role": "identity",
+          "source": {
+            "kind": "file",
+            "file": {
+              "path": "art/design-sheet/design-sheet-v2.webp",
+              "sha256": "9b66353021a6d872d2efc740011940fd1bceecbb07c5e43553a885a22a9f51b2",
+              "bytes": 2402592,
+              "origin": "Adopted Taozi identity reference, 2026-10-28; no external reference screenshot",
+              "license": "Project-maintained original material; see art/design-sheet/README.md for identity reference provenance",
+              "permissionRef": "Pending D3: docs/research/world-bookstore-production-request-20261110.md"
+            }
+          }
+        }
+      ],
+      "reserveMicros": null,
+      "parameters": {
+        "width": 1024,
+        "height": 1024,
+        "format": "png",
+        "quality": "default",
+        "transparent": true
+      }
+    }
+  ]
+}

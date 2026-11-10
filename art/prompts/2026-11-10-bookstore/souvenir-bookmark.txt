@@ -1,0 +1,5 @@
+Use case: illustration-story
+Asset type: one isolated souvenir icon, 1024 x 1024 PNG with a genuinely transparent background.
+Input images: Image 1 is the adopted character sheet for abstract palette and fine colored linework ONLY; do not depict the character.
+Primary request: one thin, plain cream paper bookmark with softly rounded corners, seen at a slight three-quarter angle. Small, modest, handmade-feeling; no text, pattern, string, label or additional objects.
+Keep the entire object inside the central 70 percent with ample transparent padding. This is an appearance candidate, not proof that any visit acquired it. No scene, figure, hands, checkerboard, border, caption or watermark.
