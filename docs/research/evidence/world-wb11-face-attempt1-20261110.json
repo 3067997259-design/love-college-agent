@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "batch": "WB11",
+  "checkpoint": "face-attempt1",
+  "batchComplete": false,
+  "state": "stopped-after-transport-unknown",
+  "baseCommit": "34277f37dfe9040d42b9eefbde0de5cac895573f",
+  "approvedMaxCalls": 15,
+  "actualCalls": 3,
+  "confirmedImageResults": 2,
+  "unknownResults": 1,
+  "remainingUnissued": 12,
+  "original14StillInScope": true,
+  "nightShelfGapRetained": true,
+  "manifestHash": "550d813d99a1737ed4548ba45509ad14477043f3ca53ad9033da242f966b9d90",
+  "reconciliation": {
+    "requestId": "face-guided-day",
+    "ticket": "8ea3814c-360a-4494-9671-ab84ba8b170a",
+    "tool": "builtin-image-gen",
+    "elapsedSeconds": 95.5,
+    "error": "image generation failed: network error: error sending request",
+    "providerRequestId": null,
+    "reportedModel": null,
+    "usage": null,
+    "costMicros": null,
+    "observationAtUtc": "2026-11-10 11:20:52 UTC",
+    "localGeneratedFilesObserved": [
+      "exec-ee4beaa8-29e5-4010-a82b-0d3245fc61e9.png",
+      "exec-af721543-2249-4576-bc5c-7a3923f9b95f.png"
+    ],
+    "confirmedNewOutput": false,
+    "upstreamOutcome": "unknown",
+    "replayIssued": false,
+    "actualCallsTotal": 3,
+    "approvedMaxCalls": 15,
+    "remainingUnissued": 12,
+    "nightShelfGapStillInScope": true
+  },
+  "journalTailHash": "9d8af75299ad826fc91fd10fd89a287f28698e9a874c77092788082a62d568b2",
+  "artifacts": [
+    {
+      "path": "art/retouch/2026-11-10-bookstore-wb11/face-probe-reconciliation.json",
+      "sha256": "05f557aedcc76282bfbb0de8704aeb0ea7c169a81e2ad5de902fe8079bcd8645",
+      "bytes": 735
+    },
+    {
+      "path": "art/retouch/2026-11-10-bookstore-wb11/face-probe-result.json",
+      "sha256": "7280071e5d8b81e84de0661c2ec66abdea674c8326aa76c33c7ea413ca9c04f5",
+      "bytes": 82
+    },
+    {
+      "path": "art/retouch/2026-11-10-bookstore-wb11/bookstore-face-guided-probe/journal.jsonl",
+      "sha256": "17d34f7631ea89c1afc9684576f552f05052cbf8ebfa6926d5a51bf4b09aa799",
+      "bytes": 1308
+    }
+  ],
+  "recovery": {
+    "state": "prepared-not-approved",
+    "proposedOverallMaxCalls": 16,
+    "maxAdditionalCalls": 1,
+    "manifestHash": "269f5420ddbe008118a783b893149cf0a35adbcac681c3f8deeef9e1798d73c2",
+    "preflightRoot": "test-results/bookstore-face-recovery1-preflight-c7189d13c60347919f9fe050caa4544a",
+    "calls": 0
+  },
+  "imageOutput": null,
+  "adopted": false,
+  "runtimeWrites": 0,
+  "separateApiCalls": 0,
+  "automaticRetryIssued": false
+}

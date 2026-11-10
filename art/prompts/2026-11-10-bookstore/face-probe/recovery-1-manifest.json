@@ -1,0 +1,103 @@
+{
+  "version": 1,
+  "id": "bookstore-face-guided-recovery1",
+  "mode": "production",
+  "layout": {
+    "path": "art/prompts/2026-11-10-bookstore/face-probe/blueprint.json",
+    "sha256": "5eca5d2b1e0e0c56b28240db33805a0aecc9acc85f97a59033fff2d8d76eb46a",
+    "bytes": 3963,
+    "origin": "Private repair-only authoring geometry, not installed scene or relaxed adoption policy.",
+    "license": "Project source or candidate; see art/design-sheet/README.md and WB11 receipts.",
+    "permissionRef": "Pending face-probe decision; not authorized by the original detail-slot list."
+  },
+  "currency": "tool-quota",
+  "maxCalls": 1,
+  "maxCostMicros": null,
+  "failureCounts": true,
+  "unknownCounts": true,
+  "stopOnFailure": true,
+  "retry": "never",
+  "requests": [
+    {
+      "id": "face-guided-day-recovery1",
+      "kind": "image",
+      "provider": "builtin-image-gen",
+      "requestedModel": null,
+      "prompt": {
+        "path": "art/prompts/2026-11-10-bookstore/face-probe/prompt.txt",
+        "sha256": "5265262a99074fa0f4f3a52fe235efbf54b794a2f82c21be5aa346d0b5d23c97",
+        "bytes": 1608,
+        "origin": "Face correction prompt; pending user scope decision.",
+        "license": "Project source or candidate; see art/design-sheet/README.md and WB11 receipts.",
+        "permissionRef": "Pending face-probe decision; not authorized by the original detail-slot list."
+      },
+      "brief": {
+        "path": "art/prompts/2026-11-10-bookstore/face-probe/brief.json",
+        "sha256": "33f89355cb51b4d38603e150fe42b13d96b1c322022ed355998aad0e3dab927b",
+        "bytes": 543,
+        "origin": "Authoring-only guided repair brief; no world event or reading claim.",
+        "license": "Project source or candidate; see art/design-sheet/README.md and WB11 receipts.",
+        "permissionRef": "Pending face-probe decision; not authorized by the original detail-slot list."
+      },
+      "reviewPolicy": {
+        "version": "1.0.0",
+        "depictsCharacter": true,
+        "expectedRibbonScreenSide": "right",
+        "expectedFacing": "front",
+        "bookRequired": false
+      },
+      "inputs": [
+        {
+          "role": "edit-target",
+          "source": {
+            "kind": "file",
+            "file": {
+              "path": "art/retouch/2026-11-10-bookstore-wb11/raw/board-day.png",
+              "sha256": "3246d160188195e4dc238e0794b30c55d6d408b612e9a580191678a513ef6762",
+              "bytes": 2872999,
+              "origin": "Exact retained first WB11 board-day; known face mismatch.",
+              "license": "Project source or candidate; see art/design-sheet/README.md and WB11 receipts.",
+              "permissionRef": "Pending face-probe decision; not authorized by the original detail-slot list."
+            }
+          }
+        },
+        {
+          "role": "identity",
+          "source": {
+            "kind": "file",
+            "file": {
+              "path": "art/design-sheet/design-sheet-v2.webp",
+              "sha256": "9b66353021a6d872d2efc740011940fd1bceecbb07c5e43553a885a22a9f51b2",
+              "bytes": 2402592,
+              "origin": "Adopted identity source v2, same source as original D3.",
+              "license": "Project source or candidate; see art/design-sheet/README.md and WB11 receipts.",
+              "permissionRef": "Pending face-probe decision; not authorized by the original detail-slot list."
+            }
+          }
+        },
+        {
+          "role": "mask",
+          "source": {
+            "kind": "file",
+            "file": {
+              "path": "art/prompts/2026-11-10-bookstore/face-probe/mask.png",
+              "sha256": "1526ca79b02db9d4bc9e790190084f7fed8cc43419f97a8a46891acdfeb69888",
+              "bytes": 2829,
+              "origin": "Face-only grayscale region guide prepared locally; not generated artwork.",
+              "license": "Project source or candidate; see art/design-sheet/README.md and WB11 receipts.",
+              "permissionRef": "Pending face-probe decision; not authorized by the original detail-slot list."
+            }
+          }
+        }
+      ],
+      "reserveMicros": null,
+      "parameters": {
+        "width": 1536,
+        "height": 1024,
+        "format": "png",
+        "quality": "default",
+        "transparent": false
+      }
+    }
+  ]
+}
