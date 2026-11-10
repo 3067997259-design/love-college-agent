@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { WORLD_AUTHORITIES } from './world'
 import { worldIdSchema } from './world-schema'
+import { extensionRecordsSnapshotSchema, type ExtensionRecordsView } from './extension-records'
 import {
   EXTENSION_ERRORS, extensionConversationSchema, extensionEntityVersionSchema, extensionEnvelopeShape, extensionHashSchema,
   extensionIdSchema, extensionInstanceSchema, extensionLabelSchema, extensionOperationReceiptSchema, extensionScopeSchema,
@@ -165,6 +166,7 @@ export const extensionPortRequestSchema = z.discriminatedUnion('method', [
   z.strictObject({ ...extensionEnvelopeShape, method: z.literal('decisions.publish'), payload: extensionDecisionSchema }),
   z.strictObject({ ...extensionEnvelopeShape, method: z.literal('decisions.withdraw'), payload: extensionEntityVersionSchema }),
   z.strictObject({ ...extensionEnvelopeShape, method: z.literal('schedules.publish'), payload: extensionScheduleSnapshotSchema }),
+  z.strictObject({ ...extensionEnvelopeShape, method: z.literal('records.publish'), payload: extensionRecordsSnapshotSchema }),
   z.strictObject({ ...extensionEnvelopeShape, method: z.literal('operations.get'), payload: z.strictObject({ operationId: extensionIdSchema }) }),
 ])
 export type ExtensionPortRequest = z.infer<typeof extensionPortRequestSchema>
@@ -189,6 +191,8 @@ export type ExtensionBookCommand = z.infer<typeof extensionBookCommandSchema>
 /** Safe projections. viewToken is host-issued, client-scoped and short-lived, not a capability lease. */
 export interface ExtensionPortsView {
   revision: number
+  /** Optional while older hosts/saved projections have no record collections. */
+  records?: ExtensionRecordsView[]
   events: { bindingId: string; event: ExtensionEvent; bookStatus: ExtensionDeliveryReceipt['status']; modelStatus: ExtensionDeliveryReceipt['status']; viewToken: string | null; available: boolean }[]
   decisions: { bindingId: string; decision: ExtensionDecision; state: 'pending' | 'submitting' | 'settled' | 'stale' | 'unavailable'; viewToken: string | null; operation: z.infer<typeof extensionOperationReceiptSchema> | null }[]
   schedules: { bindingId: string; snapshot: ExtensionScheduleSnapshot; focusTokens: Record<string, string> }[]

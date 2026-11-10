@@ -4,8 +4,8 @@ import { worldContentManifestSchema, worldIdSchema, worldPackIdSchema, worldRela
 
 /** Protocol data only. Parsing is never an authorization or a lifecycle transition. */
 export const EXTENSION_BRIDGE_VERSION = 1 as const
-export const EXTENSION_PORTS = ['tools', 'events', 'originals', 'decisions', 'schedules', 'world', 'artifacts', 'providers'] as const
-export const EXTENSION_CAPABILITIES = ['service.describe', 'service.read', 'tools', 'events.publish', 'originals.provide', 'decisions.publish', 'decisions.resolve', 'schedules.publish', 'world.read', 'world.publish', 'artifacts.publish', 'providers.register'] as const
+export const EXTENSION_PORTS = ['tools', 'events', 'originals', 'decisions', 'schedules', 'records', 'world', 'artifacts', 'providers'] as const
+export const EXTENSION_CAPABILITIES = ['service.describe', 'service.read', 'tools', 'events.publish', 'originals.provide', 'decisions.publish', 'decisions.resolve', 'schedules.publish', 'records.publish', 'world.read', 'world.publish', 'artifacts.publish', 'providers.register'] as const
 export const EXTENSION_ERRORS = ['invalid', 'unsupported-version', 'unsupported-capability', 'scope-mismatch', 'stale-generation', 'stale-conversation', 'stale-version', 'lease-revoked', 'expired', 'inactive', 'busy', 'conflict', 'dependency-missing', 'dependency-cycle', 'integrity-mismatch', 'permission-denied', 'rhythm-deferred', 'quota-exhausted', 'source-retired', 'privacy-unavailable', 'not-presented', 'idempotency-conflict', 'not-found', 'cancelled', 'timeout', 'unavailable', 'outcome-unknown', 'internal'] as const
 export type ExtensionError = typeof EXTENSION_ERRORS[number]
 export type ExtensionCapability = typeof EXTENSION_CAPABILITIES[number]

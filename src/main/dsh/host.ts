@@ -205,7 +205,7 @@ export function startDshHost(options: DshHostOptions) {
       }
       const binding = current()
       if (!binding) { answer({ ok: false, error: 'lease-revoked' }); return }
-      const required: Record<ExtensionPortRequest['method'], ExtensionCapability> = { 'events.publish': 'events.publish', 'originals.offer': 'originals.provide', 'originals.retire': 'originals.provide', 'decisions.publish': 'decisions.publish', 'decisions.withdraw': 'decisions.publish', 'schedules.publish': 'schedules.publish', 'operations.get': 'service.read' }
+      const required: Record<ExtensionPortRequest['method'], ExtensionCapability> = { 'events.publish': 'events.publish', 'originals.offer': 'originals.provide', 'originals.retire': 'originals.provide', 'decisions.publish': 'decisions.publish', 'decisions.withdraw': 'decisions.publish', 'schedules.publish': 'schedules.publish', 'records.publish': 'records.publish', 'operations.get': 'service.read' }
       if (!binding.lease.capabilities.includes(required[input.method]) || !options.onExtensionCall) { answer({ ok: false, error: 'unsupported-capability' }); return }
       if (input.requestHash !== extensionDigest({ protocolVersion: 1, pluginId: input.instance.pluginId, bindingId: input.bindingId, method: input.method, conversation: input.conversation, payload: input.payload })) { answer({ ok: false, error: 'integrity-mismatch' }); return }
       void options.onExtensionCall(input, { lease: structuredClone(binding.lease), current: () => current() === binding }).then((value) => {
