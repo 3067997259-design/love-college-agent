@@ -116,6 +116,7 @@ def compose(root, job, layout, directory):
     raw = stats(base, edited, outside, 8)
     aligned_diff = stats(base, aligned, outside & valid, 8)
     final_diff = stats(base, result, outside)
+    target_diff = stats(base, result, selected)
     if final_diff["changedPixels"]:
         raise ValueError("outside-mask invariant failed")
     heat = np.max(np.abs(np.asarray(base, dtype=np.int16) - np.asarray(aligned, dtype=np.int16)), axis=2).astype(np.uint8)
@@ -124,7 +125,18 @@ def compose(root, job, layout, directory):
     for i, image in enumerate([base, result, heat_image]):
         comparison.paste(image, (base.width * i, 0))
     outputs = [save(aligned, directory, "aligned.png"), save(result, directory, "composite.png"), save(comparison, directory, "comparison.png")]
+    # A local comparison is needed to judge the requested edit; zero outside drift alone is insufficient.
+    ys, xs = np.nonzero(selected)
+    target = (max(0, int(xs.min()) - 24), max(0, int(ys.min()) - 24), min(base.width, int(xs.max()) + 25), min(base.height, int(ys.max()) + 25))
+    crop_width, crop_height = target[2] - target[0], target[3] - target[1]
+    closeup = Image.new("RGBA", (crop_width * 3, crop_height + 22), "#f0e9df")
+    draw = ImageDraw.Draw(closeup)
+    for i, (label, image) in enumerate([("before", base), ("provider aligned", aligned), ("composite", result)]):
+        closeup.paste(image.crop(target), (i * crop_width, 22))
+        draw.text((i * crop_width + 4, 4), label, fill="#332c26")
+    outputs.append(save(closeup, directory, "target-review.png"))
     return {"kind": "compose", "alignment": alignment, "rawOutside": raw, "alignedOutside": aligned_diff, "compositeOutside": final_diff,
+            "targetDifference": target_diff, "targetReviewBoundsPx": list(target),
             "outsideDriftDetected": aligned_diff["changedPixels"] > 0, "alignmentCoverage": float(valid.mean()),
             "reviewState": "needs-human", "outputs": outputs}
 

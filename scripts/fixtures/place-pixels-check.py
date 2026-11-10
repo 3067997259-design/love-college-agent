@@ -80,6 +80,8 @@ class PixelChecks(unittest.TestCase):
         self.assertTrue(result["outsideDriftDetected"])
         self.assertGreater(result["alignedOutside"]["changedPixels"], 10000)
         self.assertEqual(result["compositeOutside"]["changedPixels"], 0)
+        self.assertEqual(result["targetDifference"]["changedPixels"], 600)
+        self.assertTrue((ROOT / self._testMethodName / "target-review.png").is_file())
         self.assertEqual(result["reviewState"], "needs-human")
         image = Image.open(ROOT / self._testMethodName / "composite.png")
         self.assertEqual(image.getpixel((50, 120)), (220, 75, 50, 255))
