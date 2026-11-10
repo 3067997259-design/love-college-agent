@@ -1,6 +1,6 @@
 # WB09 / D2 — 旧书店一页纸
 
-状态：**D2 已由用户确定**：按下述画面方向推进，并选择 A，绑定合格真实材料后参与 9 点阅读。尚未生成或采用素材。准备 base 为 SH05 `6e3592d`，分支 `codex/world-bookstore`；工程验收另见 WB09 回执。
+状态：**D2 已由用户确定**：按下述画面方向推进，并选择 A，绑定合格真实材料后参与 9 点阅读。WB11 工作流候选已交付，脸型问题按用户决定保留并继续测试，未正式采用；[WB12-I1 材料合同](../world-reading.md)已完成，消费者待接入。原准备 base 为 SH05 `6e3592d`，分支 `codex/world-bookstore`。
 
 依据：[总计划](world-bubble-master-plan-20261109.md)、[串行路径 D2 / WB09](world-bubble-goal-execution-path-20261109.md#31-只在相关批次前收齐的决定)、[美术规格](../art-spec.md)、[当前文字包](../../packs/builtin/lca.place.bookstore/place.json)。地点继续使用 `local / lca.place.bookstore`，不创造第二个同名地点。
 
@@ -50,4 +50,4 @@ WB10 只用本地夹具验证制作、合成、裁切、预算与失败停止。
 
 - 画面方向：用户明确答复“按此方向推进（推荐）”。
 - 阅读选择：用户明确答复“A：绑定真实材料后参与阅读（推荐）”。
-- 尚无候选资产或采用清单。
+- 候选与具体 hash 现见 [WB11 回执](world-goals/WB11-receipt.md)，不将本 D2 答复当成 D4 正式采用。

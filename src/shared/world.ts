@@ -29,7 +29,7 @@ export function canonicalSouvenirId(id: string): WorldSouvenirId {
 export interface WorldPackSource { kind: 'pack'; packId: string; packVersion: string }
 export interface WorldProvenance { worldId: WorldId; authority: WorldAuthority; source: WorldPackSource }
 export interface WorldText { zh: string }
-export interface WorldSouvenirDefinition { id: WorldSouvenirId; name: WorldText; sketch: GiftObjectId }
+export interface WorldSouvenirDefinition { id: WorldSouvenirId; name: WorldText; sketch: GiftObjectId; reading?: 'bind-local-text' }
 export interface WorldPlaceDefinition {
   id: WorldPlaceId
   name: WorldText

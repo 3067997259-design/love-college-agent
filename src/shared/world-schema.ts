@@ -44,7 +44,7 @@ export const worldPlaceContentSchema = z.strictObject({
 export const worldPlaceDefinitionSchema = z.strictObject({
   id: canonicalPlaceSchema, name, note, walk: z.boolean(),
   art: z.strictObject({ day: assetId, evening: assetId, night: assetId }).optional(),
-  souvenirs: z.array(z.strictObject({ id: canonicalSouvenirSchema, name, sketch: z.enum(GIFT_OBJECT_IDS) })).max(64).refine(unique),
+  souvenirs: z.array(z.strictObject({ id: canonicalSouvenirSchema, name, sketch: z.enum(GIFT_OBJECT_IDS), reading: z.literal('bind-local-text').optional() })).max(64).refine(unique),
   content: worldPlaceContentSchema.optional(),
 }).refine((place) => !place.content || [...place.content.details, ...place.content.events, ...place.content.souvenirs].every((entry) => souvenirBelongsToPlace(entry.id, place.id)), 'invalid-content-namespace')
 export const worldAwayArtSchema = z.strictObject({
