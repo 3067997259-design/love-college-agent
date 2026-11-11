@@ -114,4 +114,13 @@ describe('observation is neither a fact nor adoption', () => {
     expect(sceneAdoptionSchema.safeParse({ ...adopted, imageHash: undefined }).success).toBe(false)
     expect(sceneAdoptionSchema.safeParse({ ...adopted, provider: 'vlm' }).success).toBe(false)
   })
+  it('checks a visible book even when optional and enforces the left-facing ribbon canon', () => {
+    const human = { ...observation, observer: { kind: 'human' as const, alias: 'maintainer' } }
+    const optional = { ...policy, bookRequired: false }
+    expect(assessSceneObservation({ ...human, bookOrientation: 'away-from-reader' }, optional).state).toBe('reject')
+    expect(assessSceneObservation({ ...human, bookOrientation: 'uncertain' }, optional).state).toBe('needs-human')
+    expect(assessSceneObservation({ ...human, bookOrientation: 'not-visible' }, optional).state).toBe('eligible-for-human-adoption')
+    expect(assessSceneObservation({ ...human, bookOrientation: 'not-visible' }, policy).state).toBe('reject')
+    expect(() => assessSceneObservation(human, { ...policy, expectedFacing: 'left', expectedRibbonScreenSide: 'not-visible' })).toThrow('ribbon-canon-mismatch')
+  })
 })

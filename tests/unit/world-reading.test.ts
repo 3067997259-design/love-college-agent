@@ -124,6 +124,10 @@ describe('WB12-I1 real reading material contracts', () => {
     expect(() => validateReadingChunk({ ...chunk, grantId: 'retired-grant' }, grant, hash)).toThrow('CHUNK')
     expect(readingChunkSchema.safeParse({ ...chunk, range: { start: 0, end: 5000 }, text: '中'.repeat(5000) }).success).toBe(false)
     expect(readingChunkSchema.safeParse({ ...chunk, range: { start: 0, end: 49 } }).success).toBe(false)
+    for (const text of ['\uD800', '\uDC00', 'a\uD800b', '\uDC00\uD800']) {
+      expect(readingChunkSchema.safeParse({ ...chunk, text, range: { start: 0, end: text.length } }).success).toBe(false)
+    }
+    expect(readingChunkSchema.safeParse({ ...chunk, text: '书📖', range: { start: 0, end: 3 } }).success).toBe(true)
   })
   it('unions exact-version completed ranges without double-counting; excerpts never imply a whole book', () => {
     const { binding, material, receipt } = fixture()

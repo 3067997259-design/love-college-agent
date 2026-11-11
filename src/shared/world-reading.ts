@@ -44,7 +44,8 @@ export type ReadingGrant = z.infer<typeof readingGrantSchema>
 /** Ephemeral private DSH transport. Never append this object to history or expose it in snapshots. */
 export const readingChunkSchema = z.strictObject({ grantId: id, material: readingMaterialRefSchema, range: readingRangeSchema,
   text: z.string().min(1).max(READING_MAX_CHUNK_CHARS), sha256: hash,
-}).refine(c => c.text.length === c.range.end - c.range.start && new TextEncoder().encode(c.text).length <= READING_MAX_CHUNK_BYTES, 'invalid-reading-chunk')
+}).refine(c => !/[\uD800-\uDFFF]/u.test(c.text) && c.text.length === c.range.end - c.range.start
+  && new TextEncoder().encode(c.text).length <= READING_MAX_CHUNK_BYTES, 'invalid-reading-chunk')
 export type ReadingChunk = z.infer<typeof readingChunkSchema>
 export function validateReadingChunk(input: unknown, grantInput: ReadingGrant, verifiedChunkHash: string): ReadingChunk {
   const chunk = readingChunkSchema.parse(input), grant = readingGrantSchema.parse(grantInput)

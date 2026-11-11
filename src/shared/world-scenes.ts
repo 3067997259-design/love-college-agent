@@ -113,7 +113,8 @@ export const sceneReviewPolicySchema = z.strictObject({ version: worldVersionSch
   expectedRibbonScreenSide: z.enum(['left', 'right', 'not-visible']), expectedFacing: z.enum(['left', 'right', 'front', 'back']), bookRequired: z.boolean() })
   .refine(rule => !rule.depictsCharacter ? rule.expectedRibbonScreenSide === 'not-visible'
     : rule.expectedFacing === 'front' ? rule.expectedRibbonScreenSide === 'right'
-      : rule.expectedFacing === 'back' ? rule.expectedRibbonScreenSide === 'left' : true, 'ribbon-canon-mismatch')
+      : rule.expectedFacing === 'back' ? rule.expectedRibbonScreenSide === 'left'
+        : rule.expectedFacing !== 'left' || rule.expectedRibbonScreenSide !== 'not-visible', 'ribbon-canon-mismatch')
 export function assessSceneObservation(observation: SceneObservation, policy: z.infer<typeof sceneReviewPolicySchema>) {
   const row = sceneObservationSchema.parse(observation), rule = sceneReviewPolicySchema.parse(policy)
   const reject: string[] = [], uncertain: string[] = []
@@ -127,7 +128,8 @@ export function assessSceneObservation(observation: SceneObservation, policy: z.
     // Existing probe did not establish reliable automatic orientation recognition.
     if (row.observer.kind === 'model') uncertain.push('human-character-check-required')
   }
-  if (rule.bookRequired && row.bookOrientation !== 'toward-reader') (row.bookOrientation === 'away-from-reader' ? reject : uncertain).push('book-orientation')
+  if (row.bookOrientation === 'away-from-reader' || rule.bookRequired && row.bookOrientation === 'not-visible') reject.push('book-orientation')
+  if (row.bookOrientation === 'uncertain') uncertain.push('book-orientation')
   if (row.hands === 'anomaly' || row.perspective === 'anomaly' || row.light === 'inconsistent' || row.readableText === 'visible') reject.push('visible-defect')
   if ([row.hands, row.perspective, row.light, row.readableText].includes('uncertain')) uncertain.push('observation-uncertain')
   return { state: reject.length ? 'reject' as const : uncertain.length ? 'needs-human' as const : 'eligible-for-human-adoption' as const, reasons: [...reject, ...uncertain] }
