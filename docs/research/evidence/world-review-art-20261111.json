@@ -1,0 +1,163 @@
+{
+  "version": 1,
+  "source": {
+    "path": "docs/research/evidence/world-wb11-final-20261110.json",
+    "sha256": "5d3581e36a9fbf72714ad1445626c05a58d8e2e48ee24bfadae2669fecc4015d"
+  },
+  "ledgers": 7,
+  "issuedCount": 16,
+  "returnedCount": 15,
+  "unknownCount": 1,
+  "normalizedCount": 2,
+  "compositions": [
+    {
+      "batch": "bookstore-bookmark-workflow",
+      "requestId": "detail-bookmark-day",
+      "recipeHash": "743df793f8537db2b34b58c823919158e6186f3620f8b7713298f67953f52afc",
+      "requestInputsMatch": true
+    },
+    {
+      "batch": "bookstore-face-guided-recovery1",
+      "requestId": "face-guided-day-recovery1",
+      "recipeHash": "b7a6ab150d0eb1b91891176c6b323ea311e7432c123f81a63c67f6bedc531a2c",
+      "requestInputsMatch": true
+    },
+    {
+      "batch": "bookstore-boards-continuation2",
+      "requestId": "detail-window-day",
+      "recipeHash": "079bd25e237b4b66df632353d7bc2c4a7714201de7e9ffede737d0a600d0b65d",
+      "requestInputsMatch": true
+    },
+    {
+      "batch": "bookstore-boards-continuation2",
+      "requestId": "detail-gap-day",
+      "recipeHash": "4b3f75c1a128dd2c57fc59874d9ec9548fa8e58e31d12c0de5efb5ce30f132dd",
+      "requestInputsMatch": true
+    },
+    {
+      "batch": "bookstore-boards-continuation2",
+      "requestId": "detail-window-evening",
+      "recipeHash": "52f354510e798ef0cf82ad05c5e3a86d9a2bdad4926a4d23ad8fc1ba23ada471",
+      "requestInputsMatch": true
+    },
+    {
+      "batch": "bookstore-boards-continuation2",
+      "requestId": "detail-bookmark-evening",
+      "recipeHash": "603f231b5fd337ddac79a375dddc8b3f53a67977a4962739754305e01ec636f2",
+      "requestInputsMatch": true
+    },
+    {
+      "batch": "bookstore-boards-continuation2",
+      "requestId": "detail-gap-evening",
+      "recipeHash": "a942370f81d7d3381a86644a8cf2d68ccfa72eb6149b9a176a6352d82599a05d",
+      "requestInputsMatch": true
+    },
+    {
+      "batch": "bookstore-boards-continuation2",
+      "requestId": "detail-window-night",
+      "recipeHash": "acba3994a78eaa5c289050f2204d84147929940018f68f6fd54fbffc61feecf8",
+      "requestInputsMatch": true
+    },
+    {
+      "batch": "bookstore-boards-continuation2",
+      "requestId": "detail-bookmark-night",
+      "recipeHash": "9841e1bc5ede9e815f0f27c63cb939134279cc4bcb6350d00f9ecbd1174833fe",
+      "requestInputsMatch": true
+    },
+    {
+      "batch": "bookstore-boards-continuation2",
+      "requestId": "detail-gap-night",
+      "recipeHash": "6bac0af9aa661b90c7ed2006fb49c4dc68e54d24664d7bb670c3f0def54f8443",
+      "requestInputsMatch": true
+    }
+  ],
+  "approvals": [
+    {
+      "batch": "bookstore-boards-20261110",
+      "source": {
+        "path": "art/retouch/2026-11-10-bookstore-wb11/bookstore-boards-20261110/approval.json",
+        "sha256": "9c773b26a4f25d6141c36f2dec4e5d630e81d93ca247d8e174eb6fe390f8fca1",
+        "bytes": 235
+      },
+      "atMs": 1794294628000,
+      "manifestHash": "9a042b7b3f290ff8567110940641af0eaa63770fec606b56410f175bf1f70595",
+      "reference": "User approved full 14 calls: call_be9b389a10cc4c1f80718d74409de691, option 1; 2026-11-10",
+      "reviewerAlias": "afterrain"
+    },
+    {
+      "batch": "bookstore-items-20261110",
+      "source": {
+        "path": "art/retouch/2026-11-10-bookstore-wb11/bookstore-items-20261110/approval.json",
+        "sha256": "db80890c41c55daf856f5d9360aece3583168391373491384659bbcd69aa476c",
+        "bytes": 235
+      },
+      "atMs": 1794294628000,
+      "manifestHash": "26100aef0add561a067fba6013b802bda42c7fe7443864f2a3c5d4bc9e85ccee",
+      "reference": "User approved full 14 calls: call_be9b389a10cc4c1f80718d74409de691, option 1; 2026-11-10",
+      "reviewerAlias": "afterrain"
+    },
+    {
+      "batch": "bookstore-bookmark-workflow",
+      "source": {
+        "path": "art/retouch/2026-11-10-bookstore-wb11/bookstore-bookmark-workflow/approval.json",
+        "sha256": "bb5174f388d7f1c3aa8c701666bd70357a8d1f7995a62a8ea60e0e6fb9602872",
+        "bytes": 370
+      },
+      "atMs": 1794306510000,
+      "manifestHash": "0e1a132426a00cc0ef44ef8a728b257a010e2b1707dc26f5f86ee090428a8c85",
+      "reference": "Existing D3 full 14-call approval; user retained board for workflow tests and resumed goal after minimal-loop recommendation. Same approved day-bookmark edit; fitted region, one call, no face edit or new external reference.",
+      "reviewerAlias": "afterrain"
+    },
+    {
+      "batch": "bookstore-face-guided-probe",
+      "source": {
+        "path": "art/retouch/2026-11-10-bookstore-wb11/bookstore-face-guided-probe/approval.json",
+        "sha256": "fee7ad5ea07edad9716122d08a5e45970c9e302238e97b8d352c9c3b620155c9",
+        "bytes": 396
+      },
+      "atMs": 1794309304000,
+      "manifestHash": "550d813d99a1737ed4548ba45509ad14477043f3ca53ad9033da242f966b9d90",
+      "reference": "User explicitly added one call for face correction and retained the night shelf-gap variant. Overall D3 now 15 builtin calls; prior actual calls 2. See face-probe/budget-extension.json. Exact prepared face request and original source scope approved.",
+      "reviewerAlias": "afterrain"
+    },
+    {
+      "batch": "bookstore-face-guided-recovery1",
+      "source": {
+        "path": "art/retouch/2026-11-10-bookstore-wb11/bookstore-face-guided-recovery1/approval.json",
+        "sha256": "4b67c3c6ca9a8ca773a6c33e8e18ef4da958054704ab6efae9ee1daa9e993dba",
+        "bytes": 357
+      },
+      "atMs": 1794310339000,
+      "manifestHash": "269f5420ddbe008118a783b893149cf0a35adbcac681c3f8deeef9e1798d73c2",
+      "reference": "User explicitly authorized one same-input face recovery attempt and raised total cap to 16. Prior actual calls 3, including one unknown outcome; original 14 outputs retained. See recovery-1-approval-scope.json.",
+      "reviewerAlias": "afterrain"
+    },
+    {
+      "batch": "bookstore-boards-continuation2",
+      "source": {
+        "path": "art/retouch/2026-11-10-bookstore-wb11/bookstore-boards-continuation2/approval.json",
+        "sha256": "54269c395bb2a86c978c1e7ed33e0e5c48669710ebea22a2228f1f9278bd923f",
+        "bytes": 382
+      },
+      "atMs": 1794310800000,
+      "manifestHash": "e55cea73da4376236d4ca3c5feded40f3b60f21747d83c809f464aac10b7c0e1",
+      "reference": "Original D3 scope retained, user raised total cap to 16 and explicitly directed known unchanged face not to block subsequent tests. Four calls already used; remaining boards 10 plus items 2. See continuation-2/authorization-scope.json.",
+      "reviewerAlias": "afterrain"
+    },
+    {
+      "batch": "bookstore-items-continuation2",
+      "source": {
+        "path": "art/retouch/2026-11-10-bookstore-wb11/bookstore-items-continuation2/approval.json",
+        "sha256": "38ad2245ed023105666caaeb15f5d265fc2c5347d5e85b014157e71746413101",
+        "bytes": 382
+      },
+      "atMs": 1794310800000,
+      "manifestHash": "4c91826865b016b1b025cef817aa98ceb4e691cfd58193e341ec8278a3f83567",
+      "reference": "Original D3 scope retained, user raised total cap to 16 and explicitly directed known unchanged face not to block subsequent tests. Four calls already used; remaining boards 10 plus items 2. See continuation-2/authorization-scope.json.",
+      "reviewerAlias": "afterrain"
+    }
+  ],
+  "scope": "Existing bytes and stored pixel reports only; no generation, retouch, fresh visual judgment or adoption.",
+  "externalCalls": 0,
+  "runtimeWrites": 0
+}

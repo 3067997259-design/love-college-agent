@@ -277,6 +277,10 @@ export function recordDerived(root: string, requestId: string, recipe: Buffer, r
       z.object({ compositeOutside: z.object({ changedPixels: z.literal(0), maxChannelDifference: z.literal(0) }) }).parse(json(report))
       const instructions = z.object({ kind: z.literal('compose'), layout: refHash, base: refHash, edited: refHash, mask: refHash }).parse(json(recipe))
       if (instructions.layout.sha256 !== checked.layoutHash || instructions.edited.sha256 !== current.imageHash) fail('DERIVATION_HASH')
+      const issue = current.events.find(row => row.kind === 'issued' && row.requestId === requestId)
+      if (issue?.kind !== 'issued') fail('DERIVATION_HASH')
+      const targets = issue.inputs.filter(row => row.role === 'edit-target'), masks = issue.inputs.filter(row => row.role === 'mask')
+      if (targets.length !== 1 || masks.length !== 1 || targets[0].sha256 !== instructions.base.sha256 || masks[0].sha256 !== instructions.mask.sha256) fail('DERIVATION_HASH')
       // All source bytes must already be in this batch's authorized archive, including the mask.
       for (const ref of [instructions.base, instructions.edited, instructions.mask]) blob(root, ref)
     } else {

@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { batchStatus, beginRequest, canonical, checkAdoption, digest, finishRequest, haltBatch, initializeBatch, productionManifestSchema, recordHumanReview, runSingle, safePath, type ProductionManifest } from '../../art/tools/place-workflow-core'
+import { batchStatus, beginRequest, canonical, checkAdoption, digest, finishRequest, haltBatch, initializeBatch, productionManifestSchema, recordDerived, recordHumanReview, runSingle, safePath, type ProductionManifest } from '../../art/tools/place-workflow-core'
 import type { SceneObservation } from '../../src/shared/world-scenes'
 import { placeBlueprintSchema } from '../../art/tools/place-blueprint'
 
@@ -28,7 +28,7 @@ function fixture(patch: Partial<ProductionManifest> = {}, approved = true, icon 
       prompt, brief, reviewPolicy: icon ? { ...policy, depictsCharacter: false, expectedRibbonScreenSide: 'not-visible' } : policy, reserveMicros: 100, inputs: [{ role: 'identity', source: { kind: 'file', file: reference } }], parameters: { width: 1, height: 1, format: 'png', quality: 'default', transparent: icon } })), ...patch }
   const approval = approved ? { manifestHash: digest(canonical(manifest)), reference: 'synthetic-authorization', reviewerAlias: 'fixture', atMs: 1 } : null
   const prepared = initializeBatch(parent, input, manifest, approval)
-  return { ...prepared, manifest, input }
+  return { ...prepared, manifest, input, put }
 }
 const success = () => Promise.resolve({ state: 'succeeded' as const, output: png, receipt })
 function human(imageHash: string): SceneObservation {
@@ -37,6 +37,24 @@ function human(imageHash: string): SceneObservation {
 }
 
 describe('maintainer place production ledger', () => {
+  it('binds composition to this issued request even when other bases and masks are in the archive', async () => {
+    const source = fixture(), manifest = structuredClone(source.manifest)
+    manifest.id = 'request-bound-composition'
+    const own = source.put('mask.fixture', 'own-mask'), foreign = source.put('foreign.fixture', 'other-allowed-input')
+    manifest.requests[0].inputs = [{ ...manifest.requests[0].inputs[0], role: 'edit-target' }, { role: 'mask', source: { kind: 'file', file: own } }]
+    manifest.requests[1].inputs = [{ role: 'edit-target', source: { kind: 'file', file: foreign } }, { role: 'mask', source: { kind: 'file', file: foreign } }]
+    const { root } = initializeBatch(join(source.root, '..'), source.input, manifest, { manifestHash: digest(canonical(manifest)), reference: 'synthetic-scope', reviewerAlias: 'fixture', atMs: 1 })
+    await runSingle(root, 'one', success)
+    const derive = (base: string, mask: string) => {
+      const recipe = Buffer.from(canonical({ kind: 'compose', layout: { sha256: manifest.layout.sha256 }, base: { sha256: base }, edited: { sha256: digest(png) }, mask: { sha256: mask } }))
+      const report = Buffer.from(canonical({ version: 1, kind: 'compose', candidateOnly: true, recipeHash: digest(recipe), layoutHash: manifest.layout.sha256,
+        outputs: [{ path: 'composite.png', sha256: digest(png), bytes: png.length }], compositeOutside: { changedPixels: 0, maxChannelDifference: 0 } }))
+      return recordDerived(root, 'one', recipe, report, png)
+    }
+    expect(() => derive(foreign.sha256, own.sha256)).toThrow('DERIVATION_HASH')
+    expect(() => derive(digest(png), foreign.sha256)).toThrow('DERIVATION_HASH')
+    expect(() => derive(digest(png), own.sha256)).not.toThrow()
+  })
   it('preserves declared icon size deviations but rejects board deviations and adoption before normalization', async () => {
     for (const icon of [false, true]) {
       const source = fixture({}, true, icon), manifest = structuredClone(source.manifest); manifest.id = 'size-deviation'

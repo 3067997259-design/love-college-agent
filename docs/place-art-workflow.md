@@ -84,7 +84,7 @@ pixels INPUT_ROOT PREVIEW.json NEW_OUTPUT_DIR
 pixels INPUT_ROOT PREVIEWS.json NEW_OUTPUT_DIR
 ```
 
-局部合成的可选批次参数会把实际 composite、recipe、report 的 hash 追加为派生记录。base、edited、mask 必须已在该批次获授权的归档中，edited 必须是该请求当前候选。这样 D4 审的是最终合成图，不会误用模型原输出的旧 hash。只做外部合成而不登记派生图，不能拿原候选的采用记录覆盖新文件。
+局部合成的可选批次参数会把实际 composite、recipe、report 的 hash 追加为派生记录。base、edited、mask 必须已在该批次获授权的归档中，edited 必须是该请求当前候选；base 和 mask 还必须分别等于该请求 `issued` 中唯一的 `edit-target` 和 `mask`，不能拿同批其他请求的已归档输入替换。这样 D4 审的是最终合成图，不会误用模型原输出的旧 hash。只做外部合成而不登记派生图，不能拿原候选的采用记录覆盖新文件。
 
 ## 观察与采用
 
