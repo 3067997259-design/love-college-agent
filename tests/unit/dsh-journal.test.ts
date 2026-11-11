@@ -50,7 +50,7 @@ function setup(dataDir?: string, admit?: (input: { bucket: 'work' | 'autonomous'
     return { started: Promise.resolve(), open: async (...args: unknown[]) => { host.opened.push(args); host.onOpen?.(); if (host.opening) await host.opening; const id = typeof args[1] === 'string' ? args[1] : `dsh-${host.opened.length}`; host.current = id; return id }, trust: (id: string) => { host.trusted.push(id) },
       collaboration: async () => ({ view: { status: 'ready', runtimeId: 'test-runtime', projectId: 'test-project', members: [], tasks: [] } }),
       state: (id: string, state: DshConversationState) => { if (!id) throw new Error('DSH_ROOT_UNAVAILABLE'); host.states.push(state) },
-      send: (_id: string, text: string, mode = 'followup', reference: string | null = null, origin = 'user', degrade: string[] = []) => { host.sent.push(text); host.references.push(reference); host.modes.push(mode); host.origins.push(origin); host.degrades.push(degrade) }, cancel: (id: string) => { if (!id) throw new Error('DSH_ROOT_UNAVAILABLE') }, release: async () => {}, untrust: () => {}, close: async () => null }
+      tools: () => {}, send: (_id: string, text: string, mode = 'followup', reference: string | null = null, origin = 'user', degrade: string[] = []) => { host.sent.push(text); host.references.push(reference); host.modes.push(mode); host.origins.push(origin); host.degrades.push(degrade); return true }, cancel: (id: string) => { if (!id) throw new Error('DSH_ROOT_UNAVAILABLE') }, release: async () => {}, untrust: () => {}, close: async () => null }
   }) as unknown as typeof startDshHost
   // Her questions go to the book's question card (questions/service.ts), as in index.ts.
   const questions = createQuestions({ store, clock, changed: () => {}, safeText: (text) => text })
@@ -68,6 +68,21 @@ function setup(dataDir?: string, admit?: (input: { bucket: 'work' | 'autonomous'
   const command = (body: Record<string, unknown>) => ({ protocolVersion: 1, epoch: 'test', requestId: 'answer-' + body.type, ...body }) as AppCommand
   return { root, clock, journal, store, execution, host, emit, approval, asked, opened, questions, question, command, referenceAsks, startedTurns, answeredCalls, hooks, get runtimeRestarts() { return runtimeRestarts }, setProject: (next: string) => { project = next }, setPersona: (next: string, suffix = '') => { personaText = next; suffixText = suffix }, nextDay: () => { currentScope = { ...currentScope, sessionId: 'next-day' } }, setAnswer: (next: typeof answer) => { answer = next } }
 }
+
+it.each(['cancelled', 'error', 'completed'])('admits a user after an extension ends before its first reply: %s', async (kind) => {
+  const f = setup(); let valid = true
+  try {
+    expect(await f.execution.deliverExtension({ id: 'extension-test', text: 'bounded fixture', valid: () => valid })).toBe(true)
+    f.emit({ t: 'turn-start' })
+    f.store.append({ type: 'companion/mode', mode: 'quiet', requestId: 'quiet', commandHash: 'quiet' })
+    f.execution.stateChanged()
+    f.emit({ t: 'turn-end', reason: { kind } }); valid = false
+    f.execution.send('next user message', 'next', 'next'); await f.opened()
+    f.emit({ t: 'turn-start' })
+    expect(await f.host.options!.onAdmit!({ sessionId: f.host.current, bucket: 'work', role: 'chat', units: 1 })).toBe(true)
+    f.emit({ t: 'message', text: 'user reply' }); f.emit({ t: 'turn-end', reason: { kind: 'completed' } })
+  } finally { await f.execution.close(); f.store.close() }
+})
 
 it('keeps state changes local until opening registers a root, then sends the latest state', async () => {
   const f = setup()

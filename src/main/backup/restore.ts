@@ -39,6 +39,9 @@ async function applyPendingRestoreUnchecked(root: string, owner: SaveManifest['o
   const oldSessionTargets = [...legacyTargets, 'dsh-sessions.json']
   const historyTargets = [...new Set([historyPath(owner), ...manifest.files.filter(file => validExtensionHistoryPath(file.path, owner)).map(file => file.path)])]
   const sessionTargets = [...oldSessionTargets, ...historyTargets]
+  // Live post-save authority is never restored. Preserve it in the same rollback
+  // transaction; archive payloads contain only the scoped read-only history.
+  const runtimeTargets = ['extension-ports', 'managed-artifacts']
   // If the identity was already moved when the process died, derive paths from
   // that preserved identity. Rehashing a moved profile's folder would select a
   // different work log and prevent rollback of the original transaction.
@@ -46,12 +49,13 @@ async function applyPendingRestoreUnchecked(root: string, owner: SaveManifest['o
   const restoreOwner = existsSync(savedIdentity)
     ? { ...owner, dataRootId: continuityIdentitySchema.parse(JSON.parse(readFileSync(regular(root, savedIdentity, 256_000), 'utf8'))).dataRootId }
     : ensureContinuityIdentity(root, owner).owner
-  const targets = [...sessionTargets, ...continuityTargets(restoreOwner)]
+  const oldTargets = [...sessionTargets, ...continuityTargets(restoreOwner)]
+  const targets = [...oldTargets, ...runtimeTargets]
   const ledgerPath = join(stage, 'transaction.json')
   let transaction: z.infer<typeof transactionSchema> | undefined
   if (existsSync(ledgerPath)) {
     transaction = transactionSchema.parse(JSON.parse(readFileSync(regular(root, ledgerPath, 1024 * 1024), 'utf8')))
-    if (![targets, sessionTargets, legacyTargets, oldSessionTargets, [...oldSessionTargets, ...continuityTargets(restoreOwner)]].some((expected) => JSON.stringify(transaction!.targets) === JSON.stringify(expected)) || new Set(transaction.previous).size !== transaction.previous.length || transaction.previous.some(name => !transaction!.targets.includes(name))) throw new BackupFailure('backup-invalid')
+    if (![targets, oldTargets, sessionTargets, legacyTargets, oldSessionTargets, [...oldSessionTargets, ...continuityTargets(restoreOwner)]].some((expected) => JSON.stringify(transaction!.targets) === JSON.stringify(expected)) || new Set(transaction.previous).size !== transaction.previous.length || transaction.previous.some(name => !transaction!.targets.includes(name))) throw new BackupFailure('backup-invalid')
   }
   const move = (from: string, to: string) => { inside(root, from); inside(root, to); directory(root, dirname(to)); renameSync(from, to) }
   const recover = () => {
@@ -99,12 +103,15 @@ async function applyPendingRestoreUnchecked(root: string, owner: SaveManifest['o
       for (const name of added) if (existsSync(join(payload, name))) move(join(payload, name), join(root, name))
       transaction.phase = 'committed'; writeJson(ledgerPath, transaction)
     }
-    if (success && transaction && !transaction.targets.includes(historyPath(owner))) {
+    if (success && transaction && (!transaction.targets.includes(historyPath(owner)) || runtimeTargets.some(name => !transaction!.targets.includes(name)))) {
       // Complete an older committed restore without retaining later archive
       // projections. External service data/configuration are never targets.
-      const added = historyTargets.filter(name => !transaction!.targets.includes(name))
+      const added = [...historyTargets, ...runtimeTargets].filter(name => !transaction!.targets.includes(name))
       const previous = added.filter(name => existsSync(join(root, name)))
-      for (const name of previous) regular(root, join(root, name), 64 * 1024 * 1024)
+      for (const name of previous) {
+        if (runtimeTargets.includes(name)) { if (!lstatSync(join(root, name)).isDirectory() || lstatSync(join(root, name)).isSymbolicLink()) throw new BackupFailure('backup-invalid') }
+        else regular(root, join(root, name), 64 * 1024 * 1024)
+      }
       transaction = { phase: 'applying', targets, previous: [...transaction.previous, ...previous] }; writeJson(ledgerPath, transaction)
       for (const name of previous) move(join(root, name), join(rollback, name))
       for (const name of added) if (existsSync(join(payload, name))) move(join(payload, name), join(root, name))

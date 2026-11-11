@@ -88,7 +88,7 @@ export function createExtensionPorts(options: {
     const current = active.get(binding.bindingId)
     return !closed && scoped(binding) && current?.current() && same(current.lease.scope, binding.scope)
       && current.lease.bindingId === binding.bindingId && (allowNewGeneration ? current.lease.instance.pluginId === binding.instance.pluginId : same(current.lease.instance, binding.instance))
-      && current.lease.expiresAtMs > clock.nowMs() ? current : undefined
+      ? current : undefined // Lease expiry belongs to current()'s issuer/watchdog clock.
   }
   const isRetired = (binding: ExtensionFactBinding, sources: ExtensionOriginal['source'][]) => sources.some(source => retired.has(key(binding, sourceKey(source))))
   const records = createExtensionRecords({ clock, scope: options.scope, context, retired: isRetired })
@@ -139,7 +139,7 @@ export function createExtensionPorts(options: {
       invalidate()
       // A settled/failed DSH turn with no acknowledgement stays outcome_unknown in the log,
       // but must not prevent unrelated new events from being considered. Never replay it.
-      if (batches.size && !options.deliveryBusy()) batches.clear()
+      if (batches.size && !options.deliveryBusy()) { for (const id of batches.keys()) options.cancelDelivery(id); batches.clear() }
       const candidates = [...events].filter(([, entry]) => scoped(entry.binding) && ['queued', 'deferred'].includes(entry.model) && eligible(entry))
       if (options.quiet() || options.blocked() || options.deliveryBusy()) { for (const [, entry] of candidates) delivery(entry, 'model', 'deferred'); return }
       const first = candidates[0]; if (!first || batches.size) return
@@ -161,7 +161,7 @@ export function createExtensionPorts(options: {
     if (closed) return reject('unavailable')
     if (!parsed.success) return reject('invalid')
     const input = parsed.data, binding = factBinding(auth.lease)
-    if (!auth.current() || auth.lease.phase !== 'active' || auth.lease.expiresAtMs <= clock.nowMs() || !scoped(binding) || input.capabilityLease !== auth.lease.id || !same(input.instance, binding.instance) || input.bindingId !== binding.bindingId) return reject('scope-mismatch')
+    if (!auth.current() || auth.lease.phase !== 'active' || !scoped(binding) || input.capabilityLease !== auth.lease.id || !same(input.instance, binding.instance) || input.bindingId !== binding.bindingId) return reject('scope-mismatch')
     if (input.conversation && !same(input.conversation, options.conversation())) return reject('stale-conversation')
     if (input.requestHash !== extensionDigest({ protocolVersion: 1, pluginId: input.instance.pluginId, bindingId: input.bindingId, method: input.method, conversation: input.conversation, payload: input.payload })) return reject('integrity-mismatch')
     active.set(binding.bindingId, auth)

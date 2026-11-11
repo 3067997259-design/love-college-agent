@@ -249,6 +249,16 @@ describe('private originals and input eligibility', () => {
   })
 })
 
+it('does not compare issuer leases to a fast-forwarded business clock', async () => {
+  const f = setup(); vi.spyOn(f.clock, 'nowMs').mockReturnValue(1000 + 2 * 86400000)
+  const now = f.clock.nowMs()
+  expect((await f.publish('events.publish', { ...f.event, occurredAtMs: now, expiresAtMs: now + 10000 })).ok).toBe(true)
+  f.setQuiet(false); f.clock.advanceBy(1000); await microtasks(); expect(f.deliver).toHaveBeenCalledTimes(1)
+  f.clock.advanceBy(1000); await microtasks(); expect(f.cancelDelivery).toHaveBeenCalledWith(f.deliver.mock.calls[0][0].id)
+  f.setLive(false)
+  expect(await f.publish('events.publish', { ...f.event, id: 'other', dedupeKey: 'other', occurredAtMs: now, expiresAtMs: now + 10000 })).toEqual({ ok: false, error: 'scope-mismatch' })
+})
+
 it('admits only exact main-issued input or separately authenticated family messages through direct DSH inputs', () => {
   const gate = createInputGate(), message = { id: 'message', content: [{ type: 'text', text: 'hello' }], source: { kind: 'user' } }
   expect(gate.accepts('root', [message], () => false)).toBe(false)
@@ -258,4 +268,7 @@ it('admits only exact main-issued input or separately authenticated family messa
   expect(gate.accepts('root', [structuredClone(message)], () => false)).toBe(true)
   expect(gate.accepts('root', [message], () => false)).toBe(false)
   gate.authorize('root', message); gate.clear('root'); expect(gate.accepts('root', [message], () => false)).toBe(false)
+  const mixed = [{ ...message, id: 'unreceipted' }, gate.authorize('root', structuredClone(message))]
+  expect(gate.filter('root', mixed, () => false)).toBe(true)
+  expect(mixed).toEqual([message]); expect(gate.accepts('root', [message], () => false)).toBe(false)
 })

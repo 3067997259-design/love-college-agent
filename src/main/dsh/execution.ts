@@ -273,6 +273,7 @@ export function createDshExecution(options: {
   let extensionTurn = false
   let extensionSourceUsed = false
   const extensionInputs = new Map<string, () => boolean>()
+  const clearExtensionTurn = () => { extensionInputs.clear(); extensionTurn = false; extensionSourceUsed = false }
   let modeState: DshConversationState | undefined
   let modeSignature = ''
   let stateChanges = 0
@@ -367,7 +368,7 @@ export function createDshExecution(options: {
     turn?.asks.abort()
     record({ type: 'turn/end', turnId: lcaTurnId, reason: 'error', error: { code, retryable: code === 'connection-failed' || code === 'upstream-busy' } })
     record({ ...failureNarration(store, lcaTurnId, code, turn?.toolsExecuted ?? false, httpStatus), ...hold })
-    turn = undefined; options.changed('message'); options.settled?.()
+    turn = undefined; clearExtensionTurn(); options.changed('message'); options.settled?.()
   }
 
   const policyVersions = new Map<string, number>()
@@ -467,7 +468,7 @@ export function createDshExecution(options: {
 
   const onEvent = (event: DshEvent) => {
     if (closed) return
-    if (event.t === 'host-unavailable') { resetCollaboration(true); if (turn) fail('connection-failed'); options.disconnected?.(); return }
+    if (event.t === 'host-unavailable') { resetCollaboration(true); if (turn) fail('connection-failed'); clearExtensionTurn(); options.disconnected?.(); return }
     if (!session || !currentScope() || (event.sessionId && event.sessionId !== session.id)) return
     switch (event.t) {
       case 'collaboration':
@@ -503,7 +504,7 @@ export function createDshExecution(options: {
         options.changed('message'); break
       }
       case 'user-message':
-        if (turn) { if (pending.some((id) => !eventIds.has(id))) turn.trigger = 'user'; drain() }
+        if (turn) { if (pending.some((id) => !eventIds.has(id))) { turn.trigger = 'user'; extensionTurn = false } drain() }
         if (typeof event.eventId === 'string') { turn?.inputEvents.add(event.eventId); options.consumed?.(event.eventId) }
         if (Array.isArray(event.eventIds)) for (const id of event.eventIds) if (typeof id === 'string') { turn?.inputEvents.add(id); options.consumed?.(id) }
         break
@@ -563,6 +564,7 @@ export function createDshExecution(options: {
         if (typeof event.preset === 'string' && event.preset.length <= 64) record({ type: 'work/trust', sessionId: session.id, project: session.cwd, preset: event.preset })
         break
       case 'turn-end': {
+        clearExtensionTurn()
         if (!turn) break
         const reason = event.reason as { kind?: string } | null
         if (reason?.kind === 'error') { const failure = failureOf(reason); fail(failure.code, failure.httpStatus); break }
@@ -917,6 +919,7 @@ export function createDshExecution(options: {
       if (id && !extensionInputs.has(id) && !extensionTurn && !extensionSourceUsed) return
       if (extensionTurn || extensionSourceUsed || extensionInputs.size) { turn?.asks.abort(); if (session) host?.cancel(session.id) }
       if (id) extensionInputs.delete(id); else extensionInputs.clear()
+      if (!turn && !starts.length) clearExtensionTurn()
     },
     /**
      * An event she may speak about: recorded in the journal, then given to her DSH session.
@@ -967,7 +970,7 @@ export function createDshExecution(options: {
     probe: async (role: 'chat' | 'work') => { if (closed) throw new Error('DSH_EXECUTION_CLOSED'); return ensureHost(resolve(options.project())).probe(role) },
     /** New thinking levels apply from the next step; no restart. */
     efforts: (efforts: { chat?: string; work?: string }) => { if (!closed) host?.efforts(efforts) },
-    close: () => closing ??= (async () => { closed = true; focus.reset(); turn?.asks.abort(); if (session?.id) host?.cancel(session.id); await opening?.catch(() => {}); await host?.close() })(),
+    close: () => closing ??= (async () => { closed = true; clearExtensionTurn(); focus.reset(); turn?.asks.abort(); if (session?.id) host?.cancel(session.id); await opening?.catch(() => {}); await host?.close() })(),
   }
 }
 export type DshExecution = ReturnType<typeof createDshExecution>

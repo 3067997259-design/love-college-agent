@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { createHash } from 'node:crypto'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
 import { systemClock } from '../../src/main/clock'
 import { startExtensionService } from '../../src/main/extensions/service-transport'
-import { prepareServiceConfiguration, readServiceLaunch, verifyServiceLaunch } from '../../src/main/extensions/service-config'
+import { prepareServiceConfiguration, pruneServiceConfigurations, readServiceLaunch, verifyServiceLaunch } from '../../src/main/extensions/service-config'
 import type { ExtensionRuntimeBinding } from '../../src/shared/extension-runtime'
 
 const methods = [{ name: 'records', effect: 'read' as const }, { name: 'propose', effect: 'proposal' as const }]
@@ -79,5 +79,12 @@ describe('main-owned independent service transport', () => {
     expect(() => prepareServiceConfiguration(dataDir, binding.manifest, { config: { connection: first.connection }, service: launch }, first)).toThrow()
     expect(() => readServiceLaunch(dataDir, { ...binding.manifest, id: 'foreign' }, first.connection)).toThrow('unavailable')
     expect(() => verifyServiceLaunch({ ...launch, files: launch.files.map(file => ({ ...file, sha256: '0'.repeat(64) })) })).toThrow('integrity-mismatch')
+    expect(() => verifyServiceLaunch({ ...launch, files: [launch.files[0]] })).toThrow('integrity-mismatch')
+    for (const flag of ['-c', '-e', '--eval', '-m', '--require']) expect(() => verifyServiceLaunch({ ...launch, args: [flag, childFile] })).toThrow('invalid')
+    const real = resolve(dataDir, 'real'), link = resolve(dataDir, 'link'); mkdirSync(resolve(real, 'inside'), { recursive: true }); symlinkSync(real, link, 'junction')
+    expect(() => verifyServiceLaunch({ ...launch, cwd: resolve(link, 'inside') })).toThrow('invalid')
+    pruneServiceConfigurations(dataDir, [changed.connection])
+    expect(() => readServiceLaunch(dataDir, binding.manifest, first.connection)).toThrow('unavailable')
+    expect(readServiceLaunch(dataDir, binding.manifest, changed.connection).args).toEqual([...launch.args, 'extra'])
   })
 })

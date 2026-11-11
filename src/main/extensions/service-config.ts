@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { constants, closeSync, existsSync, fstatSync, lstatSync, openSync, readFileSync, realpathSync } from 'node:fs'
-import { isAbsolute, join, resolve } from 'node:path'
+import { basename, isAbsolute, join, resolve } from 'node:path'
 import { z } from 'zod'
 import { atomicJson } from '../../../dsh/lca-bridge/profile.js'
 import { extensionDigest } from '../../../dsh/lca-bridge/v2-files.js'
@@ -25,10 +25,21 @@ function path(value: string) {
 export function verifyServiceLaunch(raw: unknown): ExtensionServiceLaunch {
   const launch = extensionServiceLaunchSchema.parse(raw)
   path(launch.command); path(launch.cwd)
-  if (!lstatSync(launch.cwd).isDirectory() || lstatSync(launch.cwd).isSymbolicLink() || launch.args.some(arg => arg.includes('\0'))
+  if (!lstatSync(launch.cwd).isDirectory() || lstatSync(launch.cwd).isSymbolicLink() || realpathSync.native(launch.cwd).toLowerCase() !== path(launch.cwd).toLowerCase() || launch.args.some(arg => arg.includes('\0'))
     || /(?:^|[\\/])(?:cmd|powershell|pwsh|sh|bash)(?:\.exe)?$/i.test(launch.command)) throw new Error('invalid')
   if (new Set(launch.files.map(file => path(file.path).toLowerCase())).size !== launch.files.length
     || !launch.files.some(file => path(file.path).toLowerCase() === path(launch.command).toLowerCase())) throw new Error('integrity-mismatch')
+  const interpreter = /^(?:py|python(?:\d+(?:\.\d+)*)?|node|electron)(?:\.exe)?$/i.test(basename(launch.command))
+    || !!process.versions.electron && path(launch.command).toLowerCase() === resolve(process.execPath).toLowerCase()
+  if (interpreter) {
+    let index = 0
+    while (launch.args[index]?.startsWith('-')) {
+      if (!['-B', '-I', '-u', '-E', '-s', '-S', '--no-warnings'].includes(launch.args[index])) throw new Error('invalid')
+      index++
+    }
+    const script = launch.args[index]
+    if (!script || !/\.(?:py|js|mjs|cjs)$/i.test(script) || !launch.files.some(file => path(file.path).toLowerCase() === path(script).toLowerCase())) throw new Error('integrity-mismatch')
+  }
   let total = 0
   for (const file of launch.files) {
     const name = path(file.path)
@@ -69,4 +80,10 @@ export function readServiceLaunch(dataDir: string, manifest: ExtensionCodeManife
   const entry = read(dataDir).records.find(row => row.id === connection && row.pluginId === manifest.id)
   if (!entry) throw new Error('unavailable')
   return verifyServiceLaunch(entry.launch)
+}
+/** Called only after the catalog commit, so a failed configuration cannot revoke
+ * the previous connection. Never touches backend state or service credentials. */
+export function pruneServiceConfigurations(dataDir: string, referenced: string[]) {
+  const registry = read(dataDir), keep = new Set(referenced), records = registry.records.filter(row => keep.has(row.id))
+  if (records.length !== registry.records.length) atomicJson(pathFor(dataDir), { ...registry, records })
 }

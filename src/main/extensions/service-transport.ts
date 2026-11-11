@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process'
 import { createHmac, randomBytes, randomUUID } from 'node:crypto'
 import { lstatSync, mkdirSync, realpathSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 import { canonicalJson, extensionDigest } from '../../../dsh/lca-bridge/v2-files.js'
 import type { Clock } from '../clock'
 import type { ExtensionConversation, ExtensionError } from '../../shared/extension-contract'
@@ -15,6 +15,9 @@ import type { ExtensionSourceInput } from '../../shared/extension-ports'
 type Reply = z.infer<typeof extensionServiceFrameReplySchema>
 type Control = z.infer<typeof extensionServiceControlSchema>
 const inherited = ['SystemRoot', 'SYSTEMDRIVE', 'WINDIR', 'Path', 'PATH', 'TEMP', 'TMP', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'ProgramData']
+export class ServiceNotDispatched extends Error {
+  constructor(readonly code: 'busy' | 'unavailable') { super(code) }
+}
 
 /** A single independent local service, not another model executor. One frame in flight; no retry. */
 export function startExtensionService(options: { dataDir: string; clock: Clock; binding: ExtensionRuntimeBinding;
@@ -26,7 +29,8 @@ export function startExtensionService(options: { dataDir: string; clock: Clock; 
     mkdirSync(directory, { recursive: true })
     if (!lstatSync(directory).isDirectory() || lstatSync(directory).isSymbolicLink() || realpathSync.native(directory).toLowerCase() !== resolve(directory).toLowerCase()) throw new Error('invalid')
   }
-  Object.assign(env, { LCA_SERVICE_CONTROL_KEY: key.toString('hex'), LCA_SERVICE_STATE_DIR: state, PYTHONIOENCODING: 'utf-8', PYTHONDONTWRITEBYTECODE: '1', ELECTRON_RUN_AS_NODE: '1' })
+  Object.assign(env, { LCA_SERVICE_CONTROL_KEY: key.toString('hex'), LCA_SERVICE_STATE_DIR: state, PYTHONIOENCODING: 'utf-8', PYTHONDONTWRITEBYTECODE: '1' })
+  if (/^electron(?:\.exe)?$/i.test(basename(options.launch.command)) || process.versions.electron && resolve(options.launch.command).toLowerCase() === resolve(process.execPath).toLowerCase()) env.ELECTRON_RUN_AS_NODE = '1'
   const child = spawn(options.launch.command, options.launch.args, { cwd: options.launch.cwd, env, windowsHide: true, shell: false, stdio: ['pipe', 'pipe', 'pipe'] })
   // The service may quote credentials or originals in diagnostics. Consume without forwarding.
   child.stderr.resume()
@@ -76,7 +80,7 @@ export function startExtensionService(options: { dataDir: string; clock: Clock; 
     return frame({ ...body, mac: createHmac('sha256', key).update(canonicalJson(body)).digest('hex') })
   }
   const serial = async <T>(action: () => Promise<T>): Promise<T> => {
-    if (busy || ended) throw new Error(ended ? 'unavailable' : 'busy')
+    if (busy || ended) throw new ServiceNotDispatched(ended ? 'unavailable' : 'busy')
     busy = true
     try { return await action() } finally { busy = false }
   }

@@ -10,7 +10,7 @@ import type { ExtensionError, ExtensionInstance, ExtensionLifecycle } from '../.
 import { extensionConfigValuesSchema } from '../../shared/extension-runtime'
 import type { DshExtensionPackageProof, ExtensionConfigValues, ExtensionRuntimeBinding } from '../../shared/extension-runtime'
 import { extensionActivationOrder, extensionDependentOrder, extensionPackageError, IMPLEMENTED_EXTENSION_CAPABILITIES, inspectExtensionPackage, validateExtensionConfig } from './extension-package'
-import { prepareServiceConfiguration } from '../extensions/service-config'
+import { prepareServiceConfiguration, pruneServiceConfigurations } from '../extensions/service-config'
 
 const recordSchema = z.strictObject({
   manifest: extensionCodeManifestSchema, root: z.string().min(1).max(1024), artifactFingerprint: extensionHashSchema, adapterFingerprint: extensionHashSchema,
@@ -33,6 +33,14 @@ export function readExtensionCatalog(dataDir: string): Catalog {
   return existsSync(path) ? catalogSchema.parse(JSON.parse(readFileSync(path, 'utf8'))) : { version: 1, profileId: randomUUID(), dataRootId: randomUUID(), owner: null, packages: [] }
 }
 const save = (dataDir: string, value: Catalog) => atomicJson(file(dataDir), catalogSchema.parse(value))
+export function extensionPrivateCredentials(dataDir: string): string[] {
+  return readExtensionCatalog(dataDir).packages.flatMap(entry => entry.manifest.configSchema.flatMap(field => {
+    const value = entry.config[field.key]
+    return field.type === 'string' && field.secret && typeof value === 'string' && value ? [value] : []
+  }))
+}
+const pruneConnections = (dataDir: string, catalog: Catalog) => pruneServiceConfigurations(dataDir,
+  catalog.packages.flatMap(entry => entry.manifest.service ? [entry.config[entry.manifest.service.connectionKey]].filter((id): id is string => typeof id === 'string') : []))
 const contained = (root: string, path: string) => { const rel = relative(resolve(root), resolve(path)); return rel !== '' && !isAbsolute(rel) && rel !== '..' && !rel.startsWith('..' + (process.platform === 'win32' ? '\\' : '/')) }
 
 export function extensionRuntimePackages(dshRoot: string, manifest: PackageRecord['manifest'], packageRoot: string): Record<string, string> {
@@ -79,6 +87,7 @@ export function configureV2Package(dataDir: string, instanceId: string, value: u
   // change may select another account; require fresh publications and never reconcile across it.
   if (extensionDigest(config) !== extensionDigest(entry.config)) entry.bindingId = randomUUID()
   entry.config = config; entry.revision++; entry.error = null; entry.quarantined = false; save(dataDir, catalog)
+  pruneConnections(dataDir, catalog)
 }
 
 export function setV2Enabled(dataDir: string, packageName: string, enabled: boolean, persist = true): string[] {
@@ -109,6 +118,7 @@ export function forgetV2Package(dataDir: string, packageName: string) {
   catalog.packages = catalog.packages.filter((item) => item !== target)
   // Code removal never removes the approved source copy, facts, outputs or external operation receipts.
   save(dataDir, catalog)
+  pruneConnections(dataDir, catalog)
 }
 
 /** A failed startup cannot re-execute uncertain code on every application launch. Keep intent and

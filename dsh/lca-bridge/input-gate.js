@@ -20,6 +20,18 @@ export function createInputGate() {
       for (const id of owned) pending.delete(id)
       return true
     },
+    // Claimed inbox messages share this array with DSH's step assembly. Remove
+    // only unauthorised entries, preserving valid messages in the same batch.
+    filter(root, messages, incoming) {
+      const accepted = messages.filter(message => {
+        const receipt = pending.get(message.id)
+        if (receipt?.root === root && receipt.hash === digest(message)) { pending.delete(message.id); return true }
+        return incoming(message)
+      })
+      const allowed = !messages.length || accepted.length > 0
+      messages.splice(0, messages.length, ...accepted)
+      return allowed
+    },
     clear(root) { for (const [id, receipt] of pending) if (receipt.root === root) pending.delete(id) },
   }
 }

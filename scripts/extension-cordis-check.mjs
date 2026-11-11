@@ -19,6 +19,7 @@ export function apply(ctx) {
  const state=globalThis.lcaCordisFixture;
  ctx.lca.register({
   prepare({config}) { state.prepared++; return {protocolVersion:1, packageId:config.id, packageVersion:'1.0.0', supportedCapabilities:['tools']}; },
+  request(_request, signal) { return new Promise(resolve => signal.addEventListener('abort', () => setImmediate(() => resolve({kind:'error', error:'cancelled'})), {once:true})); },
   async activate(api) {
    state.activations++; state.apis.set(api.config.id,api);
    api.stage('tools',()=>{state.active.add(api.config.id); return async()=>{ if(api.config.stall) await new Promise(done=>state.pending.set('dispose',done)); state.active.delete(api.config.id); state.order.push(api.config.id); }});
@@ -42,7 +43,7 @@ const activate = async (value) => {
   return bridge.control({ action: 'activate', binding: { ...value, lease: { ...value.lease, phase: 'active', capabilities: ['tools'] } } })
 }
 try {
-  for (const name of ['synthetic-alpha', 'synthetic-beta']) {
+  for (const name of ['synthetic-alpha', 'synthetic-beta', 'synthetic-gamma']) {
     const directory = join(root, 'node_modules', name); mkdirSync(directory, { recursive: true })
     writeFileSync(join(directory, 'package.json'), JSON.stringify({ name, version: '1.0.0', type: 'module', main: './index.js' }))
     writeFileSync(join(directory, 'index.js'), body)
@@ -61,11 +62,18 @@ try {
   const failed = await activate(beta); assert.equal(failed.error, 'internal'); assert.equal(fixture.active.has(beta.instance.pluginId), false)
   assert.equal(failed.states.find((row) => row.instance.pluginId === beta.instance.pluginId).resources.tools, 0)
   checks.push('staged-partial-publication-rolls-back')
+  const gamma = binding('synthetic-gamma', 1); assert.equal((await activate(gamma)).error, null)
+  const abortable = bridge.control({ action: 'request', request: { instance: gamma.instance, capabilityLease: gamma.lease.id, bindingId: gamma.lease.bindingId, method: 'operations.reconcile' } })
+  await new Promise(done => setImmediate(done))
+  const stoppedGamma = await bridge.control({ action: 'revoke', instance: gamma.instance, reason: 'disable' })
+  assert.equal(stoppedGamma.states.find(row => row.instance.pluginId === 'synthetic-gamma').stop, 'disposed')
+  assert.equal((await abortable).error, 'stale-generation')
+  checks.push('abort-aware-call-settles-before-leak-check')
   const api = fixture.apis.get('synthetic-alpha')
   const late = api.call({ operationId: 'op-1', method: 'operations.get', payload: { operationId: 'old-operation' }, conversation: null }).catch((error) => error.message)
   const revoked = await bridge.control({ action: 'revoke', instance: value.instance, reason: 'disable' })
   assert.equal(revoked.states.find((row) => row.instance.pluginId === 'synthetic-alpha').admitsCalls, false)
-  fixture.pending.get('call')({ ok: false, error: 'not-found' }); assert.equal(await late, 'stale-generation')
+  fixture.pending.get('call')({ ok: false, error: 'not-found' }); assert.equal(await late, 'timeout')
   await assert.rejects(() => api.call({ operationId: 'op-2', method: 'operations.get', payload: { operationId: 'old-operation' }, conversation: null }), /stale-generation/)
   checks.push('revoke-first-and-reject-late-result')
   // The in-flight call made complete shutdown uncertain; a new generation needs the DSH recycle.

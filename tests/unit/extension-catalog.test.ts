@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { createManualClock } from '../../src/main/clock'
-import { configureV2Package, inspectV2Candidate, prepareV2Boot, quarantineV2Instance, readExtensionCatalog, rememberV2Package, setV2Enabled, v2InactiveView } from '../../src/main/dsh/extension-catalog'
+import { configureV2Package, extensionPrivateCredentials, inspectV2Candidate, prepareV2Boot, quarantineV2Instance, readExtensionCatalog, rememberV2Package, setV2Enabled, v2InactiveView } from '../../src/main/dsh/extension-catalog'
 import { extensionCodeManifestSchema, type ExtensionCodeManifest } from '../../src/shared/extension-contract'
 
 function setup() {
@@ -31,6 +31,15 @@ function setup() {
   }
   return { dataDir, dshRoot, owner, clock, add, boot, forceEnabled }
 }
+
+it('collects only declared private string configuration for startup and live redaction', () => {
+  const f = setup(); f.add('alpha', { configSchema: [{ key: 'token', label: 'Token', type: 'string', required: true, secret: true, maxLength: 100 }, { key: 'label', label: 'Label', type: 'string', required: true, secret: false, maxLength: 100 }] })
+  const id = readExtensionCatalog(f.dataDir).packages[0].instanceId
+  configureV2Package(f.dataDir, id, { token: 'SYNTHETIC_CUSTOM_TOKEN', label: 'public' })
+  expect(extensionPrivateCredentials(f.dataDir)).toEqual(['SYNTHETIC_CUSTOM_TOKEN'])
+  configureV2Package(f.dataDir, id, { token: 'SYNTHETIC_NEW_TOKEN', label: 'public' })
+  expect(extensionPrivateCredentials(f.dataDir)).toEqual(['SYNTHETIC_NEW_TOKEN'])
+})
 
 it('binds an owner and stable profile identities while advancing generation before each cold launch', () => {
   const f = setup(); f.add('alpha'); setV2Enabled(f.dataDir, 'alpha', true)

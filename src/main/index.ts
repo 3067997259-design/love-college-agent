@@ -47,7 +47,8 @@ import { createArtifactHub, type ArtifactHub } from './artifacts/hub'
 import { openArtifactBudget } from './artifacts/budget'
 import { openResourceMutex } from './resources/sqlite-mutex'
 import { extensionTools } from './extensions/tools'
-import { readExtensionCatalog } from './dsh/extension-catalog'
+import { extensionPrivateCredentials, readExtensionCatalog } from './dsh/extension-catalog'
+import { privateRoots } from './dsh/private-roots'
 import { continuationPolicy } from './recontinue/policy'
 import { createSkills, type SkillsService } from './dsh/skills'
 import { createProjects } from './dsh/projects'
@@ -436,6 +437,11 @@ void app.whenReady().then(async () => {
     const providers = resolveModelProviders(rawProviders, routing)
     if (!privacyEnabled()) prepared.pluginSettings.update((draft) => { draft.fileFilteringEnabled = false })
     const privateCredentials = [...(prepared.developer ? [] : await readPrivateCredentialValues(providersFile))]
+    const syncExtensionCredentials = () => {
+      try { for (const value of extensionPrivateCredentials(dataDir)) if (!privateCredentials.includes(value)) privateCredentials.push(value) }
+      catch { /* Invalid catalogs cannot activate extensions; never log their private contents. */ }
+    }
+    syncExtensionCredentials()
     questions = createQuestions({ store, clock, changed: () => controller?.refresh('task'),
       safeText: (text) => privateCredentials.reduce((clean, key) => key ? clean.replaceAll(key, '[redacted]') : clean, text) })
     controller.attachQuestions(questions)
@@ -625,6 +631,7 @@ void app.whenReady().then(async () => {
     // Her LCA tools, the same in every turn (D2): plugin tools and Student Hub's MCP tools; Student Hub's own import
     // tool steps aside while the campus assistant runs it. Source tools (mail, documents, Student Hub, MCP) degrade the turn.
     const campusEnabled = () => plugins.views().some((plugin) => plugin.id === 'campus-assistant' && plugin.status === 'enabled')
+      || readExtensionCatalog(dataDir).packages.some(entry => entry.manifest.id === 'campus-assistant' && entry.enabledIntent)
     const herTools = () => [...plugins.tools().filter((tool) => tool.templateId !== 'plan.update' && !(tool.definition.name === 'import_student_hub_candidates' && campusEnabled())
       && (tool.templateId !== 'memory.optical' || !!optical?.enabled())), ...(mcp?.tools(campusEnabled() ? ['student-hub'] : []) ?? []),
       ...(extensionPorts ? extensionTools(extensionPorts, () => dshExecution!.extensionConversation()) : [])]
@@ -643,7 +650,7 @@ void app.whenReady().then(async () => {
     // DSH: your chat and her own events go to her DSH session. The runtime ships with the app (resources/dsh-runtime,
     // prepared by scripts/prepare-dsh-runtime.mjs).
     // LCA private data never becomes her working material, whatever folder the user picks.
-    const guardedRoots = [...new Set([dataRoot, dataDir])].flatMap((root) => ['connections', 'journals', 'dsh-home', 'continuous-work', 'extensions.json', 'extension-events.jsonl', 'extension-ports', 'extension-services', 'extension-candidates', 'skills-imports.json', 'skill-events.jsonl', 'skill-candidates', 'runtime-resources', 'memory', 'continuity.json', 'memory.sqlite', 'campus.sqlite', 'documents.sqlite', 'projections.sqlite', 'settings.json'].map((name) => join(root, name)))
+    const guardedRoots = privateRoots(dataRoot, dataDir)
     const projects = createProjects({ settings: prepared.pluginSettings, desk: join(roomRoot, '书桌'), privateRoots: guardedRoots,
       trusted: (path) => dshExecution?.trusted(path) ?? false, untrust: (path) => { dshExecution?.untrust(path); continuousWork?.untrust(path) }, busy: () => !!dshExecution?.busy() || !!extensions?.busy() || !!skills?.busy(),
       choose: async () => {
@@ -884,7 +891,7 @@ void app.whenReady().then(async () => {
     extensions = createExtensions({ dataDir, dshRoot, clock: systemClock, blocked: () => !!skills?.busy(), withRuntime: withExtensionRuntime, approve: approveExtension,
       choose: async () => { const selected = await dialog.showOpenDialog({ title: '选择 DSH 本地扩展目录', properties: ['openDirectory'] }); return selected.canceled ? null : selected.filePaths[0] ?? null },
       chooseConfig: async () => { const selected = await dialog.showOpenDialog({ title: '导入扩展配置（内容仅由主进程读取）', properties: ['openFile'], filters: [{ name: '扩展配置', extensions: ['json'] }] }); return selected.canceled ? null : selected.filePaths[0] ?? null },
-      changed: () => controller?.refresh('connection') })
+      changed: () => { syncExtensionCredentials(); controller?.refresh('connection') } })
     controller.attachExtensions(extensions)
     skills = createSkills({ dataDir, clock: systemClock, project: projects.current, blocked: () => !!extensions?.busy(), withRuntime: withExtensionRuntime, approve: approveExtension,
       choose: async () => { const selected = await dialog.showOpenDialog({ title: '选择技能目录（含 SKILL.md）', properties: ['openDirectory'] }); return selected.canceled ? null : selected.filePaths[0] ?? null },
@@ -913,6 +920,7 @@ void app.whenReady().then(async () => {
         taskModels = createTaskModelPorts(providers, clock, store!, undefined, resourceBudget, !privacyEnabled(), () => memory?.manualActive() ? 'work' : 'autonomous')
         if (!privacyEnabled()) prepared.pluginSettings.update((draft) => { draft.fileFilteringEnabled = false })
         modelReady = prepared.developer || providers.has('chat')
+        extensions?.disconnected(); extensionPorts?.disconnected(); artifactHub?.disconnected(); skills?.disconnected()
         await continuousWork?.disconnect(); await dshExecution?.close(); await rootHost?.close(); rootHost = createRootHost({ dataDir }); await extensionHost?.close(); extensionHost = undefined; dshExecution = createDsh()
         if (!dshExecution) modelSettings?.setLevels(null)
         controller!.attachExecution(chatPort(), !!dshExecution)

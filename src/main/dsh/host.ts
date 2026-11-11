@@ -33,7 +33,7 @@ import type { ArtifactPortReply, ArtifactPortRequest } from '../../shared/artifa
 import { extensionServiceReplySchema, extensionServiceRequestSchema } from '../../shared/extension-services'
 import type { ExtensionServiceReply } from '../../shared/extension-services'
 import { readServiceLaunch } from '../extensions/service-config'
-import { startExtensionService } from '../extensions/service-transport'
+import { ServiceNotDispatched, startExtensionService } from '../extensions/service-transport'
 
 /**
  * DSH host launcher (spike). Runs the forked DSH runtime as an Electron-Node child with LCA's `lca`
@@ -465,7 +465,16 @@ export function startDshHost(options: DshHostOptions) {
           const service = services.get(input.instance.instanceId)
           if (grant.manifest.service?.protocol === 'stdio-v1') {
             if (!service) return reject('unavailable')
-            const answer = await service.transport.host({ kind: 'artifact', request: input })
+            let answer: Awaited<ReturnType<typeof service.transport.host>>
+            try { answer = await service.transport.host({ kind: 'artifact', request: input }) }
+            catch (error) {
+              if (!(error instanceof ServiceNotDispatched)) throw error // Dispatched/unknown outcomes stay uncertain.
+              if (input.method !== 'provider.start') return reject(error.code)
+              const task = input.payload.request
+              return { items: [], bridge: { states: [...extensionStates.values()], handshake: null, reply: null, error: null,
+                artifactReply: { kind: 'provider', result: { kind: 'failed', effect: 'none', error: error.code,
+                  task: { taskId: task.id, generationId: task.generationId, operationId: task.operationId, requestHash: task.requestHash, upstreamTaskId: null } } } } }
+            }
             if (extensionGrants.get(input.instance.instanceId) !== grant || !extensionStates.get(input.instance.instanceId)?.admitsCalls || answer.kind !== 'artifact') return reject('lease-revoked')
             return { items: [], bridge: { states: [...extensionStates.values()], handshake: null, reply: null, artifactReply: answer.reply, error: null } }
           }
@@ -499,7 +508,15 @@ export function startDshHost(options: DshHostOptions) {
           if (digest !== input.requestHash) return { items: [], bridge: { states: [...extensionStates.values()], handshake: null, reply: null, error: 'permission-denied' } }
           const service = services.get(input.instance.instanceId)
           if (grant.manifest.service?.protocol === 'stdio-v1') {
-            const answer = await service?.transport.host({ kind: 'port', request: input })
+            let answer: Awaited<ReturnType<NonNullable<typeof service>['transport']['host']>> | undefined
+            try { answer = await service?.transport.host({ kind: 'port', request: input }) }
+            catch (error) {
+              if (!(error instanceof ServiceNotDispatched)) throw error
+              return { items: [], bridge: { states: [...extensionStates.values()], handshake: null, error: null,
+                reply: input.method === 'decisions.resolve' ? { kind: 'operation', operation: { operationId: input.operationId,
+                  requestHash: input.requestHash, bindingId: input.bindingId, outcome: 'rejected', effect: 'none', error: error.code,
+                  atMs: input.payload.proof.chosenAtMs, externalReceiptId: null, versions: [] } } : { kind: 'error', error: error.code } } }
+            }
             if (extensionGrants.get(input.instance.instanceId) !== grant || !extensionStates.get(input.instance.instanceId)?.admitsCalls || answer?.kind !== 'port') return { items: [], bridge: { states: [...extensionStates.values()], handshake: null, reply: null, error: 'lease-revoked' } }
             return { items: [], bridge: { states: [...extensionStates.values()], handshake: null, reply: answer.reply, error: null } }
           }

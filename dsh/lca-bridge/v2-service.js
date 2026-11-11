@@ -19,6 +19,11 @@ export function createExtensionBridge(ctx, Service, { call, artifactCall, servic
   const registrations = new Map(), entries = new Map()
   const snapshot = () => [...entries.values()].map((entry) => copy(entry.state))
   const notify = (entry) => { entry.state.revision++; changed(snapshot()) }
+  const track = (entry, work) => {
+    entry.state.resources.calls++; notify(entry)
+    const pending = Promise.resolve().then(work).finally(() => { entry.inflight.delete(pending); entry.state.resources.calls--; notify(entry) })
+    entry.inflight.add(pending); return pending
+  }
   const assertCurrent = (entry, phase = 'active') => {
     if (entries.get(entry.binding.instance.instanceId) !== entry || entry.abort.signal.aborted) throw new Error('stale-generation')
     if (entry.state.phase !== phase) throw new Error('inactive')
@@ -49,7 +54,7 @@ export function createExtensionBridge(ctx, Service, { call, artifactCall, servic
     entry.state.admitsCalls = false; entry.state.enabledIntent = false; entry.state.phase = 'stopping'; entry.state.stop = 'pending'
     entry.abort.abort(); notify(entry)
     try {
-      await bounded((async () => { await cleanup(entry); await entry.fiber?.dispose() })(), watchdogMs)
+      await bounded((async () => { await cleanup(entry); await entry.fiber?.dispose(); await Promise.allSettled([...entry.inflight]) })(), watchdogMs)
       if (entry.cleanupFailed || Object.values(entry.state.resources).some((count) => count !== 0)) throw new Error('timeout')
       entry.state.phase = 'inactive'; entry.state.stop = 'disposed'; entry.state.affectedSessions = 0
     } catch {
@@ -106,7 +111,7 @@ export function createExtensionBridge(ctx, Service, { call, artifactCall, servic
           const registration = registrations.get(binding.manifest.dsh.package)
           if (!registration) throw new Error('unavailable')
           const state = { instance: copy(binding.instance), revision: 1, fingerprint: binding.artifactFingerprint, enabledIntent: true, phase: 'preparing', admitsCalls: false, error: null, stop: 'not-requested', affectedSessions: 0, resources: { tools: 0, subscriptions: 0, schedules: 0, calls: 0 } }
-          const entry = { binding, registration, state, abort: new AbortController(), cleanups: [], stages: [], prepared: false, cleanupFailed: false,
+          const entry = { binding, registration, state, abort: new AbortController(), cleanups: [], stages: [], inflight: new Set(), prepared: false, cleanupFailed: false,
             signature: extensionDigest([binding.manifest, binding.artifactFingerprint, binding.adapterFingerprint, binding.config, binding.lease.scope, binding.lease.bindingId]) }
           entries.set(binding.instance.instanceId, entry); notify(entry)
           try {
@@ -139,9 +144,7 @@ export function createExtensionBridge(ctx, Service, { call, artifactCall, servic
                   const envelope = { protocolVersion: 1, instance: copy(binding.instance), bindingId: binding.lease.bindingId, capabilityLease: binding.lease.id,
                     operationId: submission.operationId, conversation: null, method: submission.method, payload: submission.payload }
                   envelope.requestHash = extensionDigest({ protocolVersion: 1, pluginId: binding.instance.pluginId, bindingId: envelope.bindingId, method: envelope.method, conversation: null, payload: envelope.payload })
-                  entry.state.resources.calls++; notify(entry)
-                  try { const value = await bounded(serviceCall(envelope), 9500); assertCurrent(entry); return value }
-                  finally { entry.state.resources.calls--; notify(entry) }
+                  const value = await bounded(track(entry, () => serviceCall(envelope)), 9500); assertCurrent(entry); return value
                 } } : undefined,
                 artifacts: artifactCall ? { async call(submission) {
                   assertCurrent(entry)
@@ -150,9 +153,7 @@ export function createExtensionBridge(ctx, Service, { call, artifactCall, servic
                   const envelope = { protocolVersion: 1, instance: copy(binding.instance), bindingId: binding.lease.bindingId, capabilityLease: binding.lease.id,
                     operationId: submission.operationId, conversation: submission.conversation, method: submission.method, payload: submission.payload }
                   envelope.requestHash = extensionDigest({ protocolVersion: 1, pluginId: binding.instance.pluginId, bindingId: envelope.bindingId, method: envelope.method, conversation: envelope.conversation, payload: envelope.payload })
-                  entry.state.resources.calls++; notify(entry)
-                  try { const value = await bounded(artifactCall(envelope), watchdogMs); assertCurrent(entry); return value }
-                  finally { entry.state.resources.calls--; notify(entry) }
+                  const value = await bounded(track(entry, () => artifactCall(envelope)), watchdogMs); assertCurrent(entry); return value
                 } } : undefined,
                 stage(kind, register) { assertCurrent(entry, 'activating'); resourceAllowed(entry, kind); if (typeof register !== 'function') throw new Error('invalid'); entry.stages.push({ kind, register }) },
                 own(kind, dispose) { if (!['activating', 'active'].includes(entry.state.phase)) throw new Error('inactive'); return own(entry, kind, dispose) },
@@ -161,9 +162,7 @@ export function createExtensionBridge(ctx, Service, { call, artifactCall, servic
                   const envelope = { protocolVersion: 1, instance: copy(binding.instance), bindingId: binding.lease.bindingId, capabilityLease: binding.lease.id,
                     operationId: submission.operationId, conversation: submission.conversation, method: submission.method, payload: submission.payload }
                   envelope.requestHash = extensionDigest({ protocolVersion: 1, pluginId: binding.instance.pluginId, bindingId: envelope.bindingId, method: envelope.method, conversation: envelope.conversation, payload: envelope.payload })
-                  entry.state.resources.calls++; notify(entry)
-                  try { const value = await bounded(call(envelope), watchdogMs); assertCurrent(entry); return value }
-                  finally { entry.state.resources.calls--; notify(entry) }
+                  const value = await bounded(track(entry, () => call(envelope)), watchdogMs); assertCurrent(entry); return value
                 },
               })
             } })
@@ -185,11 +184,8 @@ export function createExtensionBridge(ctx, Service, { call, artifactCall, servic
           const handler = input.action === 'artifact-request' ? entry.registration.adapter.artifacts : entry.registration.adapter.request
           if (!handler) throw new Error('unsupported-capability')
           if (input.action === 'artifact-request' && !entry.binding.lease.capabilities.includes(request.method === 'artifacts.read' ? 'artifacts.publish' : 'providers.register')) throw new Error('unsupported-capability')
-          entry.state.resources.calls++; notify(entry)
-          try {
-            const value = await bounded(handler.call(entry.registration.adapter, copy(request), entry.abort.signal), watchdogMs)
-            assertCurrent(entry); return reply(null, input.action === 'artifact-request' ? { artifactReply: value } : { reply: value })
-          } finally { entry.state.resources.calls--; notify(entry) }
+          const value = await bounded(track(entry, () => handler.call(entry.registration.adapter, copy(request), entry.abort.signal)), watchdogMs)
+          assertCurrent(entry); return reply(null, input.action === 'artifact-request' ? { artifactReply: value } : { reply: value })
         }
         throw new Error('invalid')
       } catch (error) { return reply(errorCode(error)) }

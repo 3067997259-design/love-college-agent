@@ -12,6 +12,7 @@ const digest = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest(
 const canonicalPath = (path: string) => process.platform === 'win32' ? resolve(path).toLowerCase() : resolve(path)
 const crcTable = Array.from({ length: 256 }, (_, index) => { let value = index; for (let bit = 0; bit < 8; bit++) value = value & 1 ? (value >>> 1) ^ 0xedb88320 : value >>> 1; return value >>> 0 })
 const crc = (bytes: Uint8Array) => { let value = 0xffffffff; for (const byte of bytes) value = (value >>> 8) ^ crcTable[(value ^ byte) & 255]; return (value ^ 0xffffffff) >>> 0 }
+const activeTemporary = new Set<string>()
 
 /** Do not let MIME declarations or a small compressed stream imply safe decoded dimensions. */
 function validatePng(bytes: Buffer) {
@@ -22,7 +23,9 @@ function validatePng(bytes: Buffer) {
   while (offset + 12 <= bytes.length && !ended) {
     const length = bytes.readUInt32BE(offset), end = offset + length + 12
     if (end > bytes.length) throw new ArtifactFailure('integrity-mismatch')
-    const type = bytes.toString('ascii', offset + 4, offset + 8), chunk = bytes.subarray(offset + 8, offset + 8 + length)
+    const tag = bytes.subarray(offset + 4, offset + 8)
+    if ([...tag].some(value => !(value >= 65 && value <= 90 || value >= 97 && value <= 122))) throw new ArtifactFailure('integrity-mismatch')
+    const type = tag.toString('ascii'), chunk = bytes.subarray(offset + 8, offset + 8 + length)
     if (crc(bytes.subarray(offset + 4, end - 4)) !== bytes.readUInt32BE(end - 4)) throw new ArtifactFailure('integrity-mismatch')
     if (offset === 8 && type !== 'IHDR') throw new ArtifactFailure('integrity-mismatch')
     if (type === 'IHDR') {
@@ -82,6 +85,26 @@ export function createManagedArtifactStore(dataDir: string, maximumStoredBytes =
   const identities = [base, root, blobs].map(path => ({ path, stat: lstatSync(path) }))
   const checkRoot = () => { for (const { path, stat } of identities) { const current = lstatSync(path); if (current.isSymbolicLink() || !current.isDirectory() || current.ino !== stat.ino || current.dev !== stat.dev || canonicalPath(realpathSync(path)) !== canonicalPath(path)) throw new ArtifactFailure('unavailable') } }
   const file = (sha256: string) => { artifactRefSchema.parse({ id: 'verified', sha256 }); return join(blobs, sha256 + '.blob') }
+  // Only our uncommitted UUID temp files are disposable. A crash after link()
+  // can leave a second link to the finished blob; preserve that blob exactly.
+  for (const name of readdirSync(blobs)) {
+    const match = /^([a-f0-9-]{36})(?:\.(\d+))?\.tmp$/.exec(name)
+    const temporary = join(blobs, name)
+    if (!match || activeTemporary.has(temporary)) continue
+    if (match[2]) {
+      try { process.kill(Number(match[2]), 0); continue } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ESRCH') continue }
+    }
+    checkRoot(); const stat = lstatSync(temporary)
+    if (!stat.isFile() || stat.isSymbolicLink() || stat.size > ARTIFACT_MAX_BYTES || ![1, 2].includes(stat.nlink)) continue
+    if (stat.nlink === 2) {
+      const target = file(digest(readFileSync(temporary)))
+      if (!existsSync(target)) continue
+      const linked = lstatSync(target)
+      if (!linked.isFile() || linked.isSymbolicLink() || linked.ino !== stat.ino || linked.dev !== stat.dev || linked.nlink !== 2) continue
+    }
+    const current = lstatSync(temporary)
+    if (current.ino === stat.ino && current.dev === stat.dev && !current.isSymbolicLink()) unlinkSync(temporary)
+  }
   const regular = (path: string) => { checkRoot(); const stat = lstatSync(path); if (dirname(path) !== blobs || !stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1 || stat.size > ARTIFACT_MAX_BYTES) throw new ArtifactFailure('unavailable'); return stat }
   const read = (sha256: string) => {
     const path = file(sha256), stat = regular(path), fd = openSync(path, 'r')
@@ -100,7 +123,8 @@ export function createManagedArtifactStore(dataDir: string, maximumStoredBytes =
       const names = readdirSync(blobs); if (names.length >= 4096) throw new ArtifactFailure('quota-exhausted')
       const used = names.reduce((sum, name) => sum + regular(join(blobs, name)).size, 0)
       if (used + content.length > maximumStoredBytes) throw new ArtifactFailure('quota-exhausted')
-      const temporary = join(blobs, randomUUID() + '.tmp'), fd = openSync(temporary, 'wx', 0o600), owned = fstatSync(fd)
+      const temporary = join(blobs, randomUUID() + '.' + process.pid + '.tmp'), fd = openSync(temporary, 'wx', 0o600), owned = fstatSync(fd)
+      activeTemporary.add(temporary)
       let cleanupFailed = false
       try {
         let offset = 0; while (offset < content.length) { const written = writeSync(fd, content, offset, content.length - offset); if (!written) throw new ArtifactFailure('unavailable'); offset += written }
@@ -114,6 +138,7 @@ export function createManagedArtifactStore(dataDir: string, maximumStoredBytes =
           if (dirname(temporary) !== blobs || current.isSymbolicLink() || current.ino !== owned.ino || current.dev !== owned.dev) cleanupFailed = true
           else unlinkSync(temporary)
         } catch { cleanupFailed = true }
+        activeTemporary.delete(temporary)
       }
       if (cleanupFailed) throw new ArtifactFailure('unavailable')
       read(offer.sha256)

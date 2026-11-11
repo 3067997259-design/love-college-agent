@@ -413,7 +413,7 @@ export function apply(ctx) {
     const family = lineage.rootOf(payload.agent)
     const origin = originOf(payload.agent)
     if (!family || !origin) return { kind: 'reject' }
-    if (!inputGate.accepts(family, payload.messages ?? [], message => safety.acceptsIncoming(payload.agent, message))) return { kind: 'reject' }
+    if (!inputGate.filter(family, payload.messages ?? [], message => safety.acceptsIncoming(payload.agent, message))) return { kind: 'reject' }
     if (rootPolicies.get(family)?.role === 'worker') {
       // pre-step receives the inbox messages claimed for THIS request, before
       // they enter the session surface. A newer IPC update cannot bless an old plan.

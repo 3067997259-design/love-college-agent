@@ -85,7 +85,7 @@ export function createArtifactHub(options: {
   const context = (scope: ExtensionScope, binding: ArtifactProviderBinding, allowNewInstance = false) => {
     const auth = active.get(binding.bindingId)
     return !closed && scoped(scope) && auth?.current() && auth.lease.phase === 'active' && auth.lease.bindingId === binding.bindingId && same(auth.lease.scope, scope)
-      && (allowNewInstance ? auth.lease.instance.pluginId === binding.instance.pluginId : same(auth.lease.instance, binding.instance)) && auth.lease.expiresAtMs > clock.nowMs() ? auth : undefined
+      && (allowNewInstance ? auth.lease.instance.pluginId === binding.instance.pluginId : same(auth.lease.instance, binding.instance)) ? auth : undefined
   }
   const available = (entry: Provider) => !entry.withdrawn && !!context(entry.scope, entry.binding) && ['artifacts.publish', 'providers.register'].every(capability => (active.get(entry.binding.bindingId)?.lease.capabilities as readonly string[] | undefined)?.includes(capability))
   const selectionFor = (scope: ExtensionScope, kind: ArtifactProviderSelection['kind']) => selections.get(selectedKey(scope, kind))
@@ -95,10 +95,10 @@ export function createArtifactHub(options: {
   }
   const endWait = (entry: Task, reason: ArtifactTaskState['waitEnded']) => {
     if (terminal(entry.state) || entry.state.status === 'outcome_unknown') return entry
-    timers.get(entry.state.id)?.(); timers.delete(entry.state.id); validity.delete(entry.state.id)
+    timers.get(entry.state.id)?.(); timers.delete(entry.state.id)
     const reservation = budget.get(entry.state.reservation.id)
     if (!reservation || reservation.ledgerId !== entry.state.reservation.ledgerId) throw new ArtifactFailure('unavailable')
-    if (entry.state.attemptedAtMs === null && reservation.state === 'reserved') return updateTask(entry, { status: 'cancelled', reservation: budget.release(reservation.id), waitEnded: reason, error: 'cancelled' })
+    if (entry.state.attemptedAtMs === null && ['reserved', 'released'].includes(reservation.state)) { validity.delete(entry.state.id); return updateTask(entry, { status: 'cancelled', reservation: budget.release(reservation.id), waitEnded: reason, error: 'cancelled' }) }
     return updateTask(entry, { status: 'outcome_unknown', attemptedAtMs: entry.state.attemptedAtMs ?? clock.nowMs(), reservation: budget.uncertain(reservation.id), waitEnded: reason, error: 'outcome-unknown' })
   }
   const taskReason = (entry: Task): ArtifactTaskState['waitEnded'] | null => {
@@ -137,7 +137,7 @@ export function createArtifactHub(options: {
     if (!(MANAGED_ARTIFACT_MIME as readonly string[]).includes(offer.mime)) throw new ArtifactFailure('unsupported-capability')
     if (!current() || !auth.lease.capabilities.includes('artifacts.publish')) throw new ArtifactFailure('lease-revoked')
     if (offer.expiresAtMs <= clock.nowMs() || offer.createdAtMs > clock.nowMs() + 60000 || offer.expiresAtMs > clock.nowMs() + 24 * 3600000) throw new ArtifactFailure('expired')
-    const grant = { id: randomUUID(), offer, scope: auth.lease.scope, bindingId: auth.lease.bindingId, instance: auth.lease.instance, maximumBytes: offer.bytes, expiresAtMs: Math.min(offer.expiresAtMs, auth.lease.expiresAtMs, clock.nowMs() + 60000) }
+    const grant = { id: randomUUID(), offer, scope: auth.lease.scope, bindingId: auth.lease.bindingId, instance: auth.lease.instance, maximumBytes: offer.bytes, expiresAtMs: Math.min(offer.expiresAtMs, clock.nowMs() + 60000) }
     const bytes = Buffer.alloc(offer.bytes)
     for (let offset = 0; offset < bytes.length;) {
       if (!current()) throw new ArtifactFailure('lease-revoked')
@@ -162,7 +162,7 @@ export function createArtifactHub(options: {
     if (closed) return { ok: false, error: 'unavailable' }
     if (!parsed.success) return { ok: false, error: 'invalid' }
     const input = parsed.data, scope = auth.lease.scope
-    if (!auth.current() || auth.lease.phase !== 'active' || auth.lease.expiresAtMs <= clock.nowMs() || !scoped(scope) || input.capabilityLease !== auth.lease.id || input.bindingId !== auth.lease.bindingId || !same(input.instance, auth.lease.instance)) return { ok: false, error: 'scope-mismatch' }
+    if (!auth.current() || auth.lease.phase !== 'active' || !scoped(scope) || input.capabilityLease !== auth.lease.id || input.bindingId !== auth.lease.bindingId || !same(input.instance, auth.lease.instance)) return { ok: false, error: 'scope-mismatch' }
     if (input.conversation && !same(input.conversation, options.conversation())) return { ok: false, error: 'stale-conversation' }
     const capability = input.method === 'artifacts.offer' ? 'artifacts.publish' : 'providers.register'
     if (!auth.lease.capabilities.includes(capability)) return { ok: false, error: 'permission-denied' }
@@ -203,7 +203,7 @@ export function createArtifactHub(options: {
       if (input.method === 'artifacts.offer') {
         imports++
         try {
-          const current = () => !closed && !options.blocked() && auth.current() && auth.lease.expiresAtMs > clock.nowMs() && scoped(scope) && sourcesAllowed(scope, input.payload.sources) && same(offers.get(id), input.payload)
+          const current = () => !closed && !options.blocked() && auth.current() && scoped(scope) && sourcesAllowed(scope, input.payload.sources) && same(offers.get(id), input.payload)
           await fetchOffer(input.payload, auth, current)
           if (!current()) throw new ArtifactFailure('lease-revoked')
           persistArtifact(input.payload, scope, { kind: 'import', bindingId: input.bindingId, instance: input.instance, operationId: input.operationId })
@@ -264,15 +264,26 @@ export function createArtifactHub(options: {
           try { store!.read(stored.descriptor.ref.sha256); return { taskId: null, artifact: stored.descriptor, cached: true } } catch { /* Corrupt/missing bytes are never a cache hit. */ }
         }
       }
-      const id = randomUUID(), reservation = budget.reserve(id, settings.maximumCost ?? null), now = clock.nowMs()
-      let entry: Task | undefined
-      try {
-        const base = { id, generationId: randomUUID(), operationId: randomUUID(), scope: input.scope, conversation: input.conversation, selection, inputHash, sources: input.sources, usage: input.usage, worldEffect: 'none' as const,
+      const id = randomUUID(), generationId = randomUUID(), operationId = randomUUID()
+      const makeRequest = (reservation: ArtifactReservation) => {
+        const now = clock.nowMs()
+        const base = { id, generationId, operationId, scope: input.scope, conversation: input.conversation, selection, inputHash, sources: input.sources, usage: input.usage, worldEffect: 'none' as const,
           output: { mime: settings.mime, maximumBytes: settings.maximumBytes }, reservation, createdAtMs: now, deadlineAtMs: now + settings.timeoutMs, cache, fallback: settings.fallback }
         const requestHash = extensionDigest({ protocolVersion: 1, pluginId: binding.instance.pluginId, bindingId: binding.bindingId, method: 'provider.start', conversation: input.conversation, payload: base })
-        const request = artifactTaskRequestSchema.parse({ ...base, requestHash }), locator = { taskId: id, generationId: request.generationId, operationId: request.operationId, requestHash, upstreamTaskId: null }
-        entry = { kind: 'task', request, locator, state: artifactTaskStateSchema.parse({ id, generationId: request.generationId, revision: 1, provider: binding, status: 'reserved', attemptedAtMs: null, createdAtMs: now, updatedAtMs: now, reservation, output: null, waitEnded: 'none', error: null, fallback: settings.fallback }) }
-        append(entry); validity.set(id, input.valid)
+        return artifactTaskRequestSchema.parse({ ...base, requestHash })
+      }
+      // Validate the complete shape before touching the durable quota. This dry
+      // reservation is never persisted or used as execution authority.
+      const previewAt = clock.nowMs()
+      makeRequest({ id: randomUUID(), ledgerId: budget.id, taskId: id, dayKey: clock.iso(previewAt + 8 * 3600000).slice(0, 10), calls: 1,
+        maximum: settings.maximumCost ?? null, state: 'reserved', atMs: previewAt })
+      const reservation = budget.reserve(id, settings.maximumCost ?? null)
+      let entry: Task | undefined
+      try {
+        const request = makeRequest(reservation), now = request.createdAtMs, requestHash = request.requestHash
+        const locator = { taskId: id, generationId: request.generationId, operationId: request.operationId, requestHash, upstreamTaskId: null }
+        const pending: Task = { kind: 'task', request, locator, state: artifactTaskStateSchema.parse({ id, generationId: request.generationId, revision: 1, provider: binding, status: 'reserved', attemptedAtMs: null, createdAtMs: now, updatedAtMs: now, reservation, output: null, waitEnded: 'none', error: null, fallback: settings.fallback }) }
+        append(pending); entry = pending; validity.set(id, input.valid)
         if (taskReason(entry)) { endWait(entry, taskReason(entry)!); return { taskId: id, artifact: null, cached: false } }
         const charged = budget.charge(reservation.id)
         entry = updateTask(entry, { status: 'submitting', attemptedAtMs: clock.nowMs(), reservation: charged })
@@ -313,7 +324,7 @@ export function createArtifactHub(options: {
         if (entry.state.revision !== command.expectedRevision) return 'stale-version'
         if (terminal(entry.state)) return 'conflict'
         if (entry.state.waitEnded === 'source-retired') return 'source-retired'
-        if (entry.state.waitEnded === 'superseded' || entry.request.conversation && !same(entry.request.conversation, options.conversation())) return 'stale-conversation'
+        if (entry.state.waitEnded === 'superseded' || entry.request.conversation && !same(entry.request.conversation, options.conversation()) || validity.has(entry.state.id) && !validity.get(entry.state.id)!()) return 'stale-conversation'
         if (command.type === 'provider.task.cancel') { entry = endWait(entry, 'cancelled'); options.changed() }
         if (terminal(entry.state)) return
         if (running.has(command.taskId)) return command.type === 'provider.task.cancel' ? undefined : 'busy'
@@ -326,7 +337,7 @@ export function createArtifactHub(options: {
         running.add(entry.state.id)
         const current = () => !closed && !options.blocked() && scoped(scope) && auth.current() && available(provider) && providers.get(providerKey(scope, provider.binding)) === provider
           && tasks.get(command.taskId)?.state.revision === expected && sourcesAllowed(scope, entry!.request.sources) && same(selectionFor(scope, entry!.request.selection.kind), selection)
-          && (!entry!.request.conversation || same(entry!.request.conversation, options.conversation()))
+          && (!entry!.request.conversation || same(entry!.request.conversation, options.conversation())) && (!validity.has(command.taskId) || validity.get(command.taskId)!())
         const task = entry
         void (async () => {
           try {

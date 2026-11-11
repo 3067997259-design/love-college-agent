@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { mkdtempSync, readFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, renameSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
@@ -164,19 +164,46 @@ describe('main-owned artifact provider tasks', () => {
     const f = setup(); await f.register(); await f.select(); await f.hub.start(f.input(), f.settings)
     const original = f.hub.records().find(row => row.kind === 'task')!
     if (original.kind !== 'task') throw new Error('fixture')
-    const make = (charged: boolean) => {
+    const make = (settled: 'reserved' | 'charged' | 'released') => {
       const root = mkdtempSync(join(tmpdir(), 'lca-artifact-crash-')), resourceRoot = mkdtempSync(join(tmpdir(), 'lca-artifact-crash-budget-'))
       const budget = openArtifactBudget({ root: resourceRoot, clock: f.clock, atomic: body => body() }); budget.configure({ dailyCalls: 1, dailyMaximum: null })
       const reservation = budget.reserve(original.request.id), base = { ...original.request, reservation }, { requestHash: _hash, ...semantic } = base; void _hash
       const request = { ...base, requestHash: extensionDigest({ protocolVersion: 1, pluginId: base.selection.provider!.instance.pluginId, bindingId: base.selection.provider!.bindingId, method: 'provider.start', conversation: base.conversation, payload: semantic }) }
       const ledger = openArtifactFacts(join(root, 'managed-artifacts'), 'facts', artifactFactSchema)
       ledger.append({ ...original, request, state: { ...original.state, reservation }, locator: { ...original.locator, requestHash: request.requestHash } })
-      if (charged) budget.charge(reservation.id)
+      if (settled === 'charged') budget.charge(reservation.id)
+      if (settled === 'released') budget.release(reservation.id)
       return { hub: createArtifactHub({ ...f.options, dataDir: root, budget }), budget }
     }
-    const before = make(false), after = make(true)
+    const before = make('reserved'), after = make('charged'), released = make('released')
     expect(before.hub.view().tasks[0].status).toBe('cancelled'); expect(before.hub.view().tasks[0].reservation.state).toBe('released')
     expect(after.hub.view().tasks[0].status).toBe('outcome_unknown'); expect(after.hub.view().tasks[0].reservation.state).toBe('uncertain')
+    expect(released.hub.view().tasks[0].status).toBe('cancelled'); expect(released.hub.view().tasks[0].reservation.state).toBe('released')
+  })
+  it('validates before reserving and releases quota if the first task append fails', async () => {
+    const f = setup(); await f.register(); await f.select()
+    const reserve = f.budget.reserve, spy = vi.spyOn(f.budget, 'reserve')
+    await expect(f.hub.start(f.input(), { ...f.settings, timeoutMs: -1 })).rejects.toThrow()
+    expect(spy).not.toHaveBeenCalled()
+    let reservationId = ''
+    spy.mockImplementation((id, cost) => {
+      const reservation = reserve(id, cost); reservationId = reservation.id
+      renameSync(join(f.root, 'managed-artifacts', 'facts.jsonl'), join(f.root, 'managed-artifacts', 'facts-preserved.jsonl'))
+      return reservation
+    })
+    await expect(f.hub.start(f.input(), f.settings)).rejects.toThrow()
+    expect(f.request).not.toHaveBeenCalled(); expect(f.budget.get(reservationId)?.state).toBe('released')
+    expect(f.hub.view().tasks).toEqual([])
+  })
+  it('uses the issuer clock for leases and retains validity after an unknown outcome', async () => {
+    const f = setup(); f.clock.advanceBy(2 * 86400000)
+    await f.register(); await f.select()
+    f.request.mockImplementationOnce(() => new Promise(() => {}))
+    const pending = f.hub.start(f.input(), f.settings); await microtasks(); f.clock.advanceBy(5000); await pending
+    const task = f.hub.view().tasks[0]; expect(task.status).toBe('outcome_unknown')
+    f.cut()
+    expect(f.hub.command({ type: 'provider.task.reconcile', taskId: task.id, expectedRevision: task.revision }, 'book:1')).toBe('stale-conversation')
+    expect(f.request).toHaveBeenCalledTimes(1)
   })
   it('refuses quiet-time generation and arbitrary fallback; bad provider bytes never become ready', async () => {
     const f = setup(); await f.register(); await f.select(); f.setQuiet(true)

@@ -4,6 +4,7 @@ import { join, parse, resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { openSettings } from '../../src/main/config/settings'
 import { createProjects } from '../../src/main/dsh/projects'
+import { privateRoots } from '../../src/main/dsh/private-roots'
 import type { AppCommand } from '../../src/shared'
 
 const roots: string[] = []
@@ -21,7 +22,7 @@ function setup() {
   let busy = false
   const untrust = vi.fn()
   const changed = vi.fn()
-  const projects = createProjects({ settings, desk, privateRoots: [join(data, 'journals'), join(data, 'settings.json')], trusted: (path) => resolve(path) === resolve(code), untrust,
+  const projects = createProjects({ settings, desk, privateRoots: privateRoots(data), trusted: (path) => resolve(path) === resolve(code), untrust,
     busy: () => busy, choose: async () => next, changed })
   const command = (body: Record<string, unknown>) => ({ protocolVersion: 1, requestId: crypto.randomUUID(), epoch: 'e', ...body }) as AppCommand
   const pick = async (path: string | null) => { next = path; const error = projects.dispatch(command({ type: 'project.pick' })); await vi.waitFor(() => expect(projects.view().status).toBe('idle')); return error }
@@ -52,6 +53,10 @@ describe('DSH work projects', () => {
     expect(f.projects.view().error).toBe('project-private')
     await f.pick(f.data)
     expect(f.projects.view().error).toBe('project-private')
+    for (const name of ['managed-artifacts', 'extension-history']) {
+      const child = join(f.data, name, 'nested'); mkdirSync(child, { recursive: true })
+      await f.pick(child); expect(f.projects.view().error).toBe('project-private')
+    }
     expect(f.projects.current()).toBe(resolve(f.desk))
     await f.pick(null)
     expect(f.projects.view()).not.toHaveProperty('error')

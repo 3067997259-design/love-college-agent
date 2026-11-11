@@ -65,12 +65,24 @@ export async function probeExtensionHistoryBackup(root: string) {
       if (!restoredEvidence.read(evidenceRef, restored.scope).excerpt.includes(legacyMail.body)) throw new Error('LEGACY_ORIGINAL_LOST')
       if (campus.dispatch({ protocolVersion: 1, epoch: 'fixture', requestId: 'old-choice', type: 'candidate.confirm', candidateId: 'c:history', expectedRevision: 1 }) !== 'unavailable') throw new Error('LEGACY_RESTORE_CHOICE_ALLOWED')
     } finally { await campus.close(); scheduler.dispose(); restoredEvidence.close(); restored.close() }
+    // Rewind the SAME profile after it has accumulated later live state.
+    const future = Buffer.from('SYNTHETIC_T2_LIVE_AUTHORITY')
+    for (const name of ['extension-ports', 'managed-artifacts']) {
+      mkdirSync(join(target, name), { recursive: true }); writeFileSync(join(target, name, 'future.fixture'), future)
+    }
+    const sameDirectory = await stagePrivateSave(target, saved.bytes, owner, 'fake')
+    queueRestore(target, sameDirectory.restoreId, randomUUID())
+    if ((await applyPendingRestore(target, owner, 'fake', clock))?.status !== 'restored') throw new Error('SAME_DIRECTORY_RESTORE_FAILED')
+    for (const name of ['extension-ports', 'managed-artifacts']) {
+      if (existsSync(join(target, name)) || !readFileSync(join(sameDirectory.stage, 'rollback', name, 'future.fixture')).equals(future)) throw new Error('FUTURE_RUNTIME_NOT_RETIRED')
+    }
+    if (!readHistoryArtifact(target, descriptor).equals(bytes) || readExtensionHistory(target, owner).collections[0]?.items[0]?.title !== '无日期任务') throw new Error('SAME_DIRECTORY_HISTORY_LOST')
     const old = await stagePrivateSave(target, legacy.bytes, owner, 'fake')
     queueRestore(target, old.restoreId, randomUUID())
     if ((await applyPendingRestore(target, owner, 'fake', clock))?.status !== 'restored') throw new Error('LEGACY_HISTORY_RESTORE_FAILED')
     if (existsSync(join(target, historyPath(owner))) || readExtensionHistory(target, owner).collections.length) throw new Error('LATER_HISTORY_NOT_RETIRED')
     if (!readFileSync(backend).equals(backendBytes) || readFileSync(join(target, 'connections', 'extension-services.json'), 'utf8') !== 'SYNTHETIC_LOCAL_CONFIG_KEEP') throw new Error('HISTORY_TOUCHED_BACKEND_OR_CONFIG')
     if (!existsSync(join(old.stage, 'rollback', historyPath(owner)))) throw new Error('HISTORY_PRE_RESTORE_NOT_PRESERVED')
-    return { nonEmptyBook: true, noPluginRequired: true, exactLocalIcs: true, backendAndConfigUntouched: true, laterHistoryRetiredReversibly: true }
+    return { nonEmptyBook: true, noPluginRequired: true, exactLocalIcs: true, backendAndConfigUntouched: true, laterHistoryRetiredReversibly: true, sameDirectoryRuntimeRetiredReversibly: true }
   } finally { memory.close(); evidence.close(); documents.close(); store.close() }
 }

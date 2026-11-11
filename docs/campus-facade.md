@@ -8,7 +8,7 @@ Student Hub 必须独立安装、登记账户来源并完成其显式维护流�
 
 1. 选定独立 Python、安装了上述后端的环境、校园 service 代码目录和后端配置。后端持有学校凭据与数据库，不把它们复制到 LCA 插件、存档或项目目录。
 2. 根据[配置示例](../plugin-packages/campus-assistant/service-connection.example.json)准备本机 JSON。`config` 只含已登记的 account、source-ids JSON 数组、instance 和 epoch；不允许自己填写 connection 字段。来源范围必须是已登记账户的子集。
-3. `service.command/cwd` 为绝对路径；files 必须包含 command 的实际 SHA-256，同时加入 serve.py 和 service/ 下全部 Python 模块的路径/hash。最多 32 个文件 / 128 MiB，只允许程序文件，拒绝符号链接、目录重定向、shell 入口、凭据目录与摘要不符。后端依赖环境仍由独立安装管理，这不是完整供应链封印或 OS 沙箱。示例的路径和全零摘要不可直接使用。
+3. `service.command/cwd` 为绝对路径；files 必须包含 command 的实际 SHA-256。解释器的首个脚本参数也必须是绝对路径并列入 files；拒绝 `-c/-e/--eval/-m/--require` 等未绑定入口。Python 只允许入口前的 `-B/-I/-u/-E/-s/-S`，Node 可使用 `--no-warnings`。还应加入 service/ 下全部 Python 模块的路径/hash（宿主不分析任意程序的传递导入）。最多 32 个文件 / 128 MiB，只允许程序文件，拒绝符号链接、cwd 祖先目录重定向、shell 入口、凭据目录与摘要不符。只有选中的 Electron 可执行文件才注入 Node 模式。后端依赖环境仍由独立安装管理，这不是完整供应链封印或 OS 沙箱。示例的路径和全零摘要不可直接使用。
 4. 在插件页安装本包，停用状态下导入配置，再显式启用、重启。更改账户、来源、instance、epoch 或启动配置会更换 binding，旧授权不会跟随。已隔离的故障需要显式停用、修正配置、再启用。
 
 主进程把启动配置写入独立的 `connections/extension-services.json`，给 DSH 的只是随机连接引用和有限声明。普通快照、工具结果不含命令路径、HMAC 密钥或后端凭据。启动核对协议、完整方法目录和确切实例/世代/账户/来源。缺 Python、后端未准备或身份改变只使该插件不可用，不自动安装或修复真实环境。
