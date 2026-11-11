@@ -6,11 +6,13 @@ import { extensionCodeManifestSchema } from '../../shared/extension-contract'
 import type { ExtensionCapability, ExtensionCodeManifest, ExtensionError } from '../../shared/extension-contract'
 import { extensionConfigValuesSchema, extensionRuntimeBindingSchema } from '../../shared/extension-runtime'
 import type { ExtensionConfigValues, ExtensionRuntimeBinding } from '../../shared/extension-runtime'
+import { EXTENSION_ASSET_MAX_BYTES } from '../../shared/extension-views'
+import { validateExtensionRasterAsset } from '../extensions/assets'
 import { fingerprintExtensionArtifact } from '../../../dsh/lca-bridge/v2-files.js'
 import { fingerprintDirectory } from '../../../dsh/lca-bridge/extension-files.js'
 
 /** Enable only implemented ports; adapter world writes remain a separate batch. */
-export const IMPLEMENTED_EXTENSION_CAPABILITIES: readonly ExtensionCapability[] = ['tools', 'events.publish', 'originals.provide', 'decisions.publish', 'decisions.resolve', 'schedules.publish', 'records.publish', 'service.read', 'service.describe', 'artifacts.publish', 'providers.register']
+export const IMPLEMENTED_EXTENSION_CAPABILITIES: readonly ExtensionCapability[] = ['tools', 'events.publish', 'originals.provide', 'decisions.publish', 'decisions.resolve', 'schedules.publish', 'records.publish', 'commands.handle', 'service.read', 'service.describe', 'artifacts.publish', 'providers.register']
 const npmName = z.string().regex(/^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/)
 const packageSchema = z.object({ name: npmName, version: z.string(), type: z.literal('module'),
   main: z.string(), engines: z.object({ dsh: z.literal('0.2.2-rc.1') }),
@@ -47,6 +49,13 @@ export function inspectExtensionPackage(root: string, runtimePackages: Readonly<
   if (manifest.content) {
     for (const path of [...manifest.content.places, manifest.content.assets]) JSON.parse(read(path))
   }
+  if (manifest.assets?.length) {
+    for (const asset of manifest.assets) {
+      const entry = artifact.files.find((file) => file.path === asset.file)
+      if (!entry || entry.bytes > EXTENSION_ASSET_MAX_BYTES || entry.sha256 !== asset.sha256) throw new Error('integrity-mismatch')
+      validateExtensionRasterAsset(asset, readFileSync(join(root, asset.file)))
+    }
+  }
   return { manifest, artifact, adapterFingerprint: fingerprintDirectory(join(root, manifest.dsh.directory)), metadata }
 }
 
@@ -55,6 +64,7 @@ export function extensionActivationOrder(manifests: readonly ExtensionCodeManife
   if (entries.size !== manifests.length || new Set(manifests.map((manifest) => manifest.dsh.package)).size !== manifests.length) throw new Error('conflict')
   const slots = new Set<string>()
   for (const manifest of manifests) {
+    if (manifest.session?.mode === 'isolated-world') throw new Error('unsupported-capability')
     if (manifest.capabilities.required.some((capability) => !supported.includes(capability))) throw new Error('unsupported-capability')
     for (const slot of manifest.exclusiveSlots) { if (slots.has(slot)) throw new Error('conflict'); slots.add(slot) }
   }

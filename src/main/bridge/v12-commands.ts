@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { agentTargetSchema } from '../dsh/identity'
 import { artifactProviderCommandSchema } from '../../shared/artifact-providers'
+import { extensionCommandArgsSchema } from '../../shared/extension-views'
 
 /** Closed vocabulary even before consumers are installed. Native preparation issues opaque ids;
  * no extension RPC, filesystem path, tool result or child transcript is accepted here. */
@@ -22,6 +23,9 @@ export function v12CommandSchemas(envelope: { protocolVersion: z.ZodLiteral<1>; 
     z.strictObject({ ...envelope, type: z.literal('extension.decision.presented'), viewToken: id }),
     z.strictObject({ ...envelope, type: z.literal('extension.decision.choose'), viewToken: id, optionKey: id }),
     z.strictObject({ ...envelope, type: z.literal('extension.decision.reconcile'), operationId: id }),
+    z.strictObject({ ...envelope, type: z.literal('extension.command.invoke'), viewToken: id, args: extensionCommandArgsSchema.optional() }),
+    z.strictObject({ ...envelope, type: z.literal('extension.command.confirm'), confirmToken: id, approve: z.boolean() }),
+    z.strictObject({ ...envelope, type: z.literal('extension.command.reconcile'), operationId: id }),
     z.strictObject({ ...envelope, type: z.literal('extension.schedule.focus'), viewToken: id }),
     z.strictObject({ ...envelope, type: z.literal('extension.install'), proposalId: id, fingerprint: id }),
     ...(['extension.enable', 'extension.disable', 'extension.remove'] as const).map((type) => z.strictObject({ ...envelope, type: z.literal(type), extensionId: id, expectedRevision: revision, fingerprint: id })),

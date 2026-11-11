@@ -66,6 +66,7 @@ export interface DshHostOptions {
   /** Main-selected owner, independent of a model, plugin or renderer claim. */
   extensionOwner?: { userId: string; characterId: string }
   onExtensionChanged?(states: ExtensionLifecycle[]): void
+  onExtensionActivated?(binding: ExtensionRuntimeBinding, context: ExtensionCallContext): void
   onExtensionCall?(request: ExtensionPortRequest, context: ExtensionCallContext): Promise<ExtensionPortReply>
   onArtifactCall?(request: ArtifactPortRequest, context: ExtensionCallContext): Promise<ArtifactPortReply>
   /** Main-owned conversation. An adapter cannot select a retired turn for a service proposal. */
@@ -206,7 +207,10 @@ export function startDshHost(options: DshHostOptions) {
       const binding = current()
       if (!binding) { answer({ ok: false, error: 'lease-revoked' }); return }
       const required: Record<ExtensionPortRequest['method'], ExtensionCapability> = { 'events.publish': 'events.publish', 'originals.offer': 'originals.provide', 'originals.retire': 'originals.provide', 'decisions.publish': 'decisions.publish', 'decisions.withdraw': 'decisions.publish', 'schedules.publish': 'schedules.publish', 'records.publish': 'records.publish', 'world.presence.publish': 'world.publish', 'world.event.publish': 'world.publish', 'world.keepsake.offer': 'world.publish', 'operations.get': 'service.read' }
-      if (!binding.lease.capabilities.includes(required[input.method]) || !options.onExtensionCall) { answer({ ok: false, error: 'unsupported-capability' }); return }
+      const portAllowed = input.method === 'operations.get'
+        ? binding.lease.capabilities.includes('service.read') || binding.lease.capabilities.includes('commands.handle')
+        : binding.lease.capabilities.includes(required[input.method])
+      if (!portAllowed || !options.onExtensionCall) { answer({ ok: false, error: 'unsupported-capability' }); return }
       if (input.requestHash !== extensionDigest({ protocolVersion: 1, pluginId: input.instance.pluginId, bindingId: input.bindingId, method: input.method, conversation: input.conversation, payload: input.payload })) { answer({ ok: false, error: 'integrity-mismatch' }); return }
       void options.onExtensionCall(input, { lease: structuredClone(binding.lease), current: () => current() === binding }).then((value) => {
         if (!current()) { answer({ ok: false, error: 'stale-generation' }); return }
@@ -375,6 +379,20 @@ export function startDshHost(options: DshHostOptions) {
         const settled = extensionRuntimeReplySchema.parse((activated.value as DshExtensionReply).bridge)
         if (settled.error || !settled.states.some((state) => state.instance.instanceId === binding.instance.instanceId && state.phase === 'active')) throw new Error('EXTENSION_ACTIVATE_FAILED')
         extensionGrants.set(binding.instance.instanceId, binding); succeeded.add(binding.manifest.id)
+        for (const state of settled.states) {
+          const matched = boot.bindings.find((item) => item.instance.instanceId === state.instance.instanceId)
+          if (!matched || matched.instance.pluginId !== state.instance.pluginId || matched.instance.generation !== state.instance.generation) continue
+          const before = extensionStates.get(state.instance.instanceId)
+          if (!before || state.revision >= before.revision) extensionStates.set(state.instance.instanceId, serviceState(state))
+        }
+        options.onExtensionChanged?.(structuredClone([...extensionStates.values()]))
+        options.onExtensionActivated?.(binding, {
+          lease: structuredClone(binding.lease),
+          current: () => {
+            const live = extensionGrants.get(binding.instance.instanceId)
+            return live === binding && live.lease.expiresAtMs > options.clock.nowMs() && !!extensionStates.get(binding.instance.instanceId)?.admitsCalls
+          },
+        })
         extensionExpiries.set(binding.instance.instanceId, options.clock.after(Math.max(0, binding.lease.expiresAtMs - options.clock.nowMs()), () => {
           withdrawExtensionGrant(binding.instance.instanceId)
           void request({ t: 'extensions', input: { action: 'bridge', input: { action: 'revoke', instance: binding.instance, reason: 'disconnect' } } }, 6000).then((answer) => {
@@ -490,8 +508,14 @@ export function startDshHost(options: DshHostOptions) {
             || grant.instance.pluginId !== control.request.instance.pluginId || grant.lease.bindingId !== control.request.bindingId || grant.lease.expiresAtMs <= options.clock.nowMs()
             || !extensionStates.get(grant.instance.instanceId)?.admitsCalls) return { items: [], bridge: { states: [...extensionStates.values()], handshake: null, reply: null, error: 'lease-revoked' } }
           const input = control.request
-          const capability = input.method === 'originals.read' ? 'originals.provide' : input.method === 'decisions.resolve' ? 'decisions.resolve' : 'service.read'
-          if (!grant.lease.capabilities.includes(capability)) return { items: [], bridge: { states: [...extensionStates.values()], handshake: null, reply: null, error: 'unsupported-capability' } }
+          const allowed = input.method === 'originals.read'
+            ? grant.lease.capabilities.includes('originals.provide')
+            : input.method === 'decisions.resolve'
+            ? grant.lease.capabilities.includes('decisions.resolve')
+            : input.method === 'commands.invoke'
+            ? grant.lease.capabilities.includes('commands.handle')
+            : grant.lease.capabilities.includes('service.read') || grant.lease.capabilities.includes('commands.handle')
+          if (!allowed) return { items: [], bridge: { states: [...extensionStates.values()], handshake: null, reply: null, error: 'unsupported-capability' } }
           let payload: unknown = input.payload
           if (input.method === 'originals.read') {
             const original = input.payload.grant
@@ -501,13 +525,19 @@ export function startDshHost(options: DshHostOptions) {
             const { optionsHash, ...decision } = input.payload.decision
             if (extensionDigest(decision) !== optionsHash) return { items: [], bridge: { states: [...extensionStates.values()], handshake: null, reply: null, error: 'integrity-mismatch' } }
             payload = { decision, optionKey: input.payload.proof.optionKey }
+          } else if (input.method === 'commands.invoke') {
+            const { proof, ...commandPayload } = input.payload
+            if (proof && (proof.operationId !== input.operationId || proof.requestHash !== input.requestHash)) {
+              return { items: [], bridge: { states: [...extensionStates.values()], handshake: null, reply: null, error: 'integrity-mismatch' } }
+            }
+            payload = { ...commandPayload, ...(proof ? { optionKey: proof.optionKey } : {}) }
           }
           const digest = extensionDigest({ protocolVersion: 1, pluginId: input.instance.pluginId, bindingId: input.bindingId, method: input.method, conversation: input.conversation,
             payload })
           // Original/choice expiry uses the application Clock in the owning ports service, not this process watchdog clock.
           if (digest !== input.requestHash) return { items: [], bridge: { states: [...extensionStates.values()], handshake: null, reply: null, error: 'permission-denied' } }
           const service = services.get(input.instance.instanceId)
-          if (grant.manifest.service?.protocol === 'stdio-v1') {
+          if (grant.manifest.service?.protocol === 'stdio-v1' && input.method !== 'commands.invoke') {
             let answer: Awaited<ReturnType<NonNullable<typeof service>['transport']['host']>> | undefined
             try { answer = await service?.transport.host({ kind: 'port', request: input }) }
             catch (error) {
@@ -518,7 +548,13 @@ export function startDshHost(options: DshHostOptions) {
                   atMs: input.payload.proof.chosenAtMs, externalReceiptId: null, versions: [] } } : { kind: 'error', error: error.code } } }
             }
             if (extensionGrants.get(input.instance.instanceId) !== grant || !extensionStates.get(input.instance.instanceId)?.admitsCalls || answer?.kind !== 'port') return { items: [], bridge: { states: [...extensionStates.values()], handshake: null, reply: null, error: 'lease-revoked' } }
-            return { items: [], bridge: { states: [...extensionStates.values()], handshake: null, reply: answer.reply, error: null } }
+            const fallthroughToAdapter = input.method === 'operations.reconcile'
+              && grant.lease.capabilities.includes('commands.handle')
+              && answer.reply.kind === 'error'
+              && answer.reply.error === 'not-found'
+            if (!fallthroughToAdapter) {
+              return { items: [], bridge: { states: [...extensionStates.values()], handshake: null, reply: answer.reply, error: null } }
+            }
           }
           const answer = await request({ t: 'extensions', input: { action: 'bridge', input: control } }, 10_000)
           if (extensionGrants.get(grant.instance.instanceId) !== grant || !extensionStates.get(grant.instance.instanceId)?.admitsCalls || grant.lease.expiresAtMs <= options.clock.nowMs()) return { items: [], bridge: { states: [...extensionStates.values()], handshake: null, reply: null, error: 'lease-revoked' } }

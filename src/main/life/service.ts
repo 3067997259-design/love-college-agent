@@ -27,7 +27,7 @@ export function createLife(options: { store: SessionStore; clock: Clock; schedul
   const pendingFacts = new Map<string, string>()
   let departureCaller: WorldLifeActionContext | undefined
   const arrangeSill = () => {
-    const visible = new Set(state.items.filter(item => !!world.getSouvenir(item.kind, item.worldId)).slice(-3).map(item => item.id))
+    const visible = new Set(state.items.filter(item => !!world.getSouvenir(item.kind, item.worldId) || !!item.tombstone).slice(-3).map(item => item.id))
     for (const item of state.items) item.display = visible.has(item.id) ? 'desk' : 'drawer'
   }
   const save = () => {
@@ -110,8 +110,16 @@ export function createLife(options: { store: SessionStore; clock: Clock; schedul
     outing.status = cutShort ? 'cut_short' : 'returned'; outing.settledAtMs = at; state.locationId = state.outings.findLast((other) => other.status === 'away')?.place ?? 'room'
     const selected = outing.visit?.plannedEvent?.souvenir, event = outing.visit?.events.find((entry) => entry.templateId === outing.visit?.plannedEvent?.templateId)
     if (at >= outing.acquiredAtMs && outing.item && (!outing.visit || (selected && event)) && !state.items.some((item) => item.outingId === outing.id)) {
+      const placeDef = world.getPlace(outing.place, outing.worldId), souvenirDef = world.getSouvenir(outing.item, outing.worldId)
+      const tombstone = souvenirDef ? {
+        name: selected?.name ?? souvenirDef.name.zh,
+        placeLabel: placeDef?.name.zh ?? '别处',
+        worldLabel: outing.worldId,
+        sketchFallback: souvenirDef.sketch,
+      } : undefined
       state.items.push({ id: 'item:' + outing.id, outingId: outing.id, dayKey: calendarDay(clock, outing.startsAtMs), place: outing.place, kind: outing.item, worldId: outing.worldId, authority: outing.authority, source: { ...outing.source }, acquiredAtMs: outing.acquiredAtMs, display: 'desk',
-        ...(selected && event ? { instance: { schemaVersion: 1, ...selected, visitId: outing.id, eventId: event.id, origin: event.text } } : {}) })
+        ...(selected && event ? { instance: { schemaVersion: 1, ...selected, visitId: outing.id, eventId: event.id, origin: event.text } } : {}),
+        ...(tombstone ? { tombstone } : {}) })
       arrangeSill()
     }
     pendingFacts.set(outing.id + ':return', JSON.stringify({ fictionalOuting: outingReference(outing, state.items, clock, world), broughtItem: state.items.find((item) => item.outingId === outing.id)?.kind ?? null, worldFactsNote, actualWorkWhileOffline: false }))

@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import type { AppSnapshot, LifeView } from '../../../../shared'
+import type { AppBridge, AppSnapshot, LifeView } from '../../../../shared'
 import copy from '../../voice/book.zh.json'
-import { ObjectSketch } from './objects'
+import { SouvenirArt } from './SouvenirArt'
 import { dayKeyLabel, fill } from './text'
-import { locationLabel } from '../labels'
-import { souvenirName, souvenirView } from './world'
+import { souvenirName, souvenirPlaceLabel, souvenirSketch, souvenirView } from './world'
 
 /**
  * 她出门带回来的东西，摆在窗台上（技术方案 §3.14：桌面最多三件，其余收进抽屉）。
@@ -13,10 +12,11 @@ import { souvenirName, souvenirView } from './world'
  */
 const SPOTS = [{ x: 37.6, y: 54.7, tilt: -4 }, { x: 43, y: 54.7, tilt: 3 }, { x: 48.2, y: 54.7, tilt: -2 }] as const
 
-export function SillItems({ snapshot, onOpenDiary }: { snapshot: AppSnapshot; onOpenDiary: (dayKey: string) => void }) {
+export function SillItems({ snapshot, bridge, onOpenDiary }: { snapshot: AppSnapshot; bridge?: AppBridge; onOpenDiary: (dayKey: string) => void }) {
   const items = (snapshot.life?.items ?? []).filter((item) => item.display === 'desk').flatMap(item => {
     const souvenir = souvenirView(snapshot.world, item)
-    return souvenir ? [{ item, souvenir }] : []
+    const sketch = souvenirSketch(snapshot.world, item)
+    return sketch ? [{ item, souvenir, sketch }] : []
   }).slice(-SPOTS.length)
   const entering = useNewIds(snapshot.epoch, items.map(({ item }) => item.id))
   const [openId, setOpenId] = useState<string | null>(null)
@@ -24,14 +24,14 @@ export function SillItems({ snapshot, onOpenDiary }: { snapshot: AppSnapshot; on
   if (!items.length) return null
   return (
     <>
-      {items.map(({ item, souvenir }, index) => {
+      {items.map(({ item, souvenir, sketch }, index) => {
         const spot = SPOTS[index]
         return (
-          <button key={item.id} type="button" className="sill-item" data-kind={souvenir.sketch} data-entering={entering.has(item.id)}
+          <button key={item.id} type="button" className="sill-item" data-kind={sketch} data-entering={entering.has(item.id)}
             style={{ left: `${spot.x}%`, top: `${spot.y}%`, rotate: `${spot.tilt}deg` }}
-            aria-label={fill(copy.shelf.broughtOn, { date: dayKeyLabel(item.dayKey), place: locationLabel(item.place, snapshot.world, item.worldId) }) + '的' + souvenirName(snapshot.world, item)}
+            aria-label={fill(copy.shelf.broughtOn, { date: dayKeyLabel(item.dayKey), place: souvenirPlaceLabel(snapshot.world, item) }) + '的' + souvenirName(snapshot.world, item)}
             aria-expanded={openId === item.id} onClick={() => setOpenId(openId === item.id ? null : item.id)}>
-            <ObjectSketch kind={souvenir.sketch} className="sill-sketch" drawing={entering.has(item.id)} />
+            <SouvenirArt sketch={sketch} assetToken={souvenir?.assetToken} bridge={bridge} className="sill-sketch" drawing={entering.has(item.id)} />
           </button>
         )
       })}
@@ -54,7 +54,7 @@ function SillNote({ item, snapshot, onClose, onOpenDiary }: { item: LifeView['it
   return (
     <div className="sill-note" data-photo-omit ref={ref} role="dialog" aria-label={name}>
       <strong>{name}</strong>
-      <span>{fill(copy.shelf.broughtOn, { date: dayKeyLabel(item.dayKey), place: locationLabel(item.place, snapshot.world, item.worldId) })}</span>
+      <span>{fill(copy.shelf.broughtOn, { date: dayKeyLabel(item.dayKey), place: souvenirPlaceLabel(snapshot.world, item) })}</span>
       {item.instance && <><span>{item.instance.appearance}</span><small>{item.instance.origin}</small></>}
       {entry && (entry.unlocked
         ? <button type="button" className="link-button" onClick={() => { onClose(); onOpenDiary(item.dayKey) }}>{copy.sill.diary}</button>

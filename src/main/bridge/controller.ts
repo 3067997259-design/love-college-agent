@@ -524,11 +524,14 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
       const input = Object.fromEntries(Object.entries(command).filter(([key]) => !['protocolVersion', 'requestId', 'epoch'].includes(key))) as ArtifactProviderCommand
       const error = !artifactHub || !client ? 'permission-denied' : artifactHub.command(input, client)
       ack = error ? reject(command.requestId, 'permission-denied') : { protocolVersion: PROTOCOL_VERSION, requestId: command.requestId, epoch: snapshot.epoch, status: 'accepted' }; publish('connection', command.requestId)
-    } else if (command.type === 'extension.event.presented' || command.type === 'extension.decision.presented' || command.type === 'extension.decision.choose' || command.type === 'extension.decision.reconcile' || command.type === 'extension.schedule.focus') {
+    } else if (command.type === 'extension.event.presented' || command.type === 'extension.decision.presented' || command.type === 'extension.decision.choose' || command.type === 'extension.decision.reconcile' || command.type === 'extension.schedule.focus' || command.type === 'extension.command.invoke' || command.type === 'extension.command.confirm' || command.type === 'extension.command.reconcile') {
       const error = !extensionPorts || !client ? 'permission-denied' : command.type === 'extension.event.presented' ? extensionPorts.presented(command.viewToken, client)
         : command.type === 'extension.decision.presented' ? extensionPorts.decisionPresented(command.viewToken, client)
         : command.type === 'extension.decision.choose' ? extensionPorts.decisionChoose(command.viewToken, client, command.optionKey)
         : command.type === 'extension.decision.reconcile' ? extensionPorts.decisionReconcile(command.operationId)
+        : command.type === 'extension.command.invoke' ? extensionPorts.commandInvoke(command.viewToken, command.args, client)
+        : command.type === 'extension.command.confirm' ? extensionPorts.commandConfirm(command.confirmToken, command.approve, client)
+        : command.type === 'extension.command.reconcile' ? extensionPorts.commandReconcile(command.operationId)
         : extensionPorts.focus(command.viewToken, client)
       ack = error ? reject(command.requestId, 'permission-denied') : { protocolVersion: PROTOCOL_VERSION, requestId: command.requestId, epoch: snapshot.epoch, status: 'accepted' }; publish('connection', command.requestId)
     } else if (extensions && command.type.startsWith('extension.')) {
@@ -597,9 +600,10 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
   let ticking = false
   const tick = () => { if (!ticking) return; publish('timer'); stopTimer = clock.after(1000, tick) }
   return {
-    getSnapshot: (client?: string) => ({ ...structuredClone(snapshot), ...(extensionPorts ? { extensionPorts: extensionPorts.view(client) } : {}), ...(artifactHub ? { artifactProviders: artifactHub.view(client) } : {}) }), dispatch,
-    clientSnapshot: (value: AppSnapshot, client?: string) => ({ ...value, ...(extensionPorts ? { extensionPorts: extensionPorts.view(client) } : {}), ...(artifactHub ? { artifactProviders: artifactHub.view(client) } : {}) }),
+    getSnapshot: (client?: string) => ({ ...structuredClone(snapshot), ...(life && extensionPorts && client ? { world: life.world.view((packId, assetId) => extensionPorts!.assetToken(client, packId, assetId)) } : {}), ...(extensionPorts ? { extensionPorts: extensionPorts.view(client) } : {}), ...(artifactHub ? { artifactProviders: artifactHub.view(client) } : {}) }), dispatch,
+    clientSnapshot: (value: AppSnapshot, client?: string) => ({ ...value, ...(life && extensionPorts && client ? { world: life.world.view((packId, assetId) => extensionPorts!.assetToken(client, packId, assetId)) } : {}), ...(extensionPorts ? { extensionPorts: extensionPorts.view(client) } : {}), ...(artifactHub ? { artifactProviders: artifactHub.view(client) } : {}) }),
     readExtensionOriginal: (token: unknown, client: string) => extensionPorts?.readUser(token, client) ?? Promise.resolve({ ok: false as const, error: 'unavailable' as const }),
+    readExtensionAsset: (token: unknown, client: string) => extensionPorts?.readAsset(token, client) ?? { ok: false as const, error: 'unavailable' as const },
     readArtifact: (input: unknown, client: string) => artifactHub?.readUser(input, client) ?? { ok: false as const, error: 'unavailable' as const },
     releaseClient: (client: string) => { extensionPorts?.releaseClient(client); artifactHub?.releaseClient(client) },
     attachRuntime: (port: RuntimePort) => { runtime = port; publish('connection') },

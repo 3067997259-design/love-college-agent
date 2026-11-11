@@ -122,9 +122,15 @@ export function createWorldRegistry(inputs: readonly WorldPackInput[], options: 
       if (!asset || !('builtin' in asset) || !asset.builtin) return null
       return { key: asset.builtin, focus: asset.focus, align: asset.align, lighting: asset.lighting }
     },
-    view: (): WorldView => ({ places: allPlaces().map((place) => ({
+    view: (tokenForAsset?: (packId: string, assetId: string) => string | null): WorldView => ({ places: allPlaces().map((place) => ({
       id: place.id, worldId: place.worldId, name: place.name.zh, note: place.note.zh,
-      souvenirs: place.souvenirs.map((item) => ({ id: item.id, name: item.name.zh, sketch: item.sketch })), hasArt: Boolean(place.art),
+      souvenirs: place.souvenirs.map((item) => ({
+        id: item.id,
+        name: item.name.zh,
+        sketch: item.sketch,
+        ...(item.art ? { assetToken: tokenForAsset?.(place.source.packId, item.art) ?? null } : {}),
+      })),
+      hasArt: Boolean(place.art),
     })) }),
   }
 }

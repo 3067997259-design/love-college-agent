@@ -151,6 +151,7 @@ export function createDshExecution(options: {
   admit?(input: { bucket: 'work' | 'autonomous'; units: number }): PublicErrorCode | null
   disconnected?(): void
   extensionChanged?: DshHostOptions['onExtensionChanged']
+  extensionActivated?: DshHostOptions['onExtensionActivated']
   extensionCall?: DshHostOptions['onExtensionCall']
   artifactCall?: DshHostOptions['onArtifactCall']
   serviceInputs?: DshHostOptions['serviceInputs']
@@ -621,6 +622,7 @@ export function createDshExecution(options: {
   const ensureHost = (cwd: string) => host ??= (options.launch ?? startDshHost)({ clock: options.processClock ?? clock, dshRoot: options.dshRoot, dataDir: options.dataDir, bridge: options.bridge, workspace: cwd, routes: options.routes, guardedRoots: options.guardedRoots,
     extensionOwner: { userId: store.scope.userId, characterId: store.scope.characterId },
     onExtensionChanged: options.extensionChanged,
+    onExtensionActivated: options.extensionActivated,
     onExtensionCall: options.extensionCall,
     onArtifactCall: options.artifactCall,
     serviceConversation: () => ({ sessionId: store.scope.sessionId, revision: continuationPolicy(store.records()).revision, turnId: turn?.lcaTurnId ?? 'idle' }),

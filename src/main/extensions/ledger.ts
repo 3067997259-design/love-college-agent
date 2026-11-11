@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { extensionConversationSchema, extensionEntityVersionSchema, extensionHashSchema, extensionIdSchema, extensionInstanceSchema, extensionOperationReceiptSchema, extensionScopeSchema, extensionSourceSchema, extensionTimeSchema } from '../../shared/extension-contract'
 import { extensionDecisionSchema, extensionDeliveryReceiptSchema, extensionEventSchema, extensionOriginalSchema, extensionScheduleSnapshotSchema } from '../../shared/extension-ports'
 import { extensionRecordsSnapshotSchema } from '../../shared/extension-records'
+import { EXTENSION_COMMAND_EFFECTS, extensionCommandArgsSchema } from '../../shared/extension-views'
 
 const binding = z.strictObject({ instance: extensionInstanceSchema, bindingId: extensionIdSchema, scope: extensionScopeSchema })
 const publication = z.discriminatedUnion('kind', [
@@ -31,6 +32,9 @@ export const extensionFactSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('decision-choice'), binding, decision: extensionDecisionSchema, optionKey: extensionIdSchema,
     presentationId: extensionIdSchema, conversation: extensionConversationSchema, receipt: extensionOperationReceiptSchema }),
   z.strictObject({ type: z.literal('decision-operation'), binding, receipt: extensionOperationReceiptSchema, receivedAtMs: extensionTimeSchema }),
+  z.strictObject({ type: z.literal('command-invocation'), binding, commandId: extensionIdSchema, effect: z.enum(EXTENSION_COMMAND_EFFECTS),
+    args: extensionCommandArgsSchema, presentationId: extensionIdSchema.nullable(), conversation: extensionConversationSchema, receipt: extensionOperationReceiptSchema }),
+  z.strictObject({ type: z.literal('command-operation'), binding, receipt: extensionOperationReceiptSchema, receivedAtMs: extensionTimeSchema }),
 ])
 export type ExtensionFact = z.infer<typeof extensionFactSchema>
 export type ExtensionFactBinding = z.infer<typeof binding>

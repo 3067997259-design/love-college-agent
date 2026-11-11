@@ -11,8 +11,15 @@ export const placeView = (world: WorldView | undefined, id: string, worldId: str
 export const souvenirView = (world: WorldView | undefined, item: Pick<WorldItemRecord, 'place' | 'worldId' | 'kind'>) =>
   placeView(world, item.place, item.worldId)?.souvenirs.find(souvenir => souvenir.id === canonicalSouvenirId(item.kind))
 
-/** Instance text survives missing/updated packs; only a registered adopted sketch is drawable. */
-export const souvenirName = (world: WorldView | undefined, item: WorldItemRecord) => item.instance?.name ?? souvenirView(world, item)?.name ?? '纪念品'
+/** Instance and tombstone text survive missing/updated packs; sketch falls back to the tombstone when a pack is removed. */
+export const souvenirName = (world: WorldView | undefined, item: WorldItemRecord) =>
+  item.instance?.name ?? souvenirView(world, item)?.name ?? item.tombstone?.name ?? '纪念品'
+
+export const souvenirSketch = (world: WorldView | undefined, item: WorldItemRecord) =>
+  souvenirView(world, item)?.sketch ?? item.tombstone?.sketchFallback ?? null
+
+export const souvenirPlaceLabel = (world: WorldView | undefined, item: Pick<WorldItemRecord, 'place' | 'worldId' | 'tombstone'>) =>
+  item.place === 'room' ? '房间' : placeView(world, item.place, item.worldId)?.name ?? item.tombstone?.placeLabel ?? '别处'
 
 export const visitFacts = (outing: WorldOutingRecord | undefined) => outing && ['away', 'returned', 'cut_short'].includes(outing.status)
   ? [...(outing.visit?.details ?? []), ...(outing.visit?.events ?? [])].map(({ id, text }) => ({ id, text })) : []

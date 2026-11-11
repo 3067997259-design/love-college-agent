@@ -4,9 +4,9 @@ import copy from '../../voice/book.zh.json'
 import { sendCommand, type CommandBody } from '../command'
 import { GiftModel } from '../life/GiftModel'
 import { ObjectSketch } from '../life/objects'
+import { SouvenirArt } from '../life/SouvenirArt'
 import { dateLabel, dayKeyLabel, fill, giftName, sourceText } from '../life/text'
-import { locationLabel } from '../labels'
-import { souvenirName, souvenirView } from '../life/world'
+import { souvenirName, souvenirPlaceLabel, souvenirSketch, souvenirView } from '../life/world'
 
 type Entry =
   | { kind: 'quill'; id: string; at: number; quill: QuillView }
@@ -61,12 +61,13 @@ export function GiftShelf({ snapshot, bridge }: { snapshot: AppSnapshot; bridge:
           <ul className="brought">
             {[...items].reverse().map((item) => {
               const souvenir = souvenirView(snapshot.world, item)
+              const sketch = souvenirSketch(snapshot.world, item)
               return (
               <li key={item.id} className="brought-item" data-souvenir-id={item.id}>
-                {souvenir ? <ObjectSketch kind={souvenir.sketch} className="brought-sketch" /> : <span className="brought-placeholder" aria-hidden />}
+                {sketch ? <SouvenirArt sketch={sketch} assetToken={souvenir?.assetToken} bridge={bridge} className="brought-sketch" /> : <span className="brought-placeholder" aria-hidden />}
                 <span className="brought-name">{souvenirName(snapshot.world, item)}</span>
-                <span className="brought-note">{fill(copy.shelf.broughtOn, { date: dayKeyLabel(item.dayKey), place: locationLabel(item.place, snapshot.world, item.worldId) })}</span>
-                <span className="brought-where">{!souvenir ? copy.shelf.kept : item.display === 'desk' ? copy.shelf.onSill : copy.shelf.inDrawer}</span>
+                <span className="brought-note">{fill(copy.shelf.broughtOn, { date: dayKeyLabel(item.dayKey), place: souvenirPlaceLabel(snapshot.world, item) })}</span>
+                <span className="brought-where">{!sketch ? copy.shelf.kept : item.display === 'desk' ? copy.shelf.onSill : copy.shelf.inDrawer}</span>
                 {item.instance && <span className="brought-detail">{item.instance.appearance}<br />{item.instance.origin}</span>}
               </li>
               )

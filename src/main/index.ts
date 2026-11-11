@@ -707,6 +707,7 @@ void app.whenReady().then(async () => {
         }),
         disconnected: () => { extensionPorts?.disconnected(); artifactHub?.disconnected(); if (worker) worker.settled(true); else { extensions?.disconnected(); skills?.disconnected() } },
         extensionChanged: (states) => { extensions?.lifecycle(states); extensionPorts?.lifecycle(states); artifactHub?.lifecycle(states) },
+        extensionActivated: (_binding, context) => extensionPorts?.activate(context),
         extensionCall: (input, context) => extensionPorts?.publish(input, context) ?? Promise.resolve({ ok: false, error: 'unavailable' }),
         artifactCall: (input, context) => artifactHub?.publish(input, context) ?? Promise.resolve({ ok: false, error: 'unavailable' }),
         serviceInputs: bindingId => extensionPorts?.successfulInputs(bindingId) ?? [],
@@ -831,6 +832,7 @@ void app.whenReady().then(async () => {
       const start = () => extensionHost = startDshHost({ clock: systemClock, dshRoot, bridge: dshBridge, dataDir, workspace: projects.current(), routes: null, guardedRoots,
         extensionOwner: { userId: store!.scope.userId, characterId: store!.scope.characterId },
         onExtensionChanged: (states) => { extensions?.lifecycle(states); extensionPorts?.lifecycle(states); artifactHub?.lifecycle(states) },
+        onExtensionActivated: (_binding, context) => extensionPorts?.activate(context),
         onExtensionCall: (input, context) => extensionPorts?.publish(input, context) ?? Promise.resolve({ ok: false, error: 'unavailable' }),
         onArtifactCall: (input, context) => artifactHub?.publish(input, context) ?? Promise.resolve({ ok: false, error: 'unavailable' }),
         serviceConversation: () => dshExecution?.extensionConversation() ?? null,
@@ -851,6 +853,17 @@ void app.whenReady().then(async () => {
     }
     extensionPorts = createExtensionPorts({ dataDir, clock,
       historyOwner: () => ({ userId: store!.scope.userId, characterId: store!.scope.characterId }),
+      packages: () => {
+        try {
+          return readExtensionCatalog(dataDir).packages.map(pkg => ({
+            bindingId: pkg.bindingId ?? pkg.instanceId,
+            instance: { pluginId: pkg.manifest.id, instanceId: pkg.instanceId, generation: pkg.generation },
+            manifest: pkg.manifest,
+            root: pkg.root,
+            enabledIntent: pkg.enabledIntent,
+          }))
+        } catch { return [] }
+      },
       artifact: (input, context) => artifactHub?.publish(input, context) ?? Promise.resolve({ ok: false, error: 'unavailable' }),
       focus: link => !pomodoro || pomodoro.proposeExternal(link) ? 'unavailable' : undefined,
       retireFocus: () => pomodoro?.retireExternalProposal(),

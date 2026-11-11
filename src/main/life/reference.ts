@@ -13,7 +13,7 @@ export const worldFactsNote = '生活状态以本轮记录为准。计划时间�
 export function itemReference(item: WorldItemInput, registry: WorldRegistry = createBuiltinWorldRegistry()) {
   return { id: item.id, outingId: item.outingId, dayKey: item.dayKey, place: canonicalPlaceId(item.place), kind: canonicalSouvenirId(item.kind),
     worldId: item.worldId ?? LOCAL_WORLD_ID, authority: item.authority ?? 'local-rule',
-    name: item.instance?.name ?? registry.getSouvenir(item.kind, item.worldId ?? LOCAL_WORLD_ID)?.name.zh ?? '纪念品',
+    name: item.instance?.name ?? registry.getSouvenir(item.kind, item.worldId ?? LOCAL_WORLD_ID)?.name.zh ?? item.tombstone?.name ?? '纪念品',
     ...(item.instance ? { appearance: item.instance.appearance, origin: item.instance.origin, eventId: item.instance.eventId } : {}),
     acquiredAtMs: item.acquiredAtMs, display: item.display }
 }

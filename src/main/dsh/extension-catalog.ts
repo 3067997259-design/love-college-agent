@@ -161,6 +161,7 @@ export function prepareV2Boot(options: { dataDir: string; dshRoot: string; owner
       if (inspected.artifact.sha256 !== entry.artifactFingerprint || inspected.adapterFingerprint !== entry.adapterFingerprint
         || JSON.stringify(inspected.manifest) !== JSON.stringify(entry.manifest)) throw new Error('integrity-mismatch')
       verifyV2Installed(options.dataDir, entry); validateExtensionConfig(entry.manifest, entry.config)
+      if (entry.manifest.session?.mode === 'isolated-world') throw new Error('unsupported-capability')
       if (entry.manifest.capabilities.required.some((capability) => !IMPLEMENTED_EXTENSION_CAPABILITIES.includes(capability))) throw new Error('unsupported-capability')
     } catch (error) { entry.error = error instanceof Error && error.message === 'scope-mismatch' ? 'scope-mismatch' : extensionPackageError(error); blocked.add(entry.manifest.id) }
   }

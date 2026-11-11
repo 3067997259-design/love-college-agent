@@ -184,6 +184,7 @@ export function createExtensionBridge(ctx, Service, { call, artifactCall, servic
           const handler = input.action === 'artifact-request' ? entry.registration.adapter.artifacts : entry.registration.adapter.request
           if (!handler) throw new Error('unsupported-capability')
           if (input.action === 'artifact-request' && !entry.binding.lease.capabilities.includes(request.method === 'artifacts.read' ? 'artifacts.publish' : 'providers.register')) throw new Error('unsupported-capability')
+          if (input.action === 'request' && request.method === 'commands.invoke' && !entry.binding.lease.capabilities.includes('commands.handle')) throw new Error('unsupported-capability')
           const value = await bounded(track(entry, () => handler.call(entry.registration.adapter, copy(request), entry.abort.signal)), watchdogMs)
           assertCurrent(entry); return reply(null, input.action === 'artifact-request' ? { artifactReply: value } : { reply: value })
         }
