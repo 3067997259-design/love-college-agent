@@ -411,6 +411,12 @@ svg[data-drawing='true'] .sketch-motif { animation: sketch-fill 700ms 1600ms var
   min-width: 0;
   overflow-wrap: anywhere;
 }
+.extension-original-list .link-button,
+.extension-original-head .link-button {
+  flex: none;
+  margin-top: 0;
+  white-space: nowrap;
+}
 .extension-original-drawer {
   margin: 12px 0 4px;
   padding: 12px 14px;

@@ -81,6 +81,8 @@ export function PluginCenter({ snapshot, bridge }: { snapshot: AppSnapshot; brid
       icon: isGame(server) ? 'cube' : 'plug', server,
     })),
   ]
+  const installedExtensions = (snapshot.extensions?.items ?? []).filter((item) => !item.protected)
+
   const visible = (rows: Row[]) => rows.filter((row) => {
     const query = search.trim().toLowerCase()
     return !query || row.name.toLowerCase().includes(query) || row.description.toLowerCase().includes(query)
@@ -169,6 +171,13 @@ export function PluginCenter({ snapshot, bridge }: { snapshot: AppSnapshot; brid
         <button type="button" className="plugin-rail-tab" data-active={tab === 'plugins'} onClick={() => setTab('plugins')}>{copy.plugins}</button>
         <button type="button" className="plugin-rail-tab" data-active={tab === 'skills'} onClick={() => setTab('skills')}>{copy.skills}</button>
         <p className="plugin-rail-sub">{copy.installed}</p>
+        {installedExtensions.map((item) => (
+          <button type="button" key={`ext:${item.id}`} className="plugin-rail-item" onClick={() => {
+            setTab('plugins')
+            const el = document.querySelector(`[data-extension-id="${CSS.escape(item.id)}"] details`) as HTMLDetailsElement | null
+            if (el) { el.open = true; el.scrollIntoView({ behavior: 'smooth', block: 'nearest' }) }
+          }}>{item.name}</button>
+        ))}
         {externalRows.map((row) => (
           <button type="button" key={row.key} className="plugin-rail-item" onClick={() => { setTab('plugins'); setExpanded(row.key) }}>{row.name}</button>
         ))}

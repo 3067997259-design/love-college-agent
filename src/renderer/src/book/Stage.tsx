@@ -3,7 +3,6 @@ import type { AppBridge, AppSnapshot } from '../../../shared'
 import copy from '../voice/book.zh.json'
 import { useRootAmbience } from './ambience'
 import { useLiveFlip } from './live'
-import { sendCommand } from './command'
 import { LeftPage } from './LeftPage'
 import { fill, dayKeyLabel } from './life/text'
 import { QuillDock } from './quill/QuillDock'
@@ -128,7 +127,7 @@ export function Stage({ snapshot, bridge, settings = false }: { snapshot: AppSna
               {activeExtSheet && <ExtensionSheet snapshot={snapshot} bridge={bridge} sheet={activeExtSheet} />}
               {tab === 'settings' && settings && <SettingsPage snapshot={snapshot} bridge={bridge} onOpenPlugins={() => turnTab('plugins')} />}
             </>}
-          {!onboarding && <QuillDock snapshot={snapshot} onExport={() => { void sendCommand(bridge, snapshot.epoch, { type: 'backup.export' }) }} />}
+          {!onboarding && <QuillDock snapshot={snapshot} bridge={bridge} onSettings={tab === 'settings'} />}
           {!onboarding && (
             <nav className="bookmarks" aria-label="书签">
               {BEFORE_EXT_TABS.map(renderCoreBookmark)}
