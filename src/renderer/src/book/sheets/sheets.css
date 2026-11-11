@@ -200,6 +200,7 @@
 .schedule-her li[data-state='settled'] { color: var(--graphite); }
 .schedule-next li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: baseline; font-size: var(--fs-sm); color: var(--ink-her); }
 .schedule-next time { font-variant-numeric: tabular-nums; color: var(--graphite); }
+.schedule-next-tail { display: inline-flex; align-items: baseline; gap: 10px; white-space: nowrap; }
 .schedule-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* 书桌作品：一行一件，步数是几个铅笔小格，做完的涂她的颜色 */
@@ -296,14 +297,161 @@ svg[data-drawing='true'] .sketch-motif { animation: sketch-fill 700ms 1600ms var
   svg[data-drawing='true'] .sketch-shape, svg[data-drawing='true'] .sketch-line { animation: none; stroke-dasharray: none; }
 }
 .showcase[data-status='making'] .sketch-motif { display: none; }
-.extension-event { margin: 0.7rem 0; padding: 0.5rem 0 0.7rem; border-bottom: 1px dashed var(--pencil); }
-.extension-event p { margin: 0.4rem 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-.extension-event small { opacity: 0.7; }
-.extension-original { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 22rem; overflow: auto; font: inherit; }
-.extension-record { padding: 14px 0; border-bottom: 1px dashed var(--pencil); overflow-wrap: anywhere; }
-.extension-record h3 { font-size: 16px; white-space: normal; }
-.extension-record dl { margin: 10px 0; }
-.extension-record dl > div { margin: 7px 0; }
-.extension-record dt, .extension-record-category { font-size: 12px; opacity: .75; }
-.extension-record dd { margin: 2px 0 0; white-space: pre-wrap; }
-.extension-record [data-tone="attention"], .extension-record-warning { color: var(--ink); font-weight: 600; }
+
+/* —— 扩展声明式书签与页面 —— */
+.bookmark-ext {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.bookmark-ext .extension-glyph {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  opacity: 0.85;
+}
+.extension-sheet-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.extension-sheet-head .extension-glyph {
+  width: 18px;
+  height: 18px;
+  color: var(--graphite);
+}
+.extension-toolbar {
+  margin: 4px 0 14px;
+  padding: 10px 14px;
+  background: color-mix(in oklab, var(--lavender-shadow) 9%, var(--paper));
+  border: 1px solid color-mix(in oklab, var(--pencil) 55%, transparent);
+  border-radius: 10px 8px 11px 7px;
+}
+.extension-toolbar-health {
+  margin: 0 0 8px;
+  font-size: var(--fs-xs);
+  color: var(--graphite);
+}
+.extension-toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  align-items: flex-start;
+}
+.extension-command-item {
+  display: grid;
+  gap: 8px;
+}
+.extension-command-bar {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.extension-command-note {
+  font-size: var(--fs-xs);
+  color: var(--graphite);
+}
+.extension-command-form,
+.extension-command-confirm {
+  padding: 10px 12px;
+  background: color-mix(in oklab, var(--paper) 84%, white);
+  border: 1px dashed var(--pencil);
+  border-radius: 8px;
+  display: grid;
+  gap: 8px;
+}
+.extension-command-confirm p {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--ink-her);
+}
+.extension-command-field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: var(--fs-sm);
+  color: var(--graphite);
+}
+.extension-command-field input[type='text'],
+.extension-command-field input[type='password'],
+.extension-command-field input[type='number'],
+.extension-command-field select {
+  padding: 4px 8px;
+  border: 1px solid var(--pencil);
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--ink-her);
+  font: inherit;
+}
+
+/* —— 扩展事件、原文引文卡与记录 —— */
+.extension-event { margin: 0.6rem 0; padding: 0.45rem 0 0.65rem; border-bottom: 1px dashed var(--pencil); }
+.extension-event p { margin: 0.35rem 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--fs-sm); color: var(--graphite); }
+.extension-event small { font-size: var(--fs-xs); color: var(--graphite); opacity: 0.8; }
+.extension-original-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.extension-original-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  padding: 5px 0;
+  border-bottom: 1px dotted color-mix(in oklab, var(--pencil) 60%, transparent);
+  font-size: var(--fs-sm);
+  color: var(--ink-her);
+}
+.extension-original-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.extension-original-drawer {
+  margin: 12px 0 4px;
+  padding: 12px 14px;
+  background: color-mix(in oklab, var(--paper) 82%, white);
+  border: 1px solid color-mix(in oklab, var(--pencil) 65%, transparent);
+  border-radius: 10px;
+}
+.extension-original-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+.extension-original-head h3 {
+  margin: 0 0 2px;
+  font-size: 16px;
+  color: var(--ink-her);
+  overflow-wrap: anywhere;
+}
+.extension-evidence {
+  max-height: 20rem;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.extension-schedule-window,
+.extension-health-note,
+.extension-collection-summary,
+.extension-archive-note,
+.extension-schedule-note,
+.extension-decision-status,
+.extension-feedback,
+.extension-world-summary {
+  margin: 4px 0 8px;
+  font-size: var(--fs-sm);
+  color: var(--graphite);
+}
+.extension-record { padding: 12px 0; border-bottom: 1px dashed var(--pencil); overflow-wrap: anywhere; }
+.extension-records[data-layout='compact-rows'] .extension-record { padding: 8px 0; }
+.extension-record h3 { margin: 2px 0 4px; font-size: 16px; color: var(--ink-her); white-space: normal; }
+.extension-record dl { margin: 8px 0 2px; display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 6px 14px; }
+.extension-record dl > div { margin: 0; }
+.extension-record dt, .extension-record-category { font-size: 12px; color: var(--graphite); opacity: 0.82; margin: 0; }
+.extension-record dd { margin: 2px 0 0; font-size: var(--fs-sm); color: var(--ink-her); white-space: pre-wrap; }
+.extension-record [data-tone="attention"], .extension-record-warning { color: var(--ink-her); font-weight: 600; }

@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import type { AppBridge, AppSnapshot, CandidateView, LifeWorkItem, LifeWorkView } from '../../../../shared'
+import type { ExtensionScheduleItem } from '../../../../shared/extension-ports'
 import copy from '../../voice/book.zh.json'
 import { sendCommand, type CommandBody } from '../command'
 import { civilFromDays, formatClock, formatIso } from '../format'
@@ -9,18 +10,23 @@ import { locationLabel } from '../labels'
 import { SettingsIssue } from '../../tools/SettingsIssue'
 import { visibleWorks } from './schedule'
 import { ExtensionUpdates } from './ExtensionUpdates'
-import { ExtensionInteractions } from './ExtensionInteractions'
+import { ExtensionInteractions, formatExtensionScheduleTime } from './ExtensionInteractions'
 import { ExtensionRecords } from './ExtensionRecords'
+
+type TimelineRow =
+  | { key: string; sortMs: number; tag: string; title: string; timeText: string; focusToken: null }
+  | { key: string; sortMs: number; tag: string; title: string; timeText: string; focusToken: string | null }
 
 /**
  * 日程用来看今天：专注排到哪了、她在哪、接下来有什么事。
- * 排专注、让她出门或回来、看邮件，都是你在对话里跟她说，她用自己的工具去做；她排的专注要你点头才算数。
- * 这页只留两类操作：她书桌作品的看看、暂停、接着做，以及把确认过的事导出成日历文件（校园插件约定导出由你在书页上做）。
+ * 装了带独立书签页的插件（如学业、花语乡）后，插件自己的动态、待确认事项和资料详情归各自的书签页；
+ * 这里只把已同步的日程块轻巧地合进「接下来」的时间线里。
  */
 export function ScheduleSheet({ snapshot, bridge }: { snapshot: AppSnapshot; bridge: AppBridge }) {
   const { pomodoro, life } = snapshot
   const [failed, setFailed] = useState(false)
   const [exportError, setExportError] = useState('')
+  const [focusMessage, setFocusMessage] = useState('')
   const command = async (body: CommandBody) => setFailed(!(await sendCommand(bridge, snapshot.epoch, body)).ok)
   const exportCalendar = async () => {
     const result = await sendCommand(bridge, snapshot.epoch, { type: 'campus.export' })
@@ -37,8 +43,47 @@ export function ScheduleSheet({ snapshot, bridge }: { snapshot: AppSnapshot; bri
   const finishedToday = (life?.outings ?? []).filter((outing) => (outing.status === 'returned' || outing.status === 'cut_short') && (outing.settledAtMs ?? outing.returnsAtMs) >= start).slice(-2)
   const work = life?.work
   const jobs = visibleWorks(life)
-  const next = snapshot.candidates.filter((candidate) => candidate.status === 'confirmed').map((candidate) => ({ candidate, iso: whenOf(candidate) }))
-    .sort((a, b) => (a.iso ?? '9').localeCompare(b.iso ?? '9'))
+
+  const claimedBindings = useMemo(
+    () => new Set((snapshot.extensionPorts?.sheets ?? []).map((sheet) => sheet.bindingId)),
+    [snapshot.extensionPorts?.sheets],
+  )
+  const sheetLabelByBinding = useMemo(() => {
+    const map = new Map<string, string>()
+    for (const sheet of snapshot.extensionPorts?.sheets ?? []) {
+      if (!map.has(sheet.bindingId)) map.set(sheet.bindingId, sheet.declaration.tabLabel)
+    }
+    return map
+  }, [snapshot.extensionPorts?.sheets])
+
+  const nextCandidates = snapshot.candidates
+    .filter((candidate) => candidate.status === 'confirmed')
+    .map((candidate) => ({ candidate, iso: whenOf(candidate) }))
+
+  const timeline: TimelineRow[] = [
+    ...nextCandidates.map(({ candidate, iso }): TimelineRow => ({
+      key: `cand:${candidate.id}`,
+      sortMs: isoSortKey(iso ?? undefined),
+      tag: `${candidate.readOnly ? '历史 · ' : ''}${copy.schedule.kinds[candidate.kind]}`,
+      title: candidate.title,
+      timeText: formatIso(iso ?? undefined),
+      focusToken: null,
+    })),
+    ...(snapshot.extensionPorts?.schedules ?? []).flatMap((entry) => {
+      if (!claimedBindings.has(entry.bindingId)) return []
+      const prefix = sheetLabelByBinding.get(entry.bindingId) ?? '扩展'
+      return entry.snapshot.items
+        .filter((item) => item.state === 'confirmed' || item.state === 'proposed')
+        .map((item): TimelineRow => ({
+          key: `ext:${entry.bindingId}:${item.id}`,
+          sortMs: scheduleSortKey(item),
+          tag: item.state === 'proposed' ? `${prefix} · 待确认` : prefix,
+          title: item.title,
+          timeText: formatExtensionScheduleTime(item),
+          focusToken: entry.focusTokens[item.id] ?? null,
+        }))
+    }),
+  ].sort((a, b) => a.sortMs - b.sortMs)
 
   const herNow = away ? fill(copy.schedule.outing.away, { place: locationLabel(away.place, snapshot.world, away.worldId), time: formatClock(away.returnsAtMs) })
     : proposed ? fill(copy.schedule.outing.proposed, { place: locationLabel(proposed.place, snapshot.world, proposed.worldId) })
@@ -57,14 +102,11 @@ export function ScheduleSheet({ snapshot, bridge }: { snapshot: AppSnapshot; bri
         <span className="sheet-lead">{routine ? `${today} · ${routine}` : today}</span>
       </header>
       <div className="sheet-body">
-        <ExtensionUpdates snapshot={snapshot} bridge={bridge} />
-        <ExtensionInteractions snapshot={snapshot} bridge={bridge} />
-        <ExtensionRecords snapshot={snapshot} />
         <h2 className="sheet-section">{copy.schedule.focus}</h2>
         {plan ? (
           <div className="schedule-plan">
             <p className="schedule-line"><strong>{plan.label}</strong><span>{fill(copy.schedule.done, { done, total: pomodoro.plannedCount })}</span></p>
-            {plan.external && <p className="extension-focus-source">关联日程：{plan.external.title}。专注结束后，日程状态仍以来源记录为准。</p>}
+            {plan.external && <p className="extension-focus-source">关联事项：{plan.external.title}（专注结束后，原记录状态仍以来源为准）</p>}
             {plan.items && plan.items.length > 0 && (
               <ul className="schedule-items">{plan.items.map((item, index) => <li key={index}><span>{item.text}</span><span className="schedule-count">×{item.count}</span></li>)}</ul>
             )}
@@ -92,21 +134,37 @@ export function ScheduleSheet({ snapshot, bridge }: { snapshot: AppSnapshot; bri
         </>}
 
         <h2 className="sheet-section">{copy.schedule.next}</h2>
-        {next.length === 0 ? <p className="sheet-empty">{copy.schedule.nextEmpty}</p> : <>
+        {timeline.length === 0 ? <p className="sheet-empty">{copy.schedule.nextEmpty}</p> : <>
           <ul className="schedule-next">
-            {next.map(({ candidate, iso }) => (
-              <li key={candidate.id}>
-                <span className="card-tag">{candidate.readOnly ? '历史 · ' : ''}{copy.schedule.kinds[candidate.kind]}</span>
-                <span className="schedule-title">{candidate.title}</span>
-                <time>{formatIso(iso)}</time>
+            {timeline.map((row) => (
+              <li key={row.key}>
+                <span className="card-tag">{row.tag}</span>
+                <span className="schedule-title">{row.title}</span>
+                <span className="schedule-next-tail">
+                  <time>{row.timeText}</time>
+                  {row.focusToken && (
+                    <button type="button" className="link-button" onClick={() => {
+                      void sendCommand(bridge, snapshot.epoch, { type: 'extension.schedule.focus', viewToken: row.focusToken! })
+                        .then((result) => setFocusMessage(result.ok ? '专注草案已放到对话页，翻回去确认就能开始。' : '眼下还不便关联专注，请先看看当前专注计划。'))
+                    }}>排一次专注</button>
+                  )}
+                </span>
               </li>
             ))}
           </ul>
+          {focusMessage && <p className="extension-feedback" role="status">{focusMessage}</p>}
           <div className="card-actions">
-            {next.some(({ candidate }) => !candidate.readOnly) && <button type="button" className="btn btn-ghost btn-small" disabled={snapshot.companion.lightsOut} onClick={() => void exportCalendar()}>{copy.schedule.export}</button>}
+            {nextCandidates.some(({ candidate }) => !candidate.readOnly) && (
+              <button type="button" className="btn btn-ghost btn-small" disabled={snapshot.companion.lightsOut} onClick={() => void exportCalendar()}>{copy.schedule.export}</button>
+            )}
           </div>
           <SettingsIssue code={exportError} />
         </>}
+
+        {/* 未声明独立书签页的 1.0 扩展或离线恢复档案，仍在底部按只读/兼容区承接 */}
+        <ExtensionUpdates snapshot={snapshot} bridge={bridge} excludeBindingIds={claimedBindings} />
+        <ExtensionInteractions snapshot={snapshot} bridge={bridge} excludeBindingIds={claimedBindings} />
+        <ExtensionRecords snapshot={snapshot} excludeBindingIds={claimedBindings} />
       </div>
     </section>
   )
@@ -141,6 +199,23 @@ const pad = (n: number) => String(n).padStart(2, '0')
 const dayKeyOf = (ms: number) => { const { year, month, day } = civilFromDays(Math.floor((ms + UTC8) / 86_400_000)); return `${year}-${pad(month)}-${pad(day)}` }
 const baseName = (path: string) => (path.split(/[\\/]/).at(-1) ?? path).replace(/\.[^.]+$/, '')
 const whenOf = (candidate: CandidateView) => candidate.kind === 'event' ? candidate.eventStartIso ?? candidate.deadlineIso : candidate.deadlineIso
+
+/** Parse basic YYYY-MM-DD[THH:mm] lexicographically into comparable minutes without using Date. */
+function isoSortKey(iso: string | undefined): number {
+  if (!iso) return Number.MAX_SAFE_INTEGER
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?/.exec(iso)
+  if (!m) return Number.MAX_SAFE_INTEGER - 1
+  return (((Number(m[1]) * 13 + Number(m[2])) * 32 + Number(m[3])) * 24 + Number(m[4] ?? 23)) * 60 + Number(m[5] ?? 59)
+}
+
+function scheduleSortKey(item: ExtensionScheduleItem): number {
+  const t = item.time
+  if (t.kind === 'unknown') return Number.MAX_SAFE_INTEGER
+  const ms = t.kind === 'deadline' ? t.atMs : t.startsAtMs
+  const { year, month, day } = civilFromDays(Math.floor((ms + UTC8) / 86_400_000))
+  const minuteOfDay = Math.floor(((ms + UTC8) % 86_400_000) / 60_000)
+  return (((year * 13 + month) * 32 + day) * 24 * 60) + minuteOfDay
+}
 
 /** 今天 0 点（UTC+8）：只列今天的外出 */
 function dayStart(snapshot: AppSnapshot): number {

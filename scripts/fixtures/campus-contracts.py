@@ -51,10 +51,26 @@ contracts=dict(methods=methods,definitions={name:definitions[name] for name in s
     "After a plan decision call planning.get for the selected plan. It publishes full plan details and accepted focus blocks. Export and attachment offers import exact bytes through main, not this tool.",
     "refresh publishes read-only records and source health. Read every page and check publication receipts; a failed or incomplete publication is not an empty or current list.",
     "Never invent versions, dates, approval flags or completion. Uncertain writes query operation.get using the original operationId."])
-capabilities=["tools","service.describe","service.read","originals.provide","decisions.publish","decisions.resolve","artifacts.publish","records.publish","schedules.publish"]
-manifest=dict(lca=2,id="campus-assistant",version="2.0.0",name="校园助手",uses=["tools","originals","decisions","artifacts","records","schedules"],hostApi=dict(major=1,minimumMinor=0),
+capabilities=["tools","service.describe","service.read","originals.provide","decisions.publish","decisions.resolve","artifacts.publish","records.publish","schedules.publish","commands.handle"]
+commands=[
+    dict(id="campus-assistant.refresh",label="同步当前记录",effect="read"),
+    dict(id="campus-assistant.scan.prepare",label="申请扫描更新",effect="proposal"),
+]
+views=dict(sheets=[dict(
+    id="campus-assistant.sheet.main",
+    tabLabel="学业",
+    title="学业安排与教务记录",
+    glyph="book",
+    sections=[
+        dict(kind="toolbar",showHealth=True,commandIds=["campus-assistant.refresh","campus-assistant.scan.prepare"]),
+        dict(kind="decisions",heading="待你确认",emptyText="暂时没有需要你拍板的教务事项。"),
+        dict(kind="schedules",heading="近期课表与安排",states=["proposed","confirmed"],emptyText="当前还没有同步过来的课表或安排。"),
+        dict(kind="records",heading="课程与事项记录",layout="cards",emptyText="点上方「同步当前记录」，或让她在对话里帮你读取。"),
+    ],
+)])
+manifest=dict(lca=2,id="campus-assistant",version="2.0.0",name="校园助手",uses=["tools","originals","decisions","artifacts","records","schedules","commands"],hostApi=dict(major=1,minimumMinor=1),
     dsh=dict(directory="adapter",package="lca-campus-assistant",engine="0.2.2-rc.1"),service=dict(protocol="stdio-v1",connectionKey="connection",permissions=["read","write"],methods=METHODS),
-    capabilities=dict(required=capabilities,optional=[]),dependencies=[],exclusiveSlots=[],dataSchemaVersion=1,
+    capabilities=dict(required=capabilities,optional=[]),commands=commands,views=views,dependencies=[],exclusiveSlots=[],dataSchemaVersion=1,
     configSchema=[dict(key=key,label=label,type="string",required=True,secret=key=="connection",maxLength=4096 if key=="source-ids" else 200)
         for key,label in [("connection","本机独立服务连接"),("account","校园账户作用域"),("source-ids","所选来源 ID 的 JSON 数组"),("backend-instance","后端实例"),("dataset-epoch","数据集世代")]])
 package=root/"plugin-packages/campus-assistant"

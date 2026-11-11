@@ -2,9 +2,11 @@ import { createHash } from 'node:crypto'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { deflateSync } from 'node:zlib'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createManualClock } from '../../src/main/clock'
+import { extensionActivationOrder, inspectExtensionPackage } from '../../src/main/dsh/extension-package'
 import { validateExtensionRasterAsset } from '../../src/main/extensions/assets'
 import { createExtensionPorts, type ExtensionCallContext, type ExtensionPorts } from '../../src/main/extensions/ports'
 import { itemReference } from '../../src/main/life/reference'
@@ -316,5 +318,79 @@ describe('modloader v2 commands, pack assets, and keepsake tombstones', () => {
     expect(souvenirName(emptyWorld.view(), itemWithTombstone)).toBe('夹在书页里的风信子干花')
     expect(souvenirSketch(emptyWorld.view(), itemWithTombstone)).toBe('leaf')
     expect(souvenirPlaceLabel(emptyWorld.view(), itemWithTombstone)).toBe('玻璃花房')
+  })
+
+  it('validates campus-assistant as a hostApi 1.1 package declaring its own 学业 bookmark sheet and commands', async () => {
+    const campusRoot = resolve(import.meta.dirname, '../../plugin-packages/campus-assistant')
+    const inspected = inspectExtensionPackage(campusRoot, {})
+    expect(inspected.manifest.hostApi).toEqual({ major: 1, minimumMinor: 1 })
+    expect(extensionActivationOrder([inspected.manifest])).toEqual(['campus-assistant'])
+    expect(inspected.manifest.views?.sheets).toHaveLength(1)
+    expect(inspected.manifest.views?.sheets[0]).toMatchObject({
+      id: 'campus-assistant.sheet.main',
+      tabLabel: '学业',
+      glyph: 'book',
+    })
+    expect(inspected.manifest.commands?.map(cmd => cmd.id)).toEqual([
+      'campus-assistant.refresh',
+      'campus-assistant.scan.prepare',
+    ])
+
+    const adapterModule = await import(
+      pathToFileURL(resolve(campusRoot, 'adapter/index.mjs')).href
+    ) as { apply: (host: unknown) => void }
+    let registered: {
+      prepare(): { supportedCapabilities: string[] }
+      activate(api: unknown): void
+      request(input: unknown, signal?: AbortSignal): Promise<{ kind: string; operation?: { outcome: string } }>
+    } | null = null
+    adapterModule.apply({
+      lca: { register: (entry: typeof registered) => { registered = entry } },
+      tools: { register: () => ({ dispose: () => {} }) },
+    })
+    expect(registered!.prepare().supportedCapabilities).toContain('commands.handle')
+
+    const serviceCalls: unknown[] = []
+    const published: unknown[] = []
+    const abort = new AbortController()
+    registered!.activate({
+      bindingId: 'campus-binding',
+      config: { 'source-ids': '["allowed-source"]' },
+      signal: abort.signal,
+      stage: () => {},
+      services: {
+        call: async (req: { payload: { name: string } }) => {
+          serviceCalls.push(req)
+          return {
+            kind: 'result',
+            value: {
+              publications: [{ method: 'records.publish', payload: { id: 'campus.items' } }],
+            },
+          }
+        },
+      },
+      artifacts: { call: async () => ({ ok: true }) },
+      call: async (sub: unknown) => { published.push(sub); return { ok: true } },
+    })
+
+    const refreshReply = await registered!.request({
+      bindingId: 'campus-binding',
+      method: 'commands.invoke',
+      operationId: 'op-refresh-1',
+      requestHash: 'a'.repeat(64),
+      payload: { commandId: 'campus-assistant.refresh', effect: 'read', args: {}, proof: null },
+    })
+    expect(refreshReply).toMatchObject({ kind: 'operation', operation: { outcome: 'committed' } })
+    expect(serviceCalls).toHaveLength(2)
+    expect(published).toHaveLength(2)
+
+    const reconciled = await registered!.request({
+      bindingId: 'campus-binding',
+      method: 'operations.reconcile',
+      operationId: 'op-reconcile-1',
+      requestHash: 'b'.repeat(64),
+      payload: { operationId: 'op-refresh-1', requestHash: 'a'.repeat(64) },
+    })
+    expect(reconciled).toEqual(refreshReply)
   })
 })

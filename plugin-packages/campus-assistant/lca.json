@@ -9,11 +9,12 @@
     "decisions",
     "artifacts",
     "records",
-    "schedules"
+    "schedules",
+    "commands"
   ],
   "hostApi": {
     "major": 1,
-    "minimumMinor": 0
+    "minimumMinor": 1
   },
   "dsh": {
     "directory": "adapter",
@@ -140,9 +141,62 @@
       "decisions.resolve",
       "artifacts.publish",
       "records.publish",
-      "schedules.publish"
+      "schedules.publish",
+      "commands.handle"
     ],
     "optional": []
+  },
+  "commands": [
+    {
+      "id": "campus-assistant.refresh",
+      "label": "同步当前记录",
+      "effect": "read"
+    },
+    {
+      "id": "campus-assistant.scan.prepare",
+      "label": "申请扫描更新",
+      "effect": "proposal"
+    }
+  ],
+  "views": {
+    "sheets": [
+      {
+        "id": "campus-assistant.sheet.main",
+        "tabLabel": "学业",
+        "title": "学业安排与教务记录",
+        "glyph": "book",
+        "sections": [
+          {
+            "kind": "toolbar",
+            "showHealth": true,
+            "commandIds": [
+              "campus-assistant.refresh",
+              "campus-assistant.scan.prepare"
+            ]
+          },
+          {
+            "kind": "decisions",
+            "heading": "待你确认",
+            "emptyText": "暂时没有需要你拍板的教务事项。"
+          },
+          {
+            "kind": "schedules",
+            "heading": "近期课表与安排",
+            "states": [
+              "proposed",
+              "confirmed"
+            ],
+            "emptyText": "当前还没有同步过来的课表或安排。"
+          },
+          {
+            "kind": "records",
+            "heading": "课程与事项记录",
+            "layout": "cards",
+            "emptyText": "点上方「同步当前记录」，或让她在对话里帮你读取。"
+          }
+        ]
+      }
+    ]
   },
   "dependencies": [],
   "exclusiveSlots": [],

@@ -12,7 +12,7 @@ import './plugins.css'
 
 type Tab = 'plugins' | 'skills'
 type AddMode = 'local' | 'mcp'
-type IconKind = 'bell' | 'code' | 'book' | 'eye' | 'puzzle' | 'cube' | 'cap' | 'plug'
+type IconKind = 'bell' | 'code' | 'book' | 'eye' | 'puzzle' | 'cube' | 'plug'
 type Row =
   | { key: string; kind: 'builtin' | 'folder'; name: string; description: string; icon: IconKind; plugin: PluginView }
   | { key: string; kind: 'mcp'; name: string; description: string; icon: IconKind; server: McpServerView }
@@ -25,13 +25,9 @@ const BUILTIN: Record<string, { name: string; description: string; icon: IconKin
 }
 
 const isGame = (server: McpServerView) => server.tools.includes('get_world_session') || server.id.toLowerCase().includes('mcpfabric')
-const isCampus = (server: McpServerView) => server.id.toLowerCase().includes('student') || server.tools.some((name) => /course|campus|calendar|library/i.test(name))
-/** 只修显示名；配置、指纹和工具仍按 server.id。 */
-const mcpDisplayName = (server: McpServerView) => server.id === 'student-hub' ? 'Student Hub' : server.id
 
 function mcpDescription(server: McpServerView) {
   if (isGame(server)) return 'Minecraft 陪玩'
-  if (isCampus(server)) return '校园邮箱、日程与资料'
   return '自定义 MCP 服务器'
 }
 
@@ -45,7 +41,6 @@ function PluginIcon({ kind }: { kind: IconKind }) {
         {kind === 'eye' && <><path d="M2.8 12s3.3-5.2 9.2-5.2S21.2 12 21.2 12s-3.3 5.2-9.2 5.2S2.8 12 2.8 12Z" /><circle cx="12" cy="12" r="2.4" /></>}
         {kind === 'puzzle' && <><path d="M9 4h4v2.2a2 2 0 1 0 0 4V12h3.8a2 2 0 1 1 0 4H13v4H9v-4H6.2a2 2 0 1 1 0-4H9V8.2A2 2 0 1 0 9 4Z" /></>}
         {kind === 'cube' && <><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z" /><path d="m4 7.5 8 4.5 8-4.5M12 12v9" /></>}
-        {kind === 'cap' && <><path d="m3 9 9-4 9 4-9 4-9-4Z" /><path d="M7 11v4.2c0 1.2 2.2 2.3 5 2.3s5-1.1 5-2.3V11" /><path d="M21 9v5" /></>}
         {kind === 'plug' && <><path d="M9 3v5M15 3v5M7 8h10v3a5 5 0 0 1-5 5 5 5 0 0 1-5-5Z" /><path d="M12 16v5" /></>}
       </svg>
     </span>
@@ -82,8 +77,8 @@ export function PluginCenter({ snapshot, bridge }: { snapshot: AppSnapshot; brid
       key: plugin.id, kind: 'folder', name: plugin.name, description: plugin.description ?? '本地插件', icon: 'puzzle', plugin,
     })),
     ...servers.map((server): Row => ({
-      key: `mcp:${server.id}`, kind: 'mcp', name: mcpDisplayName(server), description: mcpDescription(server),
-      icon: isGame(server) ? 'cube' : isCampus(server) ? 'cap' : 'plug', server,
+      key: `mcp:${server.id}`, kind: 'mcp', name: server.id, description: mcpDescription(server),
+      icon: isGame(server) ? 'cube' : 'plug', server,
     })),
   ]
   const visible = (rows: Row[]) => rows.filter((row) => {

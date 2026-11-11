@@ -13,6 +13,7 @@ import { RightPage } from './RightPage'
 import { OldPage, type Quote } from './history/OldPage'
 import { useHistoryPhoto, useOldPages } from './history/useHistory'
 import { DiaryBook, RibbonKey } from './sheets/DiaryBook'
+import { ExtensionGlyph, ExtensionSheet } from './sheets/ExtensionSheet'
 import { GiftShelf } from './sheets/GiftShelf'
 import { ScheduleSheet } from './sheets/ScheduleSheet'
 import { PluginCenter } from '../plugins/PluginCenter'
@@ -21,8 +22,11 @@ import './sheets/sheets.css'
 
 const STAGE_W = 1600
 const STAGE_H = 1000
-type Tab = 'chat' | 'plugins' | 'schedule' | 'gifts' | 'diary' | 'settings'
-const TABS: readonly Tab[] = ['chat', 'plugins', 'schedule', 'gifts', 'diary', 'settings']
+type CoreTab = 'chat' | 'plugins' | 'schedule' | 'gifts' | 'diary' | 'settings'
+type Tab = CoreTab | `ext:${string}`
+const BEFORE_EXT_TABS: readonly CoreTab[] = ['chat', 'plugins', 'schedule']
+const AFTER_EXT_TABS: readonly CoreTab[] = ['gifts', 'diary', 'settings']
+const extTabKey = (bindingId: string, sheetId: string): `ext:${string}` => `ext:${bindingId}:${sheetId}`
 
 /** 书按固定的设计尺寸排版，整体缩放到窗口；书外露出的是书桌（美术规格 §6.1） */
 function useFitScale() {
@@ -55,7 +59,12 @@ export function Stage({ snapshot, bridge, settings = false }: { snapshot: AppSna
   const [tapped, setTapped] = useState(false)
   useLayoutEffect(() => { if (needed) { setStep('cover'); setPainted([]); setTapped(false) } }, [needed, snapshot.scope.characterId])
 
-  const [tab, setTab] = useState<Tab>(previewTab)
+  const [rawTab, setTab] = useState<Tab>(previewTab)
+  const extSheets = snapshot.extensionPorts?.sheets ?? []
+  const activeExtSheet = rawTab.startsWith('ext:')
+    ? extSheets.find((sheet) => extTabKey(sheet.bindingId, sheet.declaration.id) === rawTab || rawTab === 'ext:first')
+    : undefined
+  const tab: Tab = activeExtSheet ? extTabKey(activeExtSheet.bindingId, activeExtSheet.declaration.id) : rawTab.startsWith('ext:') ? 'chat' : rawTab
   const [diaryFocus, setDiaryFocus] = useState<string | null>(null)
   const [opened, markOpened] = useOpenedDiaries()
   const old = useOldPages(snapshot, bridge)
@@ -65,6 +74,17 @@ export function Stage({ snapshot, bridge, settings = false }: { snapshot: AppSna
   const historyPhoto = useHistoryPhoto(snapshot, tab === 'chat' ? old.view : null)
   const unread = useChatUnread(snapshot, tab === 'chat')
   const openDiary = (id: string) => { turnTab('diary'); setDiaryFocus(id) }
+  const renderCoreBookmark = (id: CoreTab) => {
+    const active = id === tab
+    return (
+      <button key={id} type="button" className="bookmark" data-active={active} data-unread={id === 'chat' && unread}
+        aria-current={active ? 'page' : undefined} disabled={id === 'settings' && !settings}
+        aria-label={id === 'chat' && unread ? `${copy.tabs.chat}（${copy.chatUnread}）` : undefined}
+        onClick={() => turnTab(id)}>
+        {copy.tabs[id]}
+      </button>
+    )
+  }
   // 最近解锁的那一篇还没翻开过：钥匙夹在书签丝带上
   const latest = snapshot.diary?.entries.findLast((entry) => entry.unlocked)
   const ribbonKey = !onboarding && latest?.unlocked && !opened.has(latest.id) ? latest : null
@@ -105,22 +125,31 @@ export function Stage({ snapshot, bridge, settings = false }: { snapshot: AppSna
               {tab === 'gifts' && <GiftShelf snapshot={snapshot} bridge={bridge} />}
               {tab === 'diary' && <DiaryBook snapshot={snapshot} bridge={bridge} focusId={diaryFocus} onOpened={(id) => { markOpened(id); setDiaryFocus(null) }} />}
               {tab === 'schedule' && <ScheduleSheet snapshot={snapshot} bridge={bridge} />}
+              {activeExtSheet && <ExtensionSheet snapshot={snapshot} bridge={bridge} sheet={activeExtSheet} />}
               {tab === 'settings' && settings && <SettingsPage snapshot={snapshot} bridge={bridge} onOpenPlugins={() => turnTab('plugins')} />}
             </>}
           {!onboarding && <QuillDock snapshot={snapshot} onExport={() => { void sendCommand(bridge, snapshot.epoch, { type: 'backup.export' }) }} />}
           {!onboarding && (
             <nav className="bookmarks" aria-label="书签">
-              {TABS.map((id) => {
-                const active = id === tab
+              {BEFORE_EXT_TABS.map(renderCoreBookmark)}
+              {extSheets.map((sheet) => {
+                const key = extTabKey(sheet.bindingId, sheet.declaration.id)
+                const active = key === tab
+                const hasAttention = !active && (
+                  (snapshot.extensionPorts?.decisions ?? []).some((item) => item.bindingId === sheet.bindingId && item.state === 'pending')
+                  || (snapshot.extensionPorts?.events ?? []).some((item) => item.bindingId === sheet.bindingId && item.bookStatus === 'queued')
+                )
                 return (
-                  <button key={id} type="button" className="bookmark" data-active={active} data-unread={id === 'chat' && unread}
-                    aria-current={active ? 'page' : undefined} disabled={id === 'settings' && !settings}
-                    aria-label={id === 'chat' && unread ? `${copy.tabs.chat}（${copy.chatUnread}）` : undefined}
-                    onClick={() => turnTab(id)}>
-                    {copy.tabs[id]}
+                  <button key={key} type="button" className="bookmark bookmark-ext" data-active={active} data-unread={hasAttention}
+                    data-plugin-id={sheet.pluginId} data-sheet-id={sheet.declaration.id}
+                    aria-current={active ? 'page' : undefined}
+                    onClick={() => turnTab(key)}>
+                    <ExtensionGlyph glyph={sheet.declaration.glyph} />
+                    <span>{sheet.declaration.tabLabel}</span>
                   </button>
                 )
               })}
+              {AFTER_EXT_TABS.map(renderCoreBookmark)}
             </nav>
           )}
         </div>
@@ -162,9 +191,13 @@ function previewOnboarding(): OnboardingStep | null {
   return new URLSearchParams(location.search).has('onboarding') ? 'cover' : null
 }
 
-/** 浏览器预览可以直接翻到某个书签：?tab=gifts */
+/** 浏览器预览可以直接翻到某个书签：?tab=gifts 或 ?tab=ext:first */
 function previewTab(): Tab {
   if ('lca' in window) return 'chat'
   const tab = new URLSearchParams(location.search).get('tab')
-  return tab === 'schedule' || tab === 'gifts' || tab === 'diary' ? tab : 'chat'
+  if (!tab) return 'chat'
+  if (tab === 'plugins' || tab === 'schedule' || tab === 'gifts' || tab === 'diary' || tab === 'settings') return tab
+  if (tab === 'ext') return 'ext:first'
+  if (tab.startsWith('ext:')) return tab as `ext:${string}`
+  return 'chat'
 }
