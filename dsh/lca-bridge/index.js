@@ -86,6 +86,16 @@ export function apply(ctx) {
   // A turn LCA opened for an event (pomodoro, mail, her life) is short: capped at EVENT_STEPS unless you join in.
   const EVENT_STEPS = 6
   const eventStarts = new Map() // root session id -> event turns DSH has yet to begin
+  const pendingTurnStarts = new Map() // publish a root turn only after inbox admission
+  const rejectedInputTurns = new Set()
+  const publishTurnStart = (root) => {
+    const start = pendingTurnStarts.get(root)
+    if (!start || rejectedInputTurns.has(root)) return
+    pendingTurnStarts.delete(root)
+    const queued = eventStarts.get(root) ?? 0
+    if (queued > 0) { eventStarts.set(root, queued - 1); eventTurns.set(root, start.turn) } else eventTurns.delete(root)
+    send(start)
+  }
   const eventTurns = new Map() // root session id -> DSH turn number opened by an event
   const eventBudget = new Map() // the entire delegated family shares the autonomous step cap
   // LCA's resource ledger: every step of her family asks LCA first. A turn LCA opened for an event is admitted
@@ -413,7 +423,11 @@ export function apply(ctx) {
     const family = lineage.rootOf(payload.agent)
     const origin = originOf(payload.agent)
     if (!family || !origin) return { kind: 'reject' }
-    if (!inputGate.filter(family, payload.messages ?? [], message => safety.acceptsIncoming(payload.agent, message))) return { kind: 'reject' }
+    if (!inputGate.filter(family, payload.messages ?? [], message => safety.acceptsIncoming(payload.agent, message))) {
+      if (isRoot(payload.agent) && pendingTurnStarts.has(family)) rejectedInputTurns.add(family)
+      return { kind: 'reject' }
+    }
+    if (isRoot(payload.agent)) publishTurnStart(family)
     if (rootPolicies.get(family)?.role === 'worker') {
       // pre-step receives the inbox messages claimed for THIS request, before
       // they enter the session surface. A newer IPC update cannot bless an old plan.
@@ -481,7 +495,12 @@ export function apply(ctx) {
   })
 
   ctx.on('agent/error', ({ agent, error }) => {
-    if (isRoot(agent)) send({ t: 'agent-error', sessionId: lineage.sid(agent), message: error instanceof Error ? error.message : String(error) })
+    if (isRoot(agent)) {
+      const root = lineage.sid(agent)
+      if (rejectedInputTurns.has(root)) return
+      publishTurnStart(root)
+      send({ t: 'agent-error', sessionId: root, message: error instanceof Error ? error.message : String(error) })
+    }
   })
 
   ctx.on('session/event', (session, event) => {
@@ -495,16 +514,18 @@ export function apply(ctx) {
       // Route selection is recorded before followup wakes DSH; session/event observers cannot append.
       case 'turn/start': {
         turns.set(sessionId, data.turn); stateRequests.delete(sessionId); continued.delete(sessionId); streamText.delete(sessionId)
-        const queued = eventStarts.get(sessionId) ?? 0
-        if (queued > 0) { eventStarts.set(sessionId, queued - 1); eventTurns.set(sessionId, data.turn) } else eventTurns.delete(sessionId)
-        send({ t: 'turn-start', sessionId, turn: data.turn, preset: presetOf(session), sourcePolicy: 2 })
+        rejectedInputTurns.delete(sessionId)
+        pendingTurnStarts.set(sessionId, { t: 'turn-start', sessionId, turn: data.turn, preset: presetOf(session), sourcePolicy: 2 })
         // An original you asked to see rides in this turn's opening message: the turn is degraded, and the next one retires it.
         break
       }
       case 'user/message': {
         send({ t: 'user-message', sessionId, kind: data.source?.kind ?? null, eventId: data.source?.lcaEventId ?? null, eventIds: data.source?.lcaEventIds ?? [], chars: texts(data.content).length }); break
       }
-      case 'turn/end': send({ t: 'turn-end', sessionId, turn: data.turn, reason: plain(data.reason) }); break
+      case 'turn/end': {
+        if (!rejectedInputTurns.has(sessionId)) { publishTurnStart(sessionId); send({ t: 'turn-end', sessionId, turn: data.turn, reason: plain(data.reason) }) }
+        pendingTurnStarts.delete(sessionId); rejectedInputTurns.delete(sessionId); break
+      }
       case 'assistant/message': {
         const toolCalls = (data.message.content ?? []).filter((block) => block.type === 'tool-call').map((block) => ({ id: String(block.id), name: block.name }))
         if (data.usage) lastUnits.set(sessionId, unitsOf(data.usage))
@@ -552,7 +573,10 @@ export function apply(ctx) {
         case 'extensions': {
           const input = message.input
           const bridgeReply = input.action === 'bridge' ? await extensionBridge.control(input.input) : null
-          const value = bridgeReply ? { ...await extensions.request({ action: 'list' }), bridge: bridgeReply }
+          // Internal lifecycle/data replies do not need a plugin-manager inventory.
+          // Its full discovery on every chunk/handshake can exhaust the boot deadline.
+          // Management explicitly requests list after mutations; lifecycle has its own events.
+          const value = bridgeReply ? { items: [], bridge: bridgeReply }
             : input.action === 'skills' ? { items: [], skills: await skills.snapshot(input.cwd) }
             : input.action === 'skill-inspect' ? { items: [], skills: await skills.inspect(input.directory) } : await extensions.request(input)
           send({ t: 'extensions', ref: message.ref, value: extensionReply(value) }); break
@@ -580,7 +604,7 @@ export function apply(ctx) {
           send({ t: 'recontinue-plan', ref: message.ref, sessionId: message.sessionId, plan: planRecontinue(agentOf(message.sessionId).session, message.target) }); break
         case 'release': {
           const root = message.sessionId, entry = live.get(root)
-          inputGate.clear(root); compactions.get(root)?.abort(); safety.cancel(root)
+          inputGate.clear(root); pendingTurnStarts.delete(root); rejectedInputTurns.delete(root); compactions.get(root)?.abort(); safety.cancel(root)
           if (entry) await entry.handle.dispose()
           live.delete(root); models.delete(root); rootPolicies.delete(root); rootTools.delete(root); bindings.delete(root)
           for (const [id, family] of registeredRoots) if (family === root) { registeredRoots.delete(id); registered.delete(id) }

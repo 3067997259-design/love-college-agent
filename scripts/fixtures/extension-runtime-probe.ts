@@ -48,7 +48,7 @@ export function apply(ctx) {
   return path
 }
 const alpha = 'synthetic-alpha', beta = 'synthetic-beta', a = packageSource(alpha), b = packageSource(beta, '1.0.0', [{ id: alpha, version: '1.0.0' }])
-const checks: string[] = [], approvals: string[] = []
+const checks: string[] = [], approvals: string[] = [], timings: { check: string; elapsedMs: number }[] = [], began = performance.now()
 let host: DshHost | undefined, service: ExtensionsService, chosen: string | null = null, chosenConfig: string | null = null, dropEnableReceipt = false
 const start = async () => { host = startDshHost(options); await host.started; return host }
 const restart = async () => { await host?.close(); host = undefined; return start() }
@@ -75,7 +75,7 @@ const install = async (path: string) => {
   await run({ type: 'extension.install', proposalId: proposal.id, fingerprint: proposal.fingerprint })
   assert.equal(last().outcome, 'succeeded', JSON.stringify(last()))
 }
-const record = (name: string) => { checks.push(name); writeFileSync(join(root, 'progress.json'), JSON.stringify({ checks, view: service.view(), events: events() }, null, 2)); console.log(name) }
+const record = (name: string) => { checks.push(name); timings.push({ check: name, elapsedMs: Math.round(performance.now() - began) }); writeFileSync(join(root, 'progress.json'), JSON.stringify({ checks, timings, view: service.view(), events: events() }, null, 2)); console.log(JSON.stringify(timings.at(-1))) }
 const hashes = () => {
   const entries: { file: string; sha256: string }[] = []
   const visit = (path: string) => {
@@ -87,7 +87,9 @@ const hashes = () => {
   for (const name of ['src', 'out', 'dsh/runtime', 'dsh/lca-bridge', 'package.json', 'pnpm-lock.yaml']) if (existsSync(join(repo, name))) visit(join(repo, name))
   return entries
 }
-const timeout = setTimeout(() => { console.error('V2_PROBE_TIMEOUT', root); void host?.close(); process.exitCode = 1 }, 240_000)
+// Whole-suite budget includes repeated package-manager discovery and the intentional
+// stalled-cleanup case. Production boot/request/disposal watchdogs remain unchanged.
+const timeout = setTimeout(() => { console.error('V2_PROBE_TIMEOUT', root); void host?.close(); process.exitCode = 1 }, 360_000)
 try {
   const before = hashes(); writeFileSync(join(root, 'program-hashes-before.json'), JSON.stringify(before))
   await run({ type: 'extension.refresh' }); await install(a); await install(b)
@@ -124,6 +126,7 @@ try {
   assert.equal(events().filter((entry) => entry.id === beta && entry.kind === 'activate').length, betaActivations)
   assert.equal(item(beta).enabledIntent, true); assert.equal(item(beta).bridge?.phase, 'failed'); record('failed-startup-quarantine-does-not-retry')
   const stale = await host!.extensions({ action: 'bridge', input: { action: 'revoke', instance: generation, reason: 'disable' } })
+  assert.deepEqual(stale.items, []) // Private bridge replies do not trigger plugin inventory discovery.
   assert.equal(stale.bridge?.error, 'stale-generation'); assert.equal(item(alpha).bridge?.phase, 'active'); record('cold-restart-rejects-old-generation')
   await change(alpha, 'extension.disable'); await run({ type: 'extension.restart' })
   await configure(beta, false, true); await change(alpha, 'extension.enable'); await change(beta, 'extension.enable'); await run({ type: 'extension.restart' })
@@ -138,7 +141,7 @@ try {
   await change(alpha, 'extension.remove'); assert.equal(last().outcome, 'succeeded', JSON.stringify(last()))
   await run({ type: 'extension.restart' }); assert.equal(service.view().items.some((entry) => [alpha, beta].includes(entry.id)), false)
   const after = hashes(); assert.deepEqual(after, before); writeFileSync(join(root, 'program-hashes-after.json'), JSON.stringify(after)); record('uninstall-preserves-all-lca-and-dsh-program-bytes')
-  writeFileSync(join(root, 'evidence.json'), JSON.stringify({ checks, programFiles: before.length, approvals: approvals.length, modelRequests: 0, externalServiceRequests: 0, electron: process.versions.electron, runtime: '0.2.2-rc.1' }, null, 2))
+  writeFileSync(join(root, 'evidence.json'), JSON.stringify({ checks, timings, programFiles: before.length, approvals: approvals.length, modelRequests: 0, externalServiceRequests: 0, electron: process.versions.electron, runtime: '0.2.2-rc.1' }, null, 2))
   console.log(JSON.stringify({ root, checks: checks.length, programFiles: before.length, modelRequests: 0 }))
 } catch (error) {
   writeFileSync(join(root, 'failure.json'), JSON.stringify({ message: error instanceof Error ? error.message : String(error), view: service.view(), events: events() }, null, 2))

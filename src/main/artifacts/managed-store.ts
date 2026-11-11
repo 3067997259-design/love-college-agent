@@ -88,7 +88,7 @@ export function createManagedArtifactStore(dataDir: string, maximumStoredBytes =
   // Only our uncommitted UUID temp files are disposable. A crash after link()
   // can leave a second link to the finished blob; preserve that blob exactly.
   for (const name of readdirSync(blobs)) {
-    const match = /^([a-f0-9-]{36})(?:\.(\d+))?\.tmp$/.exec(name)
+    const match = /^([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})(?:\.(\d+))?\.tmp$/.exec(name)
     const temporary = join(blobs, name)
     if (!match || activeTemporary.has(temporary)) continue
     if (match[2]) {

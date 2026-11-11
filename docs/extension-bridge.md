@@ -10,6 +10,8 @@ DSH 的 `ctx.lca.register(adapter)` 从调用它的 Cordis fiber 取得所有者
 
 ## 包、版本与兼容
 
+主进程内部 `bridge` 回执只携带本次结果和生命周期状态，`items` 为空，不触发插件管理器完整清单扫描。管理页通过显式 `list` 和管理操作回执获取清单；停用回执只合并生命周期状态，不能把内部空清单解释为所有插件被移除。这样启动握手、撤销与私有分块读取不会重复承担管理器发现成本。
+
 `lca: 2` 的纯内容包继续使用 WB01 的严格清单，只允许 `uses: ["world"]` 与 JSON 内容 / 素材索引。它不能增加 `.cjs`、DSH 入口、服务或脚本。混合包属于代码包：`content` 部分仍是纯数据，`dsh` 部分交给 DSH；内容注册表不执行代码。
 
 代码包示例（不是已安装包）：
@@ -35,7 +37,7 @@ DSH 的 `ctx.lca.register(adapter)` 从调用它的 Cordis fiber 取得所有者
 }
 ```
 
-`dsh.directory` 内必须存在 `package.json` 和 `cordis.patch.yml`，包名和 DSH 版本需一致。第一版依赖固定到精确三段版本，不接受 `latest`、任意范围、未知下载或安装脚本。能力分 required / optional，重复或未声明接入点的能力拒绝；缺 required 拒绝激活，optional 的未支持项必须报告，不能静默 no-op。`artifacts` / `providers` 是同一个产物与供应者接入点的两个能力类别，IM01 定义、IM02 启用；声明供应者不自动选择或生成。
+`dsh.directory` 内必须存在 `package.json` 和 `cordis.patch.yml`，包名和 DSH 版本需一致。第一版依赖固定到精确三段版本，不接受 `latest`、任意范围、未知下载或安装脚本。能力分 required / optional，重复或未声明接入点的能力拒绝；缺 required 拒绝激活。当前调用未获授予的 optional 能力时显式返回 `unsupported-capability`，不能静默 no-op；激活投影尚不提供未授予项清单。`artifacts` / `providers` 是同一个产物与供应者接入点的两个能力类别，IM01 定义、IM02 启用；声明供应者不自动选择或生成。
 
 `service` 仅描述已单独配置的连接，不包含启动命令、URL 或凭据；连接值由主进程配置流程处理。`configSchema` 是 string / boolean / integer / choice 有限表单，不解释任意 JSON Schema、模板或脚本；secret 值只由主进程读取，普通投影只有字段说明。任何配置修改都改变审核版本，不能沿用旧激活授权。
 

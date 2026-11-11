@@ -12,8 +12,8 @@ const repo = resolve(import.meta.dirname, '..')
 const artifactRoot = mkdtempSync(join(tmpdir(), 'lca-family-probe-'))
 const textOf = (content) => typeof content === 'string' ? content : (content ?? []).map((part) => part?.text ?? '').join('')
 const call = (tool, id, args = {}) => ({ tool, id, args })
-const names = process.argv.slice(2).length ? process.argv.slice(2) : ['spawn', 'fork', 'team', 'spawn-revoke', 'spawn-decline', 'spawn-idle', 'spawn-late', 'spawn-summary', 'spawn-cross', 'spawn-trust', 'spawn-trust-decline', 'fork-seeded', 'spawn-nested', 'spawn-corrupt', 'spawn-manager']
-for (const name of names) if (!/^(spawn|fork|team)(-(revoke|decline|idle|late|summary|cross|trust|trust-decline|seeded|nested|corrupt|manager))?$/.test(name)) throw new Error(`Unknown scenario: ${name}`)
+const names = process.argv.slice(2).length ? process.argv.slice(2) : ['spawn', 'fork', 'team', 'spawn-revoke', 'spawn-decline', 'spawn-idle', 'spawn-late', 'spawn-summary', 'spawn-cross', 'spawn-trust', 'spawn-trust-decline', 'fork-seeded', 'spawn-nested', 'spawn-corrupt', 'spawn-manager', 'spawn-input-mix']
+for (const name of names) if (!/^(spawn|fork|team)(-(revoke|decline|idle|late|summary|cross|trust|trust-decline|seeded|nested|corrupt|manager|input-mix))?$/.test(name)) throw new Error(`Unknown scenario: ${name}`)
 
 async function run(name) {
   const team = name.startsWith('team'), fork = name.startsWith('fork')
@@ -100,6 +100,7 @@ async function run(name) {
     let rootDone = false
     child.on('message', (message) => {
       events.push(message)
+      if (message.t === 'probe' && message.event === 'injected' && variant === 'input-mix') send({ t: 'send', sessionId, text: '[[ROOT2]] synthetic task', mode: 'followup' })
       if (phase === 3 && variant === 'corrupt' && message.t === 'error' && message.message === 'LCA_SOURCE_MAILBOX_UNAVAILABLE') { coldRefused = true; send({ t: 'shutdown' }); return }
       if (message.t === 'probe' && message.event === 'created' && message.parent === sessionId && resolve(message.cwd).toLowerCase() === resolve(work).toLowerCase()) memberId = message.id
       if (message.t === 'probe' && message.event === 'created' && message.parent === memberId) grandId = message.id
@@ -121,7 +122,7 @@ async function run(name) {
       if (message.t === 'turn-end' && rootDone) {
         rootDone = false
         if (phase === 1 && idle) { rootIdle = true; released = true; send({ t: 'probe-release', id: memberId }) }
-        else if (phase === 1) { phase = 2; send({ t: 'send', sessionId, text: '[[ROOT2]] synthetic task', mode: 'followup' }) }
+        else if (phase === 1) { phase = 2; send(variant === 'input-mix' ? { t: 'probe-inject', id: sessionId } : { t: 'send', sessionId, text: '[[ROOT2]] synthetic task', mode: 'followup' }) }
         else { restarting = phase === 2; send({ t: 'shutdown' }) }
       }
     })
@@ -143,6 +144,8 @@ async function run(name) {
   const everyContext = (role, turn, check) => { const rows = contexts.filter((entry) => entry.role === role && entry.turn === turn); return rows.length > 0 && rows.every(check) }
   const checks = {
     terminated: !timedOut && !requestError && exits.length === 2 && exits.every((code) => code === 0),
+    mixedInputPreservesUser: variant !== 'input-mix' || events.some(event => event.t === 'probe' && event.event === 'injected')
+      && contexts.some(entry => entry.role === 'ROOT' && entry.turn === 2) && requests.every(request => !JSON.stringify(request.messages).includes('UNRECEIPTED_INPUT')),
     originOnEveryRequest: scoped.length > 0 && scoped.every((event) => event.origin?.protocolVersion === 2 && event.origin.projectId === 'fixture-project' && event.origin.rootSessionId === sessionId && event.origin.sessionId && events.some((row) => row.t === 'member' && JSON.stringify(row.origin) === JSON.stringify(event.origin))),
     childCreatedAndColdResumed: variant === 'corrupt' ? coldRefused && !contexts.some((entry) => entry.turn === 3) : children.length >= 2 && children.some((entry) => entry.source === 'resume') && contexts.some((entry) => entry.role === 'CHILD' && entry.turn === 3),
     memberPolicyBeforeEveryRequest: steps.length > 0 && steps.every((step) => step.approval === 'ask') && contexts.every((entry) => !entry.staleDelegation),

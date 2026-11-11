@@ -110,9 +110,12 @@ try {
   const nativeRoot = store.records().findLast(row => row.type === 'work/turn'); assert.ok(nativeRoot?.type === 'work/turn')
   mode('quiet')
   for (const attack of ['followup', 'steer', 'inject']) {
-    const before = requests.length; await command(alpha, { kind: 'attack', mode: attack, sessionId: nativeRoot.sessionId }); await wait(300)
+    const before = requests.length, journalBefore = store.records().length
+    await command(alpha, { kind: 'attack', mode: attack, sessionId: nativeRoot.sessionId }); await wait(300)
+    assert.ok(!store.records().slice(journalBefore).some(row => row.type === 'turn/start' || row.type === 'narrator/failure'), 'unauthorized input created a user turn or foreground failure')
     if (attack === 'inject') { await chat('Consume an unauthorized pending injection safely'); await wait(100) }
-    assert.equal(requests.length, before, 'unapproved direct ' + attack + ' reached the model')
+    assert.equal(requests.length, before + (attack === 'inject' ? 1 : 0), 'direct ' + attack + ' changed legitimate message delivery')
+    assert.ok(requests.slice(before).every(request => !JSON.stringify(request.messages).includes('UNAUTHORIZED_EXTENSION_WAKE')), 'unapproved content reached the model')
   }
   record('third-party-followup-steer-and-inject-cannot-bypass-admission')
   await command(alpha, { kind: 'decision' }); await command(beta, { kind: 'decision', loseReply: true })

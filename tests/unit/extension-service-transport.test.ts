@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:
 import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
 import { systemClock } from '../../src/main/clock'
-import { startExtensionService } from '../../src/main/extensions/service-transport'
+import { ServiceNotDispatched, startExtensionService } from '../../src/main/extensions/service-transport'
 import { prepareServiceConfiguration, pruneServiceConfigurations, readServiceLaunch, verifyServiceLaunch } from '../../src/main/extensions/service-config'
 import type { ExtensionRuntimeBinding } from '../../src/shared/extension-runtime'
 
@@ -52,8 +52,11 @@ describe('main-owned independent service transport', () => {
   it('bounds a stalled request, rejects concurrent work, and never retries it', async () => {
     const { service, faults } = start(); await service.open()
     const pending = service.call('propose', { mode: 'hang' }, 'unchanged-operation', null)
-    await expect(service.call('records', {}, 'other', null)).rejects.toThrow('busy')
+    const refused = service.call('records', {}, 'other', null)
+    await expect(refused).rejects.toThrow('busy')
+    await expect(refused).rejects.toBeInstanceOf(ServiceNotDispatched)
     await expect(pending).rejects.toThrow('timeout')
+    await expect(pending).rejects.not.toBeInstanceOf(ServiceNotDispatched)
     expect(faults).toEqual(['timeout']); expect(service.alive()).toBe(false)
   }, 8000)
   it('retires the service when a live backend loses its identity', async () => {

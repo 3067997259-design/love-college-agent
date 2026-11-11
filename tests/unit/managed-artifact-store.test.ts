@@ -24,8 +24,9 @@ describe('immutable managed artifact bytes', () => {
     linkSync(join(blobs, metadata.sha256 + '.blob'), join(blobs, randomUUID() + '.tmp'))
     writeFileSync(join(blobs, randomUUID() + '.tmp'), 'partial')
     writeFileSync(join(blobs, 'unknown.tmp'), 'preserve')
+    writeFileSync(join(blobs, 'a'.repeat(36) + '.tmp'), 'preserve-invalid-uuid')
     expect(createManagedArtifactStore(data).read(metadata.sha256)).toEqual(bytes)
-    expect(readdirSync(blobs).sort()).toEqual([metadata.sha256 + '.blob', 'unknown.tmp'].sort())
+    expect(readdirSync(blobs).sort()).toEqual([metadata.sha256 + '.blob', 'unknown.tmp', 'a'.repeat(36) + '.tmp'].sort())
   })
   it('writes once by verified hash and checks bytes again on every read', () => {
     const data = root(), store = createManagedArtifactStore(data), bytes = Buffer.from('受控的合成文件'), metadata = offer(bytes)

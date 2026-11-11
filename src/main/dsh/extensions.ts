@@ -106,6 +106,18 @@ export function createExtensions(options: {
     if (operation.action === 'enable' && operation.extensionId && reply.operation?.outcome === 'succeeded') setV2Enabled(options.dataDir, operation.extensionId, true)
     updateItems(reply); if (reply.operation) finish(operation, reply.operation); else save()
   }
+  const lifecycle = (states: ExtensionLifecycle[]) => {
+    for (const state of states) liveStates.set(state.instance.instanceId, state)
+    for (const item of items) {
+      const state = item.bridge && liveStates.get(item.bridge.instance.instanceId)
+      if (!state) continue
+      item.bridge = structuredClone(state); item.revision++
+      item.applied = state.phase === 'active' ? 'ready' : state.phase === 'failed' ? 'failed' : ['inactive', 'paused'].includes(state.phase) ? 'disabled' : 'unknown'
+      item.error = state.error ? { code: 'configuration-failed', retryable: false } : null
+      if (state.stop === 'restart-required') item.restartReason = 'enablement'
+    }
+    notify()
+  }
   const launch = (work: () => Promise<void>) => {
     job = Promise.resolve() // Prevent a synchronous changed listener from starting a second operation.
     job = work().catch(() => {
@@ -158,7 +170,7 @@ export function createExtensions(options: {
           const state = liveStates.get(record.instanceId)
           if (state && state.stop !== 'disposed') {
             const reply = await runtime.host.extensions({ action: 'bridge', input: { action: 'revoke', instance: state.instance, reason: name === item!.id ? 'disable' : 'dependency' } })
-            updateItems(reply); restartRequired ||= reply.bridge?.states.some((entry) => entry.stop === 'restart-required') ?? false
+            lifecycle(reply.bridge?.states ?? []); restartRequired ||= reply.bridge?.states.some((entry) => entry.stop === 'restart-required') ?? false
           }
         }
         // Profile composition is authoritative at next boot; each manager change gets its own durable id.
@@ -279,18 +291,7 @@ export function createExtensions(options: {
       saved.operations.push(operation); saved.requests[command.requestId] = signature; save()
       launch(() => runMutation(operation, candidate, target?.source.fingerprint)); return
     },
-    lifecycle: (states: ExtensionLifecycle[]) => {
-      for (const state of states) liveStates.set(state.instance.instanceId, state)
-      for (const item of items) {
-        const state = item.bridge && liveStates.get(item.bridge.instance.instanceId)
-        if (!state) continue
-        item.bridge = structuredClone(state); item.revision++
-        item.applied = state.phase === 'active' ? 'ready' : state.phase === 'failed' ? 'failed' : ['inactive', 'paused'].includes(state.phase) ? 'disabled' : 'unknown'
-        item.error = state.error ? { code: 'configuration-failed', retryable: false } : null
-        if (state.stop === 'restart-required') item.restartReason = 'enablement'
-      }
-      notify()
-    },
+    lifecycle,
     disconnected: () => { status = 'unavailable'; liveStates.clear(); items = items.map((item) => ({ ...item, applied: 'unknown', revision: item.revision + 1,
       ...(item.bridge ? { bridge: { ...item.bridge, phase: 'failed', admitsCalls: false, error: 'unavailable', stop: 'restart-required' } as ExtensionLifecycle } : {}) })); notify() },
     close: () => { closed = true; active?.abort.abort(); if (active?.sent) void active.host?.extensions({ action: 'cancel', operationId: active.operation.id }).catch(() => {}) },

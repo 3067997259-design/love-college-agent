@@ -65,7 +65,13 @@ export function apply(ctx) {
     })
     return { released: true }
   })
-  const control = (message) => { if (message?.t === 'probe-release') { released.add(message.id); held.get(message.id)?.(); held.delete(message.id) } }
+  const control = (message) => {
+    if (message?.t === 'probe-release') { released.add(message.id); held.get(message.id)?.(); held.delete(message.id) }
+    if (message?.t === 'probe-inject') {
+      agents.get(message.id).inject({ id: randomUUID(), role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: 'UNRECEIPTED_INPUT' }] })
+      send({ event: 'injected', id: message.id })
+    }
+  }
   process.on('message', control); ctx.effect(() => () => process.off('message', control))
   tool('family_late', { id: { type: 'string', required: true } }, async (args, exec) => {
     exec.agent.steer({ id: randomUUID(), role: 'user', source: { kind: 'agent-message', form: 'relay', senderSessionId: args.id }, content: [{ type: 'text', text: 'Message from member:' }, { type: 'text', text: 'FAMILY_RELAY_SOURCE' }] })

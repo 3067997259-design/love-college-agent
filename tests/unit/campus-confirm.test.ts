@@ -26,7 +26,7 @@ async function fixture(followMain?: () => boolean) {
   const store: SessionStore = { scope: journal.scope, projection: () => projectJournal(journal.records()), records: journal.records, append: journal.append, close: journal.close }
   const raw = new Map<string, { mail: SourceMail; quotes: CheckedMail['quotes'] }>()
   const vault: EvidenceVault = { put: (key, mail, quotes) => { const ref = 'e:' + digest(key + JSON.stringify(quotes)); raw.set(ref, { mail, quotes }); return ref },
-    isLegacyCampusSource: (ref) => { const mail = raw.get(ref)?.mail; return mail?.senderName === 'Student Hub' && (mail.senderAddress === 'student-hub@local' || mail.senderAddress.endsWith('@student-hub.local')) },
+    isLegacyCampusSource: (ref) => { const mail = raw.get(ref)?.mail; if (!mail) throw new Error('EVIDENCE_UNAVAILABLE'); return mail.senderName === 'Student Hub' && (mail.senderAddress === 'student-hub@local' || mail.senderAddress.endsWith('@student-hub.local')) },
     readForModel: (ref) => { const data = raw.get(ref); if (!data) throw new Error('EVIDENCE_UNAVAILABLE'); return data.mail },
     read: (ref, scope) => { const data = raw.get(ref); if (!data || scope.userId !== 'u' || scope.characterId !== 'c') throw new Error('EVIDENCE_UNAVAILABLE'); return evidenceView(data.mail, data.quotes) }, cache: () => {}, close: () => {} }
   const scheduler = createScheduler(clock); const fake = createFakeMailbox(clock); const emitted: string[] = []
@@ -83,6 +83,22 @@ describe('user-only versioned campus confirmation', () => {
     const f = await fixture(); f.raw.clear()
     expect(f.campus.dispatch(f.command({ type: 'candidate.confirm', expectedRevision: 1 }))).toBe('evidence-unavailable')
     expect(f.campus.candidates().find((item) => item.id === f.id)?.status).toBe('candidate')
+  })
+  it('does not infer IMAP authority from a c prefix when provenance is lost, but preserves already verified IMAP ignore', async () => {
+    const f = await fixture()
+    const ordinary = f.campus.repository.view().items.find(item => item.current.id === f.id)!.current
+    for (const id of ['c:unclassified-mail', 'c:unclassified-old-campus']) {
+      f.campus.repository.append({ type: 'campus/proposed', candidate: { ...ordinary, id, evidenceRef: 'e:' + digest(id) }, calendarUid: id + '.original' })
+    }
+    f.raw.clear()
+    const before = f.store.records().length
+    for (const id of ['c:unclassified-mail', 'c:unclassified-old-campus']) {
+      expect(f.campus.candidates().find(item => item.id === id)?.readOnly).toBe(true)
+      expect(f.campus.dispatch({ protocolVersion: 1, epoch: 'test', requestId: id, type: 'candidate.ignore', expectedRevision: 1, candidateId: id })).toBe('unavailable')
+    }
+    expect(f.store.records()).toHaveLength(before)
+    expect(f.campus.dispatch(f.command({ type: 'candidate.ignore', expectedRevision: 1 }))).toBeUndefined()
+    expect(f.campus.candidates().find(item => item.id === f.id)?.status).toBe('ignored')
   })
   it('retires both v1 ingestion sinks without changing existing records', async () => {
     const f = await fixture()
