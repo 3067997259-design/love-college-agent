@@ -140,7 +140,10 @@ const FACE_CANON =
   'chin-length pastel peach-pink bob (#F1D0C6 highlight, #E8C2D1 soft lavender-pink inward tips), soft rounded cheek-to-jawline contour with a gentle chin matching her adopted close-up expression sheets, wide-set muted greyish-amber eyes (#9C8C83), calm closed-mouth expression, slender young-adult college-student proportions (never sharp V-chin anime narrowing, oversized childlike eyes, or chibi proportions).'
 
 const FOOT_GROUNDING_CANON =
-  'Her primary standing foot plants full-soled and completely flat on the floor (both heel and forefoot firmly grounded) directly beneath her hip and torso vertical plumb line, aligned with the room walking direction. Keep both feet compactly close together at nearly the same floor depth (within half a shoe-width, knees softly gathered rather than split front-to-back). If the non-weight-bearing accent foot has a gentle heel lift, keep it tucked right beside the flat-planted support foot at the same floor depth with its forefoot solidly on the floor and its heel raised at most 2 centimeters.'
+  'Her primary standing foot plants full-soled and completely flat on the floor (both heel and forefoot firmly grounded) directly beneath her hip and torso vertical plumb line, aligned with the room walking direction. Keep both feet compactly close together at nearly the same floor depth (within half a shoe-width, knees softly gathered rather than split front-to-back). If the non-weight-bearing accent foot has a gentle heel lift, keep it tucked right beside the flat-planted support foot at the same floor depth with its forefoot solidly on the floor and its heel raised at most 2.5 centimeters.'
+
+const NECK_KINEMATICS_CANON =
+  'Share any turn smoothly across pelvis, ribcage, and neck: keep her upper chest and gold collar clasp rotated within 20 to 25 degrees of her gaze direction so her chin stays comfortably above her inner collarbone near the collar clasp (never wrenching her neck so her chin aligns over the middle of her shoulder, and never tilting her head backward or jutting her chin upward).'
 
 /** Compile a structured Argon/Gemini-directed spec into a clean, natural-language image prompt. */
 export function compilePlacePrompt(input: unknown): {
@@ -168,6 +171,7 @@ export function compilePlacePrompt(input: unknown): {
       'standing stiffly at attention',
       'copied turnaround A-pose with symmetric hanging arms or parallel locked feet',
       'front-to-back mini-lunge split stance, crossed-ankle step perpendicular to the walkway, or lifting both heels off the floor',
+      'over-rotated owl neck with chin aligned over the middle of her shoulder, or backward-tilted head / raised chin',
       'sharp narrowed V-chin or generic anime face drift',
       'mirrored character or ribbon on her right side',
       'tabletops or book pages flattened toward the viewer against room perspective',
@@ -178,7 +182,7 @@ export function compilePlacePrompt(input: unknown): {
     const sections = [
       `References: ${refLines} Create one new original ${spec.canvas.width}x${spec.canvas.height} single-panel illustration. Do NOT copy the standing turnaround A-pose, grid layout, or neutral mannequin posture from the character sheet.`,
       `Scene & Camera: ${spec.sceneDescription}`,
-      `Character & Lived-In Posture: Taozi, the exact same young adult college student shown in the identity and close-up expression references. ${spec.character.compositionalPlacement} ${spec.character.weightAndStance} ${isSeated ? '' : `${FOOT_GROUNDING_CANON} `}${spec.character.handAndPropAction} ${spec.character.headAndGaze}`,
+      `Character & Lived-In Posture: Taozi, the exact same young adult college student shown in the identity and close-up expression references. ${spec.character.compositionalPlacement} ${spec.character.weightAndStance} ${isSeated ? '' : `${FOOT_GROUNDING_CANON} `}${spec.character.handAndPropAction} ${spec.character.headAndGaze} ${NECK_KINEMATICS_CANON}`,
       `Face, Hair & Ribbon Lock: ${FACE_CANON} ${ribbon.prose}`,
       `Outfit: ${OUTFIT_CANON[spec.character.outfit]}`,
       `Spatial Composition & Object Orientation: ${spec.spatialReserveProse.join(' ')} All shelves, tabletops, floorboards, and props share one coherent camera perspective; surfaces and any handled object orient naturally to the room and user rather than rotating flat toward the viewer.`,
@@ -216,6 +220,7 @@ export type PromptAuditIssue = {
     | 'RAW_FLOAT_COORDINATES_IN_PROMPT'
     | 'SYMMETRIC_TURNAROUND_POSE_RISK'
     | 'UNSTABLE_FOOT_GROUNDING_RISK'
+    | 'OVER_ROTATED_NECK_RISK'
     | 'MISSING_TURNAROUND_POSE_ISOLATION'
     | 'MISSING_EXPRESSION_FACE_CONTOUR_LOCK'
     | 'MISSING_RIBBON_ANATOMICAL_CANON'
@@ -262,6 +267,22 @@ export function auditPlacePrompt(
         severity: 'error',
         message:
           'Standing/tiptoe character prompt risks foreshortened mini-lunge, sideways cross-step, or off-balance double-tiptoe. Anchor one primary support foot full-soled and flat directly beneath her hip plumb line, keep both feet compactly close at the same floor depth, and limit any heel lift to a non-weight-bearing accent foot beside the planted foot.',
+      })
+    }
+
+    const torsoTurnedIntoRightShelf =
+      /\b(?:torso|body|chest|shoulders)[\s\S]{0,60}\b(?:45[-\s]+degree|half-toward\s+the\s+right|facing\s+front-right|toward\s+the\s+(?:right\s+)?(?:wooden\s+)?bookcase|toward\s+the\s+shelves)\b/i.test(
+        positiveText,
+      )
+    const headWrenchedOpposite =
+      /\bturns\s+her\s+head\s+(?:smoothly\s+)?back\s+across\s+her\s+chest\b/i.test(positiveText) ||
+      /\bover\s+her\s+(?:right|left)\s+shoulder\b/i.test(positiveText)
+    if (torsoTurnedIntoRightShelf && headWrenchedOpposite) {
+      issues.push({
+        code: 'OVER_ROTATED_NECK_RISK',
+        severity: 'error',
+        message:
+          'Prompt points chest/shoulders toward one side while turning the head back across the chest to the opposite side, wrenching the chin over the middle of the shoulder. Share rotation across pelvis, ribcage, and neck so chest/collar clasp stays within 20-25 degrees of her gaze.',
       })
     }
   }

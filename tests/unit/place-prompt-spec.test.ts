@@ -98,6 +98,13 @@ describe('Argon/Gemini-tier prompt compiler, static auditor and critic-tier ledg
     )
     expect(halfStepSplit.ok).toBe(false)
     expect(halfStepSplit.issues.map(i => i.code)).toContain('UNSTABLE_FOOT_GROUNDING_RISK')
+
+    const wrenchedNeck = auditPlacePrompt(
+      'Her torso angles at a 45-degree angle toward the right wooden bookcase while her left foot plants flat on the floor beneath her hip plumb line, and she turns her head smoothly back across her chest toward image-left.',
+      { depictsCharacter: true, kind: 'detail-edit' },
+    )
+    expect(wrenchedNeck.ok).toBe(false)
+    expect(wrenchedNeck.issues.map(i => i.code)).toContain('OVER_ROTATED_NECK_RISK')
   })
 
   it('accepts only Argon or Gemini Pro+ director/critic models when director governance is declared', () => {
