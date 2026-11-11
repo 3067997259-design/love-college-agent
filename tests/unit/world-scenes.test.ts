@@ -123,4 +123,57 @@ describe('observation is neither a fact nor adoption', () => {
     expect(assessSceneObservation({ ...human, bookOrientation: 'not-visible' }, policy).state).toBe('reject')
     expect(() => assessSceneObservation(human, { ...policy, expectedFacing: 'left', expectedRibbonScreenSide: 'not-visible' })).toThrow('ribbon-canon-mismatch')
   })
+  it('enforces face proportion fidelity vs expression sheets, lived-in posture naturalness and surface perspective gates', () => {
+    const human = { ...observation, observer: { kind: 'human' as const, alias: 'maintainer' } }
+    const strictPolicy = { ...policy, version: '1.1.0', bookRequired: false, requireCharacterFidelityGates: true }
+    // Strict v1.1 policy blocks adoption when face-shape or posture checks were omitted by reviewer
+    const omitted = assessSceneObservation({ ...human, bookOrientation: 'not-visible' }, strictPolicy)
+    expect(omitted.state).toBe('needs-human')
+    expect(omitted.reasons).toEqual(expect.arrayContaining(['face-proportion-uncertain', 'pose-naturalness-uncertain']))
+    // Explicit face drift or stiff military A-pose is always rejected
+    const driftedFace = assessSceneObservation({
+      ...human,
+      bookOrientation: 'not-visible',
+      faceProportionFidelity: 'narrowed-or-drifted',
+      poseNaturalness: 'natural-lived-in',
+    }, policy)
+    expect(driftedFace.state).toBe('reject')
+    expect(driftedFace.reasons).toContain('face-proportion-drift')
+    const stiffPose = assessSceneObservation({
+      ...human,
+      bookOrientation: 'not-visible',
+      faceProportionFidelity: 'matches-expression-sheet',
+      poseNaturalness: 'stiff-symmetric',
+    }, strictPolicy)
+    expect(stiffPose.state).toBe('reject')
+    expect(stiffPose.reasons).toContain('stiff-military-pose')
+    // Flattened tabletop/furniture plane facing viewer in an oblique camera is rejected
+    const flattenedTable = assessSceneObservation({
+      ...human,
+      bookOrientation: 'not-visible',
+      faceProportionFidelity: 'matches-expression-sheet',
+      poseNaturalness: 'natural-lived-in',
+      surfaceRelation: 'flattened-toward-viewer',
+    }, strictPolicy)
+    expect(flattenedTable.state).toBe('reject')
+    expect(flattenedTable.reasons).toContain('surface-perspective-flattened')
+    // Complete verified human review passes strict policy
+    const verified = assessSceneObservation({
+      ...human,
+      bookOrientation: 'not-visible',
+      faceProportionFidelity: 'matches-expression-sheet',
+      poseNaturalness: 'natural-lived-in',
+      surfaceRelation: 'coherent-with-camera',
+    }, strictPolicy)
+    expect(verified).toEqual({ state: 'eligible-for-human-adoption', reasons: [] })
+    // Character fidelity gates cannot be enabled on characterless boards
+    expect(() => assessSceneObservation(human, {
+      version: '1.1.0',
+      depictsCharacter: false,
+      expectedRibbonScreenSide: 'not-visible',
+      expectedFacing: 'front',
+      bookRequired: false,
+      requireCharacterFidelityGates: true,
+    })).toThrow('character-gates-without-character')
+  })
 })

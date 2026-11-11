@@ -97,25 +97,38 @@ export const sceneArtifactSchema = z.strictObject({ schemaVersion: z.literal(1),
 }).refine(value => value.layoutHash === value.cache.layoutHash && (value.cache.namespace !== 'visit-scene' || value.briefHash === value.cache.authorizedBriefHash), 'scene-artifact-identity-mismatch')
 export type SceneArtifact = z.infer<typeof sceneArtifactSchema>
 
+export const characterFaceFidelitySchema = z.enum(['matches-expression-sheet', 'narrowed-or-drifted', 'not-visible', 'uncertain'])
+export type CharacterFaceFidelity = z.infer<typeof characterFaceFidelitySchema>
+export const characterPoseNaturalnessSchema = z.enum(['natural-lived-in', 'stiff-symmetric', 'not-visible', 'uncertain'])
+export type CharacterPoseNaturalness = z.infer<typeof characterPoseNaturalnessSchema>
+export const spatialSurfaceRelationSchema = z.enum(['coherent-with-camera', 'flattened-toward-viewer', 'not-visible', 'uncertain'])
+export type SpatialSurfaceRelation = z.infer<typeof spatialSurfaceRelationSchema>
+
 /** Observations contain no pass/adopt field; recognition is not a fact or an authority. */
 export const sceneObservationSchema = z.strictObject({ schemaVersion: z.literal(1), id, imageHash: hash, atMs: extensionTimeSchema,
   observer: z.discriminatedUnion('kind', [z.strictObject({ kind: z.literal('model'), model: id, requestId: id }), z.strictObject({ kind: z.literal('human'), alias: id })]),
   visiblePeople: z.number().int().min(0).max(32).nullable(), identity: z.enum(['consistent', 'different', 'uncertain', 'not-visible']),
   adultAppearance: z.enum(['adult', 'childlike', 'uncertain', 'not-visible']),
+  faceProportionFidelity: characterFaceFidelitySchema.optional(),
+  poseNaturalness: characterPoseNaturalnessSchema.optional(),
   ribbonScreenSide: z.enum(['left', 'right', 'not-visible', 'uncertain']), facing: z.enum(['left', 'right', 'front', 'back', 'uncertain']),
   bookOrientation: z.enum(['toward-reader', 'away-from-reader', 'not-visible', 'uncertain']),
+  surfaceRelation: spatialSurfaceRelationSchema.optional(),
   hands: z.enum(['coherent', 'anomaly', 'not-visible', 'uncertain']), perspective: z.enum(['coherent', 'anomaly', 'uncertain']),
   light: z.enum(['consistent', 'inconsistent', 'uncertain']), readableText: z.enum(['visible', 'absent', 'uncertain']),
   notes: z.array(text).max(16),
 })
 export type SceneObservation = z.infer<typeof sceneObservationSchema>
 export const sceneReviewPolicySchema = z.strictObject({ version: worldVersionSchema, depictsCharacter: z.boolean(),
-  expectedRibbonScreenSide: z.enum(['left', 'right', 'not-visible']), expectedFacing: z.enum(['left', 'right', 'front', 'back']), bookRequired: z.boolean() })
+  expectedRibbonScreenSide: z.enum(['left', 'right', 'not-visible']), expectedFacing: z.enum(['left', 'right', 'front', 'back']),
+  bookRequired: z.boolean(), requireCharacterFidelityGates: z.boolean().optional() })
   .refine(rule => !rule.depictsCharacter ? rule.expectedRibbonScreenSide === 'not-visible'
     : rule.expectedFacing === 'front' ? rule.expectedRibbonScreenSide === 'right'
       : rule.expectedFacing === 'back' ? rule.expectedRibbonScreenSide === 'left'
         : rule.expectedFacing !== 'left' || rule.expectedRibbonScreenSide !== 'not-visible', 'ribbon-canon-mismatch')
-export function assessSceneObservation(observation: SceneObservation, policy: z.infer<typeof sceneReviewPolicySchema>) {
+  .refine(rule => rule.depictsCharacter || !rule.requireCharacterFidelityGates, 'character-gates-without-character')
+export type SceneReviewPolicy = z.infer<typeof sceneReviewPolicySchema>
+export function assessSceneObservation(observation: SceneObservation, policy: SceneReviewPolicy) {
   const row = sceneObservationSchema.parse(observation), rule = sceneReviewPolicySchema.parse(policy)
   const reject: string[] = [], uncertain: string[] = []
   if (row.visiblePeople === null) uncertain.push('people-unknown')
@@ -123,6 +136,12 @@ export function assessSceneObservation(observation: SceneObservation, policy: z.
   if (rule.depictsCharacter) {
     if (row.identity === 'different' || row.adultAppearance === 'childlike') reject.push('character-identity')
     if (row.identity !== 'consistent' || row.adultAppearance !== 'adult') uncertain.push('character-uncertain')
+    if (row.faceProportionFidelity === 'narrowed-or-drifted') reject.push('face-proportion-drift')
+    else if (row.faceProportionFidelity !== undefined ? row.faceProportionFidelity !== 'matches-expression-sheet' : rule.requireCharacterFidelityGates)
+      uncertain.push('face-proportion-uncertain')
+    if (row.poseNaturalness === 'stiff-symmetric') reject.push('stiff-military-pose')
+    else if (row.poseNaturalness !== undefined ? row.poseNaturalness !== 'natural-lived-in' : rule.requireCharacterFidelityGates)
+      uncertain.push('pose-naturalness-uncertain')
     if (row.ribbonScreenSide === 'uncertain' || row.facing === 'uncertain') uncertain.push('orientation-uncertain')
     else if (row.ribbonScreenSide !== rule.expectedRibbonScreenSide || row.facing !== rule.expectedFacing) reject.push('orientation-mismatch')
     // Existing probe did not establish reliable automatic orientation recognition.
@@ -130,6 +149,8 @@ export function assessSceneObservation(observation: SceneObservation, policy: z.
   }
   if (row.bookOrientation === 'away-from-reader' || rule.bookRequired && row.bookOrientation === 'not-visible') reject.push('book-orientation')
   if (row.bookOrientation === 'uncertain') uncertain.push('book-orientation')
+  if (row.surfaceRelation === 'flattened-toward-viewer') reject.push('surface-perspective-flattened')
+  else if (row.surfaceRelation === 'uncertain') uncertain.push('surface-perspective-uncertain')
   if (row.hands === 'anomaly' || row.perspective === 'anomaly' || row.light === 'inconsistent' || row.readableText === 'visible') reject.push('visible-defect')
   if ([row.hands, row.perspective, row.light, row.readableText].includes('uncertain')) uncertain.push('observation-uncertain')
   return { state: reject.length ? 'reject' as const : uncertain.length ? 'needs-human' as const : 'eligible-for-human-adoption' as const, reasons: [...reject, ...uncertain] }
