@@ -45,9 +45,9 @@ export function ribbonCanonInstruction(bodyTurn: CharacterBodyTurn): {
     case 'front-three-quarter-left':
       return {
         expectedFacing: 'front',
-        expectedRibbonScreenSide: 'left',
+        expectedRibbonScreenSide: 'right',
         prose:
-          'A thin dark navy ribbon (#2E3350) is tied in her hair on HER anatomical left side; because her head and torso turn slightly toward image left, her left temple faces the camera and the ribbon is clearly visible on the camera-facing side with two short straight bookmark tails.',
+          'A thin dark navy ribbon (#2E3350) is tied in her hair on HER anatomical left side; because her head and torso angle gently toward image left, her left temple faces the camera and the ribbon is clearly visible above her left ear (on the right side of her head on screen) with two short straight bookmark tails.',
       }
     case 'three-quarter-left':
       return {

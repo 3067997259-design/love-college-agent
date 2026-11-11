@@ -17,37 +17,33 @@
     {
       "index": 1,
       "role": "identity-cropped-no-text",
-      "instruction": "Cropped text-free character sheet from design-sheet-v2 showing Taozi's outdoor capelet outfit, hair silhouette, and three-angle head study — match her hairstyle, thin navy ribbon on her anatomical left, and outfit construction exactly."
+      "instruction": "Multi-angle close-up facial identity and hairstyle reference ONLY (left: adopted close-up expression; right: profile, three-quarter, and front head studies). Match Taozi's exact eyebrow-grazing wispy bangs, soft oval-heart cheek-to-jawline fullness, delicate small chin, wide-set luminous greyish-amber eyes (#9C8C83), and thin dark navy ribbon tied on HER anatomical left with two short straight tails. Ignore the cream indoor cardigan worn in Image 1."
     },
     {
       "index": 2,
-      "role": "expression-closeup-anchor",
-      "instruction": "Adopted close-up expression (approved/facing-user_calm.png) — match her exact facial proportions, soft rounded cheek-to-jawline fullness, gentle chin, eye spacing, and muted greyish-amber irises (#9C8C83)."
-    },
-    {
-      "index": 3,
       "role": "style-palette-only",
-      "instruction": "Adopted outdoor illustration (away/coast-day.png) — match its thin colored lineart, soft pastel watercolor wash, single soft-edged lavender shadow layer, and gentle daylight atmosphere; do not copy coastline scenery."
+      "instruction": "Adopted outdoor outfit AND anime movie keyframe painting style reference. Match the exact outdoor outfit worn by the girl in Image 2 (white rounded-collar long-sleeve blouse, short dark navy capelet covering shoulders to elbows with a small round gold clasp at the neck, pale lavender pleated calf-length skirt, white crew socks, brown leather loafers) and match Image 2's thin colored lineart, soft pastel watercolor wash, dappled leaf-filtered sunlight, and luminous atmosphere. Do NOT copy the tree, swing, grass, or sea from Image 2."
     }
   ],
-  "sceneDescription": "An anime movie keyframe of a quiet, well-kept small secondhand bookstore on a clear autumn afternoon, seen from an eye-level slightly oblique medium-wide camera. Warm natural oak bookshelves lined with worn clothbound books frame a cozy aisle on the right and center-back, while a multi-pane wooden window on the left lets soft dappled sunlight filter through autumn leaves onto the floorboards and a low wooden table in the left foreground.",
+  "sceneDescription": "An anime movie keyframe of a quiet, lovingly maintained small secondhand bookstore on a clear autumn afternoon, seen from an eye-level slightly oblique medium-wide camera. On the left side of the frame, a tall multi-pane wooden window lets warm afternoon sunlight filter through golden autumn leaves outside, casting soft dappled light patches across the oak floorboards, a window-side wooden bookshelf, and a low warm-wood table in the left foreground. Tall wooden bookcases lined with worn clothbound books recede gently along a cozy aisle in the center-back and right, leaving comfortable breathing room.",
   "character": {
     "outfit": "outdoor-capelet",
-    "bodyTurn": "front-three-quarter-right",
-    "compositionalPlacement": "She stands comfortably in the right-center third of the room beside the tall wooden bookcase, full figure visible from head to brown loafers with breathing room above her head and below her shoes.",
-    "weightAndStance": "Natural relaxed contrapposto stance: her torso is angled softly in a front three-quarter turn (about 20 degrees toward image right while her face turns gently back toward the sunlit window side), weight resting naturally on her right leg with her left knee softly relaxed and left foot placed slightly forward at an easy asymmetric angle.",
-    "handAndPropAction": "Asymmetric lived-in hands without implying any purchase or active book reading: her left fingertips rest lightly on the warm wooden shelf ledge beside her hip, while her right hand rests softly against the front pleat of her lavender skirt near her waist.",
-    "headAndGaze": "Her head tilts slightly toward the window light with a calm, unhurried gaze across the quiet room and a gentle closed-mouth expression."
+    "bodyTurn": "front-three-quarter-left",
+    "compositionalPlacement": "She pauses quietly in the right-center third of the room beside the wooden bookcase, full figure visible from the crown of her peach bob down to her brown leather loafers with comfortable floor and ceiling margins.",
+    "weightAndStance": "Natural, unhurried contrapposto stance: her body angles gently about 25 degrees toward the sunlit window and bookshelf on image left (front three-quarter view turned slightly left, never squared flat to the camera), weight resting comfortably on her right leg while her left knee relaxes softly with her left loafer placed a half-step forward at an easy asymmetric angle.",
+    "handAndPropAction": "Graceful asymmetric storytelling hands with no open book and no implied purchase: her right forearm rises lightly so her fingertips rest gently near the front edge of her dark navy capelet below the gold clasp, while her left hand rests lightly on the warm wooden middle shelf ledge beside her hip.",
+    "headAndGaze": "Her head tilts softly a few degrees toward the warm window light on image left, wispy bangs framing her calm greyish-amber eyes and a serene closed-mouth expression matching Image 1."
   },
   "spatialReserveProse": [
-    "Keep three quiet environmental areas uncluttered and distinct from Taozi's silhouette: a row of sun-faded pastel book spines on the upper shelf near the window in the upper-left midground;",
-    "one plain cream paper bookmark with a short lavender ribbon tail resting flat in perspective on the low wooden table in the lower-left foreground;",
-    "and a narrow gap between leaning books on the lower shelf to Taozi's right in the lower-right midground."
+    "Keep three quiet environmental details distinct and clear of Taozi's silhouette: a tidy row of sun-faded pastel worn book spines on an upper shelf near the window in the upper-left midground;",
+    "one plain cream paper bookmark with a short lavender ribbon tail lying flat in perspective on the low wooden table in the lower-left foreground;",
+    "and a narrow empty gap between leaning books on the bottom shelf to Taozi's right in the lower-right midground."
   ],
-  "lightingAndStyle": "Thin colored lineart (#6E5A58 warm brown-plum contours, never harsh black), milky desaturated pastel watercolor and cel shading, one restrained lavender shadow layer (#DCD0E6), soft dappled afternoon daylight entering from the upper-left window and casting gentle diagonal light patches across the wood floor and shelf edges.",
+  "lightingAndStyle": "Luminous anime movie keyframe aesthetic matching Image 2: thin warm brown-plum colored lineart (never harsh black), milky desaturated pastel watercolor and cel shading, soft lavender shadow tone (#DCD0E6), gentle dappled afternoon sunlight entering from the upper-left window across the wood grain, bookshelves, and the folds of her navy capelet and lavender skirt.",
   "extraAvoid": [
+    "cream indoor cardigan from Image 1",
     "open book held in her hands",
     "shopping bag or purchased item",
-    "coastline or umbrella"
+    "tree trunk, rope swing, grass, coastline, or umbrella"
   ]
 }
