@@ -21,7 +21,7 @@ describe('append-only fact source', () => {
     const before = projectJournal(journal.records()); clock.advanceBy(60000)
     const record = journal.append({ type: 'life/checkpoint' })
     expect(record.atMs).toBe(61000); expect(Buffer.byteLength(JSON.stringify(record))).toBeLessThan(200)
-    expect(projectJournal(journal.records())).toEqual(before); journal.close()
+    expect(projectJournal(journal.records())).toEqual({ ...before, lastSeq: record.seq }); journal.close()
     const opened = openJournal(root, owner, clock); expect(opened.records().at(-1)?.type).toBe('life/checkpoint'); opened.close()
   })
   it('preserves bytes, scope and sequence across reopening; raw results never enter projections', () => {
