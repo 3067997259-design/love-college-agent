@@ -192,3 +192,13 @@ SH05-I1 声明 `records.publish` 通用只读记录端口，供来源健康、�
 SH04-I1/I3/I4 增补独立 `stdio-v1` 服务封套、完整来源/选择文本与 128 个版本的回执。实现由 SH04 消费：清单声明有限 read/proposal 方法，主进程持有本机启动配置和临时 HMAC 密钥；原文/决定/制品的私有请求直接发送给独立服务，DSH 不取得签名、grant 或任意 RPC。每连接单飞、4 秒等待、有界 JSON、无自动重试；失联会退役活动缓存。成功提取引用只在内存中保存当前绑定/会话/来源/路由与期限，用户查看和失败提取不会产生引用。接入实例及边界见[校园 facade](campus-facade.md)。
 
 接口负例和旧格式兼容见 [extension-contract.test.ts](../tests/unit/extension-contract.test.ts)。EX02 验证类型、有限数据格式和可判定规则；EX03 验证实际 Cordis 生命周期与制品；EX04 验证持久事件、原文 / 隐私 / 来源退役；EX05 验证实际渲染、选择竞争、日程和两个合成包组合。真实服务和实际安装仍是分别授权的 QA02 / QA03。
+
+## hostApi 1.1：声明式书签页、命令、包资产与世界端口
+
+2026-11-11 增补 `hostApi: { major: 1, minimumMinor: 1 }` 的类 Modloader 声明式扩展契约（见 [extension-contract.ts](../src/shared/extension-contract.ts)、[extension-ports.ts](../src/shared/extension-ports.ts) 与 [ExtensionSheet.tsx](../src/renderer/src/book/sheets/ExtensionSheet.tsx)），解除宿主应用对具体插件 ID 的界面硬编码：
+
+1. **声明式书签页与分组布局（`views`）**：扩展包在 `lca.json` 中声明 `views.bookmarks`（最多 2 个书签页，含标签、内置或包内图标及固定语法槽位：`toolbar`、`decisions`、`schedules`、`records`、`events`、`world-presence`）与 `views.scheduleContribution`（只把 `confirmed` 条目并入原生「安排」页的「接下来」时间轴，待办决定与原始记录留在扩展自有书签页）。渲染端不加载插件 React 组件或 HTML。
+2. **用户发起的受控命令（`commands.register` / `commands.invoke`）**：支持 `effect: 'read' | 'write-confirm'` 与有限参数描述 `argsSchema`。`read` 命令由可见书页签发一次性 `commandToken` 直接派发；`write-confirm` 命令先创建宿主确认草稿，用户显式确认后才发出一次性 `commandProof`，超时或断联进入 `outcome_unknown`，仅支持同 `operationId` 只读 `operations.reconcile`。
+3. **包内不可变静态资产（`assets`）**：扩展包声明哈希绑定的相对路径静态图片（`image/png`、`image/webp`、`image/svg+xml`），主进程经受限 `readExtensionAsset` IPC 核验已安装包目录、文件字节数与 SHA-256 后返回字节，SVG 额外拒绝 `<script>`、`foreignObject`、内联事件与外部引用。
+4. **世界在场、书桌邮戳与纪念物墓碑（`world.presence.publish` / `world.postmark.publish`）**：授权 `world` 端口的扩展可发布有 TTL 的异界在场状态与最多 1 枚书桌邮戳（不改写本地物理地点枚举）；来自已卸载或停用扩展包的世界纪念物保留历史记录，界面回退为手绘轮廓墓碑卡片（`tombstone`），不静默抹除共同经历。
+5. **校园助手归位**：`plugin-packages/campus-assistant/lca.json` 升级至 `hostApi 1.1`，自带独立「校园」书签页与「核对最新数据」命令，主应用移除针对校园插件 ID 的预制分支。单元测试见 [extension-modloader-contract.test.ts](../tests/unit/extension-modloader-contract.test.ts) 与 [extension-commands-and-assets.test.ts](../tests/unit/extension-commands-and-assets.test.ts)。

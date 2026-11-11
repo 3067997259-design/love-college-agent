@@ -13,7 +13,23 @@ WB10 已实现维护者工具与本地夹具验收。它使用 [WB09 场景合�
 $env:LCA_ART_PYTHON = (Get-Command python).Source # 选择已安装 Pillow / NumPy 的解释器
 pnpm test:place-art
 node art/tools/place-workflow.mjs help
+node art/tools/place-workflow.mjs compile-prompt art/prompts/2026-11-11-bookstore-v2/board-day-spec.json NEW_PROMPT.txt
+node art/tools/place-workflow.mjs audit-prompt art/prompts/2026-11-11-bookstore-v2/board-day.txt character-board
+node art/tools/place-workflow.mjs audit-manifest . MANIFEST.json
 ```
+
+## 主创模型门槛、双锚点参考与提示词纪律
+
+结合 [2026-11-09 生图探针](research/world-image-probe-20261109.md) 与 [WB11 回执](research/world-goals/WB11-receipt.md) 的实测对照，地点人物底图的提示词编写、视觉审图与局部修改配方由 [place-prompt-spec.ts](../art/tools/place-prompt-spec.ts) 提供结构化编译与静态预检：
+
+1. **主创与审图模型层级门槛（`director`）**：涉及角色立绘与场景关系的提示词撰写、审图观察（`SceneObservation`）和精修配方，统一由 Argon 或同级以上 Gemini Pro 多模态模型负责（`tier: 'argon' | 'gemini-pro-or-above'`）。新人物生产清单记录 `manifest.director`；声明了 `director` 的批次在落盘模型观察回执时，若 `reportedModel` 不在允许层级内则直接拒绝归档。
+2. **全身 / 中远景人物双锚点参考**：整张 `4115×3571` 的 `design-sheet-v2.webp` 带有中文排字、色卡和二十余个小分格，单独传给 `gpt-image` 会在服务端内部缩放后丢失五官细节，导致中远景脸型缩窄为尖下巴大众脸，并诱发模型照搬三视图的立正 A-pose。人物底图至少附上两类互补参考：
+   - 从 `design-sheet-v2` 裁出的**无文字服装与多角度头像拼图**（锁定披肩、裙长、鞋袜和左侧深藏青丝带结构）；
+   - 已采用的**近景表情原图**（如 `approved/facing-user_calm.png`，锁定柔和圆润的脸颊—下颌弧线与偏灰琥珀瞳色 `#9C8C83`）及外景画风基准（如 `away/coast-day.png`）。
+3. **反军姿体态与自然构图描述**：
+   - 提示词明确声明不照搬角色参考图的三视图立正姿势，写出微侧的前四分之三躯干角度、重心落在一侧腿上的松弛站姿（contrapposto）、手部与身旁木架或窗台的轻搭关系，以及自然的头部微倾；不暗示尚未发生的购书或阅读完成事实。
+   - 归一化浮点框（如 `x=0.47..0.69`）只留在 `PlaceSceneLayout` 交由像素与锚点 QA 校验，禁止直接写进自然语言提示词，改用前中后景与三分法方位描述。
+4. **脸部轮廓跑偏的处理边界**：全身底图若出现脸颊或下颌比例失真，优先用双锚点参考重出底图，再向傍晚和夜晚扩展；若做局部遮罩修脸，遮罩须包含发丝内缘与颈部领口衔接并附上近景表情参考，避免 ~84px 紧贴小框锁死下颌外轮廓（见 [书店底图 v2 模板](../art/prompts/2026-11-11-bookstore-v2/README.md)）。
 
 ## 固定一个生产批次
 
@@ -94,7 +110,13 @@ pixels INPUT_ROOT PREVIEWS.json NEW_OUTPUT_DIR
 
 动作图另按[动作与空间关系](art-spec.md#动作与空间关系)检查“物件朝向观众”的风险。不要只问书或桌子单独有没有畸形，要结合操作者和相机判断：阅读面是否朝向实际读书的角色，视线 / 翻页 / 支撑是否一致；家具各面的透视、接触和遮挡是否成立。过肩视角、向观众展示物件、家具独立旋转都是需要保留的合理情况。
 
-观察沿用现有 `bookOrientation`（`toward-reader` 指正在读书的角色）、`hands`、`perspective` 和 `notes`，逐项写出依据或不确定之处，不只给笼统的“物理正确”。相同视角的修改前后用相同标准复查；像素保护通过与动作方向修正成功分别记账。这里只细化人工 / 执行模型审图说明，尚未增加或验证自动识别能力。
+观察沿用现有 `bookOrientation`（`toward-reader` 指正在读书的角色）、`hands`、`perspective` 和 `notes`，并在新人物清单中启用 `reviewPolicy.requireCharacterFidelityGates: true`，逐项记录：
+
+- `faceProportionFidelity`：对照已采用近景表情差分核查脸颊饱满度、下颌弧度与五官间距（`matches-expression-sheet` / `narrowed-or-drifted` / `uncertain`）；
+- `poseNaturalness`：核查重心偏置、肩颈角度与手部落点是否自然鲜活（`natural-lived-in`），出现双脚并拢正对镜头的对称立正姿态记为 `stiff-symmetric` 并拒绝采用；
+- `surfaceRelation`：核查桌面、书架隔板与持物透视是否与同一房间相机自洽（`coherent-with-camera`），出现脱离场景透视强行翻向镜头的平面记为 `flattened-toward-viewer` 并拒绝采用。
+
+逐项写出依据或不确定之处，不只给笼统的“物理正确”。相同视角的修改前后用相同标准复查；像素保护通过与动作方向修正成功分别记账。这里细化审图结构与准入关口，尚未把模型自动观察等同于人工定稿。
 
 `check-adoption` 要求图片 / brief / layout hash 匹配、输入来源和字节仍完整、所选人审包含该图片最新一次人审且属于同一审阅者；不确定不能 adopt。审图规则固定在已批准请求里，不允许为了过审临时放宽。`record-adoption` 追加明确的 D4 决定与证据；**它仍不复制运行时文件**，采用接入由 WB12 完成。`fixture` 永远只是夹具，不能作为生产采用证据。
 

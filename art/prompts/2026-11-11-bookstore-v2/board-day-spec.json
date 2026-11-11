@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 1,
+  "kind": "character-board",
+  "id": "bookstore-v2-board-day",
+  "director": {
+    "tier": "gemini-pro-or-above",
+    "modelId": "gemini-3-pro",
+    "authoredBy": "AfterRain",
+    "critiqueTier": "gemini-pro-or-above"
+  },
+  "canvas": {
+    "width": 1536,
+    "height": 1024
+  },
+  "recommendedModel": "gpt-image-2.6-sunburst",
+  "references": [
+    {
+      "index": 1,
+      "role": "identity-cropped-no-text",
+      "instruction": "Cropped text-free character sheet from design-sheet-v2 showing Taozi's outdoor capelet outfit, hair silhouette, and three-angle head study — match her hairstyle, thin navy ribbon on her anatomical left, and outfit construction exactly."
+    },
+    {
+      "index": 2,
+      "role": "expression-closeup-anchor",
+      "instruction": "Adopted close-up expression (approved/facing-user_calm.png) — match her exact facial proportions, soft rounded cheek-to-jawline fullness, gentle chin, eye spacing, and muted greyish-amber irises (#9C8C83)."
+    },
+    {
+      "index": 3,
+      "role": "style-palette-only",
+      "instruction": "Adopted outdoor illustration (away/coast-day.png) — match its thin colored lineart, soft pastel watercolor wash, single soft-edged lavender shadow layer, and gentle daylight atmosphere; do not copy coastline scenery."
+    }
+  ],
+  "sceneDescription": "An anime movie keyframe of a quiet, well-kept small secondhand bookstore on a clear autumn afternoon, seen from an eye-level slightly oblique medium-wide camera. Warm natural oak bookshelves lined with worn clothbound books frame a cozy aisle on the right and center-back, while a multi-pane wooden window on the left lets soft dappled sunlight filter through autumn leaves onto the floorboards and a low wooden table in the left foreground.",
+  "character": {
+    "outfit": "outdoor-capelet",
+    "bodyTurn": "front-three-quarter-right",
+    "compositionalPlacement": "She stands comfortably in the right-center third of the room beside the tall wooden bookcase, full figure visible from head to brown loafers with breathing room above her head and below her shoes.",
+    "weightAndStance": "Natural relaxed contrapposto stance: her torso is angled softly in a front three-quarter turn (about 20 degrees toward image right while her face turns gently back toward the sunlit window side), weight resting naturally on her right leg with her left knee softly relaxed and left foot placed slightly forward at an easy asymmetric angle.",
+    "handAndPropAction": "Asymmetric lived-in hands without implying any purchase or active book reading: her left fingertips rest lightly on the warm wooden shelf ledge beside her hip, while her right hand rests softly against the front pleat of her lavender skirt near her waist.",
+    "headAndGaze": "Her head tilts slightly toward the window light with a calm, unhurried gaze across the quiet room and a gentle closed-mouth expression."
+  },
+  "spatialReserveProse": [
+    "Keep three quiet environmental areas uncluttered and distinct from Taozi's silhouette: a row of sun-faded pastel book spines on the upper shelf near the window in the upper-left midground;",
+    "one plain cream paper bookmark with a short lavender ribbon tail resting flat in perspective on the low wooden table in the lower-left foreground;",
+    "and a narrow gap between leaning books on the lower shelf to Taozi's right in the lower-right midground."
+  ],
+  "lightingAndStyle": "Thin colored lineart (#6E5A58 warm brown-plum contours, never harsh black), milky desaturated pastel watercolor and cel shading, one restrained lavender shadow layer (#DCD0E6), soft dappled afternoon daylight entering from the upper-left window and casting gentle diagonal light patches across the wood floor and shelf edges.",
+  "extraAvoid": [
+    "open book held in her hands",
+    "shopping bag or purchased item",
+    "coastline or umbrella"
+  ]
+}

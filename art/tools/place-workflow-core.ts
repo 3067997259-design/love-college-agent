@@ -10,6 +10,16 @@ const id = z.string().regex(/^[a-z0-9][a-z0-9-]{0,79}$/)
 const hash = z.string().regex(/^[a-f0-9]{64}$/)
 const label = z.string().min(1).max(500)
 const money = z.number().int().min(0).max(1_000_000_000_000)
+export const directorTierSchema = z.enum(['argon', 'gemini-pro-or-above'])
+export type DirectorTier = z.infer<typeof directorTierSchema>
+export const directorProvenanceSchema = z.strictObject({
+  tier: directorTierSchema,
+  modelId: z.string().min(1).max(120),
+  authoredBy: z.string().regex(/^[a-zA-Z0-9_.-]{1,80}$/),
+  critiqueTier: directorTierSchema,
+})
+export type DirectorProvenance = z.infer<typeof directorProvenanceSchema>
+export const isApprovedDirectorModelId = (modelId: string) => /^(?:argon|gemini-(?:2\.5-pro|3(?:\.\d+)?-pro|pro))\b/i.test(modelId.trim())
 const file = z.strictObject({ path: z.string().min(1).max(240), sha256: hash, bytes: z.number().int().min(1).max(64 * 1024 * 1024),
   origin: label, license: label, permissionRef: label })
 const input = z.strictObject({ role: z.enum(['identity', 'edit-target', 'mask', 'scene']), source: z.union([
@@ -20,10 +30,12 @@ const request = z.strictObject({ id, kind: z.enum(['image', 'observation']), pro
   parameters: z.strictObject({ width: z.number().int().min(1).max(8192), height: z.number().int().min(1).max(8192),
     format: z.enum(['png', 'json']), quality: z.enum(['default', 'low', 'medium', 'high']), transparent: z.boolean() }) })
 export const productionManifestSchema = z.strictObject({ version: z.literal(1), id, mode: z.enum(['fixture', 'production']),
+  director: directorProvenanceSchema.optional(),
   layout: file, currency: z.enum(['USD', 'tool-quota']), maxCalls: z.number().int().min(0).max(64), maxCostMicros: money.nullable(),
   failureCounts: z.literal(true), unknownCounts: z.literal(true), stopOnFailure: z.literal(true), retry: z.literal('never'),
   requests: z.array(request).min(1).max(64) }).superRefine((value, ctx) => {
   const seen = new Map<string, string>()
+  if (value.director && !isApprovedDirectorModelId(value.director.modelId)) ctx.addIssue({ code: 'custom', message: 'unapproved-director-model' })
   if ((value.currency === 'USD') !== (value.maxCostMicros !== null)) ctx.addIssue({ code: 'custom', message: 'budget-unit-mismatch' })
   for (const row of value.requests) {
     if (seen.has(row.id) || row.inputs.some(ref => ref.source.kind === 'result' && seen.get(ref.source.requestId) !== 'image')) ctx.addIssue({ code: 'custom', message: 'duplicate-or-forward-request' })
@@ -231,6 +243,7 @@ export function finishRequest(root: string, requestId: string, ticket: string, r
       const observation = sceneObservationSchema.parse(json(bytes)), target = issue!.kind === 'issued' && issue!.inputs.find(ref => ref.role === 'edit-target')
       if (observation.observer.kind !== 'model' || !target || observation.imageHash !== target.sha256
         || !info.reportedModel || observation.observer.model !== info.reportedModel || observation.observer.requestId !== info.providerRequestId) fail('OBSERVATION_IDENTITY')
+      if (manifest.director && (!info.reportedModel || !isApprovedDirectorModelId(info.reportedModel))) fail('OBSERVATION_CRITIC_TIER')
     }
     const saved = archive(root, bytes)
     append(root, { kind: 'result', requestId, ticket, result: { state: 'succeeded', outputHash: saved.sha256, bytes: saved.bytes, receipt: info, ...(canvasDeviation ? { canvasDeviation } : {}) } })

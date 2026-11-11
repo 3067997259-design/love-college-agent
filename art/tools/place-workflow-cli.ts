@@ -1,8 +1,9 @@
-import { readFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join, relative, resolve } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { z } from 'zod'
 import { productionLayoutSchema } from './place-blueprint'
+import { auditPlacePrompt, auditProductionManifest, compilePlacePrompt } from './place-prompt-spec'
 import { batchStatus, beginRequest, canonical, checkAdoption, digest, exportCandidate, finishRequest, haltBatch, initializeBatch, productionManifestSchema, recordAdoption, recordDerived, recordHumanReview, safePath, type ProviderResult } from './place-workflow-core'
 
 const readJson = (path: string) => JSON.parse(readFileSync(path, 'utf8')) as unknown
@@ -37,6 +38,28 @@ export async function main(args: string[], repo: string) {
     case 'check-adoption': result = checkAdoption(resolve(required(0)), required(1), readJson(required(2)), readJson(required(3))); break
     case 'record-adoption': result = recordAdoption(resolve(required(0)), required(1), readJson(required(2)), readJson(required(3)), required(4)); break
     case 'export': result = exportCandidate(resolve(required(0)), required(1), resolve(required(2))); break
+    case 'compile-prompt': {
+      const compiled = compilePlacePrompt(readJson(resolve(required(0))))
+      const target = resolve(required(1))
+      const outPath = safePath(dirname(target), relative(dirname(target), target))
+      const bytes = Buffer.from(compiled.prompt + '\n', 'utf8')
+      writeFileSync(outPath, bytes, { flag: 'wx' })
+      result = { compiled: true, sha256: digest(bytes), bytes: bytes.length, derivedPolicyHint: compiled.derivedPolicyHint ?? null }; break
+    }
+    case 'audit-prompt': {
+      const mode = z.enum(['character-board', 'detail-edit', 'icon']).parse(values[1] ?? 'character-board')
+      const report = auditPlacePrompt(readFileSync(resolve(required(0)), 'utf8'), {
+        depictsCharacter: mode === 'character-board',
+        kind: mode === 'character-board' ? 'board' : mode,
+      })
+      if (!report.ok) process.exitCode = 1
+      result = report; break
+    }
+    case 'audit-manifest': {
+      const report = auditProductionManifest(productionManifestSchema.parse(readJson(resolve(required(1)))), resolve(required(0)))
+      if (!report.ok) process.exitCode = 1
+      result = report; break
+    }
     case 'pixels': {
       const root = resolve(required(0)), specification = job.parse(readJson(safePath(root, required(1))))
       const layoutBytes = readFileSync(safePath(root, specification.layout.path))
@@ -57,7 +80,9 @@ export async function main(args: string[], repo: string) {
       'begin BATCH_DIR REQUEST_ID', 'finish BATCH_DIR REQUEST_ID TICKET RESULT.json OUTPUT_ROOT',
       'human-review BATCH_DIR REQUEST_ID OBSERVATION.json HUMAN_EVIDENCE_REF',
       'check-adoption BATCH_DIR REQUEST_ID DECISION.json POLICY.json', 'record-adoption BATCH_DIR REQUEST_ID DECISION.json POLICY.json D4_EVIDENCE_REF',
-      'export BATCH_DIR REQUEST_ID NEW.png', 'pixels INPUT_ROOT JOB.json NEW_OUTPUT_DIR [BATCH_DIR REQUEST_ID]',
+      'export BATCH_DIR REQUEST_ID NEW.png',
+      'compile-prompt SPEC.json NEW_PROMPT.txt', 'audit-prompt PROMPT.txt [character-board|detail-edit|icon]', 'audit-manifest INPUT_ROOT MANIFEST.json',
+      'pixels INPUT_ROOT JOB.json NEW_OUTPUT_DIR [BATCH_DIR REQUEST_ID]',
       'Pixel JOB kinds: compose, normalize-icon (contain with transparent padding), preview (one existing daypart), previews (all three dayparts)',
     ], externalCalls: false }
   }
