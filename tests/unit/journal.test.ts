@@ -16,6 +16,14 @@ const owner = { userId: 'u', characterId: 'c' }
 function logPath(root: string) { const base = join(root, 'journals'); const folder = join(base, readdirSync(base)[0]); return join(folder, readdirSync(folder)[0]) }
 
 describe('append-only fact source', () => {
+  it('persists a small life checkpoint without inventing conversation or work', () => {
+    const root = setup(), clock = createManualClock(1000), journal = openJournal(root, owner, clock)
+    const before = projectJournal(journal.records()); clock.advanceBy(60000)
+    const record = journal.append({ type: 'life/checkpoint' })
+    expect(record.atMs).toBe(61000); expect(Buffer.byteLength(JSON.stringify(record))).toBeLessThan(200)
+    expect(projectJournal(journal.records())).toEqual(before); journal.close()
+    const opened = openJournal(root, owner, clock); expect(opened.records().at(-1)?.type).toBe('life/checkpoint'); opened.close()
+  })
   it('preserves bytes, scope and sequence across reopening; raw results never enter projections', () => {
     const root = setup(); const clock = createManualClock(1_000)
     const journal = openJournal(root, owner, clock)

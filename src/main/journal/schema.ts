@@ -63,6 +63,8 @@ export const inputSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('diary/attempt'), dayKey: z.iso.date() }),
   z.strictObject({ type: z.literal('diary/written'), diary: diarySchema }),
   z.strictObject({ type: z.literal('life/state'), view: lifeSchema }),
+  // Presence watermark only. Does not assert an outing, observation or completed work.
+  z.strictObject({ type: z.literal('life/checkpoint') }),
   z.strictObject({ type: z.literal('minecraft/round'), roundId: z.string().uuid(), serverId: id, controlSessionId: z.string().uuid(), status: z.enum(['started', 'stopped']), stopVerified: z.boolean() }),
   z.strictObject({ type: z.literal('flow/goal'), goal: goalSchema }),
   z.strictObject({ type: z.literal('flow/operation'), operation: operationSchema }),
