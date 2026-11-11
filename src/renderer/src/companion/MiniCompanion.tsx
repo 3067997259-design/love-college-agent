@@ -11,6 +11,7 @@ import { useCountdown } from '../book/useCountdown'
 import { activityText } from '../voice/activity-text'
 import book from '../voice/book.zh.json'
 import { fill } from '../book/life/text'
+import { currentAway } from '../book/life/world'
 import './mini.css'
 
 /**
@@ -122,7 +123,7 @@ export function MiniCompanion({ snapshot, onExpand, onHover, onMove }: {
         {companion.lightsOut ? '熄灯中'
           : pomodoro.phase === 'focus' ? <>{pomodoro.status === 'paused' ? '暂停' : '专注'} <span className="mini-time">{formatRemaining(remaining)}</span></>
             : onBreak ? <>休息 <span className="mini-time">{formatRemaining(remaining)}</span></>
-              : away ? `她去${locationLabel(companion.locationId, snapshot.world, snapshot.life?.outings.findLast(outing => outing.status === 'away')?.worldId)}了` : companion.pose === 'sleeping' ? '她睡着了' : '在书桌前'}
+              : away ? `她去${locationLabel(companion.locationId, snapshot.world, currentAway(snapshot.life?.outings, companion.locationId)?.worldId)}了` : companion.pose === 'sleeping' ? '她睡着了' : '在书桌前'}
       </p>
       <p className="mini-note" aria-live="polite" data-status={approval ? 'approval' : doing ? doing.status : work ? 'running' : undefined}>{note}</p>
     </div>

@@ -522,7 +522,9 @@ export function startDshHost(options: DshHostOptions) {
           }
           const answer = await request({ t: 'extensions', input: { action: 'bridge', input: control } }, 10_000)
           if (extensionGrants.get(grant.instance.instanceId) !== grant || !extensionStates.get(grant.instance.instanceId)?.admitsCalls || grant.lease.expiresAtMs <= options.clock.nowMs()) return { items: [], bridge: { states: [...extensionStates.values()], handshake: null, reply: null, error: 'lease-revoked' } }
-          return { items: [], bridge: extensionRuntimeReplySchema.parse((answer.value as DshExtensionReply).bridge) }
+          const bridge = extensionRuntimeReplySchema.parse((answer.value as DshExtensionReply).bridge)
+          if (bridge.artifactReply != null) return { items: [], bridge: { states: [...extensionStates.values()], handshake: null, reply: null, error: 'invalid' } }
+          return { items: [], bridge }
         }
       }
       const answer = await request({ t: 'extensions', input }, input.action === 'bridge' ? 10_000 : ['list', 'skills', 'skill-inspect', 'cancel', 'reconcile'].includes(input.action) ? 30_000 : 660_000)

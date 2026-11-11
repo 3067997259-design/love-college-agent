@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { systemClock as clock } from '../../src/main/clock'
 import { openResourceMutex } from '../../src/main/resources/sqlite-mutex'
 import { openArtifactBudget } from '../../src/main/artifacts/budget'
+import { ArtifactFailure } from '../../src/main/artifacts/managed-store'
 import { createArtifactHub, type ArtifactHub } from '../../src/main/artifacts/hub'
 import { startDshHost, prepareDshProfile, type DshHost, type DshHostOptions } from '../../src/main/dsh/host'
 import { createExtensions, type ExtensionsService } from '../../src/main/dsh/extensions'
@@ -18,8 +19,19 @@ const [, , root, repo, mode] = process.argv
 if (!root || !repo) throw new Error('isolated root required')
 if (mode === '--budget-child') {
   const resourceRoot = join(root, 'cross-budget'), mutex = openResourceMutex(resourceRoot)
-  try { const budget = openArtifactBudget({ root: resourceRoot, clock, atomic: mutex.atomic }); const reservation = budget.reserve(randomUUID()); budget.charge(reservation.id); console.log('admitted'); process.exitCode = 0 }
-  catch { console.log('refused'); process.exitCode = 2 } finally { mutex.close() }
+  try {
+    const budget = openArtifactBudget({ root: resourceRoot, clock, atomic: mutex.atomic })
+    await new Promise<void>((resolve, reject) => {
+      const cancel = clock.after(15000, () => reject(new Error('barrier-timeout')))
+      process.once('message', value => { cancel(); if (value === 'go') resolve(); else reject(new Error('invalid-barrier')) })
+      process.send?.('ready')
+    })
+    const reservation = budget.reserve(randomUUID()); budget.charge(reservation.id)
+    console.log(JSON.stringify({ outcome: 'admitted', reservationId: reservation.id })); process.exitCode = 0
+  } catch (error) {
+    const exhausted = error instanceof ArtifactFailure && error.code === 'quota-exhausted'
+    console.log(JSON.stringify({ outcome: exhausted ? 'quota-exhausted' : 'unexpected-failure' })); process.exitCode = exhausted ? 2 : 3
+  } finally { mutex.close(); process.disconnect?.() }
 } else {
   const dataDir = join(root, 'data'), workspace = join(root, 'work'), user = join(root, 'user'), dshRoot = join(repo, 'dsh/runtime'), resourceRoot = join(root, 'resources')
   for (const directory of [dataDir, workspace, user, join(user, 'AppData/Roaming'), join(user, 'AppData/Local')]) mkdirSync(directory, { recursive: true })
@@ -59,11 +71,34 @@ if (mode === '--budget-child') {
   try {
     const crossRoot = join(root, 'cross-budget'), cross = openResourceMutex(crossRoot)
     openArtifactBudget({ root: crossRoot, clock, atomic: cross.atomic }).configure({ dailyCalls: 1, dailyMaximum: null })
-    const children = await Promise.all([1, 2].map(index => new Promise<number | null>(resolve => {
-      const child = spawn(process.execPath, [process.argv[1], root, repo, '--budget-child'], { windowsHide: true, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' } }); let output = ''
-      child.stdout.on('data', bytes => { output += bytes }); child.stderr.on('data', bytes => { output += bytes }); child.once('exit', code => { writeFileSync(join(root, `budget-child-${index}.txt`), output); resolve(code) })
-    })))
-    cross.close(); assert.deepEqual(children.sort(), [0, 2]); record('native-cross-process-quota-admits-exactly-once')
+    cross.close()
+    const competitors = [1, 2].map(index => {
+      const child = spawn(process.execPath, [process.argv[1], root, repo, '--budget-child'], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe', 'ipc'], env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' } }); let output = ''
+      child.stdout!.on('data', bytes => { output += bytes }); child.stderr!.on('data', bytes => { output += bytes })
+      const done = new Promise<number | null>(resolve => child.once('exit', code => { writeFileSync(join(root, `budget-child-${index}.txt`), output); resolve(code) }))
+      const ready = new Promise<void>((resolve, reject) => {
+        const cancel = clock.after(15000, () => reject(new Error('budget child not ready')))
+        child.once('message', value => { cancel(); if (value === 'ready') resolve(); else reject(new Error('invalid child handshake')) })
+        child.once('error', error => { cancel(); reject(error) }); child.once('exit', () => { cancel(); reject(new Error('child exited before barrier')) })
+      })
+      return { child, ready, done }
+    })
+    try {
+      await Promise.all(competitors.map(value => value.ready))
+      for (const value of competitors) value.child.send('go')
+      assert.deepEqual((await Promise.all(competitors.map(value => value.done))).sort(), [0, 2])
+    } finally { for (const value of competitors) if (value.child.exitCode === null) value.child.kill() }
+    const reopened = openResourceMutex(crossRoot)
+    try {
+      // Reopening verifies the entire hash chain and reservation transitions.
+      const verified = openArtifactBudget({ root: crossRoot, clock, atomic: reopened.atomic })
+      assert.equal(verified.policy().dailyCalls, 1)
+      const rows = readFileSync(join(crossRoot, 'usage.jsonl'), 'utf8').trim().split('\n').slice(1).map(line => JSON.parse(line).data)
+      assert.deepEqual(rows.map(row => row.kind === 'policy' ? 'policy' : row.reservation.state), ['policy', 'reserved', 'charged'])
+      assert.equal(verified.get(rows[2].reservation.id)?.state, 'charged')
+      assert.throws(() => verified.reserve(randomUUID()), error => error instanceof ArtifactFailure && error.code === 'quota-exhausted')
+    } finally { reopened.close() }
+    record('native-cross-process-barrier-quota-once-and-reopened-chain-valid')
     for (const [name, kind] of [[alpha, 'file'], [beta, 'image']] as const) {
       chosen = artifactProviderPackage(root, name, kind, clock.nowMs(), repo); await run({ type: 'extension.pick' }); const proposal = extensions.view().proposal!; assert.ok(proposal)
       await run({ type: 'extension.install', proposalId: proposal.id, fingerprint: proposal.fingerprint }); assert.equal(extensions.view().operations.at(-1)?.outcome, 'succeeded')

@@ -14,6 +14,8 @@ pnpm test
 
 纯文档改动检查链接、命令、一致性和 `git diff --check`，无需为文案重跑所有 Electron 场景。代码改动先跑相关单测与场景，扩大检查须有具体原因。
 
+校园 Python 纯协议与映射账本可用 `pnpm test:campus-protocol` 验证，只需 `LCA_TEST_PYTHON` 指向本机 Python 3；脚本主动移除 `LCA_TEST_STUDENT_HUB_ROOT`，不依赖外部仓库。设置 Python 后，默认 `pnpm test` 也运行这一关；未设置时明确跳过，不表示 Python 层通过。完整 `pnpm test:campus-facade` 及 `scripts/fixtures/campus-facade-tests.py` 另需只读后端 checkout 的 `LCA_TEST_STUDENT_HUB_ROOT`，仅使用临时合成数据。旧世界兼容场景入口为 `pnpm test:world-0a`。
+
 连续协作者实验分支的单会话关卡为 `node scripts/memory-conversation-gate.mjs`：固定 DSH、生产 controller／execution／记忆工具、真实文件 DuckDB，以及本地脚本模型与合成 768 维向量。验证记住→审阅→召回→纠正→原生压缩→新值及派生回复不重抽；脚本答案从实际注入的引用读取，金标准只用于断言。`smoke-memory` 另经实际书页审阅、更正、配置向量、压缩、分批日回顾及重启。两者均不代表真实模型质量。
 
 执行关卡为 `pnpm test:continuity:execution`：一个实际 DSH 宿主、独立前台和两个工作 root、本地脚本模型及工具屏障。覆盖前台响应、同任务补充、事件幂等、指定停止、旧模型步骤在目标变更后不得执行动作，以及接收／消费回执。整条故事继续执行原生文件写入、检查点发布、立即追问、实际 SQLite 日页切换、DuckDB 更正、历史展开及次日旧摘要冲突检查；不是完整 T1–T16 或恢复验收。结果保存在 `test-results/continuity/execution/`；`continuous-work.test.ts` 检查调度、检查点与进度边界，`experience-index.test.ts` 检查长日覆盖、31 日分批汇总、失效及忘记后历史版本不复活。

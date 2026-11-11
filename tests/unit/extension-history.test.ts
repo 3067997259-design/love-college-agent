@@ -27,7 +27,7 @@ function fixture() {
     snapshot: { id: 'items', cursor: 'cursor', previousCursor: null, title: '校园记录', asOfMs: 1000, complete: false, health: 'partial', summary: '还有一页未读。', tombstones: [],
       items: [{ id: 'item', version: 1, source, title: '仍无日期的事项', category: '任务', status: { label: '已确认', tone: 'neutral' }, fields: [{ label: '日期', value: '未提供日期' }], originalIds: [] }] } }] }
   const files = exportExtensionHistory(root, owner, view, [{ descriptor, hidden: false }])
-  return { owner, files, descriptor, bytes }
+  return { owner, files, descriptor, bytes, root, view }
 }
 function restore(files: Map<string, Buffer>) {
   const root = mkdtempSync(join(tmpdir(), 'lca-history-restored-'))
@@ -36,6 +36,17 @@ function restore(files: Map<string, Buffer>) {
 }
 
 describe('limited private-save extension history', () => {
+  it('keeps a collection called schedule distinct from the schedule snapshot on export', () => {
+    const f = fixture()
+    f.view.records![0].snapshot.id = 'schedule'
+    f.view.schedules.push({ bindingId: 'binding', focusTokens: {}, snapshot: { cursor: 'schedule-cursor', previousCursor: null,
+      asOfMs: 1000, complete: true, sourceHealth: 'ready', window: { startsAtMs: 1000, endsAtMs: 2000 }, items: [], tombstones: [] } })
+    const files = exportExtensionHistory(f.root, f.owner, f.view, [])
+    const history = inspectExtensionHistory(files, f.owner)
+    expect(history.collections).toHaveLength(2)
+    expect(history.collections.map(row => row.title).sort()).toEqual(['日程历史', '校园记录'].sort())
+    expect(new Set(history.collections.map(row => row.id)).size).toBe(2)
+  })
   it.each([false, true])('round-trips immutable files without a plugin or lease, with pre-restore ledger %s', (withOldLedger) => {
     const f = fixture(), root = restore(f.files), clock = createManualClock(2000)
     let owner: HistoryOwner = f.owner

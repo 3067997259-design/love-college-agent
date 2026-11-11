@@ -881,7 +881,7 @@ void app.whenReady().then(async () => {
         blocked: () => !!backup?.isBusy() || !!recontinue?.busy() || !!modelSettings?.isBusy(),
         quiet: () => { const state = store!.projection(); return state.lightsOut || state.sleeping || state.mode === 'quiet' || state.pomodoro.phase === 'focus' || !!minecraft?.active() },
         safeText: text => privateCredentials.reduce((clean, value) => value ? clean.replaceAll(value, '[密钥已遮盖]') : clean, redactSecrets(text)),
-        sourceAllowed: (scope, source) => extensionPorts?.sourceCurrent(scope, source) ?? false,
+        sourceAllowed: (scope, source, purpose) => extensionPorts?.sourceCurrent(scope, source, purpose === 'new-use') ?? false,
         fallbackAllowed: () => false, // IM03 will bind adopted world assets; no adapter can nominate one.
         request: async input => { if (dshExecution) return dshExecution.requestArtifact(input)
           const result = await extensionHost?.extensions({ action: 'bridge', input: { action: 'artifact-request', request: input } }); return result?.bridge?.artifactReply ?? { kind: 'error', error: result?.bridge?.error ?? 'unavailable' } },

@@ -4,7 +4,7 @@ import book from '../voice/book.zh.json'
 import { dayKeyLabel } from '../book/life/text'
 import { SettingsIssue } from './SettingsIssue'
 import { locationLabel } from '../book/labels'
-import { souvenirName } from '../book/life/world'
+import { currentAway, souvenirName } from '../book/life/world'
 /**
  * 她的生活与书桌。日常只需要两件事：她醒着还是睡着、今天的作息怎么算。
  * 她带回来的东西、合成阅读材料、三步作品的控制都是明细和调试用的，收在下面一个折叠里，
@@ -17,7 +17,7 @@ export function LifeControls({ bridge, snapshot }: { bridge: AppBridge; snapshot
   const work = life.work
   const sleeping = snapshot.companion.sleeping
   return <section aria-label="她的生活"><h3>她的生活</h3>
-    <p>她现在在{placeOf(life.locationId, life.outings.findLast(outing => outing.status === 'away')?.worldId)}{sleeping ? '，睡着了' : ''}</p>
+    <p>她现在在{placeOf(life.locationId, currentAway(life.outings, life.locationId)?.worldId)}{sleeping ? '，睡着了' : ''}</p>
     <div className="settings-actions"><button onClick={() => void send({ type: 'companion.sleep', sleeping: !sleeping })}>{sleeping ? '唤醒她' : '让她睡会儿'}</button></div>
     <label>今天的作息<select value={life.userSchedule} onChange={(event) => void send({ type: 'life.schedule', schedule: event.target.value })}><option value="auto">跟着门牌和番茄钟</option><option value="work">今天工作</option><option value="rest">今天休息</option></select></label>
 

@@ -15,16 +15,20 @@ from unittest.mock import patch
 
 ROOT=Path(__file__).resolve().parents[2]
 backend=os.environ.get("LCA_TEST_STUDENT_HUB_ROOT")
-if not backend:raise RuntimeError("explicit synthetic backend source root required")
-sys.path[:0]=[str(ROOT/"plugin-packages"/"campus-assistant"),str(Path(backend)/"src")]
-from service.client import BackendFailure,FacadeClient
+protocol_only="--protocol-only" in sys.argv
+if protocol_only:sys.argv.remove("--protocol-only")
+if not backend and not protocol_only:raise RuntimeError("explicit synthetic backend source root required")
+sys.path.insert(0,str(ROOT/"plugin-packages"/"campus-assistant"))
 from service.protocol import LocalConnection,ServiceFailure,canonical
 from service.journal import AdapterJournal
 from service.projection import evidence_original,review_decision,review_references,operation_receipt
-from service.runtime import Application
-from student_hub.facade_storage import prepare_existing
-from student_hub.model import ArtifactInput
-from student_hub.store import StudentHubStore
+if not protocol_only:
+    sys.path.insert(0,str(Path(backend)/"src"))
+    from service.client import BackendFailure,FacadeClient
+    from service.runtime import Application
+    from student_hub.facade_storage import prepare_existing
+    from student_hub.model import ArtifactInput
+    from student_hub.store import StudentHubStore
 
 
 class StubApplication:
@@ -394,4 +398,4 @@ class BookProjectionTests(unittest.TestCase):
             self.assertEqual(payload["complete"],index==len(pages)-1);self.assertEqual(payload["health"],"partial")
 
 
-if __name__=="__main__":unittest.main()
+if __name__=="__main__":unittest.main(defaultTest=("ProtocolTests","MappingTests") if protocol_only else None)

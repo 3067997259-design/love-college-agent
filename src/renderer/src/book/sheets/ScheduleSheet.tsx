@@ -4,7 +4,7 @@ import copy from '../../voice/book.zh.json'
 import { sendCommand, type CommandBody } from '../command'
 import { civilFromDays, formatClock, formatIso } from '../format'
 import { dateLabel, dayKeyLabel, fill } from '../life/text'
-import { visitFacts } from '../life/world'
+import { currentAway, visitFacts } from '../life/world'
 import { locationLabel } from '../labels'
 import { SettingsIssue } from '../../tools/SettingsIssue'
 import { visibleWorks } from './schedule'
@@ -32,7 +32,7 @@ export function ScheduleSheet({ snapshot, bridge }: { snapshot: AppSnapshot; bri
   const plan = pomodoro.plan && pomodoro.plan.status !== 'proposed' ? pomodoro.plan : null
   const waiting = !plan && (Boolean(pomodoro.proposal) || pomodoro.plan?.status === 'proposed')
   const done = pomodoro.completedCount ?? Math.max(0, pomodoro.focusIndex - (pomodoro.phase === 'focus' ? 1 : 0))
-  const away = life?.outings.findLast((outing) => outing.status === 'away')
+  const away = currentAway(life?.outings, snapshot.companion.locationId)
   const proposed = life?.outings.findLast((outing) => outing.status === 'proposed')
   const finishedToday = (life?.outings ?? []).filter((outing) => (outing.status === 'returned' || outing.status === 'cut_short') && (outing.settledAtMs ?? outing.returnsAtMs) >= start).slice(-2)
   const work = life?.work

@@ -54,6 +54,7 @@ export function createPluginRegistry(options: { root: string; settings: Settings
   const filter = (text: string, signal?: AbortSignal) => createPrivacyFilter(options.privacyModel ?? null)(text, signal)
   const takeCandidates = (entry: Entry, result: ToolResult, tool?: string): ToolResult => {
     if (!result.candidates?.length) return result
+    if (result.ok && !options.onCandidates) return { ok: false, raw: { error: 'unavailable' }, visible: { error: 'unavailable' } }
     if (result.ok) {
       try { options.onCandidates?.(result.candidates, { pluginId: entry.view.id, ...(tool ? { tool } : {}) }) } catch { /* Candidate storage failure is reported by the host sink. */ }
     }

@@ -30,7 +30,7 @@ export function createArtifactHub(options: {
   dataDir: string; clock: Clock; budget: ArtifactBudget; scope(): ExtensionScope | null; conversation(): ExtensionConversation
   historyOwner?(): HistoryOwner
   blocked(): boolean; quiet(): boolean; safeText(text: string): string; changed(): void
-  sourceAllowed(scope: ExtensionScope, source: ExtensionSource): boolean
+  sourceAllowed(scope: ExtensionScope, source: ExtensionSource, purpose: 'new-use' | 'stored-read'): boolean
   fallbackAllowed(assetId: string): boolean
   request(input: ArtifactHostRequest): Promise<ArtifactHostReply>
 }) {
@@ -49,8 +49,8 @@ export function createArtifactHub(options: {
   const scoped = (scope: ExtensionScope) => same(scope, viewScope ? viewScope.value : options.scope())
   const belongs = (entry: Stored) => entry.historical ? entry.descriptor.scope.owner.userId === options.historyOwner?.().userId
     && entry.descriptor.scope.owner.characterId === options.historyOwner?.().characterId : scoped(entry.descriptor.scope)
-  const readable = (entry: Stored) => belongs(entry) && (!!entry.historical || sourcesAllowed(entry.descriptor.scope, entry.descriptor.sources))
-  const sourcesAllowed = (scope: ExtensionScope, sources: ExtensionSource[]) => sources.every(source => options.sourceAllowed(scope, source))
+  const readable = (entry: Stored) => belongs(entry) && (!!entry.historical || sourcesAllowed(entry.descriptor.scope, entry.descriptor.sources, 'stored-read'))
+  const sourcesAllowed = (scope: ExtensionScope, sources: ExtensionSource[], purpose: 'new-use' | 'stored-read' = 'new-use') => sources.every(source => options.sourceAllowed(scope, source, purpose))
   const publicationKey = (scope: ExtensionScope, request: Pick<ArtifactPortRequest, 'bindingId' | 'operationId'>) => extensionDigest([scope, request.bindingId, request.operationId])
   const apply = (row: ArtifactFact) => {
     revision++

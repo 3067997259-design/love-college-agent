@@ -8,7 +8,7 @@ const states: Record<ArtifactTaskState['status'], string> = { reserved: '等待�
 type Artifact = ArtifactProvidersView['artifacts'][number]
 
 function ArtifactPreview({ entry, bridge }: { entry: Artifact; bridge: AppBridge }) {
-  const [opened, setOpened] = useState(false), [text, setText] = useState<string | null>(null), [url, setUrl] = useState<string | null>(null), [error, setError] = useState(false)
+  const [opened, setOpened] = useState(false), [text, setText] = useState<{ value: string; truncated: boolean } | null>(null), [url, setUrl] = useState<string | null>(null), [error, setError] = useState(false)
   const token = entry.available && !entry.hidden ? entry.viewToken : null
   const access = !!token, latestToken = useRef(token)
   useEffect(() => { latestToken.current = token }, [token])
@@ -32,14 +32,14 @@ function ArtifactPreview({ entry, bridge }: { entry: Artifact; bridge: AppBridge
         if (cancelled) return
         if (digest !== entry.descriptor.ref.sha256) throw new Error('integrity')
         if (entry.descriptor.mime === 'image/png') { objectUrl = URL.createObjectURL(new Blob([bytes], { type: 'image/png' })); setUrl(objectUrl) }
-        else setText(new TextDecoder('utf-8', { fatal: true }).decode(bytes).slice(0, 24000))
+        else { const full = new TextDecoder('utf-8', { fatal: true }).decode(bytes); setText({ value: full.slice(0, 24000), truncated: full.length > 24000 }) }
       } catch { if (!cancelled) setError(true) }
     })()
     return () => { cancelled = true; if (objectUrl) URL.revokeObjectURL(objectUrl) }
   }, [opened, access, entry.descriptor.bytes, entry.descriptor.ref.id, entry.descriptor.ref.sha256, entry.descriptor.mime, bridge])
   return <div className="artifact-preview">
     <button type="button" className="btn btn-small btn-ghost" disabled={!token || !bridge.readArtifact} aria-expanded={opened && !!token} onClick={() => setOpened(value => !value)}>{opened ? '收起预览' : '查看文件'}</button>
-    {opened && token && <>{error ? <p role="status">文件暂时无法读取，请重新打开检查。</p> : text !== null ? <><pre>{text}</pre>{text.length === 24000 && <p className="plugin-meta">预览显示前 24000 字；完整文件仍保存在本机。</p>}</> : url ? <img src={url} alt={entry.descriptor.title} /> : <p role="status">正在校验文件……</p>}</>}
+    {opened && token && <>{error ? <p role="status">文件暂时无法读取，请重新打开检查。</p> : text !== null ? <><pre>{text.value}</pre>{text.truncated && <p className="plugin-meta">预览显示前 24000 字；完整文件仍保存在本机。</p>}</> : url ? <img src={url} alt={entry.descriptor.title} /> : <p role="status">正在校验文件……</p>}</>}
   </div>
 }
 
@@ -65,13 +65,17 @@ export function ArtifactPanel({ snapshot, bridge, search }: { snapshot: AppSnaps
     })}
     {error && <p className="plugin-notice" role="alert">这次操作未获接受，当前状态可能已改变，请查看后重试。</p>}
     {view.tasks.length > 0 && <details className="artifact-tasks"><summary>生成记录（{view.tasks.length}）</summary>
-      {view.tasks.map(task => <div className="artifact-task" key={task.id} data-task-status={task.status}>
-        <strong>{view.providers.find(item => item.binding.id === task.provider.id && item.binding.bindingId === task.provider.bindingId)?.declaration.name ?? '历史供应者'} · {states[task.status]}</strong>
+      {view.tasks.map(task => {
+        const provider = view.providers.find(item => item.binding.id === task.provider.id && item.binding.bindingId === task.provider.bindingId
+          && item.binding.version === task.provider.version)
+        const canReconcile = provider?.available && provider.declaration.supportsStatus && !['source-retired', 'superseded'].includes(task.waitEnded)
+        return <div className="artifact-task" key={task.id} data-task-status={task.status}>
+        <strong>{provider?.declaration.name ?? '历史供应者'} · {states[task.status]}</strong>
         {task.status === 'outcome_unknown' && <p>已停止等待，但上游可能仍在处理。核对只查询这一次任务，不会重新生成。</p>}
         {task.status === 'cancelled' && task.attemptedAtMs !== null && <p>上游确认取消；已占用的额度保留。</p>}
         {['submitting', 'pending'].includes(task.status) && <button type="button" className="btn btn-small btn-ghost" disabled={pending} onClick={() => void send({ type: 'provider.task.cancel', taskId: task.id, expectedRevision: task.revision })}>停止等待</button>}
-        {['pending', 'outcome_unknown'].includes(task.status) && <button type="button" className="btn btn-small btn-ghost" disabled={pending} onClick={() => void send({ type: 'provider.task.reconcile', taskId: task.id, expectedRevision: task.revision })}>核对原任务</button>}
-      </div>)}
+        {['pending', 'outcome_unknown'].includes(task.status) && <button type="button" className="btn btn-small btn-ghost" disabled={pending || !canReconcile} onClick={() => void send({ type: 'provider.task.reconcile', taskId: task.id, expectedRevision: task.revision })}>核对原任务</button>}
+      </div>})}
     </details>}
     {view.artifacts.filter(entry => visible(entry.descriptor.title)).map(entry => <article className="artifact-card" key={entry.descriptor.ref.id} data-artifact-id={entry.descriptor.ref.id}>
       <strong>{entry.descriptor.title}</strong>

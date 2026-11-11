@@ -92,6 +92,8 @@
     "test:extension-ports-book": "pnpm build && node scripts/smoke-extension-ports.mjs",
     "test:artifact-providers": "node scripts/artifact-providers-check.mjs",
     "test:campus-facade": "node scripts/campus-facade-check.mjs",
+    "test:campus-protocol": "node scripts/campus-protocol-check.mjs",
+    "test:world-0a": "pnpm build && node scripts/smoke-world-0a.mjs",
     "test:artifact-providers-book": "pnpm build && node scripts/smoke-artifact-providers.mjs",
     "test:dsh-collaboration": "node scripts/dsh-collaboration-check.mjs",
     "test:collaboration": "pnpm build && node scripts/smoke-collaboration.mjs",

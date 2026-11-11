@@ -5,8 +5,7 @@ import { formatClock } from '../format'
 import { fill } from './text'
 import { locationLabel } from '../labels'
 import { resolveAwayArt } from './awayArt'
-import { placeView } from './world'
-import { LEGACY_WORLD_IDS } from '../../../../shared/world'
+import { currentAway, placeView } from './world'
 import './away.css'
 
 /**
@@ -25,7 +24,7 @@ export function AwayScene({ snapshot, moved }: { snapshot: AppSnapshot; moved: b
   if (!art || !src) return null
 
   const place = companion.locationId
-  const outing = snapshot.life?.outings.find((item) => item.status === 'away' && item.place === place)
+  const outing = currentAway(snapshot.life?.outings, place)
   const name = locationLabel(place, snapshot.world, outing?.worldId)
   const went = placeView(snapshot.world, place, outing?.worldId)?.note ?? fill(copy.note.wentOther, { place: name })
   const back = outing ? fill(copy.note.back, { time: formatClock(outing.returnsAtMs) }) : null
@@ -34,7 +33,7 @@ export function AwayScene({ snapshot, moved }: { snapshot: AppSnapshot; moved: b
   })
 
   return (
-    <div className="away-scene" data-away={Object.entries(LEGACY_WORLD_IDS.places).find(([, id]) => id === place)?.[0] ?? place} data-art={art.key} data-lighting={art.lighting}
+    <div className="away-scene" data-away={place} data-art={art.key} data-lighting={art.lighting}
       data-moved={moved || undefined}>
       <img className="away-art" src={src} alt="" draggable={false}
         style={{ objectPosition: art.focus }} />

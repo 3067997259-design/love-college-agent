@@ -259,6 +259,20 @@ it('does not compare issuer leases to a fast-forwarded business clock', async ()
   expect(await f.publish('events.publish', { ...f.event, id: 'other', dedupeKey: 'other', occurredAtMs: now, expiresAtMs: now + 10000 })).toEqual({ ok: false, error: 'scope-mismatch' })
 })
 
+it('expires authority for new derived use while preserving stored reads until explicit retirement', async () => {
+  for (const kind of ['original', 'event'] as const) {
+    const f = setup(), scope = f.auth.lease.scope
+    if (kind === 'original') await f.publish('originals.offer', f.original)
+    else await f.publish('events.publish', f.event)
+    expect(f.service.sourceCurrent(scope, f.source)).toBe(true)
+    f.clock.advanceBy(19000)
+    expect(f.service.sourceCurrent(scope, f.source)).toBe(false)
+    expect(f.service.sourceCurrent(scope, f.source, false)).toBe(true)
+    await f.publish('originals.retire', { sources: [f.source] })
+    expect(f.service.sourceCurrent(scope, f.source, false)).toBe(false)
+  }
+})
+
 it('admits only exact main-issued input or separately authenticated family messages through direct DSH inputs', () => {
   const gate = createInputGate(), message = { id: 'message', content: [{ type: 'text', text: 'hello' }], source: { kind: 'user' } }
   expect(gate.accepts('root', [message], () => false)).toBe(false)

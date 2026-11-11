@@ -46,6 +46,23 @@ function setup(previous?: { root: string; resourceRoot: string }, generation = 1
 }
 
 describe('main-owned artifact provider tasks', () => {
+  it('rejects new imports and generation from expired sources while keeping a verified file readable', async () => {
+    const f = setup()
+    let expired = false
+    f.options.sourceAllowed = (_scope?: ExtensionScope, _source?: unknown, purpose?: string) => !expired || purpose === 'stored-read'
+    await f.register(); await f.select()
+    const first = await f.hub.start(f.input(), f.settings)
+    expect(first.artifact).not.toBeNull()
+    const token = f.hub.view('book:1').artifacts[0].viewToken!
+    const requests = f.request.mock.calls.length
+    const previouslyIssued = f.input()
+    expired = true
+    expect(() => f.input()).toThrow()
+    await expect(f.hub.start(previouslyIssued, f.settings)).rejects.toThrow()
+    expect((await f.publish('artifacts.offer', { ...f.offer, id: 'expired-source-offer' })).ok).toBe(false)
+    expect(f.request).toHaveBeenCalledTimes(requests)
+    expect(f.hub.readUser({ viewToken: token, offset: 0 }, 'book:1').ok).toBe(true)
+  })
   it('reuses verified bytes only within a sequential user read and rechecks a fresh preview', async () => {
     const f = setup(), bytes = Buffer.alloc(1048576 + 12, 65)
     const offered = { ...f.offer, bytes: bytes.length, sha256: sha(bytes) }

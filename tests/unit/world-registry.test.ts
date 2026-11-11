@@ -58,7 +58,9 @@ describe('built-in world registry', () => {
     const walks = Array.from({ length: baseline.walks.days }, (_, index) => {
       const day = new Date(Date.parse(baseline.walks.from) + index * 86400000).toISOString().slice(0, 10)
       const digest = hash(JSON.stringify([baseline.walks.userId, baseline.walks.characterId, day]))
-      return { day, id: 'outing:' + digest, place: destinations[parseInt(digest.slice(0, 2), 16) % destinations.length].id.replace('lca.place.', '') }
+      const place = destinations[parseInt(digest.slice(0, 2), 16) % destinations.length].id.replace('lca.place.', '')
+      expect(place).toBe(parseInt(digest.slice(0, 2), 16) % 2 ? 'coast' : 'swing')
+      return { day, id: 'outing:' + digest, place }
     })
     expect(hash(JSON.stringify(walks))).toBe(baseline.walks.sha256)
   })

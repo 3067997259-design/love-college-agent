@@ -59,12 +59,12 @@ export function exportExtensionHistory(root: string, owner: HistoryOwner, ports:
   artifacts: ExtensionHistory['artifacts']): Map<string, Buffer> {
   const collections = new Map<string, ExtensionHistory['collections'][number]>()
   for (const entry of ports?.records ?? []) {
-    const id = entry.bindingId === 'archive' ? entry.snapshot.id : digest(JSON.stringify([entry.bindingId, entry.snapshot.id]))
+    const id = entry.bindingId === 'archive' ? entry.snapshot.id : digest(JSON.stringify(['records', entry.bindingId, entry.snapshot.id]))
     const { title, asOfMs, complete, summary, items } = entry.snapshot
     collections.set(id, { id, title, asOfMs, complete, summary, items })
   }
   for (const entry of ports?.schedules ?? []) {
-    const id = digest(JSON.stringify([entry.bindingId, 'schedule']))
+    const id = digest(JSON.stringify(['schedules', entry.bindingId]))
     collections.set(id, { id, title: '日程历史', asOfMs: entry.snapshot.asOfMs, complete: entry.snapshot.complete,
       summary: '存档时的日程记录。恢复后只供阅读；重新连接并核对后才能关联新的专注。',
       items: entry.snapshot.items.map(item => ({ id: item.id, version: item.version, source: item.source, title: item.title, category: '日程',

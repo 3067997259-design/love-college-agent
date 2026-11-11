@@ -112,6 +112,15 @@ describe('plugin consent and narrow result boundary', () => {
     expect(f.registry.enable('synthetic', view.fingerprint)).toBeUndefined()
     expect(sink).toHaveLength(0)
   })
+  it('does not report candidate delivery success when the legacy host sink is retired', async () => {
+    const seed = { externalId: 'item:1', title: '提交作业', kind: 'deadline', deadlineIso: null, sourceLabel: '旧入口', excerpt: 'PRIVATE_CANDIDATE' }
+    const f = fixture(`module.exports={tools:{synthetic:async()=>({ok:true,raw:{},visible:{},candidates:[${JSON.stringify(seed)}]})}}`)
+    const view = f.registry.views().find(item => item.id === 'synthetic')!
+    expect(f.registry.enable('synthetic', view.fingerprint)).toBeUndefined()
+    const tool = f.registry.tools().find(item => item.definition.name === 'synthetic')!
+    const result = await tool.run({}, { clock: createManualClock(), signal: new AbortController().signal, turnId: 't', store: {} as never })
+    expect(result).toEqual({ ok: false, raw: { error: 'unavailable' }, visible: { error: 'unavailable' } })
+  })
   it('rejects incompatible APIs and traversal manifests without execution', () => {
     expect(fixture(undefined, { apiVersion: 2 }).registry.views().at(-1)?.status).toBe('incompatible')
     expect(fixture(undefined, { entry: '../outside.cjs' }).registry.views()).toHaveLength(1)
