@@ -83,6 +83,21 @@ describe('Argon/Gemini-tier prompt compiler, static auditor and critic-tier ledg
     // Verify all 4 body-turn ribbon mappings remain consistent with art-spec.md
     expect(ribbonCanonInstruction('three-quarter-left').expectedRibbonScreenSide).toBe('right')
     expect(ribbonCanonInstruction('three-quarter-right').expectedRibbonScreenSide).toBe('left')
+
+    // Catch perspective lunge-split, cross-step, and double-heel tiptoe balance defects
+    const doubleTiptoeLunge = auditPlacePrompt(
+      'One foot rests slightly ahead of the other with both brown leather loafers poised lightly on the balls of her feet and her heels lifted gently while she turns her head.',
+      { depictsCharacter: true, kind: 'detail-edit' },
+    )
+    expect(doubleTiptoeLunge.ok).toBe(false)
+    expect(doubleTiptoeLunge.issues.map(i => i.code)).toContain('UNSTABLE_FOOT_GROUNDING_RISK')
+
+    const halfStepSplit = auditPlacePrompt(
+      'Her front right loafer plants softly while her back left foot rests half a step behind with the heel lifted.',
+      { depictsCharacter: true, kind: 'detail-edit' },
+    )
+    expect(halfStepSplit.ok).toBe(false)
+    expect(halfStepSplit.issues.map(i => i.code)).toContain('UNSTABLE_FOOT_GROUNDING_RISK')
   })
 
   it('accepts only Argon or Gemini Pro+ director/critic models when director governance is declared', () => {

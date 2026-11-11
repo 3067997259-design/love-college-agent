@@ -139,6 +139,9 @@ const OUTFIT_CANON: Record<'outdoor-capelet' | 'indoor-cardigan', string> = {
 const FACE_CANON =
   'chin-length pastel peach-pink bob (#F1D0C6 highlight, #E8C2D1 soft lavender-pink inward tips), soft rounded cheek-to-jawline contour with a gentle chin matching her adopted close-up expression sheets, wide-set muted greyish-amber eyes (#9C8C83), calm closed-mouth expression, slender young-adult college-student proportions (never sharp V-chin anime narrowing, oversized childlike eyes, or chibi proportions).'
 
+const FOOT_GROUNDING_CANON =
+  'Her primary standing foot plants full-soled and completely flat on the floor (both heel and forefoot firmly grounded) directly beneath her hip and torso vertical plumb line, aligned with the room walking direction. Keep both feet compactly close together at nearly the same floor depth (within half a shoe-width, knees softly gathered rather than split front-to-back). If the non-weight-bearing accent foot has a gentle heel lift, keep it tucked right beside the flat-planted support foot at the same floor depth with its forefoot solidly on the floor and its heel raised at most 2 centimeters.'
+
 /** Compile a structured Argon/Gemini-directed spec into a clean, natural-language image prompt. */
 export function compilePlacePrompt(input: unknown): {
   prompt: string
@@ -160,9 +163,11 @@ export function compilePlacePrompt(input: unknown): {
       throw new Error('PROMPT_SPEC_DUAL_ANCHOR_REQUIRED')
     }
     const ribbon = ribbonCanonInstruction(spec.character.bodyTurn)
+    const isSeated = /\b(?:sitting|seated|sits)\b/i.test(spec.character.weightAndStance)
     const avoid = [
       'standing stiffly at attention',
       'copied turnaround A-pose with symmetric hanging arms or parallel locked feet',
+      'front-to-back mini-lunge split stance, crossed-ankle step perpendicular to the walkway, or lifting both heels off the floor',
       'sharp narrowed V-chin or generic anime face drift',
       'mirrored character or ribbon on her right side',
       'tabletops or book pages flattened toward the viewer against room perspective',
@@ -173,7 +178,7 @@ export function compilePlacePrompt(input: unknown): {
     const sections = [
       `References: ${refLines} Create one new original ${spec.canvas.width}x${spec.canvas.height} single-panel illustration. Do NOT copy the standing turnaround A-pose, grid layout, or neutral mannequin posture from the character sheet.`,
       `Scene & Camera: ${spec.sceneDescription}`,
-      `Character & Lived-In Posture: Taozi, the exact same young adult college student shown in the identity and close-up expression references. ${spec.character.compositionalPlacement} ${spec.character.weightAndStance} ${spec.character.handAndPropAction} ${spec.character.headAndGaze}`,
+      `Character & Lived-In Posture: Taozi, the exact same young adult college student shown in the identity and close-up expression references. ${spec.character.compositionalPlacement} ${spec.character.weightAndStance} ${isSeated ? '' : `${FOOT_GROUNDING_CANON} `}${spec.character.handAndPropAction} ${spec.character.headAndGaze}`,
       `Face, Hair & Ribbon Lock: ${FACE_CANON} ${ribbon.prose}`,
       `Outfit: ${OUTFIT_CANON[spec.character.outfit]}`,
       `Spatial Composition & Object Orientation: ${spec.spatialReserveProse.join(' ')} All shelves, tabletops, floorboards, and props share one coherent camera perspective; surfaces and any handled object orient naturally to the room and user rather than rotating flat toward the viewer.`,
@@ -210,6 +215,7 @@ export type PromptAuditIssue = {
   code:
     | 'RAW_FLOAT_COORDINATES_IN_PROMPT'
     | 'SYMMETRIC_TURNAROUND_POSE_RISK'
+    | 'UNSTABLE_FOOT_GROUNDING_RISK'
     | 'MISSING_TURNAROUND_POSE_ISOLATION'
     | 'MISSING_EXPRESSION_FACE_CONTOUR_LOCK'
     | 'MISSING_RIBBON_ANATOMICAL_CANON'
@@ -229,6 +235,7 @@ export function auditPlacePrompt(
 ): { ok: boolean; issues: PromptAuditIssue[] } {
   const issues: PromptAuditIssue[] = []
   const text = promptText.trim()
+  const positiveText = text.replace(/\n\s*Avoid:[\s\S]*$/i, '')
 
   if (/\b[xy]\s*=\s*0\.\d+\s*\.\.\s*0\.\d+/i.test(text)) {
     issues.push({
@@ -237,6 +244,26 @@ export function auditPlacePrompt(
       message:
         'Prompt embeds raw normalized float coordinates (e.g. x=0.47..0.69). Keep numeric anchor bounds in PlaceSceneLayout and describe placement in natural compositional thirds so gpt-image does not stiffen into a diagram.',
     })
+  }
+
+  if (options.depictsCharacter) {
+    const hasPerspectiveStrideSplit =
+      /\b(?:half[-\s]+a[-\s]+step|half[-\s]+step)\s+(?:forward|behind|back|ahead)\b/i.test(positiveText) ||
+      /\bone\s+foot\s+(?:rests\s+)?(?:slightly\s+)?ahead\s+of\s+the\s+other\b/i.test(positiveText)
+    const hasDoubleHeelLift = /\bboth\b[^.\n]{0,80}\bheels\s+(?:lifted|raised)\b/i.test(positiveText)
+    const hasHeelLiftOrTiptoe = /\b(?:tiptoe|heels?\s+(?:lifted|raised))\b/i.test(positiveText)
+    const hasFlatPlumbSupport = /\b(?:full-soled|flat\s+on\s+the\s+floor|flat-planted|plumb\s+line)\b/i.test(positiveText)
+    const isSeated = /\b(?:sitting|seated|sits)\b/i.test(positiveText)
+    const missingBoardGrounding = options.kind !== 'detail-edit' && !isSeated && !hasFlatPlumbSupport
+
+    if (hasPerspectiveStrideSplit || hasDoubleHeelLift || (hasHeelLiftOrTiptoe && !hasFlatPlumbSupport) || missingBoardGrounding) {
+      issues.push({
+        code: 'UNSTABLE_FOOT_GROUNDING_RISK',
+        severity: 'error',
+        message:
+          'Standing/tiptoe character prompt risks foreshortened mini-lunge, sideways cross-step, or off-balance double-tiptoe. Anchor one primary support foot full-soled and flat directly beneath her hip plumb line, keep both feet compactly close at the same floor depth, and limit any heel lift to a non-weight-bearing accent foot beside the planted foot.',
+      })
+    }
   }
 
   if (options.depictsCharacter && options.kind !== 'detail-edit') {
