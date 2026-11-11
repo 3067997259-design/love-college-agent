@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { mkdtempSync, readFileSync, renameSync } from 'node:fs'
+import { mkdtempSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
@@ -46,6 +46,24 @@ function setup(previous?: { root: string; resourceRoot: string }, generation = 1
 }
 
 describe('main-owned artifact provider tasks', () => {
+  it('reuses verified bytes only within a sequential user read and rechecks a fresh preview', async () => {
+    const f = setup(), bytes = Buffer.alloc(1048576 + 12, 65)
+    const offered = { ...f.offer, bytes: bytes.length, sha256: sha(bytes) }
+    f.request.mockImplementation(async input => {
+      if (input.method !== 'artifacts.read') throw new Error('fixture')
+      const { grant, offset, maximumBytes } = input.payload, chunk = bytes.subarray(offset, offset + maximumBytes)
+      return { kind: 'chunk', chunk: { grantId: grant.id, offerId: grant.offer.id, offset, bytes: chunk.length, totalBytes: bytes.length, sha256: sha(chunk), base64: chunk.toString('base64') } }
+    })
+    expect((await f.publish('artifacts.offer', offered)).ok).toBe(true)
+    const token = f.hub.view('book:1').artifacts[0].viewToken!
+    expect(f.hub.readUser({ viewToken: token, offset: 0 }, 'book:1').ok).toBe(true)
+    // This read is an immutable, already verified snapshot. A new preview must
+    // revalidate the file, while the current one cannot mix two file versions.
+    writeFileSync(join(f.root, 'managed-artifacts', 'blobs', offered.sha256 + '.blob'), Buffer.alloc(bytes.length, 66))
+    const tail = f.hub.readUser({ viewToken: token, offset: 1048576 }, 'book:1')
+    expect(tail.ok && Buffer.from(tail.base64, 'base64')).toEqual(bytes.subarray(1048576))
+    expect(f.hub.readUser({ viewToken: token, offset: 0 }, 'book:1').ok).toBe(false)
+  })
   it('creates the task after budget fsync when the application clock advances during admission', async () => {
     const f = setup(); await f.register(); await f.select()
     const reserve = f.budget.reserve

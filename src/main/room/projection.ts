@@ -5,6 +5,7 @@ import type { SessionStore } from '../store/session'
 import type { BinaryAssets } from '../storage/assets'
 import type { Clock } from '../clock'
 import { calendarDay } from '../life/service'
+import { normalizeLifeState } from '../life/schema'
 /**
  * `ownerKey` scopes deletion to the profile that actually wrote the files: if a room folder is ever reused
  * by another owner (a different active character landing on the same path, or a copied room), the foreign
@@ -61,7 +62,7 @@ export function createRoomProjection(root: string, store: SessionStore, assets: 
       }
     }
     for (const [day, records] of days) plan('运行记录', day + '.md', '# 运行记录（脱敏投影）\n\n' + records.join('\n'))
-    const life = rows.findLast((row) => row.type === 'life/state'); if (life?.type === 'life/state') plan('带回来的东西', 'catalog.json', JSON.stringify(life.view.items, null, 2))
+    const life = rows.findLast((row) => row.type === 'life/state'); if (life?.type === 'life/state') plan('带回来的东西', 'catalog.json', JSON.stringify(normalizeLifeState(life.view).items, null, 2))
     // Writes are atomic, so removing the leftovers only after every write succeeds cannot strand a half-built room.
     for (const [folder, files] of expected) for (const [name, bytes] of files) write(folder, name, bytes)
     const records = new Set<string>()

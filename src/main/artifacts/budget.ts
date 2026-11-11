@@ -17,9 +17,12 @@ const transitions: Record<ArtifactReservation['state'], ArtifactReservation['sta
 /** Root is outside all private-book restore targets; caller supplies the native cross-process mutex. */
 export function openArtifactBudget(options: { root: string; clock: Clock; atomic: Atomic }) {
   const ledger = options.atomic(() => openArtifactFacts(options.root, 'usage', fact)), { clock, atomic } = options
+  let projected: { rows: ReturnType<typeof ledger.records>; policy: ArtifactBudgetPolicy; reservations: Map<string, ArtifactReservation>; tasks: Map<string, string> } | undefined
   const state = () => {
+    const rows = ledger.records()
+    if (projected?.rows === rows) return projected
     let policy = empty; const reservations = new Map<string, ArtifactReservation>(), tasks = new Map<string, string>()
-    for (const row of ledger.records()) {
+    for (const row of rows) {
       if (row.kind === 'policy') { policy = row.policy; continue }
       const value = row.reservation, old = reservations.get(value.id)
       if (value.ledgerId !== ledger.id || row.atMs < value.atMs || old && (old.taskId !== value.taskId || old.dayKey !== value.dayKey || old.atMs !== value.atMs || JSON.stringify(old.maximum) !== JSON.stringify(value.maximum)
@@ -27,7 +30,7 @@ export function openArtifactBudget(options: { root: string; clock: Clock; atomic
         || !old && (value.state !== 'reserved' || tasks.has(value.taskId))) throw new ArtifactFailure('unavailable')
       reservations.set(value.id, value); tasks.set(value.taskId, value.id)
     }
-    return { policy, reservations, tasks }
+    projected = { rows, policy, reservations, tasks }; return projected
   }
   const change = (id: string, next: ArtifactReservation['state']) => atomic(() => {
     const value = state().reservations.get(id); if (!value) throw new ArtifactFailure('not-found')
@@ -37,7 +40,9 @@ export function openArtifactBudget(options: { root: string; clock: Clock; atomic
   })
   return {
     id: ledger.id,
-    policy: () => atomic(() => state().policy),
+    // An unchanged view takes no write lock. Changed/cross-process files still
+    // refresh under the mutex and undergo full chain verification.
+    policy: () => projected && ledger.unchanged() ? projected.policy : atomic(() => state().policy),
     /** Main-owned configuration only; no plugin, tool, restore, or renderer budget field is accepted. */
     configure: (raw: ArtifactBudgetPolicy) => atomic(() => { const policy = artifactBudgetPolicySchema.parse(raw); state(); ledger.append({ kind: 'policy', policy, atMs: clock.nowMs() }) }),
     get: (id: string) => atomic(() => state().reservations.get(id)),

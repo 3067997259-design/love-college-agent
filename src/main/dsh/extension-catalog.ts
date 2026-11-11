@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, realpathSync } from 'node:fs'
+import { existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs'
 import { isAbsolute, join, relative, resolve } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
@@ -28,9 +28,16 @@ const catalogSchema = z.strictObject({ version: z.literal(1), profileId: extensi
   && new Set(data.packages.map((item) => item.manifest.dsh.package)).size === data.packages.length)
 type Catalog = z.infer<typeof catalogSchema>
 const file = (dataDir: string) => join(dataDir, 'connections', 'extension-v2.json')
+const catalogCache = new Map<string, { stamp: string; catalog: Catalog }>()
 export function readExtensionCatalog(dataDir: string): Catalog {
   const path = file(dataDir)
-  return existsSync(path) ? catalogSchema.parse(JSON.parse(readFileSync(path, 'utf8'))) : { version: 1, profileId: randomUUID(), dataRootId: randomUUID(), owner: null, packages: [] }
+  const signature = () => { if (!existsSync(path)) return 'absent'; const stat = lstatSync(path, { bigint: true }); return [stat.ino, stat.dev, stat.size, stat.mtimeNs, stat.ctimeNs].join(':') }
+  const stamp = signature(), cached = catalogCache.get(path)
+  if (cached?.stamp === stamp) return structuredClone(cached.catalog)
+  const catalog: Catalog = stamp !== 'absent' ? catalogSchema.parse(JSON.parse(readFileSync(path, 'utf8'))) : { version: 1, profileId: randomUUID(), dataRootId: randomUUID(), owner: null, packages: [] }
+  if (signature() !== stamp) throw new Error('conflict')
+  if (catalogCache.size >= 128) catalogCache.delete(catalogCache.keys().next().value!)
+  catalogCache.set(path, { stamp, catalog }); return structuredClone(catalog)
 }
 const save = (dataDir: string, value: Catalog) => atomicJson(file(dataDir), catalogSchema.parse(value))
 export function extensionPrivateCredentials(dataDir: string): string[] {

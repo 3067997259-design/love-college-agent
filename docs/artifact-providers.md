@@ -55,6 +55,8 @@ IM02-I1 的 `ExtensionRuntimeControl.artifact-request` 与 `ExtensionRuntimeRepl
 
 额度位于 `runtime-resources/artifact-providers/`，正常模式按数据根共用，开发模式只用独立测试 profile；由原生 SQLite mutex 串行保护跨进程读取 / 预留 / fsync。日期由注入 Clock 按 UTC+8 生成。发送前释放只限确定未发送的 reserved；已发送取消仍 charged；unknown 仍占上限。预算与任务写入间的崩溃按较保守事实恢复，不返还已 charged 的预留。预算配置没有插件或 renderer 写入口。
 
+2026-11-11 复核：未变化的只读预算投影免写锁。事实缓存同时检查文件/身份文件的 inode、设备、大小、链接数及纳秒修改/变更时间；文件变化时在互斥区重新验证完整摘要链，不仅依据追加长度相信旧前缀。用户连续分块读取使用一次验证的不可变字节快照，最多保留两份、读完即释放；每块仍检查当前用户 token、来源与可见性，从零开始的新预览重新检查磁盘。相同制品的 token 续期不会重置已显示预览，撤权仍立即隐藏。
+
 同时最多两个传输 / 导入和两个尚在正常等待的任务；单条私有 RPC 最多等待 10 秒，整件读取最多 60 秒，任务期限由宿主给定且不超过合同 24 小时。超时不会补发。稳定缓存仍须重新取得当次输入许可、当前选择和来源权限并核对 blob。回退只保留宿主认可的内置 asset 或已校验 PNG ref，不改写失败状态；场景回退的具体显示在 IM03–IM04 接入。
 
 `pnpm test:artifact-providers` 在实际固定 Cordis 进程中使用本地文件和 PNG 合成供应者，并用两个原生进程争用单次额度；`pnpm test:artifact-providers-book` 在实际书页验证选择、私有预览、隐藏和停用。任务生成、用户预览和新美术采用是不同的验收。

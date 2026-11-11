@@ -34,6 +34,14 @@ const giftRow = (id: string, status: 'given' | 'proposed'): JournalRecord => ({ 
 const turnRow = (clock: ReturnType<typeof createManualClock>, day: string): JournalRecord => ({ type: 'turn/end', atMs: clock.parse(day + 'T09:00:00+08:00'), turnId: 't1', reason: 'completed' } as unknown as JournalRecord)
 
 describe('room projection reconciles the files it owns (issue #9)', () => {
+  it('normalizes legacy souvenir IDs before the life service starts', () => {
+    const row: JournalRecord = { version: 1, seq: 1, atMs: 1000, type: 'life/state', view: { dayKey: '2026-10-17', userSchedule: 'auto', locationId: 'room', settledUntilMs: 1000, agenda: [], outings: [],
+      items: [{ id: 'item', outingId: 'trip', dayKey: '2026-10-17', place: 'coast', kind: 'shell', acquiredAtMs: 1000, display: 'desk' }] } }
+    const f = harness([row]); f.projection.rebuild()
+    const item = JSON.parse(f.read(join('带回来的东西', 'catalog.json')))[0]
+    expect(item.place).toBe('lca.place.coast'); expect(item.kind).toBe('lca.place.coast.shell'); expect(item.authority).toBe('local-rule')
+    expect(row.view.items[0].kind).toBe('shell')
+  })
   it('removes projections that are no longer in the log after an older save is restored', () => {
     const before = harness([diaryRow('2026-10-17'), giftRow('gift-future', 'given')])
     before.history.push(turnRow(before.clock, '2026-10-17'))

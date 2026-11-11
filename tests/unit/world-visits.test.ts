@@ -13,6 +13,7 @@ import { worldLifeStateSchema } from '../../src/shared/world-schema'
 import { lifeReference } from '../../src/main/life/reference'
 import { lifeTools } from '../../src/main/life/tools'
 import { souvenirName, visitFacts } from '../../src/renderer/src/book/life/world'
+import { LIFE_PROJECTION_BYTES } from '../../src/main/life/schema'
 
 const cleanups: (() => void)[] = []
 afterEach(() => cleanups.splice(0).forEach((fn) => fn()))
@@ -97,6 +98,17 @@ describe('0B rule selection', () => {
     const bytes = Buffer.byteLength(JSON.stringify({ version: 1, seq: 500, atMs: f.clock.nowMs(), type: 'life/state', view: parsed }) + '\n')
     expect(bytes).toBeLessThan(2 * 1024 * 1024)
     expect(parsed.outings.at(-1)?.visit?.selection.recent).toHaveLength(2)
+    const rich = structuredClone(parsed), long = '界'.repeat(1000)
+    for (const outing of rich.outings) {
+      for (const event of outing.visit?.events ?? []) event.text = long
+      for (const detail of outing.visit?.details ?? []) detail.text = long
+      if (outing.visit?.plannedEvent) outing.visit.plannedEvent.text = long
+    }
+    for (const item of rich.items) if (item.instance) { item.instance.appearance = long; item.instance.origin = long }
+    expect(Buffer.byteLength(JSON.stringify(rich))).toBeGreaterThan(2 * 1024 * 1024)
+    const bounded = fixture({ initial: rich })
+    expect(Buffer.byteLength(JSON.stringify(bounded.life.view()))).toBeLessThanOrEqual(LIFE_PROJECTION_BYTES)
+    expect(bounded.rows[1].type === 'life/state' && bounded.rows[1].view.outings.length).toBe(500)
   })
 })
 
@@ -111,6 +123,7 @@ describe('0B visit lifecycle', () => {
     facts = lifeReference(f.life.view(), f.clock, f.life.world).worldFacts
     expect(facts.currentOutings[0].details).toHaveLength(1)
     expect(facts.currentOutings[0].events).toEqual([])
+    expect(facts.currentOutings[0]).not.toHaveProperty('possibleSouvenir')
     expect(JSON.stringify(facts)).not.toContain(plannedText)
     f.clock.advanceBy(3600000); f.life.reconcile()
     const item = f.life.view().items[0], outing = f.life.view().outings[0]
@@ -131,6 +144,36 @@ describe('0B visit lifecycle', () => {
     expect(JSON.parse(visible.decision)).toMatchObject({ outcome: 'rescheduled', reason: 'working', planStatus: null, requiresFreshInvitation: true, isExperience: false })
     expect(visible.outing).toBeNull()
     expect(f.life.view().outings).toEqual([])
+  })
+  it('does not attach a prior outing to a new postponed invitation', async () => {
+    const f = fixture(); f.travel(); f.clock.advanceBy(23 * 3600000); f.busy(true); f.life.reconcile()
+    const result = await lifeTools(f.life)[0].run({ action: 'propose', place: 'cafe' }, { clock: f.clock, store: f.store, turnId: 'new-invitation', signal: new AbortController().signal })
+    expect(result.visible).toMatchObject({ ok: true, outing: null })
+  })
+  it('keeps drawn souvenirs on the sill when later text-only souvenirs arrive', () => {
+    const f = fixture({ world: registryWithEvents(true) }); f.travel('lca.place.coast')
+    const first = f.life.view().items[0].id
+    for (let i = 0; i < 3; i++) { f.clock.advanceBy(23 * 3600000); f.life.reconcile(); f.travel('lca.place.bookstore') }
+    expect(f.life.view().items.filter(item => item.display === 'desk').map(item => item.id)).toEqual([first])
+    expect(f.life.view().items.slice(1).every(item => item.display === 'drawer')).toBe(true)
+  })
+  it('allows a fresh plan after an unstarted cancelled plan with a new visit identity', () => {
+    const f = fixture(); f.send('life.propose', { place: 'coast' })
+    const old = f.life.view(), id = old.outings[0].id
+    old.outings[0].status = 'cancelled'; old.outings[0].settledAtMs = f.clock.nowMs()
+    const next = fixture({ initial: old }); next.send('life.propose', { place: 'cafe' })
+    expect(next.life.view().decisions?.at(-1)?.outcome).toBe('accepted')
+    expect(next.life.view().outings.at(-1)?.id).not.toBe(id)
+  })
+  it('persists eight idle hours as small watermarks and does not invent an offline trip after a crash', () => {
+    const f = fixture(); f.busy(true)
+    const count = f.rows.filter(row => row.type === 'life/state').length, from = f.rows.length
+    for (let i = 0; i < 480; i++) { f.clock.advanceBy(60000); f.life.reconcile() }
+    expect(f.rows.filter(row => row.type === 'life/state')).toHaveLength(count)
+    expect(f.rows.filter(row => row.type === 'life/checkpoint')).toHaveLength(480)
+    expect(Buffer.byteLength(JSON.stringify(f.rows.slice(from)))).toBeLessThan(100000)
+    f.busy(false)
+    expect(createLife(f.config).view().outings).toEqual([])
   })
   it('never acts on a cancelled tool signal or exposes caller identity as an argument', async () => {
     const f = fixture(), tool = lifeTools(f.life)[0]
@@ -200,7 +243,7 @@ describe('0B visit lifecycle', () => {
     const state = f.life.view()
     f.clock.advanceBy(90 * 86400000)
     const restored = createLife({ ...f.config, restored: true, world: createWorldRegistry([]) })
-    expect(restored.view().items).toEqual(state.items)
+    expect(restored.view().items).toEqual(state.items.map(item => ({ ...item, display: 'drawer' })))
     expect(restored.view().outings).toEqual(state.outings)
     expect(restored.view().locationId).toBe('room')
     const emission = JSON.parse(f.emit.mock.calls[0][1])

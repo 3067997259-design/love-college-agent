@@ -14,10 +14,10 @@ import { souvenirName, souvenirView } from './world'
 const SPOTS = [{ x: 37.6, y: 54.7, tilt: -4 }, { x: 43, y: 54.7, tilt: 3 }, { x: 48.2, y: 54.7, tilt: -2 }] as const
 
 export function SillItems({ snapshot, onOpenDiary }: { snapshot: AppSnapshot; onOpenDiary: (dayKey: string) => void }) {
-  const items = (snapshot.life?.items ?? []).filter((item) => item.display === 'desk').slice(-SPOTS.length).flatMap(item => {
+  const items = (snapshot.life?.items ?? []).filter((item) => item.display === 'desk').flatMap(item => {
     const souvenir = souvenirView(snapshot.world, item)
     return souvenir ? [{ item, souvenir }] : []
-  })
+  }).slice(-SPOTS.length)
   const entering = useNewIds(snapshot.epoch, items.map(({ item }) => item.id))
   const [openId, setOpenId] = useState<string | null>(null)
   const open = items.find(({ item }) => item.id === openId)

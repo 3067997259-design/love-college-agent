@@ -1,5 +1,7 @@
 # 0B：访问、决定与纪念品事实合同
 
+2026-11-11 阶段审计修订：没有实际出发的取消计划不占当天出行次数，新计划使用独立访问 ID；拒绝/改期回执不附无关旧出行；0B 纪念品在观察阈值前不预告；只有已登记线稿的物品参与窗台三槽。无业务变化时仅追加轻量 `life/checkpoint`，重启用它恢复在线水位；当前生活投影另限 1 MiB，超限按时间移出旧非活动条目，原始 append-only 历史保持完整。详见 [REVIEW-R3](world-goals/REVIEW-R3-receipt.md)。
+
 状态：WB06 接口、WB07 规则/文字池、WB08 表达和源码合成组合验收已完成；证据见 [0B 阶段回执](world-bubble-0b-receipt-20261110.md)。实现基线为 0A `ce9941e265577b82068af2385d18673be7bdf9a2`。沿用[批次路径](world-bubble-goal-execution-path-20261109.md)的串行队列。D1 已由用户确定：允许按作息和当前活动婉拒或改期，并说明原因。
 
 0A 的工程自审及证据见[阶段回执](world-bubble-0a-receipt-20261110.md)。本阶段在 `codex/world-0b`、独立 `D:\lca-workspace\worktrees\lca-world-0b` 中直接堆叠这个已验证提交，不移动 `codex/world-places`，不声称已由协调者合并或完成独立审阅。按用户授权的顺序 1–12 继续工程批次；人工素材采用与费用门槛仍保留。

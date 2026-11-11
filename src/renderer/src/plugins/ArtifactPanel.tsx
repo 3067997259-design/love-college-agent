@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { AppBridge, AppSnapshot } from '../../../shared'
 import type { ArtifactProviderCommand, ArtifactProvidersView, ArtifactTaskState } from '../../../shared/artifact-providers'
 import { sendCommand } from '../book/command'
@@ -10,14 +10,18 @@ type Artifact = ArtifactProvidersView['artifacts'][number]
 function ArtifactPreview({ entry, bridge }: { entry: Artifact; bridge: AppBridge }) {
   const [opened, setOpened] = useState(false), [text, setText] = useState<string | null>(null), [url, setUrl] = useState<string | null>(null), [error, setError] = useState(false)
   const token = entry.available && !entry.hidden ? entry.viewToken : null
+  const access = !!token, latestToken = useRef(token)
+  useEffect(() => { latestToken.current = token }, [token])
   useEffect(() => {
     let cancelled = false, objectUrl: string | null = null
     setText(null); setUrl(null); setError(false)
-    if (opened && token && bridge.readArtifact) void (async () => {
+    if (opened && access && bridge.readArtifact) void (async () => {
       try {
         const bytes = new Uint8Array(entry.descriptor.bytes)
         for (let offset = 0; offset < bytes.length;) {
-          const reply = await bridge.readArtifact!(token, offset)
+          const currentToken = latestToken.current
+          if (!currentToken) throw new Error('unavailable')
+          const reply = await bridge.readArtifact!(currentToken, offset)
           if (cancelled) return
           if (!reply.ok || reply.ref.id !== entry.descriptor.ref.id || reply.ref.sha256 !== entry.descriptor.ref.sha256 || reply.offset !== offset || reply.totalBytes !== bytes.length || reply.mime !== entry.descriptor.mime) throw new Error('unavailable')
           const chunk = Uint8Array.from(atob(reply.base64), char => char.charCodeAt(0))
@@ -32,7 +36,7 @@ function ArtifactPreview({ entry, bridge }: { entry: Artifact; bridge: AppBridge
       } catch { if (!cancelled) setError(true) }
     })()
     return () => { cancelled = true; if (objectUrl) URL.revokeObjectURL(objectUrl) }
-  }, [opened, token, entry.descriptor.bytes, entry.descriptor.ref.id, entry.descriptor.ref.sha256, entry.descriptor.mime, bridge])
+  }, [opened, access, entry.descriptor.bytes, entry.descriptor.ref.id, entry.descriptor.ref.sha256, entry.descriptor.mime, bridge])
   return <div className="artifact-preview">
     <button type="button" className="btn btn-small btn-ghost" disabled={!token || !bridge.readArtifact} aria-expanded={opened && !!token} onClick={() => setOpened(value => !value)}>{opened ? '收起预览' : '查看文件'}</button>
     {opened && token && <>{error ? <p role="status">文件暂时无法读取，请重新打开检查。</p> : text !== null ? <><pre>{text}</pre>{text.length === 24000 && <p className="plugin-meta">预览显示前 24000 字；完整文件仍保存在本机。</p>}</> : url ? <img src={url} alt={entry.descriptor.title} /> : <p role="status">正在校验文件……</p>}</>}

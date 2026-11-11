@@ -10,6 +10,18 @@ import { openArtifactFacts } from '../../src/main/artifacts/facts'
 const atomic = <T>(body: () => T) => body()
 const setup = () => { const root = mkdtempSync(join(tmpdir(), 'lca-artifact-budget-')), clock = createManualClock(1794240000000); return { root, clock, atomic } }
 describe('artifact budget outside book restore', () => {
+  it('serves unchanged policy without locking but refreshes changed files under the mutex', () => {
+    const options = setup(); let locks = 0
+    const budget = openArtifactBudget({ ...options, atomic: body => { locks++; return body() } })
+    budget.configure({ dailyCalls: 3, dailyMaximum: null }); budget.policy(); locks = 0
+    for (let i = 0; i < 100; i++) expect(budget.policy().dailyCalls).toBe(3)
+    expect(locks).toBe(0)
+    const other = openArtifactBudget(options); other.configure({ dailyCalls: 4, dailyMaximum: null })
+    expect(budget.policy().dailyCalls).toBe(4); expect(locks).toBe(1)
+    const path = join(options.root, 'usage.jsonl'), text = readFileSync(path, 'utf8')
+    writeFileSync(path, text.replace('"dailyCalls":4', '"dailyCalls":9'))
+    expect(() => budget.policy()).toThrow()
+  })
   it('starts disabled, retains sent/unknown reservations after restart and never refunds cancellation after send', () => {
     const options = setup(), budget = openArtifactBudget(options)
     expect(() => budget.reserve('disabled')).toThrow()

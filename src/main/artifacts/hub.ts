@@ -43,8 +43,10 @@ export function createArtifactHub(options: {
   const tokens = new Map<string, { client: string; id: string; scope: ExtensionScope; expires: number; hidden: boolean }>()
   const permits = new WeakMap<ArtifactInputPermit, Permit>(), running = new Set<string>(), timers = new Map<string, () => void>()
   const validity = new Map<string, () => boolean>()
+  const readSnapshots = new Map<string, { bytes: Buffer; nextOffset: number }>()
   let closed = !ledger || !store, revision = 0, imports = 0
-  const scoped = (scope: ExtensionScope) => same(scope, options.scope())
+  let viewScope: { value: ExtensionScope | null } | undefined
+  const scoped = (scope: ExtensionScope) => same(scope, viewScope ? viewScope.value : options.scope())
   const belongs = (entry: Stored) => entry.historical ? entry.descriptor.scope.owner.userId === options.historyOwner?.().userId
     && entry.descriptor.scope.owner.characterId === options.historyOwner?.().characterId : scoped(entry.descriptor.scope)
   const readable = (entry: Stored) => belongs(entry) && (!!entry.historical || sourcesAllowed(entry.descriptor.scope, entry.descriptor.sources))
@@ -71,7 +73,7 @@ export function createArtifactHub(options: {
     if (row.kind === 'visibility') { const entry = artifacts.get(row.id); if (!entry || !same(entry.descriptor.scope, row.scope)) throw new ArtifactFailure('scope-mismatch'); entry.hidden = row.hidden }
     if (row.kind === 'import-failure') importFailures.set(publicationKey(row.scope, row), row.error)
   }
-  const failClosed = () => { closed = true; tokens.clear(); for (const stop of timers.values()) stop(); timers.clear(); validity.clear() }
+  const failClosed = () => { closed = true; tokens.clear(); readSnapshots.clear(); for (const stop of timers.values()) stop(); timers.clear(); validity.clear() }
   const append = (row: ArtifactFact) => { try { if (closed || !ledger) throw new ArtifactFailure('unavailable'); ledger.append(row); apply(row) } catch (error) { failClosed(); throw error } }
   try { for (const row of ledger?.records() ?? []) apply(row) } catch { failClosed() }
   try { const owner = options.historyOwner?.(); if (owner) for (const row of readExtensionHistory(options.dataDir, owner).artifacts) {
@@ -116,6 +118,7 @@ export function createArtifactHub(options: {
     try {
       for (const entry of tasks.values()) if (!terminal(entry.state) && entry.state.status !== 'outcome_unknown') { const reason = taskReason(entry); if (reason) endWait(entry, reason) }
       for (const [id, token] of tokens) { const entry = artifacts.get(token.id); if (token.expires <= clock.nowMs() || !entry || !belongs(entry)) tokens.delete(id) }
+      for (const id of readSnapshots.keys()) { const token = tokens.get(id), entry = token && artifacts.get(token.id); if (!entry || !readable(entry)) readSnapshots.delete(id) }
     } catch { failClosed() }
   }
   // Restart never replays a start. Even a crash between budget charge and task fsync is unknown.
@@ -349,7 +352,9 @@ export function createArtifactHub(options: {
       } catch (error) { return errorCode(error) }
     },
     view(client?: string): ArtifactProvidersView {
-      invalidate(); const scope = options.scope(), policy = (() => { try { return budget.policy() } catch { return { dailyCalls: 0, dailyMaximum: null } } })()
+      const previousScope = viewScope; viewScope = { value: options.scope() }
+      try {
+      invalidate(); const scope = viewScope.value, policy = (() => { try { return budget.policy() } catch { return { dailyCalls: 0, dailyMaximum: null } } })()
       const rows = [...artifacts.values()].filter(belongs).slice(-64).reverse().map(entry => {
         const available = !closed && readable(entry)
         let viewToken: string | null = null
@@ -361,6 +366,7 @@ export function createArtifactHub(options: {
       })
       return artifactProvidersViewSchema.parse({ revision, policy, providers: [...providers.values()].filter(entry => scoped(entry.scope)).slice(-128).map(entry => ({ declaration: entry.declaration, binding: entry.binding, available: available(entry) })),
         selections: scope ? [...selections.entries()].filter(([id, value]) => id === selectedKey(scope, value.kind)).map(([, value]) => value) : [], tasks: [...tasks.values()].filter(entry => scoped(entry.request.scope)).slice(-64).reverse().map(entry => entry.state), artifacts: rows })
+      } finally { viewScope = previousScope }
     },
     readUser(raw: unknown, client: string): ArtifactUserRead {
       invalidate(); const parsed = artifactUserReadRequestSchema.safeParse(raw)
@@ -368,13 +374,25 @@ export function createArtifactHub(options: {
       const { viewToken, offset } = parsed.data, token = tokens.get(viewToken), entry = token && artifacts.get(token.id)
       if (closed || options.blocked() || !token || token.client !== client || token.expires <= clock.nowMs() || !entry || entry.hidden || token.hidden || !readable(entry)) return { ok: false, error: 'permission-denied' }
       if (offset >= entry.descriptor.bytes) return { ok: false, error: 'invalid' }
-      try { const bytes = entry.historical ? readHistoryArtifact(options.dataDir, entry.descriptor) : store!.read(entry.descriptor.ref.sha256); if (bytes.length !== entry.descriptor.bytes) return { ok: false, error: 'integrity-mismatch' }; return { ok: true, ref: entry.descriptor.ref, mime: entry.descriptor.mime, offset, totalBytes: bytes.length, base64: bytes.subarray(offset, offset + ARTIFACT_CHUNK_BYTES).toString('base64') } } catch (error) { return { ok: false, error: errorCode(error) } }
+      try {
+        const saved = readSnapshots.get(viewToken)
+        const bytes = offset !== 0 && saved?.nextOffset === offset ? saved.bytes
+          : entry.historical ? readHistoryArtifact(options.dataDir, entry.descriptor) : store!.read(entry.descriptor.ref.sha256)
+        if (bytes.length !== entry.descriptor.bytes) return { ok: false, error: 'integrity-mismatch' }
+        const nextOffset = Math.min(bytes.length, offset + ARTIFACT_CHUNK_BYTES)
+        readSnapshots.delete(viewToken)
+        if (nextOffset < bytes.length) {
+          if (readSnapshots.size >= 2) readSnapshots.delete(readSnapshots.keys().next().value!)
+          readSnapshots.set(viewToken, { bytes, nextOffset })
+        }
+        return { ok: true, ref: entry.descriptor.ref, mime: entry.descriptor.mime, offset, totalBytes: bytes.length, base64: bytes.subarray(offset, nextOffset).toString('base64') }
+      } catch (error) { readSnapshots.delete(viewToken); return { ok: false, error: errorCode(error) } }
     },
     stateChanged() { invalidate(); options.changed() },
     lifecycle(states: readonly ExtensionLifecycle[]) { for (const [id, auth] of active) if (!states.some(state => same(state.instance, auth.lease.instance) && state.admitsCalls)) active.delete(id); invalidate(); options.changed() },
     disconnected() { active.clear(); invalidate(); options.changed() },
-    retireConversation() { for (const id of validity.keys()) validity.set(id, () => false); tokens.clear(); invalidate() },
-    releaseClient(client: string) { for (const [id, value] of tokens) if (value.client === client) tokens.delete(id) },
+    retireConversation() { for (const id of validity.keys()) validity.set(id, () => false); tokens.clear(); readSnapshots.clear(); invalidate() },
+    releaseClient(client: string) { for (const [id, value] of tokens) if (value.client === client) { tokens.delete(id); readSnapshots.delete(id) } },
     records: () => ledger?.records() ?? [],
     archiveArtifacts: () => [...artifacts.values()].filter(belongs).map(({ descriptor, hidden }) => ({ descriptor, hidden })),
     busy: () => imports > 0 || running.size > 0,

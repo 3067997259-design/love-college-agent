@@ -45,7 +45,9 @@ export function ScheduleSheet({ snapshot, bridge }: { snapshot: AppSnapshot; bri
     : copy.schedule.herInRoom
   const herWas = finishedToday.map((outing) => fill(outing.status === 'cut_short' ? copy.schedule.outing.cut_short : copy.schedule.outing.returned, { place: locationLabel(outing.place, snapshot.world, outing.worldId) }))
   const decision = life?.decisions?.findLast((entry) => entry.invitation && entry.decidedAtMs >= start)
-  const showDecision = decision && (decision.outcome !== 'accepted' || proposed?.id === decision.plan.outingId)
+  const showDecision = decision && (decision.outcome === 'accepted' ? proposed?.id === decision.plan.outingId
+    : !away && !proposed && !finishedToday.some(outing => outing.startsAtMs >= decision.decidedAtMs)
+      && (decision.suggestedAtMs === null || decision.suggestedAtMs > snapshot.clock.nowMs))
   const observed = away ? [away] : finishedToday
 
   return (

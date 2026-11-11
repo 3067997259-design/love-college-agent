@@ -48,7 +48,9 @@ export function lifeTools(life: LifeService): HarnessTool[] {
         const view = life.view()
         const current = [...view.outings].reverse().find((outing) => outing.status === 'away' || outing.status === 'proposed')
         const decision = value.action === 'propose' ? view.decisions?.at(-1) : undefined
-        const recent = current ?? view.outings.at(-1)
+        const recent = value.action !== 'propose' ? current ?? view.outings.at(-1)
+          : decision?.outcome === 'accepted' ? view.outings.find(outing => outing.id === decision.plan.outingId)
+            : decision && ['already-away', 'pending-plan'].includes(decision.reason) ? current : undefined
         const visible: Visible = code ? { ok: false, reason: rejection[code] ?? rejection.unavailable }
           : { ok: true, locationId: view.locationId, decision: decision ? JSON.stringify(decisionReference(decision, view.outings, context.clock, life.world)) : null,
             outing: recent ? JSON.stringify(outingReference(recent, view.items, context.clock, life.world)) : null }

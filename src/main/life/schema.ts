@@ -6,6 +6,21 @@ import { worldLifeInputSchema, worldLifeStateSchema, worldOutingInputSchema, wor
 export const outingPlaceSchema = worldPlaceIdSchema
 export const outingSchema = worldOutingInputSchema
 export const lifeSchema = worldLifeInputSchema
+export const LIFE_PROJECTION_BYTES = 1024 * 1024
+
+/** Bound the current projection, never rewrite the append-only source history. */
+export function boundLifeProjection(state: WorldLifeState): void {
+  let bytes = Buffer.byteLength(JSON.stringify(state))
+  if (bytes <= LIFE_PROJECTION_BYTES) return
+  const active = new Set(state.outings.filter(row => row.status === 'away' || row.status === 'proposed').map(row => row.id))
+  const candidates = [
+    ...state.outings.filter(row => !active.has(row.id)).map(row => ({ at: row.startsAtMs, bytes: Buffer.byteLength(JSON.stringify(row)), remove: () => { state.outings = state.outings.filter(value => value !== row) } })),
+    ...(state.decisions ?? []).filter(row => row.outcome !== 'accepted' || !active.has(row.plan.outingId)).map(row => ({ at: row.decidedAtMs, bytes: Buffer.byteLength(JSON.stringify(row)), remove: () => { state.decisions = state.decisions!.filter(value => value !== row) } })),
+    ...state.items.filter(row => row.display !== 'desk').map(row => ({ at: row.acquiredAtMs, bytes: Buffer.byteLength(JSON.stringify(row)), remove: () => { state.items = state.items.filter(value => value !== row) } })),
+  ].sort((a, b) => a.at - b.at)
+  for (const row of candidates) { if (bytes <= LIFE_PROJECTION_BYTES) break; row.remove(); bytes -= row.bytes }
+  if (Buffer.byteLength(JSON.stringify(state)) > LIFE_PROJECTION_BYTES) throw new Error('LIFE_PROJECTION_TOO_LARGE')
+}
 
 export function legacyWorldProvenance(place: string): WorldProvenance {
   const canonical = canonicalPlaceId(place)

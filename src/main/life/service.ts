@@ -5,7 +5,7 @@ import type { Clock } from '../clock'
 import { deriveDaypart } from '../clock/daypart'
 import type { Scheduler } from '../scheduler'
 import type { SessionStore } from '../store/session'
-import { normalizeLifeState } from './schema'
+import { boundLifeProjection, normalizeLifeState } from './schema'
 import { worldLifeStateSchema } from '../../shared/world-schema'
 import { createBuiltinWorldRegistry } from '../world/builtin'
 import type { WorldRegistry } from '../world/registry'
@@ -22,8 +22,14 @@ export function createLife(options: { store: SessionStore; clock: Clock; schedul
   const world = options.world ?? createBuiltinWorldRegistry()
   const previous = rows().findLast((row) => row.type === 'life/state')
   let state = normalizeLifeState(previous?.type === 'life/state' ? structuredClone(previous.view) : { dayKey: calendarDay(clock), userSchedule: 'auto', locationId: 'room', settledUntilMs: clock.nowMs(), agenda: [], outings: [], items: [] })
+  const watermark = rows().findLast(row => row.type === 'life/state' || row.type === 'life/checkpoint')
+  if (watermark?.type === 'life/checkpoint') state.settledUntilMs = Math.max(state.settledUntilMs, watermark.atMs)
   const pendingFacts = new Map<string, string>()
   let departureCaller: WorldLifeActionContext | undefined
+  const arrangeSill = () => {
+    const visible = new Set(state.items.filter(item => !!world.getSouvenir(item.kind, item.worldId)).slice(-3).map(item => item.id))
+    for (const item of state.items) item.display = visible.has(item.id) ? 'desk' : 'drawer'
+  }
   const save = () => {
     // Every saved mutation is an observed watermark, including a delayed explicit departure.
     state.settledUntilMs = clock.nowMs()
@@ -35,6 +41,7 @@ export function createLife(options: { store: SessionStore; clock: Clock; schedul
       const retained = new Set(other.slice(Math.max(0, other.length - Math.max(0, 500 - protectedIds.size))).map((decision) => decision.id))
       state.decisions = state.decisions.filter((decision) => protectedIds.has(decision.id) || retained.has(decision.id))
     }
+    arrangeSill(); boundLifeProjection(state)
     state = worldLifeStateSchema.parse(state); store.append({ type: 'life/state', view: state }); options.changed()
     for (const [id, facts] of pendingFacts) options.emit(id, facts)
     pendingFacts.clear()
@@ -50,7 +57,10 @@ export function createLife(options: { store: SessionStore; clock: Clock; schedul
     const destinations = world.walkPlaces()
     const destination = place === undefined ? destinations[parseInt(digest.slice(0, 2), 16) % destinations.length] : world.getPlace(place)
     if (!destination) return undefined
-    return { id: 'outing:' + digest, place: destination.id, worldId: destination.worldId, authority: 'local-rule', source: { ...destination.source }, startsAtMs: at, returnsAtMs: at + durationMs, acquiredAtMs: at + Math.round(durationMs * 0.6), item: null, status: 'proposed', settledAtMs: null, offline }
+    const baseId = 'outing:' + digest
+    let id = baseId
+    for (let attempt = 2; state.outings.some(outing => outing.id === id); attempt++) id = baseId + ':' + attempt
+    return { id, place: destination.id, worldId: destination.worldId, authority: 'local-rule', source: { ...destination.source }, startsAtMs: at, returnsAtMs: at + durationMs, acquiredAtMs: at + Math.round(durationMs * 0.6), item: null, status: 'proposed', settledAtMs: null, offline }
   }
   const decisionFor = (outing: WorldOutingRecord) => state.decisions?.find((decision): decision is Extract<WorldVisitDecision, { outcome: 'accepted' }> => decision.outcome === 'accepted' && decision.plan.outingId === outing.id)
   const decide = (outing: WorldOutingRecord, at: number, invited: boolean, place?: string, reason: WorldDecisionReason = invited ? 'invitation' : 'free-time') => {
@@ -102,7 +112,7 @@ export function createLife(options: { store: SessionStore; clock: Clock; schedul
     if (at >= outing.acquiredAtMs && outing.item && (!outing.visit || (selected && event)) && !state.items.some((item) => item.outingId === outing.id)) {
       state.items.push({ id: 'item:' + outing.id, outingId: outing.id, dayKey: calendarDay(clock, outing.startsAtMs), place: outing.place, kind: outing.item, worldId: outing.worldId, authority: outing.authority, source: { ...outing.source }, acquiredAtMs: outing.acquiredAtMs, display: 'desk',
         ...(selected && event ? { instance: { schemaVersion: 1, ...selected, visitId: outing.id, eventId: event.id, origin: event.text } } : {}) })
-      state.items.forEach((item, index) => { item.display = index >= state.items.length - 3 ? 'desk' : 'drawer' })
+      arrangeSill()
     }
     pendingFacts.set(outing.id + ':return', JSON.stringify({ fictionalOuting: outingReference(outing, state.items, clock, world), broughtItem: state.items.find((item) => item.outingId === outing.id)?.kind ?? null, worldFactsNote, actualWorkWhileOffline: false }))
   }
@@ -138,7 +148,7 @@ export function createLife(options: { store: SessionStore; clock: Clock; schedul
       // a late shutdown skips a completed trip on the earlier-hour arrival day.
       for (let dayAt = clock.parse(calendarDay(clock, from) + 'T00:00:00+08:00'); dayAt <= now; dayAt += DAY) {
         const day = calendarDay(clock, dayAt); const start = clock.parse(day + 'T15:00:00+08:00'); const planned = makeOuting(day, start, true)
-        if (!planned || !walkDay(day) || start < from || planned.returnsAtMs > now || state.outings.some((outing) => outing.id === planned.id)) continue
+        if (!planned || !walkDay(day) || start < from || planned.returnsAtMs > now || state.outings.some((outing) => calendarDay(clock, outing.startsAtMs) === day && ['away', 'returned', 'cut_short'].includes(outing.status))) continue
         decide(planned, start, false); planned.status = 'away'; beginVisit(planned); state.outings.push(planned); settle(planned, planned.returnsAtMs, false); changed = true
       }
     }
@@ -164,7 +174,8 @@ export function createLife(options: { store: SessionStore; clock: Clock; schedul
       // Missing materials/model are skipped, never passed off as a completed work.
       item.state = 'skipped'; changed = true
     }
-    if (changed || now - state.settledUntilMs >= 60000 || startup) { state.settledUntilMs = now; save() }
+    if (changed || startup) save()
+    else if (now - state.settledUntilMs >= 60000) { store.append({ type: 'life/checkpoint' }); state.settledUntilMs = now }
   }
   reconcile(true)
   options.scheduler.schedule('life.settle', clock.nowMs() + 60000, () => reconcile(), { everyMs: 60000 })
@@ -184,7 +195,7 @@ export function createLife(options: { store: SessionStore; clock: Clock; schedul
           : state.outings.some((outing) => outing.status === 'away') ? 'already-away'
             : state.outings.some((outing) => outing.status === 'proposed') ? 'pending-plan'
               : working(caller) || projection.pomodoro.status === 'running' ? 'working'
-                : state.outings.some((outing) => outing.id === 'outing:' + digestFor(today)) ? 'already-visited'
+                : state.outings.some((outing) => calendarDay(clock, outing.startsAtMs) === today && ['away', 'returned', 'cut_short'].includes(outing.status)) ? 'already-visited'
                   : hour < 8 || hour >= 21 ? 'outside-hours' : 'invitation'
         const outing = makeOuting(today, now, false, place)
         if (!outing) return 'unavailable'
