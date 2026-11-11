@@ -29,7 +29,14 @@ export function canonicalSouvenirId(id: string): WorldSouvenirId {
 export interface WorldPackSource { kind: 'pack'; packId: string; packVersion: string }
 export interface WorldProvenance { worldId: WorldId; authority: WorldAuthority; source: WorldPackSource }
 export interface WorldText { zh: string }
-export interface WorldSouvenirDefinition { id: WorldSouvenirId; name: WorldText; sketch: GiftObjectId; reading?: 'bind-local-text' }
+export interface WorldSouvenirDefinition {
+  id: WorldSouvenirId
+  name: WorldText
+  /** Optional pack-supplied raster asset ID; falls back to `sketch` when absent or unloaded. */
+  art?: string
+  sketch: GiftObjectId
+  reading?: 'bind-local-text'
+}
 export interface WorldPlaceDefinition {
   id: WorldPlaceId
   name: WorldText
@@ -57,10 +64,23 @@ export type WorldAssetDefinition = Omit<WorldAwayArt, 'key'> & { id: string; sha
   | { builtin: string; file?: never }
   | { file: string; builtin?: never }
 )
-export interface WorldAssets { assets: WorldAssetDefinition[] }
+export interface WorldSouvenirAsset {
+  id: string
+  file: string
+  mime: 'image/png' | 'image/webp'
+  sha256: string
+  width: number
+  height: number
+}
+export interface WorldAssets { assets: WorldAssetDefinition[]; souvenirs?: WorldSouvenirAsset[] }
 
 /** Deliberately omits pack files, hashes and executable content. */
-export interface WorldSouvenirView { id: WorldSouvenirId; name: string; sketch: GiftObjectId }
+export interface WorldSouvenirView {
+  id: WorldSouvenirId
+  name: string
+  sketch: GiftObjectId
+  assetToken?: string | null
+}
 export interface WorldPlaceView {
   id: WorldPlaceId
   worldId: WorldId
@@ -70,6 +90,14 @@ export interface WorldPlaceView {
   hasArt: boolean
 }
 export interface WorldView { places: readonly WorldPlaceView[] }
+
+/** Persisted minimal display nameplate so uninstalled mods degrade to readable keepsake tombstones. */
+export interface WorldItemTombstone {
+  name: string
+  placeLabel: string
+  worldLabel: string
+  sketchFallback: GiftObjectId
+}
 
 /** Canonical persisted contracts. The legacy LifeView stays available until consumers migrate. */
 export interface WorldOutingRecord extends WorldProvenance {
@@ -97,6 +125,10 @@ export interface WorldItemRecord extends WorldProvenance {
   display: 'desk' | 'drawer'
   /** Absent on legacy items; existing kind/source/time remain the only known facts. */
   instance?: WorldSouvenirInstance
+  /** Preserved display label when the originating Place Pack or remote world mod is removed. */
+  tombstone?: WorldItemTombstone
+  /** External item identity for remote-world keepsake projections; never implies local tradable inventory. */
+  externalItemId?: string
 }
 export interface WorldLifeState {
   dayKey: string

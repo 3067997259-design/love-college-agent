@@ -1,11 +1,15 @@
 import { z } from 'zod'
 import { WORLD_AUTHORITIES } from './world'
 import { worldContentManifestSchema, worldIdSchema, worldPackIdSchema, worldRelativeFileSchema, worldVersionSchema } from './world-schema'
+import {
+  entryBelongsToPack, extensionCommandDeclarationSchema, extensionPackAssetSchema,
+  extensionSessionTopologySchema, extensionViewsDeclarationSchema,
+} from './extension-views'
 
 /** Protocol data only. Parsing is never an authorization or a lifecycle transition. */
 export const EXTENSION_BRIDGE_VERSION = 1 as const
-export const EXTENSION_PORTS = ['tools', 'events', 'originals', 'decisions', 'schedules', 'records', 'world', 'artifacts', 'providers'] as const
-export const EXTENSION_CAPABILITIES = ['service.describe', 'service.read', 'tools', 'events.publish', 'originals.provide', 'decisions.publish', 'decisions.resolve', 'schedules.publish', 'records.publish', 'world.read', 'world.publish', 'artifacts.publish', 'providers.register'] as const
+export const EXTENSION_PORTS = ['tools', 'events', 'originals', 'decisions', 'schedules', 'records', 'world', 'artifacts', 'providers', 'commands'] as const
+export const EXTENSION_CAPABILITIES = ['service.describe', 'service.read', 'tools', 'events.publish', 'originals.provide', 'decisions.publish', 'decisions.resolve', 'schedules.publish', 'records.publish', 'world.read', 'world.publish', 'artifacts.publish', 'providers.register', 'commands.handle'] as const
 export const EXTENSION_ERRORS = ['invalid', 'unsupported-version', 'unsupported-capability', 'scope-mismatch', 'stale-generation', 'stale-conversation', 'stale-version', 'lease-revoked', 'expired', 'inactive', 'busy', 'conflict', 'dependency-missing', 'dependency-cycle', 'integrity-mismatch', 'permission-denied', 'rhythm-deferred', 'quota-exhausted', 'source-retired', 'privacy-unavailable', 'not-presented', 'idempotency-conflict', 'not-found', 'cancelled', 'timeout', 'unavailable', 'outcome-unknown', 'internal'] as const
 export type ExtensionError = typeof EXTENSION_ERRORS[number]
 export type ExtensionCapability = typeof EXTENSION_CAPABILITIES[number]
@@ -31,9 +35,13 @@ export const extensionConfigFieldSchema = z.discriminatedUnion('type', [
 export const extensionCodeManifestSchema = z.strictObject({
   lca: z.literal(2), id: worldPackIdSchema, version: worldVersionSchema, name: extensionLabelSchema,
   uses: z.array(z.enum(EXTENSION_PORTS)).min(1).max(EXTENSION_PORTS.length).refine(distinct),
-  hostApi: z.strictObject({ major: z.literal(1), minimumMinor: z.literal(0) }),
+  hostApi: z.strictObject({ major: z.literal(1), minimumMinor: z.union([z.literal(0), z.literal(1)]) }),
   dsh: z.strictObject({ directory: worldRelativeFileSchema, engine: z.literal('0.2.2-rc.1'), package: z.string().regex(/^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/).max(214) }),
   content: worldContentManifestSchema.shape.content.optional(),
+  assets: z.array(extensionPackAssetSchema).max(128).optional(),
+  session: extensionSessionTopologySchema.optional(),
+  commands: z.array(extensionCommandDeclarationSchema).max(32).optional(),
+  views: extensionViewsDeclarationSchema.optional(),
   service: z.strictObject({
     protocol: z.enum(['mcp', 'http', 'stdio-v1']), connectionKey: worldPackIdSchema,
     permissions: z.array(z.enum(['read', 'write'])).min(1).max(2).refine(distinct),
@@ -55,6 +63,52 @@ export const extensionCodeManifestSchema = z.strictObject({
   if (!distinct(manifest.dependencies.map((entry) => entry.id)) || manifest.dependencies.some((entry) => entry.id === manifest.id)) ctx.addIssue({ code: 'custom', message: 'invalid-dependencies' })
   if (!distinct(manifest.configSchema.map((field) => field.key))) ctx.addIssue({ code: 'custom', message: 'duplicate-config-field' })
   if (manifest.service && !manifest.configSchema.some((field) => field.key === manifest.service!.connectionKey && field.type === 'string')) ctx.addIssue({ code: 'custom', message: 'missing-service-configuration' })
+
+  const usesModloader11 = manifest.assets !== undefined || manifest.session !== undefined || manifest.commands !== undefined || manifest.views !== undefined || all.includes('commands.handle')
+  if (usesModloader11 && manifest.hostApi.minimumMinor < 1) ctx.addIssue({ code: 'custom', message: 'modloader-features-require-host-1.1' })
+
+  if (manifest.assets) {
+    if (!distinct(manifest.assets.map((asset) => asset.id)) || !distinct(manifest.assets.map((asset) => asset.file))
+      || manifest.assets.some((asset) => !entryBelongsToPack(asset.id, manifest.id))) ctx.addIssue({ code: 'custom', message: 'invalid-pack-assets' })
+  }
+
+  const hasCommands = (manifest.commands?.length ?? 0) > 0
+  if (hasCommands !== all.includes('commands.handle')) ctx.addIssue({ code: 'custom', message: 'commands-capability-mismatch' })
+  if (manifest.commands && (!distinct(manifest.commands.map((cmd) => cmd.id)) || manifest.commands.some((cmd) => !entryBelongsToPack(cmd.id, manifest.id)))) {
+    ctx.addIssue({ code: 'custom', message: 'invalid-command-declarations' })
+  }
+
+  if (manifest.session?.mode === 'none' && all.includes('tools')) ctx.addIssue({ code: 'custom', message: 'sessionless-plugin-cannot-mount-tools' })
+  if (manifest.session?.mode === 'isolated-world' && !manifest.uses.some((port) => port === 'world' || port === 'tools' || port === 'events')) {
+    ctx.addIssue({ code: 'custom', message: 'isolated-world-requires-world-or-session-port' })
+  }
+
+  if (manifest.views) {
+    const commandIds = new Set((manifest.commands ?? []).map((cmd) => cmd.id))
+    if (manifest.views.sheets.some((sheet) => !entryBelongsToPack(sheet.id, manifest.id))) ctx.addIssue({ code: 'custom', message: 'invalid-sheet-namespace' })
+    if (manifest.views.deskPostmarkWorldId != null) {
+      if (!manifest.uses.includes('world')) ctx.addIssue({ code: 'custom', message: 'desk-postmark-requires-world-port' })
+      if (manifest.session?.mode === 'isolated-world' && manifest.views.deskPostmarkWorldId !== manifest.session.worldId) {
+        ctx.addIssue({ code: 'custom', message: 'desk-postmark-world-mismatch' })
+      }
+    }
+    for (const sheet of manifest.views.sheets) {
+      for (const section of sheet.sections) {
+        if ((section.kind === 'toolbar' || section.kind === 'world-presence') && section.commandIds.some((id) => !commandIds.has(id))) {
+          ctx.addIssue({ code: 'custom', message: 'unresolved-view-command' })
+        }
+        if (section.kind === 'records' && !manifest.uses.includes('records')) ctx.addIssue({ code: 'custom', message: 'records-section-requires-records-port' })
+        if (section.kind === 'schedules' && !manifest.uses.includes('schedules')) ctx.addIssue({ code: 'custom', message: 'schedules-section-requires-schedules-port' })
+        if (section.kind === 'decisions' && !manifest.uses.includes('decisions')) ctx.addIssue({ code: 'custom', message: 'decisions-section-requires-decisions-port' })
+        if (section.kind === 'world-presence') {
+          if (!manifest.uses.includes('world')) ctx.addIssue({ code: 'custom', message: 'world-presence-section-requires-world-port' })
+          if (manifest.session?.mode === 'isolated-world' && section.worldId !== manifest.session.worldId) {
+            ctx.addIssue({ code: 'custom', message: 'world-presence-section-world-mismatch' })
+          }
+        }
+      }
+    }
+  }
 })
 export const extensionManifestSchema = z.union([worldContentManifestSchema, extensionCodeManifestSchema])
 export type ExtensionManifest = z.infer<typeof extensionManifestSchema>

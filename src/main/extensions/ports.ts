@@ -205,7 +205,7 @@ export function createExtensionPorts(options: {
       if (!auth.lease.capabilities.includes('originals.provide') || input.payload.sources.some(source => source.bindingId !== binding.bindingId)) return reject('permission-denied')
       publication = { kind: 'retire', sources: input.payload.sources }
     } else {
-      const capability = input.method === 'records.publish' ? 'records.publish' : input.method === 'schedules.publish' ? 'schedules.publish' : 'decisions.publish'
+      const capability = input.method === 'records.publish' ? 'records.publish' : input.method === 'schedules.publish' ? 'schedules.publish' : input.method.startsWith('world.') ? 'world.publish' : 'decisions.publish'
       if (!auth.lease.capabilities.includes(capability)) return reject('permission-denied')
       const result = input.method === 'records.publish' ? records.prepare(binding, input.payload) : interactions.prepare(binding, input)
       if (!result) return reject('unsupported-capability')

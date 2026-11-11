@@ -1,13 +1,21 @@
 import { z } from 'zod'
-import { WORLD_AUTHORITIES } from './world'
-import { worldIdSchema } from './world-schema'
+import { GIFT_OBJECT_IDS } from './state'
+import { LEGACY_WORLD_IDS, WORLD_AUTHORITIES } from './world'
+import { worldIdSchema, worldPlaceIdSchema, worldSouvenirIdSchema } from './world-schema'
 import { extensionRecordsSnapshotSchema, type ExtensionRecordsView } from './extension-records'
 import { artifactOfferSchema } from './artifact-providers'
+import {
+  EXTENSION_COMMAND_EFFECTS, extensionCommandArgsSchema,
+  type ExtensionCommandView, type ExtensionDeskPostmarkView, type ExtensionSheetView,
+} from './extension-views'
 import {
   EXTENSION_ERRORS, extensionConversationSchema, extensionEntityVersionSchema, extensionEnvelopeShape, extensionHashSchema,
   extensionIdSchema, extensionInstanceSchema, extensionLabelSchema, extensionOperationReceiptSchema, extensionScopeSchema,
   extensionSourceSchema, extensionTimeSchema, extensionVersionSchema,
 } from './extension-contract'
+
+const canonicalEntryIdSchema = worldSouvenirIdSchema.refine((id) => !Object.hasOwn(LEGACY_WORLD_IDS.souvenirs, id))
+const canonicalPlaceSchema = worldPlaceIdSchema.refine((id) => !Object.hasOwn(LEGACY_WORLD_IDS.places, id))
 
 const distinct = <T>(values: T[]) => new Set(values).size === values.length
 const text = z.string().min(1).max(2000)
@@ -127,11 +135,63 @@ export const extensionFocusLinkSchema = z.strictObject({
 })
 export type ExtensionFocusLink = z.infer<typeof extensionFocusLinkSchema>
 
+/** Remote world presence: projected separately, never overwrites local LifeView.locationId. */
+export const extensionWorldPresenceSchema = z.strictObject({
+  worldId: worldIdSchema,
+  worldLabel: extensionLabelSchema,
+  state: z.enum(['idle', 'active', 'visiting', 'resting']),
+  placeLabel: extensionLabelSchema.nullable(),
+  summary: z.string().min(1).max(240).nullable(),
+  updatedAtMs: extensionTimeSchema,
+  expiresAtMs: extensionTimeSchema,
+}).refine((presence) => presence.expiresAtMs > presence.updatedAtMs, 'invalid-presence-expiry')
+export type ExtensionWorldPresence = z.infer<typeof extensionWorldPresenceSchema>
+
+/** Remote world observation/activity submission; main stamps authority: 'external-observation' from the lease. */
+export const extensionWorldEventSubmissionSchema = z.strictObject({
+  id: extensionIdSchema,
+  dedupeKey: extensionIdSchema,
+  worldId: worldIdSchema,
+  placeId: canonicalPlaceSchema.nullable(),
+  kind: z.enum(['observation', 'activity-settled', 'invitation']),
+  summary: text,
+  sources: sourceList,
+  occurredAtMs: extensionTimeSchema,
+  expiresAtMs: extensionTimeSchema,
+}).refine((event) => event.expiresAtMs > event.occurredAtMs, 'invalid-world-event-time')
+export type ExtensionWorldEventSubmission = z.infer<typeof extensionWorldEventSubmissionSchema>
+
+/** Commemorative keepsake projection on the local windowsill/drawer; never duplicates remote tradable inventory. */
+export const extensionWorldKeepsakeOfferSchema = z.strictObject({
+  id: extensionIdSchema,
+  worldId: worldIdSchema,
+  externalItemId: extensionIdSchema,
+  placeId: canonicalPlaceSchema,
+  placeLabel: extensionLabelSchema,
+  name: extensionLabelSchema,
+  appearance: z.string().min(1).max(1000),
+  origin: z.string().min(1).max(1000),
+  assetId: canonicalEntryIdSchema.nullable(),
+  sketchFallback: z.enum(GIFT_OBJECT_IDS),
+  sources: sourceList,
+  acquiredAtMs: extensionTimeSchema,
+})
+export type ExtensionWorldKeepsakeOffer = z.infer<typeof extensionWorldKeepsakeOfferSchema>
+
+export const extensionCommandInvocationSchema = z.strictObject({
+  commandId: canonicalEntryIdSchema,
+  effect: z.enum(EXTENSION_COMMAND_EFFECTS),
+  args: extensionCommandArgsSchema,
+  proof: extensionChoiceProofSchema.nullable(),
+}).refine((payload) => (payload.effect === 'write-confirm') === (payload.proof !== null), 'write-confirm-requires-choice-proof')
+export type ExtensionCommandInvocation = z.infer<typeof extensionCommandInvocationSchema>
+
 /** Main -> bound Cordis adapter. Resolving requires both the exact case and host choice proof. */
 export const extensionHostRequestSchema = z.discriminatedUnion('method', [
   z.strictObject({ ...extensionEnvelopeShape, method: z.literal('originals.read'), payload: z.strictObject({ grant: extensionOriginalGrantSchema, start: z.number().int().min(0).max(2_000_000) }) }),
   z.strictObject({ ...extensionEnvelopeShape, method: z.literal('decisions.resolve'), payload: z.strictObject({ decision: extensionDecisionSchema, proof: extensionChoiceProofSchema }) }),
   z.strictObject({ ...extensionEnvelopeShape, method: z.literal('operations.reconcile'), payload: z.strictObject({ operationId: extensionIdSchema, requestHash: extensionHashSchema }) }),
+  z.strictObject({ ...extensionEnvelopeShape, method: z.literal('commands.invoke'), payload: extensionCommandInvocationSchema }),
 ]).superRefine((request, ctx) => {
   if (request.method === 'decisions.resolve') {
     const { decision, proof } = request.payload, shown = proof.presentation
@@ -140,6 +200,14 @@ export const extensionHostRequestSchema = z.discriminatedUnion('method', [
       || !decision.options.some((option) => option.key === proof.optionKey) || proof.operationId !== request.operationId || proof.requestHash !== request.requestHash
       || shown.conversation.sessionId !== request.conversation.sessionId || shown.conversation.revision !== request.conversation.revision || shown.conversation.turnId !== request.conversation.turnId
       || proof.expiresAtMs > decision.expiresAtMs) ctx.addIssue({ code: 'custom', message: 'choice-does-not-match-request' })
+  }
+  if (request.method === 'commands.invoke' && request.payload.proof !== null) {
+    const { proof } = request.payload, shown = proof.presentation
+    if (request.conversation === null || shown.bindingId !== request.bindingId || shown.decisionId !== request.payload.commandId
+      || proof.operationId !== request.operationId || proof.requestHash !== request.requestHash
+      || shown.conversation.sessionId !== request.conversation.sessionId || shown.conversation.revision !== request.conversation.revision || shown.conversation.turnId !== request.conversation.turnId) {
+      ctx.addIssue({ code: 'custom', message: 'command-proof-does-not-match-request' })
+    }
   }
   if (request.method === 'originals.read') {
     const grant = request.payload.grant
@@ -162,6 +230,7 @@ export const extensionFollowupSchema = z.discriminatedUnion('method', [
   z.strictObject({ method: z.literal('decisions.publish'), payload: extensionDecisionSchema }),
   z.strictObject({ method: z.literal('decisions.withdraw'), payload: extensionEntityVersionSchema }),
   z.strictObject({ method: z.literal('artifacts.offer'), payload: artifactOfferSchema }),
+  z.strictObject({ method: z.literal('world.presence.publish'), payload: extensionWorldPresenceSchema }),
 ])
 export type ExtensionFollowup = z.infer<typeof extensionFollowupSchema>
 /** Main accepts raw chunks on this private reply path only, and checks the outstanding grant. */
@@ -184,6 +253,9 @@ export const extensionPortRequestSchema = z.discriminatedUnion('method', [
   z.strictObject({ ...extensionEnvelopeShape, method: z.literal('decisions.withdraw'), payload: extensionEntityVersionSchema }),
   z.strictObject({ ...extensionEnvelopeShape, method: z.literal('schedules.publish'), payload: extensionScheduleSnapshotSchema }),
   z.strictObject({ ...extensionEnvelopeShape, method: z.literal('records.publish'), payload: extensionRecordsSnapshotSchema }),
+  z.strictObject({ ...extensionEnvelopeShape, method: z.literal('world.presence.publish'), payload: extensionWorldPresenceSchema }),
+  z.strictObject({ ...extensionEnvelopeShape, method: z.literal('world.event.publish'), payload: extensionWorldEventSubmissionSchema }),
+  z.strictObject({ ...extensionEnvelopeShape, method: z.literal('world.keepsake.offer'), payload: extensionWorldKeepsakeOfferSchema }),
   z.strictObject({ ...extensionEnvelopeShape, method: z.literal('operations.get'), payload: z.strictObject({ operationId: extensionIdSchema }) }),
 ])
 export type ExtensionPortRequest = z.infer<typeof extensionPortRequestSchema>
@@ -202,14 +274,28 @@ export const extensionBookCommandSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('extension.decision.choose'), viewToken: extensionIdSchema, optionKey: extensionIdSchema }),
   z.strictObject({ type: z.literal('extension.decision.reconcile'), operationId: extensionIdSchema }),
   z.strictObject({ type: z.literal('extension.schedule.focus'), viewToken: extensionIdSchema }),
+  z.strictObject({ type: z.literal('extension.command.invoke'), viewToken: extensionIdSchema, args: extensionCommandArgsSchema.optional() }),
+  z.strictObject({ type: z.literal('extension.command.confirm'), confirmToken: extensionIdSchema, approve: z.boolean() }),
+  z.strictObject({ type: z.literal('extension.command.reconcile'), operationId: extensionIdSchema }),
 ])
 export type ExtensionBookCommand = z.infer<typeof extensionBookCommandSchema>
+
+export interface ExtensionWorldPresenceView {
+  bindingId: string
+  pluginId: string
+  presence: ExtensionWorldPresence
+  available: boolean
+}
 
 /** Safe projections. viewToken is host-issued, client-scoped and short-lived, not a capability lease. */
 export interface ExtensionPortsView {
   revision: number
   /** Optional while older hosts/saved projections have no record collections. */
   records?: ExtensionRecordsView[]
+  sheets?: ExtensionSheetView[]
+  commands?: ExtensionCommandView[]
+  worldPresence?: ExtensionWorldPresenceView[]
+  deskPostmark?: ExtensionDeskPostmarkView | null
   events: { bindingId: string; event: ExtensionEvent; bookStatus: ExtensionDeliveryReceipt['status']; modelStatus: ExtensionDeliveryReceipt['status']; viewToken: string | null; available: boolean }[]
   decisions: { bindingId: string; decision: ExtensionDecision; state: 'pending' | 'submitting' | 'settled' | 'stale' | 'unavailable'; viewToken: string | null; operation: z.infer<typeof extensionOperationReceiptSchema> | null }[]
   schedules: { bindingId: string; snapshot: ExtensionScheduleSnapshot; focusTokens: Record<string, string> }[]

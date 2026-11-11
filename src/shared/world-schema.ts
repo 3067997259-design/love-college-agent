@@ -44,9 +44,13 @@ export const worldPlaceContentSchema = z.strictObject({
 export const worldPlaceDefinitionSchema = z.strictObject({
   id: canonicalPlaceSchema, name, note, walk: z.boolean(),
   art: z.strictObject({ day: assetId, evening: assetId, night: assetId }).optional(),
-  souvenirs: z.array(z.strictObject({ id: canonicalSouvenirSchema, name, sketch: z.enum(GIFT_OBJECT_IDS), reading: z.literal('bind-local-text').optional() })).max(64).refine(unique),
+  souvenirs: z.array(z.strictObject({
+    id: canonicalSouvenirSchema, name, art: canonicalSouvenirSchema.optional(),
+    sketch: z.enum(GIFT_OBJECT_IDS), reading: z.literal('bind-local-text').optional(),
+  })).max(64).refine(unique),
   content: worldPlaceContentSchema.optional(),
-}).refine((place) => !place.content || [...place.content.details, ...place.content.events, ...place.content.souvenirs].every((entry) => souvenirBelongsToPlace(entry.id, place.id)), 'invalid-content-namespace')
+}).refine((place) => (!place.content || [...place.content.details, ...place.content.events, ...place.content.souvenirs].every((entry) => souvenirBelongsToPlace(entry.id, place.id)))
+  && place.souvenirs.every((souvenir) => souvenir.art === undefined || souvenirBelongsToPlace(souvenir.art, place.id)), 'invalid-content-namespace')
 export const worldAwayArtSchema = z.strictObject({
   key: assetId,
   focus: z.string().max(40).refine((value) => /^\d+(?:\.\d+)?% \d+(?:\.\d+)?%$/.test(value)
@@ -62,7 +66,19 @@ export const worldAssetSchema = z.union([
   z.strictObject({ ...assetShape, builtin: assetId }),
   z.strictObject({ ...assetShape, file: worldRelativeFileSchema }),
 ])
-export const worldAssetsSchema = z.strictObject({ assets: z.array(worldAssetSchema).max(256).refine(unique) })
+export const worldSouvenirAssetSchema = z.strictObject({
+  id: canonicalSouvenirSchema,
+  file: worldRelativeFileSchema,
+  mime: z.enum(['image/png', 'image/webp']),
+  sha256: z.string().regex(/^[a-f0-9]{64}$/),
+  width: z.number().int().min(1).max(2048),
+  height: z.number().int().min(1).max(2048),
+}).refine((asset) => (asset.mime === 'image/png' && asset.file.endsWith('.png'))
+  || (asset.mime === 'image/webp' && asset.file.endsWith('.webp')), 'asset-mime-extension-mismatch')
+export const worldAssetsSchema = z.strictObject({
+  assets: z.array(worldAssetSchema).max(256).refine(unique),
+  souvenirs: z.array(worldSouvenirAssetSchema).max(256).refine(unique).optional(),
+})
 export function placeBelongsToPack(placeId: string, packId: string): boolean {
   return placeId === packId || placeId.startsWith(packId + '.')
 }
@@ -112,6 +128,12 @@ export const worldVisitRecordSchema = z.strictObject({
   if (history.some((index, i) => index >= visit.selection.visitIndex || (i > 0 && index <= history[i - 1]))) ctx.addIssue({ code: 'custom', message: 'invalid-selection-history' })
 })
 export const worldSouvenirInstanceSchema = selectedSouvenir.extend({ schemaVersion: z.literal(1), visitId: occurrenceId, eventId: occurrenceId, origin: note.shape.zh })
+export const worldItemTombstoneSchema = z.strictObject({
+  name: short,
+  placeLabel: short,
+  worldLabel: short,
+  sketchFallback: z.enum(GIFT_OBJECT_IDS),
+})
 const outingFields = {
   id: z.string().max(100), startsAtMs: atMs, returnsAtMs: atMs, acquiredAtMs: atMs,
   status: z.enum(['proposed', 'away', 'returned', 'cut_short', 'cancelled']), settledAtMs: atMs.nullable(), offline: z.boolean(),
@@ -120,6 +142,8 @@ const outingFields = {
 const itemFields = {
   id: z.string().max(128), outingId: z.string().max(100), dayKey: z.iso.date(), acquiredAtMs: atMs, display: z.enum(['desk', 'drawer']),
   instance: worldSouvenirInstanceSchema.optional(),
+  tombstone: worldItemTombstoneSchema.optional(),
+  externalItemId: occurrenceId.optional(),
 }
 const validVisit = (outing: { status: string; startsAtMs: number; settledAtMs: number | null; visit?: z.infer<typeof worldVisitRecordSchema> }) => !outing.visit
   || (['away', 'returned', 'cut_short'].includes(outing.status) && outing.visit.departedAtMs === outing.startsAtMs
