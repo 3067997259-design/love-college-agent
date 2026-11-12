@@ -113,6 +113,12 @@
 .brought-note { font-size: var(--fs-sm); color: var(--graphite); }
 .brought-where { font-size: var(--fs-xs); color: var(--graphite); }
 .brought-detail { grid-column: 2 / -1; font-size: var(--fs-sm); color: var(--graphite); line-height: 1.7; }
+.brought-reading { grid-column: 2 / -1; display: grid; gap: 4px; font-size: var(--fs-sm); color: var(--ink-her); }
+.brought-reading-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; }
+.brought-reading-state, .brought-reading-progress { color: var(--graphite); font-size: var(--fs-xs); }
+.brought-reading-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.brought-reading-rights { padding: 2px 6px; font: var(--fs-xs) var(--font-body); color: var(--ink-her); background: var(--paper); border: 1px solid color-mix(in oklab, var(--pencil) 65%, transparent); border-radius: 6px; }
+.brought-reading-actions .link-button { margin: 0; font-size: var(--fs-xs); }
 .visit-decision small { display: block; color: var(--graphite); }
 .visit-observations { margin-top: 12px; padding-left: 12px; border-left: 1px solid var(--pencil); font-size: var(--fs-sm); color: var(--ink-her); }
 .visit-observations p { margin: 0 0 4px; }

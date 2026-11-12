@@ -25,6 +25,15 @@ export function LifeControls({ bridge, snapshot }: { bridge: AppBridge; snapshot
       <summary>带回来的东西和书桌作品</summary>
       <p className="settings-advanced-note">她带回来的每件东西，和书桌作品每一步的进度。平时不用管。</p>
       {life.items.length > 0 && <ul>{life.items.map((item) => <li key={item.id}>{souvenirName(snapshot.world, item)} · {dayKeyLabel(item.dayKey)}从{placeOf(item.place, item.worldId)}带回 · 放在{item.display === 'desk' ? '书桌上' : '抽屉里'}{item.instance && <small> · {item.instance.appearance} {item.instance.origin}</small>}</li>)}</ul>}
+      {life.readings && life.readings.length > 0 && <section aria-label="书本阅读绑定"><h3>书本阅读绑定</h3>
+        <ul>{life.readings.map((reading) => <li key={reading.itemId} data-reading-item={reading.itemId}>
+          {reading.title} · {book.shelf.reading.state[reading.state]}
+          <small> · {reading.progress.completedChars}/{reading.progress.permittedChars} 字{reading.progress.state === 'permitted-range-complete' ? (reading.progress.completeWorkCoverage ? '（整本读完）' : '（节选读完）') : ''}</small>
+          {reading.state === 'ready' && reading.progress.state !== 'permitted-range-complete' && <button disabled={snapshot.companion.lightsOut} onClick={() => void send({ type: 'world.reading.read', bindingId: reading.bindingId })}>读一段</button>}
+          {reading.progress.completedChars > 0 && <button onClick={() => void send({ type: 'world.reading.open', bindingId: reading.bindingId })}>看随笔</button>}
+          {reading.state !== 'revoked' && reading.state !== 'needs-material' && <button onClick={() => void send({ type: 'world.reading.revoke', bindingId: reading.bindingId })}>撤回</button>}
+        </li>)}</ul>
+      </section>}
       {work && <section aria-label="书桌作品"><h3>书桌作品</h3>
         <p>{work.source === 'fake' ? '合成材料和假模型' : work.source === 'none' ? '书桌作品的模型还没接上' : '用后台模型'} · {work.enabled ? '开着' : '停着'} · 今天用了 {work.attemptsToday}/{work.dailyAttemptLimit} 次</p>
         <p className="settings-note">你在工作、又没交给她别的事时，她才做书桌作品。你休息、熄灯或者交代了事，她就先停下。重启后从做完的那一步接着来。</p>

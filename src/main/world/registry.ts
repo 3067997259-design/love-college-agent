@@ -195,6 +195,7 @@ export function createWorldRegistry(inputs: readonly WorldPackInput[], options: 
         name: item.name.zh,
         sketch: item.sketch,
         ...(item.art ? { assetToken: tokenForAsset?.(place.source.packId, item.art) ?? null } : {}),
+        ...(item.reading ? { reading: item.reading } : {}),
       })),
       hasArt: Boolean(place.art),
     })) }),

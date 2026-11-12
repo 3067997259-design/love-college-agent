@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { AppBridge, AppSnapshot, GeneratedGiftView, QuillView } from '../../../../shared'
+import type { AppBridge, AppSnapshot, BookReadingView, GeneratedGiftView, QuillView, WorldReadingCommand } from '../../../../shared'
 import copy from '../../voice/book.zh.json'
 import { sendCommand, type CommandBody } from '../command'
 import { GiftModel } from '../life/GiftModel'
@@ -62,6 +62,7 @@ export function GiftShelf({ snapshot, bridge }: { snapshot: AppSnapshot; bridge:
             {[...items].reverse().map((item) => {
               const souvenir = souvenirView(snapshot.world, item)
               const sketch = souvenirSketch(snapshot.world, item)
+              const reading = snapshot.life?.readings?.find((entry) => entry.itemId === item.id)
               return (
               <li key={item.id} className="brought-item" data-souvenir-id={item.id}>
                 {sketch ? <SouvenirArt souvenirId={souvenir?.id} hasArt={Boolean(souvenir && Object.hasOwn(souvenir, 'assetToken'))} sketch={sketch} assetToken={souvenir?.assetToken} bridge={bridge} className="brought-sketch" /> : <span className="brought-placeholder" aria-hidden />}
@@ -69,6 +70,7 @@ export function GiftShelf({ snapshot, bridge }: { snapshot: AppSnapshot; bridge:
                 <span className="brought-note">{fill(copy.shelf.broughtOn, { date: dayKeyLabel(item.dayKey), place: souvenirPlaceLabel(snapshot.world, item) })}</span>
                 <span className="brought-where">{!sketch ? copy.shelf.kept : item.display === 'desk' ? copy.shelf.onSill : copy.shelf.inDrawer}</span>
                 {item.instance && <span className="brought-detail">{item.instance.appearance}<br />{item.instance.origin}</span>}
+                {reading && <BookReadingRow reading={reading} lightsOut={snapshot.companion.lightsOut} onCommand={(body) => { void command(body) }} />}
               </li>
               )
             })}
@@ -129,5 +131,97 @@ function Showcase({ entry, snapshot, failed, onCommand }: { entry: Entry; snapsh
         {failed && <span className="notice-mark" title="没办成，稍后再试">！</span>}
       </div>
     </article>
+  )
+}
+
+type RightsBasis = Extract<WorldReadingCommand, { type: 'world.reading.bind' }>['rightsBasis']
+
+/** 已带回的可绑定书本：状态、已读字数与节选／整本区分全部来自主进程快照 */
+function BookReadingRow({ reading, lightsOut, onCommand }: { reading: BookReadingView; lightsOut: boolean; onCommand: (body: CommandBody) => void }) {
+  const [rightsBasis, setRightsBasis] = useState<RightsBasis>('user-authored')
+  const { progress } = reading
+  const progressLabel = reading.state === 'needs-material' && progress.permittedChars === 0 ? ''
+    : progress.state === 'unread' ? fill(copy.shelf.reading.progress.unread, { total: progress.permittedChars })
+    : progress.state === 'partial' ? fill(copy.shelf.reading.progress.partial, { done: progress.completedChars, total: progress.permittedChars })
+    : fill(progress.completeWorkCoverage ? copy.shelf.reading.progress.complete : copy.shelf.reading.progress.excerptComplete, { done: progress.completedChars, total: progress.permittedChars })
+  const canBind = reading.state !== 'ready'
+  const canRead = reading.state === 'ready' && progress.state !== 'permitted-range-complete'
+  const canOpenNote = progress.completedChars > 0
+  const canRevoke = reading.state !== 'revoked' && reading.state !== 'needs-material'
+
+  return (
+    <div
+      className="brought-reading"
+      data-reading-state={reading.state}
+      data-reading-progress={progress.state}
+      data-reading-complete={String(progress.completeWorkCoverage)}
+    >
+      <div className="brought-reading-head">
+        <span>{reading.title}</span>
+        <span className="brought-reading-state">{copy.shelf.reading.state[reading.state]}</span>
+        {progressLabel && <span className="brought-reading-progress">{progressLabel}</span>}
+      </div>
+      <div className="brought-reading-actions">
+        {canBind && (
+          <>
+            <select
+              className="brought-reading-rights"
+              aria-label={copy.shelf.reading.rightsLabel}
+              value={rightsBasis}
+              disabled={lightsOut}
+              onChange={(event) => setRightsBasis(event.target.value as RightsBasis)}
+            >
+              <option value="user-authored">{copy.shelf.reading.rights['user-authored']}</option>
+              <option value="public-domain">{copy.shelf.reading.rights['public-domain']}</option>
+              <option value="licensed">{copy.shelf.reading.rights.licensed}</option>
+            </select>
+            <button
+              type="button"
+              className="link-button"
+              disabled={lightsOut}
+              onClick={() => onCommand({ type: 'world.reading.bind', itemId: reading.itemId, coverage: 'complete-work', rightsBasis })}
+            >
+              {copy.shelf.reading.bindComplete}
+            </button>
+            <button
+              type="button"
+              className="link-button"
+              disabled={lightsOut}
+              onClick={() => onCommand({ type: 'world.reading.bind', itemId: reading.itemId, coverage: 'excerpt', rightsBasis })}
+            >
+              {copy.shelf.reading.bindExcerpt}
+            </button>
+          </>
+        )}
+        {canRead && (
+          <button
+            type="button"
+            className="link-button"
+            disabled={lightsOut}
+            onClick={() => onCommand({ type: 'world.reading.read', bindingId: reading.bindingId })}
+          >
+            {copy.shelf.reading.readStep}
+          </button>
+        )}
+        {canOpenNote && (
+          <button
+            type="button"
+            className="link-button"
+            onClick={() => onCommand({ type: 'world.reading.open', bindingId: reading.bindingId })}
+          >
+            {copy.shelf.reading.openNote}
+          </button>
+        )}
+        {canRevoke && (
+          <button
+            type="button"
+            className="link-button"
+            onClick={() => onCommand({ type: 'world.reading.revoke', bindingId: reading.bindingId })}
+          >
+            {copy.shelf.reading.revoke}
+          </button>
+        )}
+      </div>
+    </div>
   )
 }

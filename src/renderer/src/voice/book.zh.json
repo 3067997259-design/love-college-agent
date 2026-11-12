@@ -65,7 +65,35 @@
     "inDrawer": "收在抽屉里",
     "broughtOn": "{date}，从{place}带回来",
     "card": "她送你的",
-    "toShelf": "放在礼物架上了"
+    "toShelf": "放在礼物架上了",
+    "reading": {
+      "state": {
+        "needs-material": "还没附上要读的字页",
+        "needs-authorization": "换了阅读线路，需重新附上字页",
+        "ready": "可以接着读",
+        "revoked": "已撤回本地字页",
+        "unavailable": "原字页暂不可读（文件变动、未接隐私模型或来自存档）"
+      },
+      "running": "她在安静读这一段……",
+      "privacyTag": "隐私隔离",
+      "rightsLabel": "字页来源依据",
+      "rights": {
+        "user-authored": "我自己写的",
+        "public-domain": "公版书",
+        "licensed": "已获授权文本"
+      },
+      "progress": {
+        "unread": "还没翻开（共 {total} 字）",
+        "partial": "读了 {done}／{total} 字",
+        "complete": "整本读完了（{done}／{total} 字）",
+        "excerptComplete": "节选读完了（{done}／{total} 字，非整本）"
+      },
+      "bindComplete": "附上全文",
+      "bindExcerpt": "附上节选",
+      "readStep": "请她读一段",
+      "openNote": "翻看随笔",
+      "revoke": "撤回字页"
+    }
   },
   "diary": {
     "title": "日记",

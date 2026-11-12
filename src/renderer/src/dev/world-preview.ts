@@ -20,7 +20,8 @@ export const DEMO_WORLD: { world: WorldView; artByPlace: Record<string, Record<D
             "id": "lca.place.bookstore.book",
             "name": "没有书名的薄旧书",
             "sketch": "leaf",
-            "assetToken": null
+            "assetToken": null,
+            "reading": "bind-local-text"
           }
         ],
         "hasArt": true

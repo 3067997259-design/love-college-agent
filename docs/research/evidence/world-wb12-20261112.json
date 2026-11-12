@@ -1,0 +1,106 @@
+{
+  "ok": true,
+  "goal": "WB12",
+  "date": "2026-11-12",
+  "realProvider": false,
+  "paidCalls": 0,
+  "installedPackage": false,
+  "assetAudit": {
+    "packVersion": "1.2.0",
+    "adoptedScenesVerified": 12,
+    "adoptedSouvenirsVerified": 2,
+    "scannedRuntimeFiles": 420,
+    "rejectedCandidatesPresent": 0
+  },
+  "visualChecks": [
+    {
+      "id": "window-day",
+      "expectedKey": "bookstore-window-day",
+      "lighting": "ambient",
+      "bookSceneLoaded": true,
+      "miniLoaded": true,
+      "scheduleObservationMatched": true,
+      "historyPhotoVerified": false
+    },
+    {
+      "id": "base-day",
+      "expectedKey": "bookstore-day",
+      "lighting": "ambient",
+      "bookSceneLoaded": true,
+      "miniLoaded": true,
+      "scheduleObservationMatched": true,
+      "historyPhotoVerified": false
+    },
+    {
+      "id": "bookmark-evening",
+      "expectedKey": "bookstore-bookmark-evening",
+      "lighting": "ambient",
+      "bookSceneLoaded": true,
+      "miniLoaded": true,
+      "scheduleObservationMatched": true,
+      "historyPhotoVerified": false
+    },
+    {
+      "id": "gap-night",
+      "expectedKey": "bookstore-gap-night",
+      "lighting": "baked-night",
+      "bookSceneLoaded": true,
+      "miniLoaded": true,
+      "scheduleObservationMatched": true,
+      "historyPhotoVerified": true
+    },
+    {
+      "id": "missing-pack-fallback",
+      "awayArtNull": true,
+      "rawJournalPreserved": true
+    }
+  ],
+  "readingChecks": [
+    "souvenir-rgba-icons-and-strict-v120-book-eligibility",
+    "book-surface-only-permission-guard",
+    "excerpt-reading-never-claims-complete-work-and-previews-note",
+    "multi-chunk-complete-work-reaches-verified-coverage",
+    "source-edit-invalidates-and-exact-restore-recovers",
+    "privacy-route-isolation-and-zero-fallback-to-main",
+    "recontinue-retires-live-turn-while-retaining-durable-progress",
+    "private-save-restores-progress-and-notes-without-live-grants-or-prose"
+  ],
+  "screenshots": [
+    {
+      "path": "test-results/world-goals/WB12/electron/bookstore-window-day.png",
+      "sha256": "2ef30981dcd5537b2a4d5da99fd95598bb2225f8916b9a8da08a6c5f3867c761",
+      "visuallyReviewed": true
+    },
+    {
+      "path": "test-results/world-goals/WB12/electron/bookstore-mini-day.png",
+      "sha256": "464f31656351a8d663398f627923faf6e45ae2b2f15b24d3524a609b557bfb7b",
+      "visuallyReviewed": true
+    },
+    {
+      "path": "test-results/world-goals/WB12/electron/bookstore-base-day.png",
+      "sha256": "d8969046752d1e974148451f2d70573074622e9ce310895a983bde549b76be22",
+      "visuallyReviewed": true
+    },
+    {
+      "path": "test-results/world-goals/WB12/electron/bookstore-bookmark-evening.png",
+      "sha256": "b70d17b97866d36f7d97c2c8022c8f75ec3e3169e7a7cdae83358c6750f0a0c4",
+      "visuallyReviewed": true
+    },
+    {
+      "path": "test-results/world-goals/WB12/electron/bookstore-gap-night.png",
+      "sha256": "f79f36904b362cc3e0dddde13fc8aa1fba79222b029f7e1d50ee8eb0f6b758cb",
+      "visuallyReviewed": true
+    },
+    {
+      "path": "test-results/world-goals/WB12/electron/bookstore-history-photo.png",
+      "sha256": "fb58ced3a696878ecce6b99d645d3d79e6ea1ea2e9b553a784949028090c1e8d",
+      "visuallyReviewed": true
+    },
+    {
+      "path": "test-results/world-goals/WB12/electron/bookstore-shelf-reading.png",
+      "sha256": "a3b2afd0dd2884d2c03be969b51f93bcbac32081be5b5d92d8099ac0554dda0b",
+      "visuallyReviewed": true
+    }
+  ],
+  "errors": []
+}

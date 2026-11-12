@@ -43,6 +43,7 @@ import type { VoiceService } from '../voice/service'
 import type { LifeService } from '../life/service'
 import type { SleepService } from '../life/sleep'
 import type { LifeWorkService } from '../life/work/service'
+import type { WorldReadingService } from '../world/reading'
 import type { DiaryService } from '../diary/service'
 import type { NotificationsService } from '../notifications/service'
 import { notificationRuleInput } from '../notifications/schema'
@@ -225,6 +226,7 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
   let life: LifeService | undefined
   let sleep: SleepService | undefined
   let lifeWork: LifeWorkService | undefined
+  let worldReading: WorldReadingService | undefined
   let diary: DiaryService | undefined
   let notifications: NotificationsService | undefined
   let character: CharacterService | undefined
@@ -322,7 +324,7 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
     if (quill) snapshot.quill = quill.read()
     if (gifts) { snapshot.gifts = gifts.view(); snapshot.capabilities = snapshot.capabilities.map((item) => item.id === 'rodin' ? { ...item, status: snapshot.gifts!.configured ? 'ready' : 'unconfigured', source: snapshot.gifts!.items.at(-1)?.source ?? 'none' } : item) }
     if (legacyFlows) { const sessions = legacyFlows.sessions(); if (sessions.length) snapshot.legacyFlows = sessions }
-    if (life) { snapshot.life = life.view(); snapshot.world = life.world.view(); snapshot.companion.locationId = snapshot.life.locationId }
+    if (life) { snapshot.life = { ...life.view(), ...(worldReading ? { readings: worldReading.view() } : {}) }; snapshot.world = life.world.view(); snapshot.companion.locationId = snapshot.life.locationId }
     if (diary) snapshot.diary = diary.view()
     if (notifications) snapshot.notifications = notifications.view()
     if (character) snapshot.characterPack = character.view()
@@ -386,6 +388,7 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
     if (command.type.startsWith('optical.') && surface !== 'book') return reject(command.requestId, 'permission-denied')
     if ((command.type.startsWith('minecraft.') || command.type === 'developer.minecraft') && surface !== 'book') return reject(command.requestId, 'permission-denied')
     if ((command.type.startsWith('life.work.') || command.type === 'developer.life.seed') && surface !== 'book') return reject(command.requestId, 'permission-denied')
+    if (command.type.startsWith('world.reading.') && surface !== 'book') return reject(command.requestId, 'permission-denied')
     if (command.type === 'onboarding.reset' && options.booth) return reject(command.requestId, 'permission-denied')
     const signature = commandHash(command)
     const prior = requests.get(command.requestId)
@@ -396,7 +399,7 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
     let ack: CommandAck
     // A deliberate conversation/work request is user presence. Window telemetry and
     // background ticks do not wake her; lights remain an independent pause switch.
-    if (!snapshot.companion.lightsOut && (['message.send', 'history.recall', 'pomodoro.start', 'pomodoro.resume', 'life.work.start', 'life.work.resume', 'minecraft.start', 'life.depart'].includes(command.type)
+    if (!snapshot.companion.lightsOut && (['message.send', 'history.recall', 'pomodoro.start', 'pomodoro.resume', 'life.work.start', 'life.work.resume', 'world.reading.bind', 'world.reading.read', 'minecraft.start', 'life.depart'].includes(command.type)
       || command.type === 'mode.set' && command.mode !== 'rest' || command.type === 'life.schedule' && command.schedule === 'work')) sleep?.wake()
     if (command.type === 'companion.sleep' && sleep) {
       const error = sleep.set(command.sleeping, 'user', { requestId: command.requestId, commandHash: signature }); readProjection()
@@ -437,6 +440,7 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
       catch { return reject(command.requestId, 'internal') }
       snapshot.companion.mode = command.mode
       lifeWork?.foreground()
+      worldReading?.foreground()
       life?.reconcile()
       pomodoro?.stateChanged(command)
       campus?.stateChanged()
@@ -454,6 +458,7 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
       snapshot.companion.lightsOut = command.lightsOut
       optical?.foreground()
       lifeWork?.foreground()
+      if (command.lightsOut) worldReading?.retireConversation(); else worldReading?.foreground()
       life?.reconcile()
       gifts?.stateChanged()
       diary?.foreground()
@@ -487,10 +492,10 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
       catch { ack = reject(command.requestId, 'internal') }
     } else if (documents && command.type === 'message.send' && /^\/privacy(?:\s+(?:on|off))?$/i.test(command.text)) {
       const value = command.text.trim().split(/\s+/)[1]?.toLowerCase()
-      try { const error = documents.dispatch({ ...command, type: 'privacy.set', enabled: value ? value === 'on' : !documents.filteringEnabled() }); ack = error ? reject(command.requestId, error) : { protocolVersion: PROTOCOL_VERSION, requestId: command.requestId, epoch: snapshot.epoch, status: 'accepted' }; publish('connection', command.requestId) }
+      try { const error = documents.dispatch({ ...command, type: 'privacy.set', enabled: value ? value === 'on' : !documents.filteringEnabled() }); if (!error) worldReading?.retireConversation(); ack = error ? reject(command.requestId, error) : { protocolVersion: PROTOCOL_VERSION, requestId: command.requestId, epoch: snapshot.epoch, status: 'accepted' }; publish('connection', command.requestId) }
       catch { ack = reject(command.requestId, 'internal') }
     } else if (documents && (command.type === 'privacy.set' || command.type.startsWith('document.') || command.type === 'developer.documents' || command.type === 'developer.document.import' || (command.type === 'artifact.open' && documents.ownsArtifact(command.artifactId)))) {
-      try { const error = command.type === 'artifact.open' ? documents.openArtifact(command.artifactId) : documents.dispatch(command); ack = error ? reject(command.requestId, error) : { protocolVersion: PROTOCOL_VERSION, requestId: command.requestId, epoch: snapshot.epoch, status: 'accepted' }; publish('task', command.requestId) }
+      try { const error = command.type === 'artifact.open' ? documents.openArtifact(command.artifactId) : documents.dispatch(command); if (!error && command.type === 'privacy.set') worldReading?.retireConversation(); ack = error ? reject(command.requestId, error) : { protocolVersion: PROTOCOL_VERSION, requestId: command.requestId, epoch: snapshot.epoch, status: 'accepted' }; publish('task', command.requestId) }
       catch { ack = reject(command.requestId, 'internal') }
     } else if (optical && command.type.startsWith('optical.')) {
       try { const error = optical.dispatch(command); ack = error ? reject(command.requestId, error) : { protocolVersion: PROTOCOL_VERSION, requestId: command.requestId, epoch: snapshot.epoch, status: 'accepted' }; publish('task', command.requestId) }
@@ -514,8 +519,11 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
     } else if (lifeWork && (command.type.startsWith('life.work.') || command.type === 'developer.life.seed')) {
       try { const error = lifeWork.dispatch(command); life?.reconcile(); ack = error ? reject(command.requestId, error) : { protocolVersion: PROTOCOL_VERSION, requestId: command.requestId, epoch: snapshot.epoch, status: 'accepted' }; publish('task', command.requestId) }
       catch { ack = reject(command.requestId, 'internal') }
+    } else if (worldReading && command.type.startsWith('world.reading.')) {
+      try { const error = worldReading.dispatch(command); life?.reconcile(); ack = error ? reject(command.requestId, error) : { protocolVersion: PROTOCOL_VERSION, requestId: command.requestId, epoch: snapshot.epoch, status: 'accepted' }; publish('mode', command.requestId) }
+      catch { ack = reject(command.requestId, 'internal') }
     } else if (life && command.type.startsWith('life.')) {
-      lifeWork?.foreground()
+      lifeWork?.foreground(); worldReading?.foreground()
       const error = life.dispatch(command); ack = error ? reject(command.requestId, error) : { protocolVersion: PROTOCOL_VERSION, requestId: command.requestId, epoch: snapshot.epoch, status: 'accepted' }; publish('mode', command.requestId)
     } else if (gifts && command.type.startsWith('gift.')) {
       try { const error = gifts.dispatch(command); ack = error ? reject(command.requestId, error) : { protocolVersion: PROTOCOL_VERSION, requestId: command.requestId, epoch: snapshot.epoch, status: 'accepted' }; publish('task', command.requestId) }
@@ -640,6 +648,7 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
     attachLife: (port: LifeService) => { life = port; publish('mode') },
     attachSleep: (port: SleepService) => { sleep = port },
     attachLifeWork: (port: LifeWorkService) => { lifeWork = port },
+    attachWorldReading: (port: WorldReadingService) => { worldReading = port; publish('mode') },
     attachDiary: (port: DiaryService, roomPort: NonNullable<typeof room>) => { diary = port; room = roomPort; publish('connection') },
     attachNotifications: (port: NotificationsService) => { notifications = port; publish('connection') },
     attachCharacter: (port: CharacterService) => { character = port; publish('connection') },

@@ -2,7 +2,7 @@
 
 世界泡将六个已有地点放在 `packs/builtin/`，由主进程注册。0A 的兼容与画面证据见 [0A 回执](research/world-bubble-0a-receipt-20261110.md)；0B 已接入访问决定、六处文字池、见闻和纪念品实例表达，并完成源码合成验收，见 [0B 回执](research/world-bubble-0b-receipt-20261110.md)。第三方世界包安装、运行时代码扩展和运行时动态生图尚未接入。
 
-WB09 定义了[地点画面与场景描述合同](world-scenes.md)，包括布局、事实引用、两种缓存和人工采用记录。旧书店包（`lca.place.bookstore` `1.2.0`）已完成 v2 全部 14 张候选资产的 D4 人审采用并接入运行时（含三时段主图、`scene.json` 局部细节变体与两件透明 PNG 纪念品图标），归档见 [书店 v2 制作与采用说明](../art/prompts/2026-11-11-bookstore-v2/README.md)；真实本地文本绑定与 9 点阅读消费者仍待后续批次接入。
+WB09 定义了[地点画面与场景描述合同](world-scenes.md)，包括布局、事实引用、两种缓存和人工采用记录。旧书店包（`lca.place.bookstore` `1.2.0`）已完成 v2 全部 14 张候选资产的 D4 人审采用并接入运行时（含三时段主图、`scene.json` 局部细节变体与两件透明 PNG 纪念品图标），归档见 [书店 v2 制作与采用说明](../art/prompts/2026-11-11-bookstore-v2/README.md)；WB12 已为薄旧书实例启用 `reading: bind-local-text` 并接入真实本地文本绑定与阅读消费者，规则见 [书本实例与真实阅读材料](world-reading.md)。
 
 ## 文件与清单
 
@@ -134,6 +134,7 @@ pnpm probe:journal
 pnpm probe:backup
 node scripts/smoke-world-0a.mjs
 node scripts/smoke-world-0b.mjs
+pnpm test:world-wb12
 ```
 
 浏览器演示使用从主进程生成的 `dev/world-preview.ts`，单测核对它与当前注册表一致；更新包后需重新生成。截图脚本 `scripts/capture-world-0a.mjs <输出目录> [旧截图目录]` 验证海岸、秋千夜景、窗台、未知内容、迷你窗与动态切换。所有上述验收使用隔离合成数据，不构成实际安装升级或真实服务验收。

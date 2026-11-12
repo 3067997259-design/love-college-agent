@@ -38,9 +38,10 @@ function fixture() {
 }
 
 describe('WB12-I1 real reading material contracts', () => {
-  it('keeps legacy fake materials and existing place packs valid without activating real reading', () => {
+  it('enables bind-local-text only on bookstore book while keeping legacy fake materials untouched', () => {
     expect(worldPlaceDefinitionSchema.parse(bookstore)).toEqual(bookstore)
-    expect(bookstore.souvenirs.every(s => !('reading' in s))).toBe(true)
+    expect(bookstore.souvenirs.find(s => s.id === 'lca.place.bookstore.book')?.reading).toBe('bind-local-text')
+    expect(bookstore.souvenirs.filter(s => s.id !== 'lca.place.bookstore.book').every(s => !('reading' in s))).toBe(true)
     const legacy = { id: hash, path: `合成材料/${hash}.md`, text: 'local synthetic material', sha256: hash, source: 'fake' }
     expect(materialSchema.parse(legacy)).toEqual(legacy)
     expect(materialSchema.safeParse({ ...legacy, source: 'real' }).success).toBe(false)

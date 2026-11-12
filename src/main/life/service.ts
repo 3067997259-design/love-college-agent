@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import type { AppCommand, PublicErrorCode, WorldDecisionReason, WorldLifeActionContext, WorldOutingRecord, WorldPlaceId, WorldVisitDecision } from '../../shared'
+import type { AppCommand, BookReadingView, PublicErrorCode, WorldDecisionReason, WorldLifeActionContext, WorldOutingRecord, WorldPlaceId, WorldVisitDecision } from '../../shared'
 import { WORLD_VISIT_RULE_VERSION } from '../../shared'
 import type { Clock } from '../clock'
 import { deriveDaypart } from '../clock/daypart'
@@ -16,10 +16,17 @@ const DAY = 86_400_000
 /** She takes her walk some time in this afternoon window, once you have been away a while. */
 const WALK_WINDOW = { start: '14:00', end: '18:00' } as const
 const WALK_IDLE_MS = 15 * 60000
+export interface LifeReadingPort {
+  view(): readonly BookReadingView[]
+  completedToday(dayKey: string): boolean
+  hasReadyUnread(): boolean
+  ensureDailyRead(dayKey: string): boolean
+}
 export const calendarDay = (clock: Clock, at = clock.nowMs()) => clock.iso(at + 8 * 3600000).slice(0, 10)
-export function createLife(options: { store: SessionStore; clock: Clock; scheduler: Scheduler; working(caller?: WorldLifeActionContext): boolean; changed(): void; emit(id: string, facts: string): void; restored?: boolean; work?: LifeWorkService; world?: WorldRegistry }) {
+export function createLife(options: { store: SessionStore; clock: Clock; scheduler: Scheduler; working(caller?: WorldLifeActionContext): boolean; changed(): void; emit(id: string, facts: string): void; restored?: boolean; work?: LifeWorkService; reading?: LifeReadingPort; world?: WorldRegistry }) {
   const { clock, store } = options; const rows = () => store.history?.() ?? store.records()
   const world = options.world ?? createBuiltinWorldRegistry()
+  let readingPort = options.reading
   const previous = rows().findLast((row) => row.type === 'life/state')
   let state = normalizeLifeState(previous?.type === 'life/state' ? structuredClone(previous.view) : { dayKey: calendarDay(clock), userSchedule: 'auto', locationId: 'room', settledUntilMs: clock.nowMs(), agenda: [], outings: [], items: [] })
   const watermark = rows().findLast(row => row.type === 'life/state' || row.type === 'life/checkpoint')
@@ -169,11 +176,16 @@ export function createLife(options: { store: SessionStore; clock: Clock; schedul
     if (today !== state.dayKey || !state.agenda.length) {
       state.dayKey = today; state.userSchedule = 'auto'; state.agenda = ([['read', '09:00'], ['write', '11:00'], ['walk', WALK_WINDOW.start]] as const).map(([kind, time]) => ({ kind, atMs: clock.parse(today + 'T' + time + ':00+08:00'), state: 'planned' })); changed = true
     }
-    for (const item of state.agenda) if (item.kind !== 'walk' && options.work?.completed(item.kind, today) && item.state !== 'settled') { item.state = 'settled'; changed = true }
+    for (const item of state.agenda) if (item.kind !== 'walk' && (options.work?.completed(item.kind, today) || (item.kind === 'read' && readingPort?.completedToday(today))) && item.state !== 'settled') { item.state = 'settled'; changed = true }
     if (!wasLightsOut && !store.projection().sleeping && !options.working()) for (const item of state.agenda) {
       if (item.kind !== 'walk' && item.state !== 'settled' && now >= item.atMs && options.work?.view().materials.length && options.work.view().source !== 'none') {
         // Only create today's online work. Offline date reconciliation above never invokes a producer.
         options.work.ensure(item.kind, today)
+        if (item.state !== 'planned') { item.state = 'planned'; changed = true }
+        continue
+      }
+      if (item.kind === 'read' && item.state !== 'settled' && now >= item.atMs && readingPort?.hasReadyUnread()) {
+        readingPort.ensureDailyRead(today)
         if (item.state !== 'planned') { item.state = 'planned'; changed = true }
         continue
       }
@@ -189,7 +201,9 @@ export function createLife(options: { store: SessionStore; clock: Clock; schedul
   options.scheduler.schedule('life.settle', clock.nowMs() + 60000, () => reconcile(), { everyMs: 60000 })
   return {
     world,
-    view: () => ({ ...structuredClone(state), ...(options.work ? { work: options.work.view() } : {}) }), reconcile,
+    attachReading: (port: LifeReadingPort) => { readingPort = port },
+    facts: () => ({ outings: structuredClone(state.outings), items: structuredClone(state.items) }),
+    view: () => ({ ...structuredClone(state), ...(options.work ? { work: options.work.view() } : {}), ...(readingPort ? { readings: readingPort.view() } : {}) }), reconcile,
     foreground: () => { const away = state.outings.findLast((outing) => outing.status === 'away'); if (away) { settle(away, clock.nowMs(), true); state.settledUntilMs = clock.nowMs(); save() } },
     dispatch: (command: AppCommand, caller?: WorldLifeActionContext): PublicErrorCode | undefined => {
       if (expireProposals(clock.nowMs())) save()

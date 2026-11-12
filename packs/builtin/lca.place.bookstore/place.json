@@ -27,7 +27,8 @@
         "zh": "没有书名的薄旧书"
       },
       "art": "lca.place.bookstore.book",
-      "sketch": "leaf"
+      "sketch": "leaf",
+      "reading": "bind-local-text"
     }
   ],
   "content": {
