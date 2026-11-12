@@ -153,9 +153,22 @@ describe('0B visit lifecycle', () => {
   it('keeps drawn souvenirs on the sill when later text-only souvenirs arrive', () => {
     const f = fixture({ world: registryWithEvents(true) }); f.travel('lca.place.coast')
     const first = f.life.view().items[0].id
-    for (let i = 0; i < 3; i++) { f.clock.advanceBy(23 * 3600000); f.life.reconcile(); f.travel('lca.place.bookstore') }
+    for (let i = 0; i < 3; i++) { f.clock.advanceBy(23 * 3600000); f.life.reconcile(); f.travel('lca.place.cafe') }
     expect(f.life.view().items.filter(item => item.display === 'desk').map(item => item.id)).toEqual([first])
     expect(f.life.view().items.slice(1).every(item => item.display === 'drawer')).toBe(true)
+  })
+  it('places adopted bookstore souvenirs (bookmark and book) on the sill', () => {
+    const f = fixture()
+    for (let i = 0; i < 12; i++) {
+      f.travel('lca.place.bookstore')
+      f.clock.advanceBy(23 * 3600000); f.life.reconcile()
+    }
+    const items = f.life.view().items
+    const kinds = new Set(items.map(item => item.kind))
+    expect(kinds.has('lca.place.bookstore.bookmark')).toBe(true)
+    expect(kinds.has('lca.place.bookstore.book')).toBe(true)
+    expect(items.filter(item => item.display === 'desk').length).toBeGreaterThan(0)
+    expect(items.filter(item => item.display === 'desk').length).toBeLessThanOrEqual(3)
   })
   it('allows a fresh plan after an unstarted cancelled plan with a new visit identity', () => {
     const f = fixture(); f.send('life.propose', { place: 'coast' })
@@ -241,11 +254,16 @@ describe('0B visit lifecycle', () => {
   it('keeps rich snapshots after pack removal, restart and a restored gap without real work', () => {
     const f = fixture({ world: registryWithEvents(true) }); f.travel()
     const state = f.life.view()
+    expect(state.items[0].tombstone).toMatchObject({ name: '潮线边的贝壳', placeLabel: '海岸', sketchFallback: 'shell' })
     f.clock.advanceBy(90 * 86400000)
     const restored = createLife({ ...f.config, restored: true, world: createWorldRegistry([]) })
-    expect(restored.view().items).toEqual(state.items.map(item => ({ ...item, display: 'drawer' })))
+    expect(restored.view().items).toEqual(state.items.map(item => ({ ...item, display: 'desk' })))
     expect(restored.view().outings).toEqual(state.outings)
     expect(restored.view().locationId).toBe('room')
+    const legacyState = structuredClone(state)
+    for (const item of legacyState.items) delete item.tombstone
+    const legacyRestored = fixture({ initial: legacyState, world: createWorldRegistry([]) })
+    expect(legacyRestored.life.view().items).toEqual(legacyState.items.map(item => ({ ...item, display: 'drawer' })))
     const emission = JSON.parse(f.emit.mock.calls[0][1])
     expect(emission.actualWorkWhileOffline).toBe(false)
     expect(f.emit).toHaveBeenCalledOnce()

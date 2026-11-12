@@ -1,0 +1,320 @@
+{
+  "schemaVersion": 1,
+  "location": {
+    "worldId": "local",
+    "placeId": "lca.place.bookstore",
+    "packId": "lca.place.bookstore",
+    "packVersion": "1.2.0",
+    "layoutId": "bookstore-main",
+    "layoutVersion": "1.0.0"
+  },
+  "canvas": {
+    "width": 1536,
+    "height": 1024
+  },
+  "camera": {
+    "id": "main",
+    "frame": "medium-wide",
+    "angle": "three-quarter-left",
+    "elevation": "eye-level"
+  },
+  "anchors": [
+    {
+      "id": "taozi",
+      "role": "character",
+      "region": {
+        "x": 0.585,
+        "y": 0.05,
+        "width": 0.285,
+        "height": 0.91
+      }
+    },
+    {
+      "id": "window",
+      "role": "detail",
+      "region": {
+        "x": 0.15,
+        "y": 0.305,
+        "width": 0.12,
+        "height": 0.185
+      }
+    },
+    {
+      "id": "bookmark",
+      "role": "detail",
+      "region": {
+        "x": 0.11,
+        "y": 0.82,
+        "width": 0.2,
+        "height": 0.125
+      }
+    },
+    {
+      "id": "gap",
+      "role": "detail",
+      "region": {
+        "x": 0.85,
+        "y": 0.59,
+        "width": 0.13,
+        "height": 0.215
+      }
+    }
+  ],
+  "protectedRegions": [
+    {
+      "id": "taozi-body",
+      "region": {
+        "x": 0.585,
+        "y": 0.05,
+        "width": 0.215,
+        "height": 0.91
+      },
+      "reason": "clothes"
+    },
+    {
+      "id": "taozi-left-arm",
+      "region": {
+        "x": 0.74,
+        "y": 0.34,
+        "width": 0.13,
+        "height": 0.12
+      },
+      "reason": "clothes"
+    },
+    {
+      "id": "face-ribbon",
+      "region": {
+        "x": 0.625,
+        "y": 0.05,
+        "width": 0.13,
+        "height": 0.19
+      },
+      "reason": "face"
+    }
+  ],
+  "layers": [
+    {
+      "id": "base",
+      "order": 0,
+      "occludes": []
+    },
+    {
+      "id": "details",
+      "order": 1,
+      "occludes": []
+    }
+  ],
+  "views": [
+    {
+      "id": "book",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 1,
+        "height": 1
+      },
+      "width": 640,
+      "height": 800,
+      "fit": "contain",
+      "safeAnchorIds": [
+        "taozi",
+        "window",
+        "bookmark",
+        "gap"
+      ]
+    },
+    {
+      "id": "mini",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 1,
+        "height": 1
+      },
+      "width": 360,
+      "height": 360,
+      "fit": "contain",
+      "safeAnchorIds": [
+        "taozi",
+        "window",
+        "bookmark",
+        "gap"
+      ]
+    },
+    {
+      "id": "history",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 1,
+        "height": 1
+      },
+      "width": 480,
+      "height": 320,
+      "fit": "contain",
+      "safeAnchorIds": [
+        "taozi",
+        "window",
+        "bookmark",
+        "gap"
+      ]
+    }
+  ],
+  "backgrounds": [
+    {
+      "id": "day",
+      "daypart": "day",
+      "asset": {
+        "kind": "builtin",
+        "id": "bookstore-day",
+        "sha256": "358f09c1482f9814037c5f5a63ea6f3444b4b833a249517bf3b5090d341ebac2"
+      },
+      "lighting": "ambient",
+      "depictsCharacter": true
+    },
+    {
+      "id": "evening",
+      "daypart": "evening",
+      "asset": {
+        "kind": "builtin",
+        "id": "bookstore-evening",
+        "sha256": "52c18761de844dc8a2f65cb86fbf9b9d2b8a18e6e920a4e6fba84bc45f34141c"
+      },
+      "lighting": "ambient",
+      "depictsCharacter": true
+    },
+    {
+      "id": "night",
+      "daypart": "night",
+      "asset": {
+        "kind": "builtin",
+        "id": "bookstore-night",
+        "sha256": "1235ead29ec6012a77aed762b6b389124c04b6e44c7c78de0f5117ba59a4eb64"
+      },
+      "lighting": "baked-night",
+      "depictsCharacter": true
+    }
+  ],
+  "detailSlots": [
+    {
+      "id": "window",
+      "anchorId": "window",
+      "region": {
+        "x": 0.15,
+        "y": 0.305,
+        "width": 0.12,
+        "height": 0.185
+      },
+      "layerId": "details",
+      "variants": [
+        {
+          "id": "window-day",
+          "detailTemplateId": "lca.place.bookstore.detail.1",
+          "asset": {
+            "kind": "builtin",
+            "id": "bookstore-window-day",
+            "sha256": "a48fbcd137d8f5906d466f1bf9ee5037d6219e98e5b1e80ca748e69426fa12f8"
+          }
+        },
+        {
+          "id": "window-evening",
+          "detailTemplateId": "lca.place.bookstore.detail.1",
+          "asset": {
+            "kind": "builtin",
+            "id": "bookstore-window-evening",
+            "sha256": "f88ff1d8e2c19e75c5e6397bc6be69763137c12120c040791ec7b4528a992d0b"
+          }
+        },
+        {
+          "id": "window-night",
+          "detailTemplateId": "lca.place.bookstore.detail.1",
+          "asset": {
+            "kind": "builtin",
+            "id": "bookstore-window-night",
+            "sha256": "c95c076227adf53a29abf6197a81384b6ff092e27e4a01befcb760b9ef8a7fa5"
+          }
+        }
+      ]
+    },
+    {
+      "id": "bookmark",
+      "anchorId": "bookmark",
+      "region": {
+        "x": 0.11,
+        "y": 0.82,
+        "width": 0.2,
+        "height": 0.125
+      },
+      "layerId": "details",
+      "variants": [
+        {
+          "id": "bookmark-day",
+          "detailTemplateId": "lca.place.bookstore.detail.2",
+          "asset": {
+            "kind": "builtin",
+            "id": "bookstore-bookmark-day",
+            "sha256": "8f3b05436986a8b0114a6049ef9190c0fc3b192ff9970d1492ebbc64e942b64f"
+          }
+        },
+        {
+          "id": "bookmark-evening",
+          "detailTemplateId": "lca.place.bookstore.detail.2",
+          "asset": {
+            "kind": "builtin",
+            "id": "bookstore-bookmark-evening",
+            "sha256": "0a74ec36bfba809c6e231a857104afc571b64a45ea241fab859f37449fc53b18"
+          }
+        },
+        {
+          "id": "bookmark-night",
+          "detailTemplateId": "lca.place.bookstore.detail.2",
+          "asset": {
+            "kind": "builtin",
+            "id": "bookstore-bookmark-night",
+            "sha256": "01c0bc6b070ab66d501aeaa439fc92ed109d42adf71831cf5d239b5481d91376"
+          }
+        }
+      ]
+    },
+    {
+      "id": "gap",
+      "anchorId": "gap",
+      "region": {
+        "x": 0.85,
+        "y": 0.59,
+        "width": 0.13,
+        "height": 0.215
+      },
+      "layerId": "details",
+      "variants": [
+        {
+          "id": "gap-day",
+          "detailTemplateId": "lca.place.bookstore.detail.3",
+          "asset": {
+            "kind": "builtin",
+            "id": "bookstore-gap-day",
+            "sha256": "3821b177c6daf87b66e9cd0d62eb6a49addc8ce530266dd334e21e312bc9398e"
+          }
+        },
+        {
+          "id": "gap-evening",
+          "detailTemplateId": "lca.place.bookstore.detail.3",
+          "asset": {
+            "kind": "builtin",
+            "id": "bookstore-gap-evening",
+            "sha256": "44deb2794f476bd60086875ea85c252c9f26bc77c3c885f7c0f88153b15bf0cb"
+          }
+        },
+        {
+          "id": "gap-night",
+          "detailTemplateId": "lca.place.bookstore.detail.3",
+          "asset": {
+            "kind": "builtin",
+            "id": "bookstore-gap-night",
+            "sha256": "22f6e00be39cd0ec74ec037b5119fd1ec333678a722a2955464a3f904ab4ebf8"
+          }
+        }
+      ]
+    }
+  ]
+}

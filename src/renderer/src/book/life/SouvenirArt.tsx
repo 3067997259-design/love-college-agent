@@ -1,16 +1,21 @@
 import { useEffect, useState } from 'react'
 import type { AppBridge, WorldSouvenirView } from '../../../../shared'
 import { ObjectSketch } from './objects'
+import { builtinSouvenirSrc } from './souvenirAssets'
 
 const assetCache = new Map<string, string>()
 
 export function SouvenirArt({
+  souvenirId,
+  hasArt = false,
   sketch,
   assetToken,
   bridge,
   className,
   drawing = false,
 }: {
+  souvenirId?: string | null
+  hasArt?: boolean
   sketch: WorldSouvenirView['sketch']
   assetToken?: string | null
   bridge?: AppBridge
@@ -46,8 +51,9 @@ export function SouvenirArt({
     return () => { cancelled = true }
   }, [assetToken, bridge])
 
-  if (src) {
-    return <img className={className} src={src} alt="" draggable={false} />
+  const resolvedSrc = src ?? (hasArt ? builtinSouvenirSrc(souvenirId) : undefined)
+  if (resolvedSrc) {
+    return <img className={className} src={resolvedSrc} alt="" draggable={false} data-drawing={drawing || undefined} />
   }
   return <ObjectSketch kind={sketch} className={className} drawing={drawing} />
 }

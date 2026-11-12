@@ -1,0 +1,26 @@
+{
+  "_说明": "内置地点包纪念品透明 PNG 图标（1024x1024 RGBA，整画布等比缩放加透明留边派生，不裁切、不去背）。主进程注册内置包时校验 SHA-256，renderer 经 src/renderer/src/book/life/souvenirAssets.ts 按规范纪念品 ID 取用。",
+  "source": "2026-11-12 旧书店 v2 D4 人审确认采用（afterrain）。",
+  "souvenirs": [
+    {
+      "id": "lca.place.bookstore.bookmark",
+      "runtime": "lca.place.bookstore.bookmark.png",
+      "from": "art/retouch/2026-11-12-bookstore-v2-gate2/qa/normalize-souvenir-bookmark/normalized.png",
+      "mime": "image/png",
+      "width": 1024,
+      "height": 1024,
+      "sha256": "796227a7aff6ec88b2bd72771e4c7c8aad5e987ad2dd8e444e318f0017ff74b9",
+      "use": "旧书店的纸书签（米白纤维圆角书签与细麻绳，无文字，1024x1024 RGBA）"
+    },
+    {
+      "id": "lca.place.bookstore.book",
+      "runtime": "lca.place.bookstore.book.png",
+      "from": "art/retouch/2026-11-12-bookstore-v2-gate2/items-r3/qa/normalize-souvenir-book/normalized.png",
+      "mime": "image/png",
+      "width": 1024,
+      "height": 1024,
+      "sha256": "497685ebe82074690cab8ed28af1c035479aaad6116f4936fa1ede11f565d98d",
+      "use": "没有书名的薄旧书（items-r3 透视修正俯拍版，线装薄布面旧书，无文字，1024x1024 RGBA）"
+    }
+  ]
+}

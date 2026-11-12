@@ -1,7 +1,7 @@
 {
-  "_说明": "外出页复用的视频冻结包素材。源图来自 art/film-frozen/2026-10-17-v1/selected/，只复制、不缩放、不改画；按地点与时段选图，映射见 src/renderer/src/book/life/awayArt.ts。",
+  "_说明": "外出页打包外景素材。海岸与秋千来自 art/film-frozen/2026-10-17-v1/ 与夜间差分；旧书店来自 2026-11-12 书店 v2 D4 采用批次（三时段主图与九张局部细节合成，均只复制、不缩放、不改画）；按地点、时段与已观察见闻选图，映射见 src/main/world/registry.ts 与 src/renderer/src/book/life/awayArt.ts。",
   "frozenPackage": "art/film-frozen/2026-10-17-v1",
-  "source": "用户 2026-10-17 晚确认：把下午画好的素材复用进应用；外景按体验设计 §3“外出”复用片子里的她在外景的画面。",
+  "source": "海岸与秋千经 2026-10-17 确认采用；旧书店 v2 经 2026-11-12 D4 人审确认采用（afterrain）。",
   "assets": [
     {
       "runtime": "coast-day.png",
@@ -38,7 +38,79 @@
       "from": "selected/base-01-k12-writing.png",
       "sha256": "9fe2c09797e64eab7dd738fcbfd8a889a1bcda13f0f037a946fad5b73b343356",
       "use": "秋千：夜里（画内夜光，她在秋千上写东西）"
+    },
+    {
+      "runtime": "bookstore-day.png",
+      "from": "art/retouch/2026-11-12-bookstore-v2-gate1-v2c/raw/board-day-v2c-unified-composite.png",
+      "sha256": "358f09c1482f9814037c5f5a63ea6f3444b4b833a249517bf3b5090d341ebac2",
+      "use": "旧书店：上午／白天主图（窗光走道与自然站姿合成，1536x1024）"
+    },
+    {
+      "runtime": "bookstore-evening.png",
+      "from": "art/retouch/2026-11-12-bookstore-v2-gate2/raw/board-evening.png",
+      "sha256": "52c18761de844dc8a2f65cb86fbf9b9d2b8a18e6e920a4e6fba84bc45f34141c",
+      "use": "旧书店：傍晚主图（同构图低角度暖暮光，1536x1024）"
+    },
+    {
+      "runtime": "bookstore-night.png",
+      "from": "art/retouch/2026-11-12-bookstore-v2-gate2/r2/raw/board-night.png",
+      "sha256": "1235ead29ec6012a77aed762b6b389124c04b6e44c7c78de0f5117ba59a4eb64",
+      "use": "旧书店：夜里主图（店内暖灯与冷暗窗外烘焙夜光，1536x1024）"
+    },
+    {
+      "runtime": "bookstore-window-day.png",
+      "from": "art/retouch/2026-11-12-bookstore-v2-gate2/r4/qa/compose-detail-window-day/composite.png",
+      "sha256": "a48fbcd137d8f5906d466f1bf9ee5037d6219e98e5b1e80ca748e69426fa12f8",
+      "use": "旧书店：白天局部细节变体（detail.1 靠窗书架褪色书脊，遮罩外零改动合成）"
+    },
+    {
+      "runtime": "bookstore-window-evening.png",
+      "from": "art/retouch/2026-11-12-bookstore-v2-gate2/r4/qa/compose-detail-window-evening/composite.png",
+      "sha256": "f88ff1d8e2c19e75c5e6397bc6be69763137c12120c040791ec7b4528a992d0b",
+      "use": "旧书店：傍晚局部细节变体（detail.1 靠窗书架褪色书脊，遮罩外零改动合成）"
+    },
+    {
+      "runtime": "bookstore-window-night.png",
+      "from": "art/retouch/2026-11-12-bookstore-v2-gate2/r4/qa/compose-detail-window-night/composite.png",
+      "sha256": "c95c076227adf53a29abf6197a81384b6ff092e27e4a01befcb760b9ef8a7fa5",
+      "use": "旧书店：夜里局部细节变体（detail.1 靠窗书架褪色书脊，遮罩外零改动合成）"
+    },
+    {
+      "runtime": "bookstore-bookmark-day.png",
+      "from": "art/retouch/2026-11-12-bookstore-v2-gate2/r4/qa/compose-wide-bookmark-day/composite.png",
+      "sha256": "8f3b05436986a8b0114a6049ef9190c0fc3b192ff9970d1492ebbc64e942b64f",
+      "use": "旧书店：白天局部细节变体（detail.2 木桌无字小书签，完整保留系绳尾端零改动合成）"
+    },
+    {
+      "runtime": "bookstore-bookmark-evening.png",
+      "from": "art/retouch/2026-11-12-bookstore-v2-gate2/r4/qa/compose-wide-bookmark-evening/composite.png",
+      "sha256": "0a74ec36bfba809c6e231a857104afc571b64a45ea241fab859f37449fc53b18",
+      "use": "旧书店：傍晚局部细节变体（detail.2 木桌无字小书签，完整保留系绳尾端零改动合成）"
+    },
+    {
+      "runtime": "bookstore-bookmark-night.png",
+      "from": "art/retouch/2026-11-12-bookstore-v2-gate2/r5/qa/compose-detail-bookmark-night/composite.png",
+      "sha256": "01c0bc6b070ab66d501aeaa439fc92ed109d42adf71831cf5d239b5481d91376",
+      "use": "旧书店：夜里局部细节变体（detail.2 木桌无字小书签，遮罩外零改动合成）"
+    },
+    {
+      "runtime": "bookstore-gap-day.png",
+      "from": "art/retouch/2026-11-12-bookstore-v2-gate2/r4/qa/compose-detail-gap-day/composite.png",
+      "sha256": "3821b177c6daf87b66e9cd0d62eb6a49addc8ce530266dd334e21e312bc9398e",
+      "use": "旧书店：白天局部细节变体（detail.3 最下一层书架窄空位，遮罩外零改动合成）"
+    },
+    {
+      "runtime": "bookstore-gap-evening.png",
+      "from": "art/retouch/2026-11-12-bookstore-v2-gate2/r4/qa/compose-detail-gap-evening/composite.png",
+      "sha256": "44deb2794f476bd60086875ea85c252c9f26bc77c3c885f7c0f88153b15bf0cb",
+      "use": "旧书店：傍晚局部细节变体（detail.3 最下一层书架窄空位，遮罩外零改动合成）"
+    },
+    {
+      "runtime": "bookstore-gap-night.png",
+      "from": "art/retouch/2026-11-12-bookstore-v2-gate2/r5/qa/compose-detail-gap-night/composite.png",
+      "sha256": "22f6e00be39cd0ec74ec037b5119fd1ec333678a722a2955464a3f904ab4ebf8",
+      "use": "旧书店：夜里局部细节变体（detail.3 最下一层书架窄空位，遮罩外零改动合成）"
     }
   ],
-  "fallback": "海岸与秋千夜里都有整帧重光图；缺图时回退空房间＋桌上纸条。外景页不贴面部差分（那批贴片只对应 approved 的室内底图）。"
+  "fallback": "海岸、秋千与旧书店夜里都有整帧重光图；缺图时回退空房间＋桌上纸条。外景页不贴面部差分（那批贴片只对应 approved 的室内底图）。"
 }

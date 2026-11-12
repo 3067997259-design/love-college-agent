@@ -1,3 +1,118 @@
 {
-  "assets": []
+  "assets": [
+    {
+      "id": "bookstore-day",
+      "builtin": "bookstore-day",
+      "sha256": "358f09c1482f9814037c5f5a63ea6f3444b4b833a249517bf3b5090d341ebac2",
+      "focus": "62% 48%",
+      "align": "xMaxYMid",
+      "lighting": "ambient"
+    },
+    {
+      "id": "bookstore-evening",
+      "builtin": "bookstore-evening",
+      "sha256": "52c18761de844dc8a2f65cb86fbf9b9d2b8a18e6e920a4e6fba84bc45f34141c",
+      "focus": "62% 48%",
+      "align": "xMaxYMid",
+      "lighting": "ambient"
+    },
+    {
+      "id": "bookstore-night",
+      "builtin": "bookstore-night",
+      "sha256": "1235ead29ec6012a77aed762b6b389124c04b6e44c7c78de0f5117ba59a4eb64",
+      "focus": "62% 48%",
+      "align": "xMaxYMid",
+      "lighting": "baked-night"
+    },
+    {
+      "id": "bookstore-window-day",
+      "builtin": "bookstore-window-day",
+      "sha256": "a48fbcd137d8f5906d466f1bf9ee5037d6219e98e5b1e80ca748e69426fa12f8",
+      "focus": "62% 48%",
+      "align": "xMaxYMid",
+      "lighting": "ambient"
+    },
+    {
+      "id": "bookstore-window-evening",
+      "builtin": "bookstore-window-evening",
+      "sha256": "f88ff1d8e2c19e75c5e6397bc6be69763137c12120c040791ec7b4528a992d0b",
+      "focus": "62% 48%",
+      "align": "xMaxYMid",
+      "lighting": "ambient"
+    },
+    {
+      "id": "bookstore-window-night",
+      "builtin": "bookstore-window-night",
+      "sha256": "c95c076227adf53a29abf6197a81384b6ff092e27e4a01befcb760b9ef8a7fa5",
+      "focus": "62% 48%",
+      "align": "xMaxYMid",
+      "lighting": "baked-night"
+    },
+    {
+      "id": "bookstore-bookmark-day",
+      "builtin": "bookstore-bookmark-day",
+      "sha256": "8f3b05436986a8b0114a6049ef9190c0fc3b192ff9970d1492ebbc64e942b64f",
+      "focus": "62% 48%",
+      "align": "xMaxYMid",
+      "lighting": "ambient"
+    },
+    {
+      "id": "bookstore-bookmark-evening",
+      "builtin": "bookstore-bookmark-evening",
+      "sha256": "0a74ec36bfba809c6e231a857104afc571b64a45ea241fab859f37449fc53b18",
+      "focus": "62% 48%",
+      "align": "xMaxYMid",
+      "lighting": "ambient"
+    },
+    {
+      "id": "bookstore-bookmark-night",
+      "builtin": "bookstore-bookmark-night",
+      "sha256": "01c0bc6b070ab66d501aeaa439fc92ed109d42adf71831cf5d239b5481d91376",
+      "focus": "62% 48%",
+      "align": "xMaxYMid",
+      "lighting": "baked-night"
+    },
+    {
+      "id": "bookstore-gap-day",
+      "builtin": "bookstore-gap-day",
+      "sha256": "3821b177c6daf87b66e9cd0d62eb6a49addc8ce530266dd334e21e312bc9398e",
+      "focus": "62% 48%",
+      "align": "xMaxYMid",
+      "lighting": "ambient"
+    },
+    {
+      "id": "bookstore-gap-evening",
+      "builtin": "bookstore-gap-evening",
+      "sha256": "44deb2794f476bd60086875ea85c252c9f26bc77c3c885f7c0f88153b15bf0cb",
+      "focus": "62% 48%",
+      "align": "xMaxYMid",
+      "lighting": "ambient"
+    },
+    {
+      "id": "bookstore-gap-night",
+      "builtin": "bookstore-gap-night",
+      "sha256": "22f6e00be39cd0ec74ec037b5119fd1ec333678a722a2955464a3f904ab4ebf8",
+      "focus": "62% 48%",
+      "align": "xMaxYMid",
+      "lighting": "baked-night"
+    }
+  ],
+  "souvenirs": [
+    {
+      "id": "lca.place.bookstore.bookmark",
+      "file": "lca.place.bookstore.bookmark.png",
+      "mime": "image/png",
+      "sha256": "796227a7aff6ec88b2bd72771e4c7c8aad5e987ad2dd8e444e318f0017ff74b9",
+      "width": 1024,
+      "height": 1024
+    },
+    {
+      "id": "lca.place.bookstore.book",
+      "file": "lca.place.bookstore.book.png",
+      "mime": "image/png",
+      "sha256": "497685ebe82074690cab8ed28af1c035479aaad6116f4936fa1ede11f565d98d",
+      "width": 1024,
+      "height": 1024
+    }
+  ]
 }

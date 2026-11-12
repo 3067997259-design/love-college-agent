@@ -3,6 +3,7 @@ import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { Daypart } from '../../src/shared'
 import { AWAY_ART_KEYS, awaySceneSrc } from '../../src/renderer/src/book/life/awayAssets'
+import { SOUVENIR_ART_KEYS, builtinSouvenirSrc } from '../../src/renderer/src/book/life/souvenirAssets'
 import { resolveAwayArt } from '../../src/renderer/src/book/life/awayArt'
 import { locationLabel } from '../../src/renderer/src/book/labels'
 import { souvenirView } from '../../src/renderer/src/book/life/world'
@@ -14,16 +15,24 @@ import { createBuiltinWorldRegistry } from '../../src/main/world/builtin'
 import baseline from '../fixtures/world-0a/baseline.json'
 
 const awayDir = resolve('src/renderer/src/assets/character/taozi/away')
+const souvenirDir = resolve('src/renderer/src/assets/character/taozi/souvenirs')
 const registry = createBuiltinWorldRegistry()
 
 describe('safe world projection in the renderer', () => {
-  it('ships an image and source manifest entry for every bundled away key', () => {
+  it('ships an image and source manifest entry for every bundled away and souvenir key', () => {
     const manifest = JSON.parse(readFileSync(resolve(awayDir, 'manifest.json'), 'utf8')) as { assets: { runtime: string; from: string; sha256: string }[] }
-    expect(AWAY_ART_KEYS).toHaveLength(6)
+    expect(AWAY_ART_KEYS).toHaveLength(18)
     for (const key of AWAY_ART_KEYS) {
       expect(existsSync(resolve(awayDir, key + '.png'))).toBe(true)
       expect(awaySceneSrc(key)).toBeDefined()
       expect(manifest.assets.some(asset => asset.runtime === key + '.png' && /^[0-9a-f]{64}$/.test(asset.sha256))).toBe(true)
+    }
+    const souvenirManifest = JSON.parse(readFileSync(resolve(souvenirDir, 'manifest.json'), 'utf8')) as { souvenirs: { id: string; runtime: string; sha256: string }[] }
+    expect(SOUVENIR_ART_KEYS).toHaveLength(2)
+    for (const key of SOUVENIR_ART_KEYS) {
+      expect(existsSync(resolve(souvenirDir, key + '.png'))).toBe(true)
+      expect(builtinSouvenirSrc(key)).toBeDefined()
+      expect(souvenirManifest.souvenirs.some(item => item.id === key && item.runtime === key + '.png' && /^[0-9a-f]{64}$/.test(item.sha256))).toBe(true)
     }
   })
   it('keeps generated preview fixtures equal to main registry projections', () => {
@@ -32,11 +41,20 @@ describe('safe world projection in the renderer', () => {
       expect(DEMO_WORLD.artByPlace[place.id][daypart]).toEqual(registry.artForPlace(place.id, daypart))
     }
   })
-  it.each(baseline.arts)('preserves $place/$daypart parameters through a projected snapshot', sample => {
+  it.each(baseline.arts.filter(sample => sample.place !== 'bookstore'))('preserves $place/$daypart parameters through a projected snapshot', sample => {
     const initial = SCENARIOS['morning-idle']
     const scene = withDemoWorld({ ...initial, companion: { ...initial.companion, locationId: sample.place, daypart: sample.daypart as Daypart } })
     const art = resolveAwayArt(scene.companion)
     expect(art).toEqual(sample.art ? { key: sample.art.key, focus: sample.art.focus, align: sample.art.align, lighting: sample.art.lighting } : null)
+  })
+  it('projects adopted bookstore v2 daypart scenes through DEMO_WORLD', () => {
+    const initial = SCENARIOS['morning-idle']
+    expect(resolveAwayArt(withDemoWorld({ ...initial, companion: { ...initial.companion, locationId: 'bookstore', daypart: 'day' } }).companion))
+      .toEqual({ key: 'bookstore-day', focus: '62% 48%', align: 'xMaxYMid', lighting: 'ambient' })
+    expect(resolveAwayArt(withDemoWorld({ ...initial, companion: { ...initial.companion, locationId: 'bookstore', daypart: 'evening' } }).companion))
+      .toEqual({ key: 'bookstore-evening', focus: '62% 48%', align: 'xMaxYMid', lighting: 'ambient' })
+    expect(resolveAwayArt(withDemoWorld({ ...initial, companion: { ...initial.companion, locationId: 'bookstore', daypart: 'night' } }).companion))
+      .toEqual({ key: 'bookstore-night', focus: '62% 48%', align: 'xMaxYMid', lighting: 'baked-night' })
   })
   it('reads the given art instead of recomputing from a renderer daypart or place table', () => {
     const companion = { ...SCENARIOS['out-shore'].companion, daypart: 'night' as const }

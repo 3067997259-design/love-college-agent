@@ -23,19 +23,30 @@ function fixture() {
   return { clock, store, life, tools, context }
 }
 
-it('lets her take a small trip the book has no picture for, and bring nothing back', async () => {
+it('lets her take a small trip the book has no picture for, and keeps the sill empty', async () => {
   const f = fixture()
   const outing = f.tools.get('life.outing')!
-  const proposed = await outing.run({ action: 'propose', place: 'bookstore' }, f.context)
+  const proposed = await outing.run({ action: 'propose', place: 'rooftop' }, f.context)
   expect(proposed.ok).toBe(true)
-  expect(f.life.view().outings).toMatchObject([{ place: 'lca.place.bookstore', status: 'proposed', item: null, offline: false }])
+  expect(f.life.view().outings).toMatchObject([{ place: 'lca.place.rooftop', status: 'proposed', item: null, offline: false }])
   const departed = await outing.run({ action: 'depart' }, f.context)
-  expect(departed.ok).toBe(true); expect(f.life.view().locationId).toBe('lca.place.bookstore')
+  expect(departed.ok).toBe(true); expect(f.life.view().locationId).toBe('lca.place.rooftop')
   f.clock.advanceBy(60 * 60000); f.life.reconcile()
   expect(f.life.view().locationId).toBe('room')
   expect(f.life.view().outings[0].status).toBe('returned')
-  // A bookstore visit is only fresh air: nothing is added to the window sill.
-  expect(f.life.view().items).toHaveLength(0)
+  // Rooftop has no visual sill souvenir, so nothing is placed on the desk/sill.
+  expect(f.life.view().items.filter((item) => item.display === 'desk')).toHaveLength(0)
+})
+
+it('acquires an adopted bookstore souvenir onto the sill through the same tool', async () => {
+  const f = fixture()
+  const outing = f.tools.get('life.outing')!
+  await outing.run({ action: 'propose', place: 'bookstore' }, f.context)
+  await outing.run({ action: 'depart' }, f.context)
+  expect(f.life.view().locationId).toBe('lca.place.bookstore')
+  f.clock.advanceBy(60 * 60000); f.life.reconcile()
+  expect(f.life.view().outings[0].status).toBe('returned')
+  expect(f.life.view().items).toMatchObject([{ place: 'lca.place.bookstore', kind: 'lca.place.bookstore.book', display: 'desk' }])
 })
 
 it('returns early when asked, and refuses a second outing while one is pending', async () => {

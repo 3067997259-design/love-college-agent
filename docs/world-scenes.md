@@ -1,6 +1,6 @@
 # 地点画面与场景描述合同
 
-WB09 定义 `src/shared/world-scenes.ts` 和纯函数 `world-scene-facts.ts`。这是经验证的公共数据合同；当前运行时尚不加载场景布局，不新增生图、图片采用、UI 或私人材料入口。现有 `manifest.json` / `place.json` / `assets.json` 保持兼容，布局先作为制作侧的独立输入，WB12 再将获采用资产接入。书店的 D2 决定见[一页纸](research/world-bookstore-brief-20261110.md)。
+WB09 定义 `src/shared/world-scenes.ts` 和纯函数 `world-scene-facts.ts`。内置旧书店包（`lca.place.bookstore` `1.2.0`）已附带经校验的 `scene.json`（`PlaceSceneLayout`），由主进程在注册时核对 3 张时段主图与 9 张局部细节合成图的 SHA-256，并在出行观察到对应 `detail` 时按时段切换对应静态合成板；运行时动态 `visit-scene` 生图与私人阅读材料消费仍保持关闭。书店的 D2 决定见[一页纸](research/world-bookstore-brief-20261110.md)，v2 资产与采用记录见 [书店 v2 采用说明](../art/prompts/2026-11-11-bookstore-v2/README.md)。
 
 ## 布局与引用
 
@@ -33,7 +33,7 @@ WB09 定义 `src/shared/world-scenes.ts` 和纯函数 `world-scene-facts.ts`。�
 
 `assessSceneObservation` 按固定规则返回 reject / needs-human / eligible-for-human-adoption。人物身份、朝向和丝带即使被模型报告为符合，仍需要人工核查；旧探针没有证明朝向识别可靠。未知不能当作通过。最后一种状态也只是可以交给人决定，不会自动采用。
 
-`SceneAdoption` 记录用户对确切 image/brief/layout hash 的采用或拒绝、审图 ID、网名和时间。它必须由可信采用入口根据明确用户决定写入；解析一份 JSON、目录里出现图片或模型给出好评都不能产生权限。WB11 候选仍保持未采用；WB12 按 D4 的确切清单接入。
+`SceneAdoption` 记录用户对确切 image/brief/layout hash 的采用或拒绝、审图 ID、网名和时间。它必须由可信采用入口根据明确用户决定写入；解析一份 JSON、目录里出现图片或模型给出好评都不产生权限。WB11 初版候选保留未采用状态；书店 v2 批次的全部 14 张资产已按 D4 审图记录写入生产账本并接入运行时。
 
 ## 阅读材料的后续接口
 

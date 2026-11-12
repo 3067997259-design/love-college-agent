@@ -31,7 +31,7 @@ export function SillItems({ snapshot, bridge, onOpenDiary }: { snapshot: AppSnap
             style={{ left: `${spot.x}%`, top: `${spot.y}%`, rotate: `${spot.tilt}deg` }}
             aria-label={fill(copy.shelf.broughtOn, { date: dayKeyLabel(item.dayKey), place: souvenirPlaceLabel(snapshot.world, item) }) + '的' + souvenirName(snapshot.world, item)}
             aria-expanded={openId === item.id} onClick={() => setOpenId(openId === item.id ? null : item.id)}>
-            <SouvenirArt sketch={sketch} assetToken={souvenir?.assetToken} bridge={bridge} className="sill-sketch" drawing={entering.has(item.id)} />
+            <SouvenirArt souvenirId={souvenir?.id} hasArt={Boolean(souvenir && Object.hasOwn(souvenir, 'assetToken'))} sketch={sketch} assetToken={souvenir?.assetToken} bridge={bridge} className="sill-sketch" drawing={entering.has(item.id)} />
           </button>
         )
       })}

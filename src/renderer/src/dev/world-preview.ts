@@ -9,8 +9,21 @@ export const DEMO_WORLD: { world: WorldView; artByPlace: Record<string, Record<D
         "worldId": "local",
         "name": "旧书店",
         "note": "去旧书店翻两本书",
-        "souvenirs": [],
-        "hasArt": false
+        "souvenirs": [
+          {
+            "id": "lca.place.bookstore.bookmark",
+            "name": "旧书店的纸书签",
+            "sketch": "paper-bridge",
+            "assetToken": null
+          },
+          {
+            "id": "lca.place.bookstore.book",
+            "name": "没有书名的薄旧书",
+            "sketch": "leaf",
+            "assetToken": null
+          }
+        ],
+        "hasArt": true
       },
       {
         "id": "lca.place.cafe",
@@ -68,10 +81,30 @@ export const DEMO_WORLD: { world: WorldView; artByPlace: Record<string, Record<D
   },
   "artByPlace": {
     "lca.place.bookstore": {
-      "morning": null,
-      "day": null,
-      "evening": null,
-      "night": null
+      "morning": {
+        "key": "bookstore-day",
+        "focus": "62% 48%",
+        "align": "xMaxYMid",
+        "lighting": "ambient"
+      },
+      "day": {
+        "key": "bookstore-day",
+        "focus": "62% 48%",
+        "align": "xMaxYMid",
+        "lighting": "ambient"
+      },
+      "evening": {
+        "key": "bookstore-evening",
+        "focus": "62% 48%",
+        "align": "xMaxYMid",
+        "lighting": "ambient"
+      },
+      "night": {
+        "key": "bookstore-night",
+        "focus": "62% 48%",
+        "align": "xMaxYMid",
+        "lighting": "baked-night"
+      }
     },
     "lca.place.cafe": {
       "morning": null,

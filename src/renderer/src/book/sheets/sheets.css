@@ -108,7 +108,7 @@
   padding-bottom: 8px;
   border-bottom: 1px dashed color-mix(in oklab, var(--pencil) 55%, transparent);
 }
-.brought-sketch, .brought-placeholder { width: 46px; height: 39px; }
+.brought-sketch, .brought-placeholder { width: 46px; height: 39px; object-fit: contain; }
 .brought-name { font: 19px var(--font-hand); color: var(--ink-her); }
 .brought-note { font-size: var(--fs-sm); color: var(--graphite); }
 .brought-where { font-size: var(--fs-xs); color: var(--graphite); }
@@ -248,7 +248,9 @@
 }
 .sill-item:hover { transform: translateY(-2px); }
 .sill-item:focus-visible { outline: 2px solid var(--peach-mid); outline-offset: 2px; border-radius: 6px; }
-.sill-sketch { display: block; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 1.5px 0 color-mix(in oklab, var(--lavender-shadow) 80%, transparent)); }
+.sill-sketch { display: block; width: 100%; height: 100%; object-fit: contain; overflow: visible; filter: drop-shadow(0 1.5px 0 color-mix(in oklab, var(--lavender-shadow) 80%, transparent)); }
+img.sill-sketch[data-drawing='true'] { animation: sketch-fill 900ms var(--ease-out) both; }
+.room[data-arriving='true'] img.sill-sketch[data-drawing='true'] { animation-delay: 1900ms; }
 /* 刚带回来：先是铅笔线，再上色（体验设计 §3“刚回来”） */
 svg[data-drawing='true'] .sketch-shape, svg[data-drawing='true'] .sketch-line {
   stroke-dasharray: 1;

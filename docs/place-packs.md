@@ -1,8 +1,8 @@
 # 地点内容包
 
-世界泡将六个已有地点放在 `packs/builtin/`，由主进程注册。0A 的兼容与画面证据见 [0A 回执](research/world-bubble-0a-receipt-20261110.md)；0B 已接入访问决定、六处文字池、见闻和纪念品实例表达，并完成源码合成验收，见 [0B 回执](research/world-bubble-0b-receipt-20261110.md)。第三方安装、运行时代码扩展、运行时生图和新美术尚未接入。
+世界泡将六个已有地点放在 `packs/builtin/`，由主进程注册。0A 的兼容与画面证据见 [0A 回执](research/world-bubble-0a-receipt-20261110.md)；0B 已接入访问决定、六处文字池、见闻和纪念品实例表达，并完成源码合成验收，见 [0B 回执](research/world-bubble-0b-receipt-20261110.md)。第三方世界包安装、运行时代码扩展和运行时动态生图尚未接入。
 
-WB09 已定义[地点画面与场景描述合同](world-scenes.md)，包括布局、事实引用、两种缓存和人工采用记录；制作侧使用独立输入，运行时尚不加载。旧包格式与资产保持原样，书店方向已由 D2 确定，正式候选与采用分别属于 WB11 / WB12。
+WB09 定义了[地点画面与场景描述合同](world-scenes.md)，包括布局、事实引用、两种缓存和人工采用记录。旧书店包（`lca.place.bookstore` `1.2.0`）已完成 v2 全部 14 张候选资产的 D4 人审采用并接入运行时（含三时段主图、`scene.json` 局部细节变体与两件透明 PNG 纪念品图标），归档见 [书店 v2 制作与采用说明](../art/prompts/2026-11-11-bookstore-v2/README.md)；真实本地文本绑定与 9 点阅读消费者仍待后续批次接入。
 
 ## 文件与清单
 
@@ -51,9 +51,9 @@ packs/builtin/lca.place.coast/
 
 `art` 可省略；有外景时必须给齐 day/evening/night 三个素材 ID。morning 使用 day。上例是兼容的最小地点结构；`souvenirs` 是已有线稿映射，可以为空，最多 64 项。0B 使用下面的内容池决定见闻和物品，声明有纪念品并不表示已取得。
 
-`sketch` 只选择 LCA 已有的固定线稿：`cup`、`paper-bridge`、`leaf`、`shell`、`quill`，没有脚本、表达式或任意 SVG 入口。当前正式地点只有贝壳和叶子。
+`sketch` 只选择 LCA 已有的固定线稿：`cup`、`paper-bridge`、`leaf`、`shell`、`quill`，没有脚本、表达式或任意 SVG 入口；纪念品可另由 `art` 绑定包内声明的栅格图标（如旧书店的纸书签与薄旧书透明 PNG），缺图时回退到 `sketch` 线稿。
 
-地点可选 `content` 为 schemaVersion 1，含 details、events、souvenirs。细节/事件有 id、text.zh、1–100 整数 weight 和 0–30 cooldownVisits；事件另有 detailIds、dayparts、souvenirId（可为 null）；物品模板有 id、name.zh、appearances（1–16 条 zh 文本）。细节最多 32 条，事件/物品模板各最多 64 条；所有引用和地点命名空间必须合法，不支持表达式。六处各有三条细节、四条事件和一个含三种外观的物品模板。
+地点可选 `content` 为 schemaVersion 1，含 details、events、souvenirs。细节/事件有 id、text.zh、1–100 整数 weight 和 0–30 cooldownVisits；事件另有 detailIds、dayparts、souvenirId（可为 null）；物品模板有 id、name.zh、appearances（1–16 条 zh 文本）。细节最多 32 条，事件/物品模板各最多 64 条；所有引用和地点命名空间必须合法，不支持表达式。海岸、秋千、咖啡馆、天台、便利店各有三条细节、四条事件和一个物品模板；旧书店（`1.2.0`）含三条细节、五条事件和两个物品模板（纸书签与没有书名的薄旧书）。
 
 访问只在出发时选择内容，未来事件达到阈值才转为事实；返回后才把事件对应物品加入持有列表。无物品事件和提前返回都不会凭空取得物品。旧记录不补故事；新实例冻结名称、外观、来历、事件 ID 和包版本。规则及数据合同详见 [0B 事实说明](research/world-bubble-0b-facts-20261110.md)。
 
@@ -72,9 +72,9 @@ packs/builtin/lca.place.coast/
 }
 ```
 
-素材 ID 最多 64 字符，规则同包 ID；`builtin` 引用已经打包的外景 key，SHA-256 必须与原有 [素材 manifest](../src/renderer/src/assets/character/taozi/away/manifest.json) 一致。注册时核对 manifest，单测再读取实际 PNG 验证字节哈希。
+素材 ID 最多 64 字符，规则同包 ID；`builtin` 引用已经打包的外景 key，SHA-256 必须与 [外景素材 manifest](../src/renderer/src/assets/character/taozi/away/manifest.json) 一致。内置包还可在 `assets.json` 的可选 `souvenirs` 数组中声明透明纪念品图标，其文件、尺寸与 SHA-256 必须与 [纪念品素材 manifest](../src/renderer/src/assets/character/taozi/souvenirs/manifest.json) 一致；若包目录同时附带 `scene.json`（符合 `PlaceSceneLayout`），主进程会在注册时核对背景与局部细节变体的素材哈希，并在出行已观察到对应 `detail` 时优先选用该时段的局部细节合成图。单测会读取实际 PNG 验证全部字节哈希。
 
-`focus` 是两个 0–100 的百分数；`align` 为 `xMinYMid`、`xMidYMid` 或 `xMaxYMid`；`lighting` 为 `ambient` 或 `baked-night`。秋千和海岸的夜景都使用 baked-night，不重复叠加时段调色。
+`focus` 是两个 0–100 的百分数；`align` 为 `xMinYMid`、`xMidYMid` 或 `xMaxYMid`；`lighting` 为 `ambient` 或 `baked-night`。秋千、海岸与旧书店的夜景都使用 `baked-night`，不重复叠加时段调色。
 
 只有随应用编译的内置包可以使用 `builtin`。schema 为后续阶段预留了与 builtin 互斥的 `file`，但 **0A 注册器始终拒绝 file**；不能据此安装本地图片目录。地点引用的素材必须存在于同包 assets 中。
 

@@ -1,10 +1,13 @@
 import type { Daypart } from '../../shared/state'
-import type { WorldAssets, WorldAwayArt, WorldContentManifest, WorldPlaceDefinition, WorldProvenance, WorldSouvenirDefinition, WorldView } from '../../shared/world'
+import type { WorldAssets, WorldAwayArt, WorldContentManifest, WorldPlaceDefinition, WorldProvenance, WorldSouvenirAsset, WorldSouvenirDefinition, WorldView } from '../../shared/world'
 import { canonicalPlaceId, canonicalSouvenirId, LOCAL_WORLD_ID } from '../../shared/world'
 import { placeBelongsToPack, souvenirBelongsToPlace, worldAssetsSchema, worldContentManifestSchema, worldPackIdSchema, worldPlaceDefinitionSchema, worldRelativeFileSchema } from '../../shared/world-schema'
+import { placeSceneLayoutSchema, type PlaceSceneLayout } from '../../shared/world-scenes'
 import awayManifest from '../../renderer/src/assets/character/taozi/away/manifest.json'
+import souvenirManifest from '../../renderer/src/assets/character/taozi/souvenirs/manifest.json'
 
 const builtinHashes = new Map(awayManifest.assets.map((asset) => [asset.runtime.replace(/\.png$/, ''), asset.sha256]))
+const builtinSouvenirs = new Map(souvenirManifest.souvenirs.map((item) => [item.id, item]))
 export interface WorldPackInput {
   directoryId: string
   builtin: boolean
@@ -14,13 +17,19 @@ export interface WorldPackInput {
 type PackErrorCode = 'code-content' | 'invalid-file-path' | 'unsupported-content-file' | 'missing-file' | 'invalid-json'
   | 'invalid-manifest' | 'manifest-id-mismatch' | 'invalid-assets' | 'invalid-place' | 'invalid-place-namespace'
   | 'invalid-souvenir-namespace' | 'missing-art-asset' | 'file-assets-not-supported' | 'builtin-assets-not-allowed'
-  | 'unknown-builtin-asset' | 'asset-hash-mismatch' | 'duplicate-pack' | 'duplicate-place' | 'duplicate-souvenir'
+  | 'unknown-builtin-asset' | 'asset-hash-mismatch' | 'invalid-scene' | 'duplicate-pack' | 'duplicate-place' | 'duplicate-souvenir'
 export class WorldPackError extends Error {
   constructor(readonly code: PackErrorCode) { super(code); this.name = 'WorldPackError' }
 }
 export interface WorldPackRejection { packId: string | null; code: PackErrorCode }
 export type WorldRegistryOptions = { mode: 'strict' } | { mode: 'skip-invalid'; onRejected(rejection: WorldPackRejection): void }
-export interface ParsedWorldPack { manifest: WorldContentManifest; places: WorldPlaceDefinition[]; assets: WorldAssets['assets'] }
+export interface ParsedWorldPack {
+  manifest: WorldContentManifest
+  places: WorldPlaceDefinition[]
+  assets: WorldAssets['assets']
+  souvenirs: WorldSouvenirAsset[]
+  scene?: PlaceSceneLayout
+}
 export type RegisteredWorldPlace = WorldPlaceDefinition & WorldProvenance
 export type RegisteredWorldSouvenir = WorldSouvenirDefinition & WorldProvenance & { placeId: string }
 
@@ -44,16 +53,24 @@ export function parseWorldPack(input: WorldPackInput): ParsedWorldPack {
   }
   const manifest = parse(worldContentManifestSchema, jsonFile(input, 'manifest.json'), 'invalid-manifest')
   if (manifest.id !== input.directoryId) throw new WorldPackError('manifest-id-mismatch')
-  const { assets } = parse(worldAssetsSchema, jsonFile(input, manifest.content.assets), 'invalid-assets')
+  const { assets, souvenirs: souvenirAssets = [] } = parse(worldAssetsSchema, jsonFile(input, manifest.content.assets), 'invalid-assets')
   for (const asset of assets) {
     if (!('builtin' in asset)) throw new WorldPackError('file-assets-not-supported')
     if (!input.builtin) throw new WorldPackError('builtin-assets-not-allowed')
     if (!builtinHashes.has(asset.builtin)) throw new WorldPackError('unknown-builtin-asset')
     if (builtinHashes.get(asset.builtin) !== asset.sha256) throw new WorldPackError('asset-hash-mismatch')
   }
-  // 0A ships JSON only. Reserved file assets must wait for the content installation stage.
+  for (const souvenirAsset of souvenirAssets) {
+    if (!input.builtin) throw new WorldPackError('file-assets-not-supported')
+    const shipped = builtinSouvenirs.get(souvenirAsset.id)
+    if (!shipped || shipped.runtime !== souvenirAsset.file) throw new WorldPackError('unknown-builtin-asset')
+    if (shipped.sha256 !== souvenirAsset.sha256 || shipped.width !== souvenirAsset.width
+      || shipped.height !== souvenirAsset.height || shipped.mime !== souvenirAsset.mime) throw new WorldPackError('asset-hash-mismatch')
+  }
+  // Builtin packs ship JSON only. Reserved file assets must wait for the content installation stage.
   if (Object.keys(input.files).some((path) => !path.endsWith('.json'))) throw new WorldPackError('unsupported-content-file')
   const assetIds = new Set(assets.map((asset) => asset.id))
+  const souvenirAssetIds = new Set(souvenirAssets.map((asset) => asset.id))
   const placeIds = new Set<string>()
   const souvenirIds = new Set<string>()
   const places = manifest.content.places.map((path) => {
@@ -65,11 +82,38 @@ export function parseWorldPack(input: WorldPackInput): ParsedWorldPack {
     for (const souvenir of place.souvenirs) {
       if (!souvenirBelongsToPlace(souvenir.id, place.id)) throw new WorldPackError('invalid-souvenir-namespace')
       if (souvenirIds.has(souvenir.id)) throw new WorldPackError('duplicate-souvenir')
+      if (souvenir.art && !souvenirAssetIds.has(souvenir.art)) throw new WorldPackError('missing-art-asset')
       souvenirIds.add(souvenir.id)
     }
     return place
   })
-  return { manifest, places, assets }
+  let scene: PlaceSceneLayout | undefined
+  if (Object.hasOwn(input.files, 'scene.json')) {
+    scene = parse(placeSceneLayoutSchema, jsonFile(input, 'scene.json'), 'invalid-scene')
+    const scenePlace = places.find((place) => place.id === scene!.location.placeId)
+    if (!scenePlace || scene.location.worldId !== LOCAL_WORLD_ID || scene.location.packId !== manifest.id
+      || scene.location.packVersion !== manifest.version) throw new WorldPackError('invalid-scene')
+    const detailTemplates = new Set(scenePlace.content?.details.map((entry) => entry.id) ?? [])
+    for (const bg of scene.backgrounds) {
+      if (bg.asset.kind !== 'builtin') throw new WorldPackError('file-assets-not-supported')
+      if (!input.builtin) throw new WorldPackError('builtin-assets-not-allowed')
+      const ref = bg.asset
+      const declared = assets.find((item) => item.id === ref.id)
+      if (!declared) throw new WorldPackError('missing-art-asset')
+      if (declared.sha256 !== ref.sha256) throw new WorldPackError('asset-hash-mismatch')
+      if (declared.lighting !== bg.lighting || scenePlace.art?.[bg.daypart] !== declared.id) throw new WorldPackError('invalid-scene')
+    }
+    for (const slot of scene.detailSlots) for (const variant of slot.variants) {
+      if (!detailTemplates.has(variant.detailTemplateId)) throw new WorldPackError('invalid-scene')
+      if (variant.asset.kind !== 'builtin') throw new WorldPackError('file-assets-not-supported')
+      if (!input.builtin) throw new WorldPackError('builtin-assets-not-allowed')
+      const ref = variant.asset
+      const declared = assets.find((item) => item.id === ref.id)
+      if (!declared) throw new WorldPackError('missing-art-asset')
+      if (declared.sha256 !== ref.sha256) throw new WorldPackError('asset-hash-mismatch')
+    }
+  }
+  return { manifest, places, assets, souvenirs: souvenirAssets, ...(scene ? { scene } : {}) }
 }
 
 export function createWorldRegistry(inputs: readonly WorldPackInput[], options: WorldRegistryOptions = { mode: 'strict' }) {
@@ -113,12 +157,34 @@ export function createWorldRegistry(inputs: readonly WorldPackInput[], options: 
       const souvenir = souvenirs.get(canonicalSouvenirId(id))
       return souvenir && structuredClone(souvenir)
     },
-    artForPlace: (id: string, daypart: Daypart, worldId: string = LOCAL_WORLD_ID): WorldAwayArt | null => {
+    artForPlace: (id: string, daypart: Daypart, worldId: string = LOCAL_WORLD_ID, detailTemplateIds?: readonly string[]): WorldAwayArt | null => {
       if (worldId !== LOCAL_WORLD_ID) return null
       const place = places.get(canonicalPlaceId(id))
-      const assetId = place?.art?.[daypart === 'morning' ? 'day' : daypart]
-      if (!place || !assetId) return null
-      const asset = packs.get(place.source.packId)?.assets.find((candidate) => candidate.id === assetId)
+      if (!place) return null
+      const effectiveDaypart = daypart === 'morning' ? 'day' : daypart
+      const pack = packs.get(place.source.packId)
+      let assetId = place.art?.[effectiveDaypart]
+      if (pack?.scene && pack.scene.location.placeId === place.id && detailTemplateIds?.length) {
+        const expectedLighting = effectiveDaypart === 'night' ? 'baked-night' : 'ambient'
+        for (const templateId of detailTemplateIds) {
+          let matched: string | undefined
+          for (const slot of pack.scene.detailSlots) {
+            for (const variant of slot.variants) {
+              if (variant.detailTemplateId !== templateId || variant.asset.kind !== 'builtin') continue
+              const ref = variant.asset
+              const candidate = pack.assets.find((item) => item.id === ref.id)
+              if (candidate && candidate.lighting === expectedLighting && variant.id.endsWith(`-${effectiveDaypart}`)) {
+                matched = candidate.id
+                break
+              }
+            }
+            if (matched) break
+          }
+          if (matched) { assetId = matched; break }
+        }
+      }
+      if (!assetId) return null
+      const asset = pack?.assets.find((candidate) => candidate.id === assetId)
       if (!asset || !('builtin' in asset) || !asset.builtin) return null
       return { key: asset.builtin, focus: asset.focus, align: asset.align, lighting: asset.lighting }
     },

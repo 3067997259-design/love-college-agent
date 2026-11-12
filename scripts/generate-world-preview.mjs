@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { createServer } from 'vite'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-const server = await createServer({ root, configFile: false, logLevel: 'error', server: { middlewareMode: true } })
+const server = await createServer({ root, configFile: false, logLevel: 'error', server: { middlewareMode: true, watch: null } })
 try {
   const { createBuiltinWorldRegistry } = await server.ssrLoadModule('/src/main/world/builtin.ts')
   const registry = createBuiltinWorldRegistry()

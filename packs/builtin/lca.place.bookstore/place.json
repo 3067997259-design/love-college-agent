@@ -7,7 +7,29 @@
     "zh": "去旧书店翻两本书"
   },
   "walk": true,
-  "souvenirs": [],
+  "art": {
+    "day": "bookstore-day",
+    "evening": "bookstore-evening",
+    "night": "bookstore-night"
+  },
+  "souvenirs": [
+    {
+      "id": "lca.place.bookstore.bookmark",
+      "name": {
+        "zh": "旧书店的纸书签"
+      },
+      "art": "lca.place.bookstore.bookmark",
+      "sketch": "paper-bridge"
+    },
+    {
+      "id": "lca.place.bookstore.book",
+      "name": {
+        "zh": "没有书名的薄旧书"
+      },
+      "art": "lca.place.bookstore.book",
+      "sketch": "leaf"
+    }
+  ],
   "content": {
     "schemaVersion": 1,
     "details": [
@@ -80,6 +102,17 @@
         "detailIds": [],
         "dayparts": [],
         "souvenirId": null
+      },
+      {
+        "id": "lca.place.bookstore.event.5",
+        "text": {
+          "zh": "挑了一本没有书名的薄旧书带回去。"
+        },
+        "weight": 1,
+        "cooldownVisits": 2,
+        "detailIds": [],
+        "dayparts": [],
+        "souvenirId": "lca.place.bookstore.book"
       }
     ],
     "souvenirs": [
@@ -97,6 +130,23 @@
           },
           {
             "zh": "淡灰纸面很平整，一端留着小小的圆孔。"
+          }
+        ]
+      },
+      {
+        "id": "lca.place.bookstore.book",
+        "name": {
+          "zh": "没有书名的薄旧书"
+        },
+        "appearances": [
+          {
+            "zh": "灰蓝布面已经磨软，封皮和书脊上都没有印字。"
+          },
+          {
+            "zh": "浅褐色的薄册子，侧边露出细密的麻线装订。"
+          },
+          {
+            "zh": "泛黄纸页裁得很齐，书角留着淡淡的折痕。"
           }
         ]
       }

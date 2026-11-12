@@ -21,36 +21,57 @@ const coast = () => builtinWorldPacks().find((pack) => pack.directoryId === 'lca
 const rejected = (pack: WorldPackInput, code: WorldPackError['code']) => expect(() => parseWorldPack(pack)).toThrowError(new WorldPackError(code))
 
 describe('built-in world registry', () => {
-  it('loads six walk destinations with original labels and only two adopted backgrounds', () => {
+  it('loads six walk destinations with original labels and three adopted backgrounds', () => {
     const registry = createBuiltinWorldRegistry()
     expect(builtinWorldPacks()).toHaveLength(6)
     expect(registry.allPlaces().map((place) => place.id)).toEqual(['lca.place.bookstore', 'lca.place.cafe', 'lca.place.coast', 'lca.place.rooftop', 'lca.place.store', 'lca.place.swing'])
     expect(registry.walkPlaces().map((place) => place.id)).toEqual(['lca.place.swing', 'lca.place.store', 'lca.place.rooftop', 'lca.place.coast', 'lca.place.cafe', 'lca.place.bookstore'])
-    expect(registry.allPlaces().filter((place) => place.art)).toHaveLength(2)
+    expect(registry.allPlaces().filter((place) => place.art)).toHaveLength(3)
     expect(registry.getPlace('shore')).toMatchObject({ id: 'lca.place.coast', name: { zh: '海岸' }, note: { zh: '去海边走走' }, worldId: 'local', authority: 'local-rule', source: { kind: 'pack', packId: 'lca.place.coast', packVersion: '1.1.0' } })
+    expect(registry.getPlace('bookstore')).toMatchObject({ id: 'lca.place.bookstore', name: { zh: '旧书店' }, source: { kind: 'pack', packId: 'lca.place.bookstore', packVersion: '1.2.0' } })
     expect(registry.getSouvenir('shell')?.name.zh).toBe('贝壳')
     expect(registry.getSouvenir('leaf')?.name.zh).toBe('叶子')
+    expect(registry.getSouvenir('lca.place.bookstore.bookmark')?.name.zh).toBe('旧书店的纸书签')
+    expect(registry.getSouvenir('lca.place.bookstore.book')?.name.zh).toBe('没有书名的薄旧书')
     expect(registry.getPlace('coast', 'bloom')).toBeUndefined()
     expect(registry.getSouvenir('shell', 'bloom')).toBeUndefined()
     expect(registry.artForPlace('coast', 'day', 'bloom')).toBeNull()
   })
 
-  it('matches every pre-change art parameter and hashes the actual six image files', () => {
+  it('matches pre-change art parameters, bookstore v2 boards/variants, and hashes all bundled PNGs', () => {
     const registry = createBuiltinWorldRegistry()
-    for (const entry of baseline.arts) {
+    for (const entry of baseline.arts.filter((sample) => sample.place !== 'bookstore')) {
       const art = entry.art && { key: entry.art.key, focus: entry.art.focus, align: entry.art.align, lighting: entry.art.lighting }
       expect(registry.artForPlace(entry.place, entry.daypart as 'day' | 'evening' | 'night')).toEqual(art)
     }
+    expect(registry.artForPlace('bookstore', 'morning')).toEqual({ key: 'bookstore-day', focus: '62% 48%', align: 'xMaxYMid', lighting: 'ambient' })
+    expect(registry.artForPlace('bookstore', 'day')).toEqual({ key: 'bookstore-day', focus: '62% 48%', align: 'xMaxYMid', lighting: 'ambient' })
+    expect(registry.artForPlace('bookstore', 'evening')).toEqual({ key: 'bookstore-evening', focus: '62% 48%', align: 'xMaxYMid', lighting: 'ambient' })
+    expect(registry.artForPlace('bookstore', 'night')).toEqual({ key: 'bookstore-night', focus: '62% 48%', align: 'xMaxYMid', lighting: 'baked-night' })
+    expect(registry.artForPlace('bookstore', 'day', 'local', ['lca.place.bookstore.detail.1'])?.key).toBe('bookstore-window-day')
+    expect(registry.artForPlace('bookstore', 'evening', 'local', ['lca.place.bookstore.detail.2'])?.key).toBe('bookstore-bookmark-evening')
+    expect(registry.artForPlace('bookstore', 'night', 'local', ['lca.place.bookstore.detail.3'])).toEqual({
+      key: 'bookstore-gap-night', focus: '62% 48%', align: 'xMaxYMid', lighting: 'baked-night',
+    })
     expect(registry.artForPlace('coast', 'morning')).toEqual(registry.artForPlace('coast', 'day'))
     expect(registry.artForPlace('room', 'day')).toBeNull()
     expect(registry.artForPlace('acme.missing', 'night')).toBeNull()
     let assets = 0
-    for (const pack of builtinWorldPacks()) for (const asset of parseWorldPack(pack).assets) {
-      expect(asset.builtin).toBeDefined()
-      expect(hash(readFileSync(join('src/renderer/src/assets/character/taozi/away', asset.builtin + '.png')))).toBe(asset.sha256)
-      assets++
+    let souvenirAssets = 0
+    for (const pack of builtinWorldPacks()) {
+      const parsed = parseWorldPack(pack)
+      for (const asset of parsed.assets) {
+        expect(asset.builtin).toBeDefined()
+        expect(hash(readFileSync(join('src/renderer/src/assets/character/taozi/away', asset.builtin + '.png')))).toBe(asset.sha256)
+        assets++
+      }
+      for (const souvenir of parsed.souvenirs) {
+        expect(hash(readFileSync(join('src/renderer/src/assets/character/taozi/souvenirs', souvenir.file)))).toBe(souvenir.sha256)
+        souvenirAssets++
+      }
     }
-    expect(assets).toBe(6)
+    expect(assets).toBe(18)
+    expect(souvenirAssets).toBe(2)
   })
 
   it('still reproduces the frozen 0A mapping when explicitly restricted to its two destinations', () => {
@@ -100,7 +121,12 @@ describe('strict content parsing and atomic registration', () => {
     rejected(modify(pack, 'place.json', { ...place, id: 'another.place.pier' }), 'invalid-place-namespace')
     rejected(modify(pack, 'place.json', { ...place, id: 'acme.place.pier2' }), 'invalid-place-namespace')
     rejected(modify(pack, 'place.json', { ...place, souvenirs: [{ id: 'acme.place.other.shell', name: { zh: '贝壳' }, sketch: 'shell' }] }), 'invalid-souvenir-namespace')
+    rejected(modify(pack, 'place.json', { ...place, souvenirs: [{ id: 'acme.place.pier.card', name: { zh: '书签' }, art: 'acme.place.pier.card', sketch: 'paper-bridge' }] }), 'missing-art-asset')
     rejected(modify(pack, 'place.json', { ...place, art: { day: 'missing', evening: 'missing', night: 'missing' } }), 'missing-art-asset')
+    const bookstorePack = builtinWorldPacks().find((entry) => entry.directoryId === 'lca.place.bookstore')!
+    const badScene = JSON.parse(String(bookstorePack.files['scene.json'])) as { location: { packVersion: string } }
+    badScene.location.packVersion = '9.9.9'
+    rejected(modify(bookstorePack, 'scene.json', badScene), 'invalid-scene')
   })
   it('rejects reserved file assets and builtin privilege from an installed package', () => {
     const pack = coast(), { assets } = parseWorldPack(pack)
