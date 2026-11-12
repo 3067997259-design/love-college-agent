@@ -19,6 +19,7 @@ export type AppCommand = CommandEnvelope & (
   | ContinuousWorkCommand
   | MemorySettingsCommand
   | import('./recontinue').RecontinueCommand
+  | import('./world-reading').WorldReadingCommand
   | { type: 'message.send'; text: string }
   | { type: 'message.retry'; messageId: string }
   | { type: 'reply.feedback'; messageId: string; verdict: 'good' | 'bad' }

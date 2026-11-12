@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { readingBindingSchema, readingChunkSchema, readingGrantSchema, readingMaterialSchema, readingProgressReceiptSchema, summarizeReadingProgress, validateReadingAccess, validateReadingBinding, validateReadingChunk, validateReadingProgress, type ReadingAccessContext, type ReadingBinding, type ReadingGrant, type ReadingMaterial, type ReadingProgressReceipt } from '../../src/shared/world-reading'
+import { bookReadingViewSchema, readingBindingSchema, readingChunkSchema, readingGrantSchema, readingMaterialSchema, readingProgressReceiptSchema, summarizeReadingProgress, validateReadingAccess, validateReadingBinding, validateReadingChunk, validateReadingProgress, worldReadingCommandSchema, type ReadingAccessContext, type ReadingBinding, type ReadingGrant, type ReadingMaterial, type ReadingProgressReceipt } from '../../src/shared/world-reading'
 import type { SceneFactContext } from '../../src/shared/world-scene-facts'
 import { worldPlaceDefinitionSchema } from '../../src/shared/world-schema'
 import { materialSchema } from '../../src/main/life/work/schema'
@@ -141,5 +141,57 @@ describe('WB12-I1 real reading material contracts', () => {
     expect(readingBindingSchema.safeParse({ ...binding, grant: fixture().grant }).success).toBe(false)
     // Historical progress remains readable after withdrawal; it supplies no live grant.
     expect(summarizeReadingProgress({ ...binding, state: 'revoked' }, { ...material, state: 'revoked' }, [receipt]).completedChars).toBe(50)
+  })
+})
+
+describe('WB12-I2 reading command and safe projection contracts', () => {
+  it('accepts book-only reading commands without local paths, raw text, grants or owners', () => {
+    const valid = [
+      { type: 'world.reading.bind', itemId: 'item-one', coverage: 'complete-work', rightsBasis: 'user-authored' },
+      { type: 'world.reading.bind', itemId: 'item-one', coverage: 'excerpt', rightsBasis: 'licensed', ranges: [{ start: 0, end: 120 }, { start: 200, end: 360 }] },
+      { type: 'world.reading.revoke', bindingId: 'binding-one' },
+      { type: 'world.reading.read', bindingId: 'binding-one' },
+      { type: 'world.reading.open', bindingId: 'binding-one' },
+    ] as const
+    for (const command of valid) expect(worldReadingCommandSchema.parse(command)).toEqual(command)
+    for (const bad of [
+      { type: 'world.reading.bind', itemId: 'item-one', coverage: 'complete-work', rightsBasis: 'user-authored', path: 'C:/secret.txt' },
+      { type: 'world.reading.bind', itemId: 'item-one', coverage: 'complete-work', rightsBasis: 'user-authored', text: 'raw book prose' },
+      { type: 'world.reading.bind', itemId: 'C:/secret.txt', coverage: 'complete-work', rightsBasis: 'user-authored' },
+      { type: 'world.reading.bind', itemId: 'item-one', coverage: 'excerpt', rightsBasis: 'public-domain', ranges: [{ start: 40, end: 40 }] },
+      { type: 'world.reading.bind', itemId: 'item-one', coverage: 'excerpt', rightsBasis: 'public-domain', ranges: [{ start: 0, end: 50 }, { start: 50, end: 90 }] },
+      { type: 'world.reading.read', bindingId: 'binding-one', grantId: 'grant-one' },
+      { type: 'world.reading.open', bindingId: 'binding-one', owner },
+      { type: 'world.reading.unknown', bindingId: 'binding-one' },
+    ]) expect(worldReadingCommandSchema.safeParse(bad).success).toBe(false)
+  })
+
+  it('keeps BookReadingView strictly free of paths, hashes, grants, owners and inconsistent progress', () => {
+    const unbound = {
+      bindingId: 'unbound:item-one',
+      itemId: 'item-one',
+      title: '薄旧书',
+      state: 'needs-material' as const,
+      progress: { completedChars: 0, permittedChars: 0, state: 'unread' as const, completeWorkCoverage: false },
+    }
+    const ready = {
+      bindingId: 'binding-one',
+      itemId: 'item-one',
+      title: '薄旧书 · 本地节选',
+      state: 'ready' as const,
+      progress: { completedChars: 120, permittedChars: 120, state: 'permitted-range-complete' as const, completeWorkCoverage: false },
+    }
+    expect(bookReadingViewSchema.parse(unbound)).toEqual(unbound)
+    expect(bookReadingViewSchema.parse(ready)).toEqual(ready)
+    for (const bad of [
+      { ...ready, path: 'D:/books/note.md' },
+      { ...ready, fileId: 'file-one' },
+      { ...ready, textSha256: hash },
+      { ...ready, owner },
+      { ...unbound, progress: { completedChars: 10, permittedChars: 10, state: 'permitted-range-complete', completeWorkCoverage: true } },
+      { ...ready, progress: { completedChars: 121, permittedChars: 120, state: 'permitted-range-complete', completeWorkCoverage: false } },
+      { ...ready, progress: { completedChars: 60, permittedChars: 120, state: 'permitted-range-complete', completeWorkCoverage: false } },
+      { ...ready, progress: { completedChars: 60, permittedChars: 120, state: 'partial', completeWorkCoverage: true } },
+    ]) expect(bookReadingViewSchema.safeParse(bad).success).toBe(false)
   })
 })

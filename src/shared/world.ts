@@ -1,4 +1,5 @@
 import type { Daypart, GiftObjectId, LifeWorkView } from './state'
+import type { BookReadingView } from './world-reading'
 import type { WorldPlaceContent, WorldSouvenirInstance, WorldVisitDecision, WorldVisitRecord } from './world-visits'
 
 export const WORLD_AUTHORITIES = ['local-rule', 'external-observation', 'work-receipt', 'presentation'] as const
@@ -80,6 +81,7 @@ export interface WorldSouvenirView {
   name: string
   sketch: GiftObjectId
   assetToken?: string | null
+  reading?: 'bind-local-text'
 }
 export interface WorldPlaceView {
   id: WorldPlaceId
@@ -145,6 +147,7 @@ export interface WorldLifeView extends Omit<WorldLifeState, 'agenda' | 'outings'
   outings: readonly WorldOutingRecord[]
   items: readonly WorldItemRecord[]
   work?: LifeWorkView
+  readings?: readonly BookReadingView[]
 }
 export type WorldOutingInput = Omit<WorldOutingRecord, keyof WorldProvenance> & Partial<WorldProvenance>
 export type WorldItemInput = Omit<WorldItemRecord, keyof WorldProvenance> & Partial<WorldProvenance>

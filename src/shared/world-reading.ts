@@ -3,7 +3,7 @@ import { extensionConversationSchema, extensionHashSchema, extensionOwnerSchema,
 import { worldItemRecordSchema, worldOutingRecordSchema, worldPlaceIdSchema, worldProvenanceSchema, worldSouvenirIdSchema } from './world-schema'
 import type { SceneFactContext } from './world-scene-facts'
 
-/** WB12-I1 contract only. Main owns bytes, selection, live grants and DSH receipts. */
+/** WB12-I1 / WB12-I2 shared contract. Main owns bytes, selection, live grants and DSH receipts. */
 const id = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,199}$/)
 const time = extensionTimeSchema
 const hash = extensionHashSchema
@@ -68,6 +68,15 @@ export interface ReadingProgressView {
   /** All local source characters have verified step receipts. Never inferred comprehension. */
   completeWorkCoverage: boolean
 }
+export const readingProgressViewSchema = z.strictObject({
+  completedChars: offset,
+  permittedChars: offset,
+  state: z.enum(['unread', 'partial', 'permitted-range-complete']),
+  completeWorkCoverage: z.boolean(),
+}).refine(p => p.completedChars <= p.permittedChars
+  && (p.completedChars === 0 ? p.state === 'unread' : p.completedChars === p.permittedChars ? p.state === 'permitted-range-complete' : p.state === 'partial')
+  && (!p.completeWorkCoverage || p.permittedChars > 0 && p.completedChars === p.permittedChars), 'invalid-reading-progress-view')
+
 /** Safe projection only. No file IDs, local paths, grants, hashes, owner IDs or original text. */
 export interface BookReadingView {
   bindingId: string
@@ -76,6 +85,28 @@ export interface BookReadingView {
   state: 'needs-material' | 'needs-authorization' | 'ready' | 'revoked' | 'unavailable'
   progress: ReadingProgressView
 }
+export const bookReadingViewSchema = z.strictObject({
+  bindingId: id,
+  itemId: id,
+  title: label,
+  state: z.enum(['needs-material', 'needs-authorization', 'ready', 'revoked', 'unavailable']),
+  progress: readingProgressViewSchema,
+}).refine(v => v.state !== 'needs-material' || v.progress.completedChars === 0 && v.progress.permittedChars === 0 && !v.progress.completeWorkCoverage, 'unbound-reading-has-progress')
+
+/** Book-only commands. Native file selection stays in main; renderer never sends paths, bytes or grants. */
+export const worldReadingCommandSchema = z.discriminatedUnion('type', [
+  z.strictObject({
+    type: z.literal('world.reading.bind'),
+    itemId: id,
+    coverage: z.enum(['complete-work', 'excerpt']),
+    rightsBasis: z.enum(['user-authored', 'public-domain', 'licensed']),
+    ranges: ranges.optional(),
+  }),
+  z.strictObject({ type: z.literal('world.reading.revoke'), bindingId: id }),
+  z.strictObject({ type: z.literal('world.reading.read'), bindingId: id }),
+  z.strictObject({ type: z.literal('world.reading.open'), bindingId: id }),
+])
+export type WorldReadingCommand = z.infer<typeof worldReadingCommandSchema>
 type Owner = z.infer<typeof extensionOwnerSchema>
 const sameOwner = (a: Owner, b: Owner) => a.userId === b.userId && a.characterId === b.characterId && a.profileId === b.profileId && a.dataRootId === b.dataRootId
 const sameRef = (a: z.infer<typeof readingMaterialRefSchema>, b: z.infer<typeof readingMaterialRefSchema>) => a.id === b.id && a.revision === b.revision && a.textSha256 === b.textSha256
