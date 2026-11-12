@@ -1,0 +1,5 @@
+Asset type: one isolated keepsake object icon on a 1024x1024 PNG with a genuinely 100 percent transparent alpha background (alpha = 0 everywhere outside the object).
+Subject: one thin, modest handmade cream-ivory cotton paper bookmark (#F6EFE4) with softly rounded corners, subtle natural paper fiber texture, a tiny neat round punch hole near its upper end, and a short two-tailed muted lavender-slate ribbon (#B8AFC9) threaded cleanly through the hole, viewed at a gentle three-quarter tabletop angle.
+Composition & Framing: Keep the entire bookmark and short ribbon comfortably centered inside the middle 68 percent of the square canvas with generous transparent padding on all four sides and a soft, delicate contact shadow only immediately beneath the paper edge (fading cleanly to full alpha 0 well inside the canvas).
+Style: Fine warm sepia-plum colored linework (#6E5B53) and restrained pastel watercolor shading matching a cozy collegiate storybook illustration.
+Avoid: No readable words, letters, numbers, stamps, decorative emblems, patterns, hands, characters, wooden table background, paper backdrop, checkerboard pattern, square border, frame, or watermark.

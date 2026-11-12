@@ -1,6 +1,7 @@
 // Executes ONE already-issued place-workflow image request via OpenAI Images API (/v1/images/edits or /generations).
 // Never issues without an unresolved durable ticket in journal.jsonl, never retries, never prints credentials.
-// Usage: NODE_USE_ENV_PROXY=1 node art/tools/openai-place-single.mjs <BATCH_DIR> <REQUEST_ID> <TICKET> <OUTPUT_ROOT> [--complexity=low|medium|high]
+// Usage: NODE_USE_ENV_PROXY=1 HTTPS_PROXY=http://127.0.0.1:7897 node art/tools/openai-place-single.mjs <BATCH_DIR> <REQUEST_ID> <TICKET> <OUTPUT_ROOT> [--complexity=low|medium|high]
+import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
@@ -21,6 +22,35 @@ const outputRoot = resolve(outputRootArg)
 const complexityFlag = flags.find(f => f.startsWith('--complexity='))?.split('=')[1] ?? null
 if (complexityFlag && !['low', 'medium', 'high'].includes(complexityFlag)) {
   throw new Error('Invalid --complexity value')
+}
+
+// Pre-flight guard on Windows: if Windows System Proxy is enabled, refuse to hit Clash TUN (198.18.0.1)
+// unless NODE_USE_ENV_PROXY=1 and HTTPS_PROXY are set so undici streams HTTP/2 cleanly over the system proxy.
+const detectWindowsSystemProxy = () => {
+  if (process.platform !== 'win32') return null
+  try {
+    const reg = spawnSync(
+      'reg.exe',
+      ['query', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings'],
+      { windowsHide: true, timeout: 4000, encoding: 'utf8' },
+    )
+    if (reg.status !== 0 || !reg.stdout) return null
+    if (!/ProxyEnable\s+REG_DWORD\s+0x1\b/i.test(reg.stdout)) return null
+    const m = reg.stdout.match(/ProxyServer\s+REG_SZ\s+([^\r\n]+)/i)
+    return m ? m[1].trim() : null
+  } catch {
+    return null
+  }
+}
+
+const winSysProxy = detectWindowsSystemProxy()
+const proxyEnvActive =
+  process.env.NODE_USE_ENV_PROXY === '1' &&
+  Boolean(process.env.HTTPS_PROXY || process.env.HTTP_PROXY || process.env.https_proxy || process.env.http_proxy)
+if (winSysProxy && !proxyEnvActive) {
+  throw new Error(
+    `Windows System Proxy (${winSysProxy}) is enabled, but NODE_USE_ENV_PROXY=1 / HTTPS_PROXY is unset; refusing unproxied TUN call before network I/O`,
+  )
 }
 
 const sha256 = buf => createHash('sha256').update(buf).digest('hex')
@@ -86,10 +116,8 @@ const mimeOf = buf => {
   throw new Error('Unsupported reference image binary header')
 }
 
-// Convert place_pixels grayscale mask (0=keep, 255=edit) into OpenAI PNG alpha mask (alpha 0=edit, alpha 255=keep)
-const grayscaleMaskToOpenAiRgba = async buf => {
-  // Use Python Pillow to convert grayscale L/RGBA mask cleanly without lossy approximations
-  const { spawnSync } = await import('node:child_process')
+// Convert place_pixels grayscale mask (0=keep, >0=edit) into crisp binary OpenAI PNG alpha mask (alpha 0=edit, alpha 255=keep)
+const grayscaleMaskToOpenAiRgba = buf => {
   const py = process.env.LCA_ART_PYTHON || 'python'
   const tmpOut = join(outputRoot, 'raw', `${requestId}-openai-mask.png`)
   const tmpIn = join(outputRoot, 'raw', `${requestId}-source-mask.png`)
@@ -103,7 +131,7 @@ im = Image.open(sys.argv[1]).convert('RGBA')
 arr = np.asarray(im).copy()
 gray = arr[:, :, 0]
 out = np.zeros_like(arr)
-out[:, :, 3] = 255 - gray
+out[:, :, 3] = np.where(gray >= 128, 0, 255).astype(np.uint8)
 Image.fromarray(out, 'RGBA').save(sys.argv[2], format='PNG')`,
       tmpIn,
       tmpOut,
@@ -169,7 +197,7 @@ if (endpoint === 'generations') {
     )
   }
   if (maskInput) {
-    const openAiMask = await grayscaleMaskToOpenAiRgba(maskInput.buf)
+    const openAiMask = grayscaleMaskToOpenAiRgba(maskInput.buf)
     body.append('mask', new Blob([openAiMask], { type: 'image/png' }), 'mask.png')
   }
 }
@@ -185,6 +213,7 @@ let meta = {
   quality,
   transparent: spec.parameters.transparent,
   complexity: complexityFlag,
+  proxyEnv: proxyEnvActive,
 }
 
 try {
@@ -292,7 +321,7 @@ try {
     transportFailure: {
       name: String(error?.name ?? 'Error'),
       message: scrub(error?.message ?? error),
-      cause: error?.cause?.code ? String(error.cause.code) : null,
+      cause: error?.cause?.code ? String(error.cause.code) : (error?.code ? String(error.code) : null),
     },
   }
   envelope = {
