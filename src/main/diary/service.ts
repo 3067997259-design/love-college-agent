@@ -19,7 +19,7 @@ const DIARY_DAILY_ATTEMPTS = 3
 /** A written diary is readable at once. A page she folded waits for its own evening; older entries carry their own past unlock time. */
 const FOLDED_PAGE_HOLD_MS = 18 * 3600_000
 const readableAt = (entry: { createdAtMs: number; unlockAtMs: number }) => entry.unlockAtMs
-export function createDiary(options: { clock: Clock; scheduler: Scheduler; store: SessionStore; assets: BinaryAssets; model: DiaryModel | null; busy(): boolean; changed(): void; projected(): void }) {
+export function createDiary(options: { clock: Clock; scheduler: Scheduler; store: SessionStore; assets: BinaryAssets; model: DiaryModel | null; busy(): boolean; changed(): void; projected(): void; sceneVisitsForDay?(dayKey: string): readonly string[] }) {
   const { store, clock } = options; const rows = () => store.history?.() ?? store.records(); const entries = () => rows().flatMap((row) => row.type === 'diary/written' ? [row.diary] : [])
   let active: AbortController | undefined; let worker: Promise<void> | undefined; let failed = false
   const unfinishedAttempt = () => rows().some((row) => row.type === 'diary/attempt' && !entries().some((entry) => entry.dayKey === row.dayKey) && row.dayKey >= sessionDayKey(clock, clock.nowMs() - 3 * 86400000))
@@ -72,8 +72,10 @@ export function createDiary(options: { clock: Clock; scheduler: Scheduler; store
       if (!entry || clock.nowMs() < readableAt(entry)) throw new Error('DIARY_LOCKED')
       const allowed = new Set(seenFragments(rows()).map(source => source.id))
       const archived = entry.sourceIds.some(id => !allowed.has(id))
+      const sceneVisitIds = options.sceneVisitsForDay?.(entry.dayKey) ?? []
       return { id: entry.id, dayKey: entry.dayKey, key: entry.key,
-        text: (archived ? '这篇主观日记引用了后来撤下或失效的对话，保留为当时的记录。\n\n' : '') + decryptDiaryZip(options.assets.read(entry.asset), entry.key), subjective: true }
+        text: (archived ? '这篇主观日记引用了后来撤下或失效的对话，保留为当时的记录。\n\n' : '') + decryptDiaryZip(options.assets.read(entry.asset), entry.key), subjective: true,
+        ...(sceneVisitIds.length > 0 ? { sceneVisitIds: [...sceneVisitIds] } : {}) }
     },
     foreground: () => active?.abort(), close: async () => { active?.abort(); options.scheduler.cancel('diary.daily'); await worker }, idle: async () => { await worker },
   }

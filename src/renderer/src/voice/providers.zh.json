@@ -147,6 +147,13 @@
     "mailUser": "邮箱用户",
     "mailCode": "授权码",
     "mailSave": "保存邮箱连接",
+    "image": "场景生图",
+    "imageBase": "生图接口地址",
+    "imageModel": "生图模型",
+    "imageModelHint": "例如 gpt-image-1",
+    "imageKey": "生图密钥",
+    "imageSave": "保存生图连接",
+    "imageSaved": "生图连接已生效。",
     "configured": "已配置",
     "notConfigured": "未配置",
     "saved": "已保存，重启后生效。"

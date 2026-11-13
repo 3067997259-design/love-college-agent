@@ -40,6 +40,13 @@ export function readExtensionCatalog(dataDir: string): Catalog {
   catalogCache.set(path, { stamp, catalog }); return structuredClone(catalog)
 }
 const save = (dataDir: string, value: Catalog) => atomicJson(file(dataDir), catalogSchema.parse(value))
+export function ensureExtensionCatalogIds(dataDir: string): Catalog {
+  const path = file(dataDir)
+  if (!existsSync(path)) {
+    save(dataDir, readExtensionCatalog(dataDir))
+  }
+  return readExtensionCatalog(dataDir)
+}
 export function extensionPrivateCredentials(dataDir: string): string[] {
   return readExtensionCatalog(dataDir).packages.flatMap(entry => entry.manifest.configSchema.flatMap(field => {
     const value = entry.config[field.key]

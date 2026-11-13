@@ -35,7 +35,9 @@ WB09 定义 `src/shared/world-scenes.ts` 和纯函数 `world-scene-facts.ts`。�
 
 `SceneAdoption` 记录用户对确切 image/brief/layout hash 的采用或拒绝、审图 ID、网名和时间。它必须由可信采用入口根据明确用户决定写入；解析一份 JSON、目录里出现图片或模型给出好评都不产生权限。WB11 初版候选保留未采用状态；书店 v2 批次的全部 14 张资产已按 D4 审图记录写入生产账本并接入运行时。
 
-## 后续接口（WB12 / IM03-I1）
+## 运行时场景小图与书页恢复（WB12 / IM03-I1 / IM03 / IM04）
 
 - **阅读材料（WB12）**：D2 已选择“绑定合格真实材料后参与阅读”，见 [world-reading.md](world-reading.md)。
-- **运行时场景小图（IM03-I1 / D5）**：[world-scenes.ts](../src/shared/world-scenes.ts) 新增 `WorldSceneLimitConfig`（`count` / `cost` / `unlimited`）、`WorldSceneImageTarget`、`WorldSceneSettingsView`、`WorldSceneVignetteView`、`WorldScenesView` 与 `WorldSceneCommand`（`world.scenes.configure` / `world.scenes.regenerate`）；`ModelSettingsView` 增加可选 `services.image` 与脱敏 `imageService`；`DiaryRead` 增加可选 `sceneVisitIds`。运行时默认关闭；启用须同时选定已配置生图模型/供应者与每日上限，且 `historical: true` 的存档条目禁止广告 `canRegenerate: true`。主进程与书页消费方由 IM03–IM04 接入。
+- **接口与开关（IM03-I1 / D5）**：[world-scenes.ts](../src/shared/world-scenes.ts) 提供 `WorldSceneLimitConfig`（`count` / `cost` / `unlimited`）、`WorldSceneImageTarget`、`WorldSceneSettingsView`、`WorldSceneVignetteView`、`WorldScenesView` 与 `WorldSceneCommand`（`world.scenes.configure` / `world.scenes.regenerate`）；`ModelSettingsView` 提供可选 `services.image` 与脱敏 `imageService`；`DiaryRead` 提供可选 `sceneVisitIds`。运行时场景小图默认关闭（`enabled: false`）；启用须同时选定已配置生图模型/供应者与每日上限（`SceneVignetteControls` 在模型设置修订未变时保留表单未保存修改，并要求可用目标就绪后才允许保存）。
+- **SceneBrief 编译与生图适配（IM03）**：主进程从世界外出事实编译空景 `SceneBrief`（强制 `zero people`、`depictsCharacter: false`），不读取聊天原文、日记正文、私有文件、邮件或本机凭据；宿主通过 OpenAI / Flare 兼容 `/images/generations` 适配生成 PNG，剥离 PNG 元数据块，并由 `ensureExtensionCatalogIds` 持久化 `profileId` / `dataRootId` 以保证跨重启归属一致。
+- **书页展示、日记联动与 `.lca-save` 恢复（IM04）**：日程页与只读日记页通过 `VisitSceneVignette` 消费主进程投影的场景小图，支持单次 `artifact.hide` / `artifact.show` 与活跃条目的 `world.scenes.regenerate`。`.lca-save` 将当前归属下的合格场景小图记录与 PNG 字节归档至 `world-scenes-history/`，并在恢复时通过只读历史视图标记 `historical: true` 与 `canRegenerate: false`（缺失字节时安全回退为静态已采用场景底图）；私有聊天原文、日记私文、服务密钥与上游元信息均不随该历史包外泄或回灌模型。

@@ -38,6 +38,7 @@ export function createArtifactHub(options: {
   historyOwner?(): HistoryOwner
   worldAllowed?(worldId: string): boolean
   worldScope?(worldId: string): ExtensionScope | null
+  hasHistoricalBytes?(descriptor: ArtifactDescriptor): boolean
   readHistoricalBytes?(descriptor: ArtifactDescriptor): Buffer | null
   blocked(): boolean; quiet(): boolean; safeText(text: string): string; changed(): void
   sourceAllowed(scope: ExtensionScope, source: ExtensionSource, purpose: 'new-use' | 'stored-read'): boolean
@@ -465,7 +466,9 @@ export function createArtifactHub(options: {
       invalidate()
       const entry = artifacts.get(artifactId)
       if (!entry || !belongs(entry)) return null
-      const blobPresent = entry.historical || existsSync(join(options.dataDir, 'managed-artifacts', 'blobs', entry.descriptor.ref.sha256 + '.blob'))
+      const blobPresent = entry.historical
+        ? (options.hasHistoricalBytes ? options.hasHistoricalBytes(entry.descriptor) : true)
+        : existsSync(join(options.dataDir, 'managed-artifacts', 'blobs', entry.descriptor.ref.sha256 + '.blob'))
       return { descriptor: entry.descriptor, hidden: entry.hidden, historical: !!entry.historical, available: !closed && readable(entry) && blobPresent }
     },
     registerHostProvider(declaration: ArtifactProviderDeclaration, execute: ArtifactHostExecutor, bindingId = 'lca-host'): ArtifactProviderBinding {

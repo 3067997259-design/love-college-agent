@@ -6,6 +6,7 @@ const files = [
   'tests/unit/artifact-hub.test.ts',
   'tests/unit/world-scenes.test.ts',
   'tests/unit/world-scenes-service.test.ts',
+  'tests/unit/world-scenes-history.test.ts',
 ]
 
 const res = spawnSync(

@@ -18,6 +18,7 @@ import { validateOpticalRecords } from '../optical/records'
 import { inspectContinuity, validContinuityPath, type ContinuityArchive } from './continuity'
 import { inspectExtensionHistory, validExtensionHistoryPath } from '../extensions/history'
 import { inspectWorldReadingHistory, validReadingHistoryPath } from '../world/reading-history'
+import { inspectWorldScenesHistory, validScenesHistoryPath } from '../world/scenes-history'
 
 export const sha256 = (value: Uint8Array | string) => createHash('sha256').update(value).digest('hex')
 const ownerKey = (owner: SaveManifest['owner']) => sha256(JSON.stringify([owner.userId, owner.characterId]))
@@ -87,7 +88,7 @@ function inspectZip(bytes: Buffer) {
   if (offset !== end || !names.has('manifest.json')) throw new BackupFailure('backup-invalid')
   return names
 }
-export async function exportPrivateSave(options: { root: string; store: SessionStore; clock: Clock; source: 'real' | 'fake'; fileFilteringEnabled: boolean; credentials?: readonly string[]; onboarding?: OnboardingView; continuity?(): Promise<ContinuityArchive>; extensionHistory?(): Map<string, Buffer>; readingHistory?(): Map<string, Buffer> }) {
+export async function exportPrivateSave(options: { root: string; store: SessionStore; clock: Clock; source: 'real' | 'fake'; fileFilteringEnabled: boolean; credentials?: readonly string[]; onboarding?: OnboardingView; continuity?(): Promise<ContinuityArchive>; extensionHistory?(): Map<string, Buffer>; readingHistory?(): Map<string, Buffer>; scenesHistory?(): Map<string, Buffer> }) {
   const { root, store, clock } = options; const archiveId = randomUUID(); const stage = directory(root, join(root, '.backup-staging', archiveId))
   const owner = { userId: store.scope.userId, characterId: store.scope.characterId }; const key = ownerKey(owner)
   const files = new Map<string, Buffer>(); const allRecords = store.history?.() ?? store.records()
@@ -131,6 +132,11 @@ export async function exportPrivateSave(options: { root: string; store: SessionS
     files.set(path, bytes)
   }
   inspectWorldReadingHistory(files, owner)
+  for (const [path, bytes] of options.scenesHistory?.() ?? []) {
+    if (!validScenesHistoryPath(path, owner) || files.has(path)) throw new BackupFailure('export-failed')
+    files.set(path, bytes)
+  }
+  inspectWorldScenesHistory(files, owner)
   let total = 0
   for (const bytes of files.values()) { total += bytes.length; if (total > MAX_UNPACKED_BYTES) throw new BackupFailure('file-too-large'); noCredentials(bytes, options.credentials ?? []) }
   const manifest = manifestSchema.parse({ formatVersion: continuity ? 2 : 1, continuity: continuity?.metadata, kind: 'lca-private-save', archiveId, savedAtMs: clock.nowMs(), owner, source: options.source,
@@ -156,7 +162,7 @@ export async function validatePrivateSave(bytes: Buffer, owner: SaveManifest['ow
     if (manifest.owner.userId !== owner.userId || manifest.owner.characterId !== owner.characterId || manifest.source !== source) throw new BackupFailure('backup-scope-mismatch')
     const key = ownerKey(owner); const paths = new Set<string>(); const files = new Map<string, Buffer>()
     for (const file of manifest.files) {
-      if (paths.has(file.path) || !(validPath(file.path, key) || manifest.formatVersion === 2 && validContinuityPath(file.path) || validExtensionHistoryPath(file.path, owner) || validReadingHistoryPath(file.path, owner)) || !names.has(file.path)) throw new BackupFailure('backup-invalid'); paths.add(file.path)
+      if (paths.has(file.path) || !(validPath(file.path, key) || manifest.formatVersion === 2 && validContinuityPath(file.path) || validExtensionHistoryPath(file.path, owner) || validReadingHistoryPath(file.path, owner) || validScenesHistoryPath(file.path, owner)) || !names.has(file.path)) throw new BackupFailure('backup-invalid'); paths.add(file.path)
       const entry = zip.file(file.path); if (!entry || entry.unsafeOriginalName !== file.path) throw new BackupFailure('backup-invalid')
       const data = await entry.async('nodebuffer'); if (data.length !== file.bytes || sha256(data) !== file.sha256) throw new BackupFailure('backup-invalid'); files.set(file.path, data)
     }
@@ -164,6 +170,7 @@ export async function validatePrivateSave(bytes: Buffer, owner: SaveManifest['ow
     if (DATABASES.some((name) => !files.has(name))) throw new BackupFailure('backup-invalid')
     const extensionHistory = inspectExtensionHistory(files, owner)
     inspectWorldReadingHistory(files, owner)
+    inspectWorldScenesHistory(files, owner)
     if (manifest.continuity) inspectContinuity({ metadata: manifest.continuity, files: new Map([...files].filter(([path]) => path.startsWith('continuity/'))) }, owner)
     const records = [...files].filter(([path]) => path.startsWith('journals/')).sort(([a], [b]) => a.localeCompare(b)).flatMap(([, data]) => parseJournalContent(data.toString('utf8'), owner))
     validateDeskChanges(records)

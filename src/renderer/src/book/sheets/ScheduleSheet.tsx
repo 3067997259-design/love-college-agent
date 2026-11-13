@@ -12,6 +12,7 @@ import { visibleWorks } from './schedule'
 import { ExtensionUpdates } from './ExtensionUpdates'
 import { ExtensionInteractions, formatExtensionScheduleTime } from './ExtensionInteractions'
 import { ExtensionRecords } from './ExtensionRecords'
+import { VisitSceneVignette } from './VisitSceneVignette'
 
 type TimelineRow =
   | { key: string; sortMs: number; tag: string; title: string; timeText: string; focusToken: null }
@@ -123,9 +124,12 @@ export function ScheduleSheet({ snapshot, bridge }: { snapshot: AppSnapshot; bri
         </ul>
         {observed.map((outing) => {
           const facts = visitFacts(outing)
-          return facts.length > 0 && <div className="visit-observations" key={outing.id} data-visit-id={outing.id}>
-            <p>{fill(copy.visit.observations, { place: locationLabel(outing.place, snapshot.world, outing.worldId) })}</p>
-            <ul>{facts.map((fact) => <li key={fact.id}>{fact.text}</li>)}</ul>
+          const placeName = locationLabel(outing.place, snapshot.world, outing.worldId)
+          const vignette = snapshot.worldScenes?.items.find((item) => item.visitId === outing.id)
+          return (facts.length > 0 || vignette) && <div className="visit-observations" key={outing.id} data-visit-id={outing.id}>
+            <p>{fill(copy.visit.observations, { place: placeName })}</p>
+            {facts.length > 0 && <ul>{facts.map((fact) => <li key={fact.id}>{fact.text}</li>)}</ul>}
+            {vignette && <VisitSceneVignette vignette={vignette} placeLabel={placeName} snapshot={snapshot} bridge={bridge} />}
           </div>
         })}
         {work?.enabled && jobs.length > 0 && <>

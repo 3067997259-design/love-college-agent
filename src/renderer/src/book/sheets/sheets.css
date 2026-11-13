@@ -469,3 +469,48 @@ svg[data-drawing='true'] .sketch-motif { animation: sketch-fill 700ms 1600ms var
 .extension-record dt, .extension-record-category { font-size: 12px; color: var(--graphite); opacity: 0.82; margin: 0; }
 .extension-record dd { margin: 2px 0 0; font-size: var(--fs-sm); color: var(--ink-her); white-space: pre-wrap; }
 .extension-record [data-tone="attention"], .extension-record-warning { color: var(--ink-her); font-weight: 600; }
+
+.visit-scene-vignette {
+  margin: 10px 0 4px;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in oklab, var(--pencil) 60%, transparent);
+  border-radius: 10px;
+  background: color-mix(in oklab, var(--paper) 86%, white);
+}
+.visit-scene-vignette[data-compact="true"] {
+  margin: 12px 0 6px;
+}
+.visit-vignette-img {
+  display: block;
+  width: 100%;
+  max-height: 220px;
+  object-fit: cover;
+  border-radius: 6px;
+  border: 1px solid color-mix(in oklab, var(--pencil) 45%, transparent);
+}
+.visit-scene-vignette[data-compact="true"] .visit-vignette-img {
+  max-height: 160px;
+}
+.visit-vignette-hidden {
+  margin: 4px 0 6px;
+  font-size: var(--fs-sm);
+  color: var(--graphite);
+}
+.visit-vignette-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--graphite);
+}
+.visit-vignette-actions {
+  display: inline-flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.diary-vignettes {
+  margin: 10px 0 6px;
+}

@@ -1,9 +1,9 @@
-import { cpSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { createManualClock } from '../../src/main/clock'
-import { configureV2Package, extensionPrivateCredentials, inspectV2Candidate, prepareV2Boot, quarantineV2Instance, readExtensionCatalog, rememberV2Package, setV2Enabled, v2InactiveView } from '../../src/main/dsh/extension-catalog'
+import { configureV2Package, ensureExtensionCatalogIds, extensionPrivateCredentials, inspectV2Candidate, prepareV2Boot, quarantineV2Instance, readExtensionCatalog, rememberV2Package, setV2Enabled, v2InactiveView } from '../../src/main/dsh/extension-catalog'
 import { extensionCodeManifestSchema, type ExtensionCodeManifest } from '../../src/shared/extension-contract'
 
 function setup() {
@@ -133,4 +133,18 @@ it('quarantines failed startup without losing intent or replaying it on the next
   expect(next.packages.find((entry) => entry.manifest.id === 'alpha')).toMatchObject({ enabledIntent: true, quarantined: true, error: 'timeout' })
   setV2Enabled(f.dataDir, 'alpha', false); setV2Enabled(f.dataDir, 'alpha', true)
   expect(f.boot().bindings.map((entry) => entry.manifest.id)).toEqual(['alpha', 'unrelated'])
+})
+
+it('persists profileId and dataRootId before any extension is installed so host-scoped artifacts survive restarts', () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'lca-catalog-ids-'))
+  const initialized = ensureExtensionCatalogIds(dataDir)
+  expect(initialized.owner).toBeNull()
+  expect(initialized.packages).toEqual([])
+  const catalogPath = join(dataDir, 'connections', 'extension-v2.json')
+  expect(existsSync(catalogPath)).toBe(true)
+  const stored = JSON.parse(readFileSync(catalogPath, 'utf8')) as { profileId: string; dataRootId: string; owner: null; packages: unknown[] }
+  expect(stored.profileId).toBe(initialized.profileId)
+  expect(stored.dataRootId).toBe(initialized.dataRootId)
+  expect(stored.owner).toBeNull()
+  expect(stored.packages).toEqual([])
 })

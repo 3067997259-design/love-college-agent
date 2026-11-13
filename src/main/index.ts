@@ -20,6 +20,7 @@ import { createLifeWork, type LifeWorkService } from './life/work/service'
 import { createFakeLifeWorkModel } from './life/work/fake'
 import { createDshReadingRunner, createWorldReading, type WorldReadingService } from './world/reading'
 import { exportWorldReadingHistory } from './world/reading-history'
+import { exportWorldScenesHistory, hasWorldScenesHistoryArtifact, readWorldScenesHistory, readWorldScenesHistoryArtifact } from './world/scenes-history'
 import { createOpticalMemory, type OpticalMemoryService } from './optical/service'
 import { renderOpticalPage } from './optical/render'
 import { probeLife } from './validation/life'
@@ -49,7 +50,7 @@ import { createArtifactHub, type ArtifactHub } from './artifacts/hub'
 import { openArtifactBudget } from './artifacts/budget'
 import { openResourceMutex } from './resources/sqlite-mutex'
 import { extensionTools } from './extensions/tools'
-import { extensionPrivateCredentials, readExtensionCatalog } from './dsh/extension-catalog'
+import { ensureExtensionCatalogIds, extensionPrivateCredentials, readExtensionCatalog } from './dsh/extension-catalog'
 import { privateRoots } from './dsh/private-roots'
 import { continuationPolicy } from './recontinue/policy'
 import { createSkills, type SkillsService } from './dsh/skills'
@@ -575,7 +576,7 @@ void app.whenReady().then(async () => {
     sleep = createSleep({ store, clock, scheduler, canSleep: () => !herBusy() && !lifeWork?.active() && !worldReading?.activeReading() && !minecraft?.active() && store!.projection().pomodoro.status !== 'running' && life?.view().locationId === 'room' && controller?.getSnapshot().onboarding?.status === 'completed',
       changed: () => { voice?.interrupt(); lifeWork?.foreground(); worldReading?.foreground(); controller?.refresh('mode') } })
     controller.attachSleep(sleep)
-    diary = createDiary({ clock, scheduler, store, assets: binaryAssets, get model() { return prepared.developer ? { source: 'fake' as const, write: async () => ({ entry: diaryPrompts.fake }) } : taskModels.diary }, busy: () => herBusy() || !!lifeWork?.active() || !!worldReading?.activeReading() || !!minecraft?.active(), changed: () => controller?.refresh('task'), projected: () => roomProjection.rebuild() })
+    diary = createDiary({ clock, scheduler, store, assets: binaryAssets, get model() { return prepared.developer ? { source: 'fake' as const, write: async () => ({ entry: diaryPrompts.fake }) } : taskModels.diary }, busy: () => herBusy() || !!lifeWork?.active() || !!worldReading?.activeReading() || !!minecraft?.active(), changed: () => controller?.refresh('task'), projected: () => roomProjection.rebuild(), sceneVisitsForDay: (dayKey) => worldScenes?.sceneVisitsForDay(dayKey) ?? [] })
     controller.attachDiary(diary, { rebuild: () => { lifeWork?.rebuild(); worldReading?.rebuild(); roomProjection.rebuild() }, open: () => { void shell.openPath(roomProjection.root) } })
     optical = createOpticalMemory({ root: dataDir, store, clock, assets: binaryAssets, developer: prepared.developer, render: (text, signal) => renderOpticalPage(text, systemClock, signal),
       choose: async () => { const selected = await dialog.showOpenDialog({ title: '导入光学解码配置（地址与凭据仅在主进程）', properties: ['openFile'], filters: [{ name: '光学服务配置', extensions: ['json'] }] }); return selected.canceled ? null : selected.filePaths[0] ?? null },
@@ -952,6 +953,7 @@ void app.whenReady().then(async () => {
       artifactMutex = openResourceMutex(root)
       const budget = openArtifactBudget({ root, clock, atomic: artifactMutex.atomic })
       const worldRegistry = getBuiltinWorldRegistry()
+      ensureExtensionCatalogIds(dataDir)
       const resolveWorldScope = (worldId: string) => {
         if (!store || !worldRegistry.hasWorld(worldId)) return null
         const catalog = readExtensionCatalog(dataDir)
@@ -960,6 +962,8 @@ void app.whenReady().then(async () => {
       }
       artifactHub = createArtifactHub({ dataDir, clock, budget,
         historyOwner: () => ({ userId: store!.scope.userId, characterId: store!.scope.characterId }),
+        hasHistoricalBytes: descriptor => descriptor.scope.worldId !== null ? hasWorldScenesHistoryArtifact(dataDir, descriptor) : true,
+        readHistoricalBytes: descriptor => descriptor.scope.worldId !== null ? readWorldScenesHistoryArtifact(dataDir, descriptor) : null,
         scope: () => { const catalog = readExtensionCatalog(dataDir); return catalog.owner && catalog.owner.userId === store!.scope.userId && catalog.owner.characterId === store!.scope.characterId
           ? { owner: { ...catalog.owner, profileId: catalog.profileId, dataRootId: catalog.dataRootId }, worldId: null, projectId: null } : null },
         worldAllowed: worldId => worldRegistry.hasWorld(worldId),
@@ -990,6 +994,11 @@ void app.whenReady().then(async () => {
         changed: () => controller?.refresh('mode'),
       })
       await worldScenes.syncImageProvider()
+      try {
+        const scenesHistory = readWorldScenesHistory(dataDir, { userId: store!.scope.userId, characterId: store!.scope.characterId })
+        artifactHub.loadHistoricalArtifacts(scenesHistory.artifacts)
+        worldScenes.loadHistoricalRecords(scenesHistory.vignettes)
+      } catch { /* A damaged read-only archive must not block startup or grant authority. */ }
       worldScenes.reconcile()
       controller.attachWorldScenes(worldScenes)
     } catch { console.error('ARTIFACT_HOST_UNAVAILABLE') }
@@ -1048,6 +1057,7 @@ void app.whenReady().then(async () => {
       continuity: () => exportContinuity({ root: dataDir, owner: workOwner, memory: () => memoryFacts.archive(privateCredentials) }),
       extensionHistory: () => exportExtensionHistory(dataDir, { userId: store!.scope.userId, characterId: store!.scope.characterId }, extensionPorts?.view(), artifactHub?.archiveArtifacts() ?? []),
       readingHistory: () => exportWorldReadingHistory(dataDir, { userId: store!.scope.userId, characterId: store!.scope.characterId }, worldReading?.archiveEntries() ?? []),
+      scenesHistory: () => exportWorldScenesHistory(dataDir, { userId: store!.scope.userId, characterId: store!.scope.characterId }, worldScenes?.exportHistoricalRecords() ?? [], artifactHub?.archiveWorldArtifacts() ?? []),
       canStart: () => !herBusy() && !gifts?.isBusy() && !modelSettings?.isBusy() && !memorySettings?.isBusy() && !minecraft?.active() && !worldReading?.busy() && !worldScenes?.busy() && !extensions?.busy() && !extensionPorts?.busy() && !artifactHub?.busy() && campus!.view().status !== 'scanning' && !documents!.view().jobs.some((job) => job.status === 'processing'),
       freeze: async () => { scheduler!.pauseBackground(true); voice?.interrupt(); memory!.foreground(); diary?.foreground(); lifeWork?.foreground(); worldReading?.foreground(); optical?.foreground(); await Promise.all([memory!.idle(), diary?.idle(), photos?.idle(), lifeWork?.idle(), worldReading?.idle(), optical?.idle(), worldScenes?.idle()]); if (herBusy() || gifts?.isBusy() || modelSettings?.isBusy() || memorySettings?.isBusy() || worldReading?.busy() || worldScenes?.busy() || extensions?.busy() || extensionPorts?.busy() || artifactHub?.busy() || campus!.view().status === 'scanning' || documents!.view().jobs.some((job) => job.status === 'processing')) { scheduler!.pauseBackground(store!.projection().lightsOut); throw new Error('BACKUP_BUSY') }; return () => { scheduler!.pauseBackground(store!.projection().lightsOut); pomodoro?.reconcile() } },
       chooseExport: async (name) => { const selected = await dialog.showSaveDialog({ title: '导出私人存档', defaultPath: name, filters: [{ name: '私人存档', extensions: ['lca-save'] }] }); return selected.canceled ? null : selected.filePath ?? null },

@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { AppBridge, AppCommand, AppSnapshot } from '../../../shared'
+import type { WorldSceneLimitConfig, WorldSceneSettingsView } from '../../../shared/world-scenes'
 import book from '../voice/book.zh.json'
 import { dayKeyLabel } from '../book/life/text'
 import { SettingsIssue } from './SettingsIssue'
@@ -12,7 +13,17 @@ import { currentAway, souvenirName } from '../book/life/world'
  */
 export function LifeControls({ bridge, snapshot }: { bridge: AppBridge; snapshot: AppSnapshot }) {
   const [error, setError] = useState(''); const life = snapshot.life; if (!life) return null
-  const send = async (body: Record<string, unknown>) => { try { const result = await bridge.dispatch({ ...body, protocolVersion: 1, epoch: snapshot.epoch, requestId: crypto.randomUUID() } as AppCommand); setError(result.status === 'rejected' ? result.error.code : '') } catch { setError('connection-failed') } }
+  const send = async (body: Record<string, unknown>): Promise<boolean> => {
+    try {
+      const result = await bridge.dispatch({ ...body, protocolVersion: 1, epoch: snapshot.epoch, requestId: crypto.randomUUID() } as AppCommand)
+      const ok = result.status === 'accepted'
+      setError(ok ? '' : result.error.code)
+      return ok
+    } catch {
+      setError('connection-failed')
+      return false
+    }
+  }
   const placeOf = (id: string, worldId?: string) => locationLabel(id, snapshot.world, worldId)
   const work = life.work
   const sleeping = snapshot.companion.sleeping
@@ -47,7 +58,165 @@ export function LifeControls({ bridge, snapshot }: { bridge: AppBridge; snapshot
           {job.status !== 'completed' && <><button disabled={job.status === 'paused' && job.reason === 'user'} onClick={() => void send({ type: 'life.work.pause', workId: job.id })}>暂停作品</button><button disabled={!work.enabled || job.status === 'running'} onClick={() => void send({ type: 'life.work.resume', workId: job.id })}>续做作品</button></>}
         </li>)}</ul>}
       </section>}
+      {snapshot.worldScenes && (
+        <SceneVignetteControls settings={snapshot.worldScenes.settings} send={send} />
+      )}
     </details>
     <SettingsIssue code={error} />
+  </section>
+}
+
+function targetKeyOf(target: WorldSceneSettingsView['target'], options: WorldSceneSettingsView['availableTargets']): string {
+  if (!target) return options.find(opt => opt.available)?.key ?? options[0]?.key ?? ''
+  if (target.kind === 'service') return options.find(opt => opt.target.kind === 'service')?.key ?? 'service'
+  const match = options.find(opt =>
+    opt.target.kind === 'provider'
+    && opt.target.provider.id === target.provider.id
+    && opt.target.provider.bindingId === target.provider.bindingId
+    && opt.target.provider.version === target.provider.version,
+  )
+  return match?.key ?? ''
+}
+
+function SceneVignetteControls({ settings, send }: {
+  settings: WorldSceneSettingsView
+  send: (body: Record<string, unknown>) => Promise<boolean>
+}) {
+  const [enabled, setEnabled] = useState(settings.enabled)
+  const [targetKey, setTargetKey] = useState(() => targetKeyOf(settings.target, settings.availableTargets))
+  const [mode, setMode] = useState<WorldSceneLimitConfig['mode']>(() => settings.limit?.mode ?? 'count')
+  const [dailyCalls, setDailyCalls] = useState(() => settings.limit?.mode === 'count' ? settings.limit.dailyCalls : 3)
+  const [dailyMaximumMicros, setDailyMaximumMicros] = useState(() => settings.limit?.mode === 'cost' ? settings.limit.dailyMaximum.micros : 500_000)
+  const [costPerImageMicros, setCostPerImageMicros] = useState(() => settings.limit?.mode === 'cost' ? settings.limit.costPerImageMicros : 40_000)
+  const [savedNotice, setSavedNotice] = useState(false)
+  const lastRevision = useRef(settings.revision)
+
+  useEffect(() => {
+    if (lastRevision.current === settings.revision) return
+    lastRevision.current = settings.revision
+    setEnabled(settings.enabled)
+    setTargetKey(targetKeyOf(settings.target, settings.availableTargets))
+    if (settings.limit) {
+      setMode(settings.limit.mode)
+      if (settings.limit.mode === 'count') setDailyCalls(settings.limit.dailyCalls)
+      if (settings.limit.mode === 'cost') {
+        setDailyMaximumMicros(settings.limit.dailyMaximum.micros)
+        setCostPerImageMicros(settings.limit.costPerImageMicros)
+      }
+    }
+  }, [settings.revision, settings.enabled, settings.target, settings.limit, settings.availableTargets])
+
+  const selectedOption = (targetKey ? settings.availableTargets.find(opt => opt.key === targetKey && opt.available) : undefined)
+    ?? settings.availableTargets.find(opt => opt.available)
+    ?? settings.availableTargets.find(opt => opt.key === targetKey)
+    ?? null
+  const effectiveTargetKey = selectedOption?.key ?? targetKey
+
+  const save = async () => {
+    setSavedNotice(false)
+    const limit: WorldSceneLimitConfig | null = !enabled
+      ? null
+      : mode === 'count'
+        ? { mode: 'count', dailyCalls: Math.max(1, Math.min(10000, Math.round(dailyCalls) || 1)) }
+        : mode === 'cost'
+          ? {
+              mode: 'cost',
+              dailyMaximum: { currency: 'USD', micros: Math.max(1, Math.round(dailyMaximumMicros) || 1) },
+              costPerImageMicros: Math.max(1, Math.round(costPerImageMicros) || 1),
+            }
+          : { mode: 'unlimited' }
+    if (await send({
+      type: 'world.scenes.configure',
+      expectedRevision: settings.revision,
+      enabled,
+      target: enabled ? (selectedOption?.target ?? null) : null,
+      limit,
+    })) {
+      setSavedNotice(true)
+    }
+  }
+
+  return <section aria-label={book.scenes.controlsTitle} data-scene-controls>
+    <h3>{book.scenes.controlsTitle}</h3>
+    <p className="settings-note">{book.scenes.controlsNote}</p>
+    <label>
+      <input
+        type="checkbox"
+        data-scene-enabled
+        checked={enabled}
+        onChange={(event) => {
+          setEnabled(event.target.checked)
+          if (event.target.checked && !targetKey) {
+            const first = settings.availableTargets.find(opt => opt.available) ?? settings.availableTargets[0]
+            if (first) setTargetKey(first.key)
+          }
+        }}
+      />
+      {book.scenes.enable}
+    </label>
+    <label>
+      {book.scenes.target}
+      <select data-scene-target value={effectiveTargetKey} onChange={(event) => setTargetKey(event.target.value)}>
+        {settings.availableTargets.length === 0 && <option value="">{book.scenes.noTarget}</option>}
+        {settings.availableTargets.map(option => (
+          <option key={option.key} value={option.key} disabled={!option.available}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+    </label>
+    <label>
+      {book.scenes.limitMode}
+      <select data-scene-limit-mode value={mode} onChange={(event) => setMode(event.target.value as WorldSceneLimitConfig['mode'])}>
+        <option value="count">{book.scenes.modeCount}</option>
+        <option value="cost">{book.scenes.modeCost}</option>
+        <option value="unlimited">{book.scenes.modeUnlimited}</option>
+      </select>
+    </label>
+    {mode === 'count' && (
+      <label>
+        {book.scenes.dailyCalls}
+        <input
+          type="number"
+          min={1}
+          max={10000}
+          data-scene-daily-calls
+          value={dailyCalls}
+          onChange={(event) => setDailyCalls(Number(event.target.value))}
+        />
+      </label>
+    )}
+    {mode === 'cost' && (
+      <>
+        <label>
+          {book.scenes.dailyBudgetUsd}
+          <input
+            type="number"
+            min={1}
+            data-scene-daily-micros
+            value={dailyMaximumMicros}
+            onChange={(event) => setDailyMaximumMicros(Number(event.target.value))}
+          />
+        </label>
+        <label>
+          {book.scenes.costPerImageUsd}
+          <input
+            type="number"
+            min={1}
+            data-scene-per-image-micros
+            value={costPerImageMicros}
+            onChange={(event) => setCostPerImageMicros(Number(event.target.value))}
+          />
+        </label>
+      </>
+    )}
+    <p className="settings-note">
+      {book.scenes.usageToday.replace('{calls}', String(settings.usageToday.reservedCalls))}
+      {settings.usageToday.reservedMicros ? book.scenes.usageCost.replace('{micros}', String(settings.usageToday.reservedMicros.micros)) : ''}
+    </p>
+    <div className="settings-actions">
+      <button type="button" data-scene-save disabled={enabled && (!selectedOption || !selectedOption.available)} onClick={() => void save()}>{book.scenes.save}</button>
+    </div>
+    {savedNotice && <p className="settings-note" role="status">{book.scenes.saved}</p>}
   </section>
 }

@@ -15,6 +15,7 @@ export function ServiceControls({ bridge, snapshot }: { bridge: AppBridge; snaps
       <TtsCard bridge={bridge} epoch={snapshot.epoch} status={models.status} configured={!!models.services?.tts} />
       <RodinCard bridge={bridge} epoch={snapshot.epoch} status={models.status} configured={!!models.services?.rodin} />
       <MailCard bridge={bridge} epoch={snapshot.epoch} status={models.status} configured={!!models.services?.mail} />
+      <ImageCard bridge={bridge} epoch={snapshot.epoch} status={models.status} configured={!!models.services?.image} imageService={models.imageService} />
     </div>
   </section>
 }
@@ -76,6 +77,51 @@ function MailCard({ bridge, epoch, configured, status }: { bridge: AppBridge; ep
     <label className="provider-field">{copy.services.mailUser}<input value={user} placeholder={configured ? copy.keep : 'you@example.edu'} autoComplete="off" spellCheck={false} onChange={(event) => setUser(event.target.value)} /></label>
     <label className="provider-field">{copy.services.mailCode}<input type="password" value={code} placeholder={configured ? copy.keySaved : copy.keyHint} autoComplete="off" spellCheck={false} onChange={(event) => setCode(event.target.value)} /></label>
     <div className="provider-actions"><button type="button" className="btn btn-primary btn-small" disabled={!canSave} onClick={() => void save()}>{copy.services.mailSave}</button></div>
+    {notice && status === 'saved' && <p className="provider-note" role="status">{notice}</p>}{error && <SettingsIssue code={error} />}
+  </section>
+}
+
+function ImageCard({ bridge, epoch, configured, status, imageService }: {
+  bridge: AppBridge
+  epoch: string
+  configured: boolean
+  status: ModelSettingsView['status']
+  imageService?: ModelSettingsView['imageService']
+}) {
+  const [base, setBase] = useState('')
+  const [model, setModel] = useState('')
+  const [key, setKey] = useState('')
+  const [notice, setNotice] = useState('')
+  const [error, setError] = useState('')
+  const canSave = configured ? Boolean(base.trim() || model.trim() || key.trim()) : Boolean(base.trim() && model.trim() && key.trim())
+  const summary = imageService
+    ? `${imageService.vendor ?? copy.customVendor.replace('{host}', imageService.host)} · ${imageService.model}`
+    : configured
+      ? copy.services.configured
+      : copy.services.notConfigured
+  const save = async () => {
+    setError('')
+    setNotice('')
+    const result = await sendCommand(bridge, epoch, {
+      type: 'models.service.save',
+      service: 'image',
+      baseUrl: base,
+      model,
+      ...(key.trim() ? { apiKey: key.trim() } : {}),
+    })
+    if (!result.ok) {
+      setError(result.code)
+      return
+    }
+    setKey('')
+    setNotice(copy.services.imageSaved)
+  }
+  return <section className="provider-card" data-service="image">
+    <header className="provider-head"><strong>{copy.services.image}</strong><span className="provider-state">{summary}</span></header>
+    <label className="provider-field">{copy.services.imageBase}<input value={base} placeholder={configured ? copy.keep : copy.baseHint} autoComplete="off" spellCheck={false} onChange={(event) => setBase(event.target.value)} /></label>
+    <label className="provider-field">{copy.services.imageModel}<input value={model} placeholder={configured ? copy.keep : copy.services.imageModelHint} autoComplete="off" spellCheck={false} onChange={(event) => setModel(event.target.value)} /></label>
+    <label className="provider-field">{copy.services.imageKey}<input type="password" value={key} placeholder={configured ? copy.keySaved : copy.keyHint} autoComplete="off" spellCheck={false} onChange={(event) => setKey(event.target.value)} /></label>
+    <div className="provider-actions"><button type="button" className="btn btn-primary btn-small" disabled={!canSave} onClick={() => void save()}>{copy.services.imageSave}</button></div>
     {notice && status === 'saved' && <p className="provider-note" role="status">{notice}</p>}{error && <SettingsIssue code={error} />}
   </section>
 }

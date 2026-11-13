@@ -96,6 +96,7 @@
     "test:world-0a": "pnpm build && node scripts/smoke-world-0a.mjs",
     "test:world-wb12": "pnpm build && node scripts/smoke-world-wb12.mjs",
     "test:world-scenes": "node scripts/world-scenes-check.mjs",
+    "test:world-im04": "pnpm build && node scripts/smoke-world-im04.mjs",
     "test:artifact-providers-book": "pnpm build && node scripts/smoke-artifact-providers.mjs",
     "test:dsh-collaboration": "node scripts/dsh-collaboration-check.mjs",
     "test:collaboration": "pnpm build && node scripts/smoke-collaboration.mjs",

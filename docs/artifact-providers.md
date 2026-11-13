@@ -62,3 +62,5 @@ IM02-I1 的 `ExtensionRuntimeControl.artifact-request` 与 `ExtensionRuntimeRepl
 `pnpm test:artifact-providers` 在实际固定 Cordis 进程中使用本地文件和 PNG 合成供应者，并用两个原生进程争用单次额度；`pnpm test:artifact-providers-book` 在实际书页验证选择、私有预览、隐藏和停用。任务生成、用户预览和新美术采用是不同的验收。
 
 SH05 另用 `extension-history` 导出安全记录与已校验本地制品；活动 `managed-artifacts` / 扩展账本、提供者任务、输入许可、连接和额度不进入存档。文件恢复后为只读历史，保留 ID/hash/ICS 字节，由当前用户私有查看入口读取，不成为生成输入或回退资格。恢复前备份、空目录/同目录恢复与旧存档兼容见 [SH05 回执](research/world-goals/SH05-receipt.md)。旧 `ArtifactStore`、礼物、TTS 未迁移。未验证真实服务、实际安装、第二台机器或长期日用；没有真实生成调用或美术采用。
+
+IM03–IM04 补齐宿主生图服务 `lca.image.service`（OpenAI / Flare 兼容 `/images/generations`）、PNG 元数据剥离、`ensureExtensionCatalogIds` 跨重启归属持久化，以及 `.lca-save` 中的 `world-scenes-history/`（与 `hasHistoricalBytes`）只读场景小图归档与恢复；已生成的历史字节仅用于当前作用域只读回看，缺图时回退静态已采用场景底图，且不向书页暴露模型参数或恢复旧连接额度。
