@@ -1,0 +1,13 @@
+Based on image 1 (the 1024x1024 bookstore scene featuring Taozi standing beside sunlit bookshelves, edit-target) and image 2 (her text-free multi-angle close-up expression & identity sheet, identity), generate a single clean 3072x2048 full-color PNG sprite sheet arranged as a borderless 3 columns x 2 rows grid (6 equal 1024x1024 tiles, zero grid borders, zero panel dividers, zero numbers or text).
+
+Every single one of the 6 tiles MUST keep the EXACT same camera framing, pixel alignment, wooden bookshelves, golden-hour sunlit shadows, pot plants, lamp lights, and Taozi's completely stationary shoulders, white rounded collar, round gold clasp, short dark navy capelet (#2E3350), pale lavender pleated skirt, arms, and fingers resting by the shelf.
+
+ONLY animate a gentle, subtle 6-frame head-and-eye micro-expression loop across the 6 tiles (row 1 left-to-right frames 1-3, row 2 left-to-right frames 4-6):
+- Tile 1 (top-left): exact calm pose matching image 1, head gently angled left toward the bookshelves, eyes calmly open looking toward the spines, soft closed lips.
+- Tile 2 (top-center): eyes softly half-closing in a gentle blink as her gaze begins turning toward the viewer.
+- Tile 3 (top-right): eyes softly open and looking calmly toward the viewer with a very subtle warm gentle smile, tiny 1-to-2-degree head turn only.
+- Tile 4 (bottom-left): holding a calm, gentle eye-contact gaze toward the viewer with relaxed closed lips and soft natural cheeks.
+- Tile 5 (bottom-center): soft half-blink as her gaze turns gently back toward the bookshelves on the left.
+- Tile 6 (bottom-right): returning cleanly to the exact starting calm bookshelf gaze of Tile 1 so the 6-frame loop closes seamlessly.
+
+Strict character canon across all 6 tiles: chin-length pastel peach-pink bob hair with soft inward tips, wide-set muted greyish-amber eyes, young-adult college-student facial proportions matching image 2, and a thin dark navy ribbon (#2E3350) with two short straight bookmark tails tied on HER anatomical left side (visible above her left ear on the right side of her head silhouette in every tile, matching image 1). Keep background lighting and shelves behind her hair crisp and unchanged; zero text, zero numbers, zero borders, zero extra accessories.

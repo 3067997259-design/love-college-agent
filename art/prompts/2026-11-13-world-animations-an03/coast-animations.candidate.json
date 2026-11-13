@@ -1,0 +1,341 @@
+{
+  "schemaVersion": 1,
+  "location": {
+    "worldId": "local",
+    "placeId": "lca.place.coast",
+    "packId": "lca.place.coast",
+    "packVersion": "1.1.0",
+    "layoutId": "coast-main",
+    "layoutVersion": "1.0.0"
+  },
+  "canvas": {
+    "width": 1517,
+    "height": 1037
+  },
+  "anchors": [
+    {
+      "id": "ocean-surface",
+      "role": "environment",
+      "region": {
+        "x": 0.56,
+        "y": 0.36,
+        "width": 0.42,
+        "height": 0.28
+      }
+    },
+    {
+      "id": "coastal-sky",
+      "role": "environment",
+      "region": {
+        "x": 0.52,
+        "y": 0.04,
+        "width": 0.46,
+        "height": 0.36
+      }
+    }
+  ],
+  "protectedRegions": [
+    {
+      "id": "taozi-coast-figure",
+      "region": {
+        "x": 0.3,
+        "y": 0.17,
+        "width": 0.28,
+        "height": 0.72
+      },
+      "reason": "clothes"
+    }
+  ],
+  "layers": [
+    {
+      "id": "coast-sky-drift",
+      "order": 1,
+      "anchorId": "coastal-sky",
+      "occludes": []
+    },
+    {
+      "id": "coast-sea-shimmer",
+      "order": 2,
+      "anchorId": "ocean-surface",
+      "occludes": []
+    }
+  ],
+  "clips": [
+    {
+      "id": "coast-sky-day",
+      "daypart": "day",
+      "layerId": "coast-sky-drift",
+      "anchorId": "coastal-sky",
+      "staticFallbackAssetId": "coast-day",
+      "loop": {
+        "mode": "loop"
+      },
+      "visibility": {
+        "surfaces": [
+          "book",
+          "mini"
+        ],
+        "maxFpsBook": 15,
+        "maxFpsMini": 10,
+        "onOccluded": "pause",
+        "onLightsOut": "static-fallback",
+        "onSleeping": "static-fallback",
+        "onReducedMotion": "static-fallback"
+      },
+      "spec": {
+        "kind": "light-drift",
+        "region": {
+          "x": 0.54,
+          "y": 0.04,
+          "width": 0.44,
+          "height": 0.34
+        },
+        "drift": {
+          "dx": 0.02,
+          "dy": 0.008
+        },
+        "periodMs": 11000,
+        "spotCount": 5,
+        "spotRadius": 0.07,
+        "softness": 0.9,
+        "opacityRange": {
+          "min": 0.03,
+          "max": 0.13
+        },
+        "tintHex": "#fff2cf",
+        "blendMode": "screen",
+        "seed": 809,
+        "excludeProtectedRegions": true
+      },
+      "worldEffect": "none"
+    },
+    {
+      "id": "coast-sea-day",
+      "daypart": "day",
+      "layerId": "coast-sea-shimmer",
+      "anchorId": "ocean-surface",
+      "staticFallbackAssetId": "coast-day",
+      "loop": {
+        "mode": "loop"
+      },
+      "visibility": {
+        "surfaces": [
+          "book",
+          "mini"
+        ],
+        "maxFpsBook": 15,
+        "maxFpsMini": 10,
+        "onOccluded": "pause",
+        "onLightsOut": "static-fallback",
+        "onSleeping": "static-fallback",
+        "onReducedMotion": "static-fallback"
+      },
+      "spec": {
+        "kind": "shimmer",
+        "region": {
+          "x": 0.58,
+          "y": 0.38,
+          "width": 0.4,
+          "height": 0.26
+        },
+        "periodMs": 5800,
+        "glintCount": 24,
+        "glintRadius": 0.009,
+        "bandAngleDeg": 0,
+        "opacityRange": {
+          "min": 0.04,
+          "max": 0.2
+        },
+        "tintHex": "#fff5db",
+        "blendMode": "screen",
+        "seed": 821,
+        "excludeProtectedRegions": true
+      },
+      "worldEffect": "none"
+    },
+    {
+      "id": "coast-sky-evening",
+      "daypart": "evening",
+      "layerId": "coast-sky-drift",
+      "anchorId": "coastal-sky",
+      "staticFallbackAssetId": "coast-evening",
+      "loop": {
+        "mode": "loop"
+      },
+      "visibility": {
+        "surfaces": [
+          "book",
+          "mini"
+        ],
+        "maxFpsBook": 15,
+        "maxFpsMini": 10,
+        "onOccluded": "pause",
+        "onLightsOut": "static-fallback",
+        "onSleeping": "static-fallback",
+        "onReducedMotion": "static-fallback"
+      },
+      "spec": {
+        "kind": "light-drift",
+        "region": {
+          "x": 0.54,
+          "y": 0.04,
+          "width": 0.44,
+          "height": 0.34
+        },
+        "drift": {
+          "dx": 0.018,
+          "dy": 0.01
+        },
+        "periodMs": 11600,
+        "spotCount": 5,
+        "spotRadius": 0.075,
+        "softness": 0.9,
+        "opacityRange": {
+          "min": 0.04,
+          "max": 0.16
+        },
+        "tintHex": "#ffca80",
+        "blendMode": "screen",
+        "seed": 907,
+        "excludeProtectedRegions": true
+      },
+      "worldEffect": "none"
+    },
+    {
+      "id": "coast-sea-evening",
+      "daypart": "evening",
+      "layerId": "coast-sea-shimmer",
+      "anchorId": "ocean-surface",
+      "staticFallbackAssetId": "coast-evening",
+      "loop": {
+        "mode": "loop"
+      },
+      "visibility": {
+        "surfaces": [
+          "book",
+          "mini"
+        ],
+        "maxFpsBook": 15,
+        "maxFpsMini": 10,
+        "onOccluded": "pause",
+        "onLightsOut": "static-fallback",
+        "onSleeping": "static-fallback",
+        "onReducedMotion": "static-fallback"
+      },
+      "spec": {
+        "kind": "shimmer",
+        "region": {
+          "x": 0.58,
+          "y": 0.38,
+          "width": 0.4,
+          "height": 0.26
+        },
+        "periodMs": 6400,
+        "glintCount": 18,
+        "glintRadius": 0.009,
+        "bandAngleDeg": 0,
+        "opacityRange": {
+          "min": 0.03,
+          "max": 0.16
+        },
+        "tintHex": "#ffda9e",
+        "blendMode": "screen",
+        "seed": 919,
+        "excludeProtectedRegions": true
+      },
+      "worldEffect": "none"
+    },
+    {
+      "id": "coast-sky-night",
+      "daypart": "night",
+      "layerId": "coast-sky-drift",
+      "anchorId": "coastal-sky",
+      "staticFallbackAssetId": "coast-night",
+      "loop": {
+        "mode": "loop"
+      },
+      "visibility": {
+        "surfaces": [
+          "book",
+          "mini"
+        ],
+        "maxFpsBook": 12,
+        "maxFpsMini": 8,
+        "onOccluded": "pause",
+        "onLightsOut": "static-fallback",
+        "onSleeping": "static-fallback",
+        "onReducedMotion": "static-fallback"
+      },
+      "spec": {
+        "kind": "light-drift",
+        "region": {
+          "x": 0.54,
+          "y": 0.04,
+          "width": 0.44,
+          "height": 0.34
+        },
+        "drift": {
+          "dx": 0.012,
+          "dy": 0.008
+        },
+        "periodMs": 12400,
+        "spotCount": 4,
+        "spotRadius": 0.06,
+        "softness": 0.92,
+        "opacityRange": {
+          "min": 0.02,
+          "max": 0.09
+        },
+        "tintHex": "#cfe2ff",
+        "blendMode": "screen",
+        "seed": 953,
+        "excludeProtectedRegions": true
+      },
+      "worldEffect": "none"
+    },
+    {
+      "id": "coast-sea-night",
+      "daypart": "night",
+      "layerId": "coast-sea-shimmer",
+      "anchorId": "ocean-surface",
+      "staticFallbackAssetId": "coast-night",
+      "loop": {
+        "mode": "loop"
+      },
+      "visibility": {
+        "surfaces": [
+          "book",
+          "mini"
+        ],
+        "maxFpsBook": 12,
+        "maxFpsMini": 8,
+        "onOccluded": "pause",
+        "onLightsOut": "static-fallback",
+        "onSleeping": "static-fallback",
+        "onReducedMotion": "static-fallback"
+      },
+      "spec": {
+        "kind": "shimmer",
+        "region": {
+          "x": 0.58,
+          "y": 0.38,
+          "width": 0.4,
+          "height": 0.26
+        },
+        "periodMs": 7600,
+        "glintCount": 14,
+        "glintRadius": 0.007,
+        "bandAngleDeg": 0,
+        "opacityRange": {
+          "min": 0.02,
+          "max": 0.1
+        },
+        "tintHex": "#cfe2ff",
+        "blendMode": "screen",
+        "seed": 977,
+        "excludeProtectedRegions": true
+      },
+      "worldEffect": "none"
+    }
+  ]
+}

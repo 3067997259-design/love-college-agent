@@ -1,6 +1,6 @@
 # 地点分层与有限动画合同
 
-状态：AN01 共享契约（`src/shared/world-animations.ts`）与 AN02 受限播放器、注册表校验、主进程投影及离线合成/编码工具均已实现；正式候选生产与采用须经 D3 / D4 人审后在 AN03–AN04 接入。
+状态：AN01 共享契约（`src/shared/world-animations.ts`）、AN02 受限播放器/注册表校验/离线工具链均已实现；AN03 正式候选与循环证据已完成并等待 **D4 视觉采用拍板**，尚未写入 `packs/builtin/**` 与 `src/**`（留待 AN04 接入）。
 
 ## 定位与 D6 方向
 
@@ -36,3 +36,8 @@
    - `verify-exterior-layers`：校验清洁底板与动效层在中性角与 `±amplitudeDeg` 摆角下对人物保护区侵入像素为 `0`、目标区域外零差值，并生成三联预览表。
    - `compose-sprite-sheet`：按 `characterContourMask` 校对头发剪影带越界像素（`0`）、人物保护区漂移 MAD 与首尾帧接缝 MAD，拼合 RGBA PNG 精灵表（上限 `4096×4096`）。
    - `encode-webm`：使用 `libvpx-vp9`（`-pix_fmt yuva420p -auto-alt-ref 0 -an`）编码无音频透明通道 WebM，再由 `libvpx-vp9` 解码回 RGBA 帧逐像素核对透明底与前景 Alpha 保真。
+
+## AN03 正式候选与循环证据（待 D4 采用）
+
+- **D3 授权与实际账本**：在 `D6` + `D3`（方案 B，`gpt-image-2.6-sunburst`，上限 4 次 / `0.50 USD`）授权下共发起 **2 / 4 次** 真实生成（`swing-day-clean-plate`、`bookstore-day-sprite-3x2`），零重试，合计花费 **`0.1805 USD`**；详细范围、票据与哈希见 [d3-authorization-scope.json](../art/prompts/2026-11-13-world-animations-an03/d3-authorization-scope.json) 与 [world-an03-20261113.json](research/evidence/world-an03-20261113.json)。
+- **三处地点候选清单**：[候选归档](../art/prompts/2026-11-13-world-animations-an03/README.md) 包含四份已通过 `validatePlaceAnimationManifest` 与 `projectWorldSceneAnimation` 校验的 `.candidate.json`（旧书店纯外景、旧书店外景+人物头部 WebM、秋千物理摆动+海面/树荫光斑、海岸波光/天光）；所有产物正等待 **D4 视觉采用拍板** 后于 `AN04` 接入 `packs/builtin/**` 与运行期渲染排序调整。

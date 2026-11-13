@@ -51,7 +51,8 @@
 | IM04 | 日程与日记只读小图展示/隐藏/重生成、跨重启归属持久化与 `.lca-save` 场景历史恢复完成；合成 Electron 冒烟通过 | [回执](IM04-receipt.md)、[证据](../evidence/world-im04-20261113.json) |
 | AN01 | 地点分层与有限动画共享契约（D6 外景优先 + 人物精灵表/WebM 兼容）及播放判定完成 | [回执](AN01-receipt.md)、[合同](../../world-animations.md) |
 | AN02 | 受限播放器、注册表校验、主进程投影、离线分层/精灵表/透明 WebM 工具链及隔离 Electron 冒烟完成 | [回执](AN02-receipt.md)、[合同](../../world-animations.md) |
-| AN03–AN04 | 待执行（等待 D3 / D4 拍板） | 正式候选制作、人审采用与实际包接入（不在无授权前提下发起付费调用） |
+| AN03 | 正式候选、循环校验证据与审图拼板已提交；等待 D4 人审采用 | [回执](AN03-receipt.md)、[证据](../evidence/world-an03-20261113.json)、[候选归档](../../../art/prompts/2026-11-13-world-animations-an03/README.md) |
+| AN04 | 待执行（等待 D4 视觉拍板结果） | 按 D4 采用决定接入 `layers/`、`packs/builtin/**` 与渲染器边界调整 |
 | PK01–PK02、CP 六批、BL01–BL02、QA01 | 待执行 | 顺序 9–12 |
 
 本次各阶段 review 将记录实际审查者和证据范围；执行模型自审不冒称独立审阅，不替代用户的素材采用和体验判断。真实服务与实际安装的 QA02/QA03 不在本次顺序 1–12 范围内。
