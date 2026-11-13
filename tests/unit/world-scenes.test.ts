@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { assessSceneObservation, placeSceneLayoutSchema, sceneAdoptionSchema, sceneArtifactSchema, sceneBriefSchema, sceneCacheKeyForBrief,
-  sceneObservationSchema, type PlaceSceneLayout, type SceneBrief, type SceneObservation } from '../../src/shared/world-scenes'
+  sceneObservationSchema, worldSceneCommandSchema, worldSceneSettingsViewSchema, worldSceneVignetteViewSchema, worldScenesViewSchema, type PlaceSceneLayout, type SceneBrief, type SceneObservation } from '../../src/shared/world-scenes'
 import { validateSceneBrief, type SceneFactContext } from '../../src/shared/world-scene-facts'
 import type { ArtifactCacheKey } from '../../src/shared/artifact-providers'
 import { worldPlaceDefinitionSchema } from '../../src/shared/world-schema'
@@ -175,5 +175,95 @@ describe('observation is neither a fact nor adoption', () => {
       bookRequired: false,
       requireCharacterFidelityGates: true,
     })).toThrow('character-gates-without-character')
+  })
+})
+
+describe('IM03-I1 runtime scene vignette settings, views and commands contract', () => {
+  it('enforces D5 completeness: enabling requires target + limit and cost bounds per-image micros', () => {
+    expect(worldSceneCommandSchema.safeParse({
+      type: 'world.scenes.configure',
+      expectedRevision: 0,
+      enabled: false,
+      target: null,
+      limit: null,
+    }).success).toBe(true)
+    expect(worldSceneCommandSchema.safeParse({
+      type: 'world.scenes.configure',
+      expectedRevision: 0,
+      enabled: true,
+      target: null,
+      limit: { mode: 'count', dailyCalls: 3 },
+    }).success).toBe(false)
+    expect(worldSceneCommandSchema.safeParse({
+      type: 'world.scenes.configure',
+      expectedRevision: 0,
+      enabled: true,
+      target: { kind: 'service' },
+      limit: null,
+    }).success).toBe(false)
+    expect(worldSceneCommandSchema.safeParse({
+      type: 'world.scenes.configure',
+      expectedRevision: 1,
+      enabled: true,
+      target: { kind: 'service' },
+      limit: { mode: 'cost', dailyMaximum: { currency: 'USD', micros: 100_000 }, costPerImageMicros: 200_000 },
+    }).success).toBe(false)
+    expect(worldSceneCommandSchema.safeParse({
+      type: 'world.scenes.configure',
+      expectedRevision: 1,
+      enabled: true,
+      target: { kind: 'service' },
+      limit: { mode: 'cost', dailyMaximum: { currency: 'USD', micros: 500_000 }, costPerImageMicros: 100_000 },
+    }).success).toBe(true)
+    expect(worldSceneCommandSchema.safeParse({
+      type: 'world.scenes.configure',
+      expectedRevision: 1,
+      enabled: true,
+      target: { kind: 'provider', provider: { id: 'p', version: 1, bindingId: 'b', instance: { pluginId: 'acme.img', instanceId: 'i', generation: 1 } } },
+      limit: { mode: 'unlimited' },
+    }).success).toBe(true)
+    expect(worldSceneCommandSchema.safeParse({
+      type: 'world.scenes.regenerate',
+      visitId: 'visit:one',
+      prompt: 'override prompt',
+    }).success).toBe(false)
+    expect(worldSceneCommandSchema.safeParse({
+      type: 'world.scenes.regenerate',
+      visitId: 'visit:one',
+    }).success).toBe(true)
+  })
+
+  it('keeps book vignette projections bounded and prevents historical items from advertising live regeneration', () => {
+    const settings = {
+      enabled: false,
+      revision: 0,
+      target: null,
+      limit: null,
+      availableTargets: [{ key: 'service', label: '内置图片服务', target: { kind: 'service' as const }, available: false }],
+      usageToday: { dayKey: '2026-11-13', reservedCalls: 0, reservedMicros: null },
+    }
+    expect(worldSceneSettingsViewSchema.safeParse(settings).success).toBe(true)
+    const vignette = {
+      visitId: 'visit:one',
+      worldId: 'local',
+      placeId: book.id,
+      dayKey: '2026-11-13',
+      daypart: 'day' as const,
+      status: 'ready' as const,
+      generationId: 'gen-1',
+      taskId: 'task-1',
+      artifact: { id: 'art-1', sha256: hash },
+      viewToken: 'view-1',
+      hidden: false,
+      fallbackAssetKey: 'bookstore-day',
+      sourceLabel: '本地图片服务',
+      canRegenerate: true,
+      error: null,
+    }
+    expect(worldSceneVignetteViewSchema.safeParse(vignette).success).toBe(true)
+    expect(worldScenesViewSchema.safeParse({ settings, items: [vignette] }).success).toBe(true)
+    expect(worldSceneVignetteViewSchema.safeParse({ ...vignette, historical: true, canRegenerate: true }).success).toBe(false)
+    expect(worldSceneVignetteViewSchema.safeParse({ ...vignette, historical: true, canRegenerate: false }).success).toBe(true)
+    expect(worldSceneVignetteViewSchema.safeParse({ ...vignette, filePath: 'C:/tmp/a.png' }).success).toBe(false)
   })
 })

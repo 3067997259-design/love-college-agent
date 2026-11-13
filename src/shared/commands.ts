@@ -20,6 +20,7 @@ export type AppCommand = CommandEnvelope & (
   | MemorySettingsCommand
   | import('./recontinue').RecontinueCommand
   | import('./world-reading').WorldReadingCommand
+  | import('./world-scenes').WorldSceneCommand
   | { type: 'message.send'; text: string }
   | { type: 'message.retry'; messageId: string }
   | { type: 'reply.feedback'; messageId: string; verdict: 'good' | 'bad' }
@@ -105,8 +106,8 @@ export type AppCommand = CommandEnvelope & (
   | { type: 'models.effort.set'; role: 'chat' | 'work'; effort: ReasoningEffort | null }
   /** User-requested fixed-prompt test of the saved slot, on the path that slot really uses; the result never carries a key. */
   | { type: 'models.probe'; slot: ModelProviderSlot }
-  /** TTS / Rodin service connections; blank fields keep saved values. */
-  | { type: 'models.service.save'; service: 'tts' | 'rodin'; baseUrl: string; model: string; apiKey?: string; voice?: string }
+  /** TTS / Rodin / Image service connections; blank fields keep saved values. */
+  | { type: 'models.service.save'; service: 'tts' | 'rodin' | 'image'; baseUrl: string; model: string; apiKey?: string; voice?: string }
   /** Mail connection fields; auth code never returns to the renderer. */
   | { type: 'mail.configure'; host: string; port?: number; user: string; authCode?: string }
   | { type: 'window.mini' }

@@ -59,6 +59,9 @@ describe('controlled artifacts and provider contract (not runtime acceptance)', 
   })
   it('separates not-dispatched cancellation from unknown upstream effect and never implies refunds', () => {
     expect(artifactBudgetPolicySchema.safeParse({ dailyCalls: 0, dailyMaximum: null }).success).toBe(true)
+    expect(artifactBudgetPolicySchema.safeParse({ dailyCalls: 0, dailyMaximum: null, unlimited: true }).success).toBe(true)
+    expect(artifactBudgetPolicySchema.safeParse({ dailyCalls: 5, dailyMaximum: null, unlimited: true }).success).toBe(false)
+    expect(artifactBudgetPolicySchema.safeParse({ dailyCalls: 0, dailyMaximum: { currency: 'USD', micros: 1000 }, unlimited: true }).success).toBe(false)
     expect(artifactBudgetPolicySchema.safeParse({ dailyCalls: -1, dailyMaximum: null }).success).toBe(false)
     expect(artifactTaskStateSchema.safeParse(state).success).toBe(true)
     expect(artifactTaskStateSchema.safeParse({ ...state, status: 'cancelled', waitEnded: 'cancelled', error: 'cancelled', reservation: { ...reservation, state: 'released' } }).success).toBe(true)

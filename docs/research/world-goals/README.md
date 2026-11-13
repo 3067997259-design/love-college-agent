@@ -46,6 +46,7 @@
 | WB12-I1 / I2 | 真实材料 / 实例绑定、当前回合授权、实际进度、书本阅读命令与状态投影接口完成 | [I1](WB12-I1-receipt.md)、[I2](WB12-I2-receipt.md)、[合同](../../world-reading.md) |
 | REVIEW-R1–R6 | 阶段审计核实及成立缺陷修订完成；独立分支，统一源码/合成/定向包内检查通过 | [逐项结论与反驳](../world-bubble-stage-review-verification-20261111.md)、[证据清单](../evidence/world-stage-review-20261111.json)；未合并、安装或发布 |
 | WB12 | 已采用书店 v2 包接入、真实本地文本绑定、DSH 阅读消费者、礼物架投影与非空存档恢复完成；工程自审通过 | [回执](WB12-receipt.md)、[证据](../evidence/world-wb12-20261112.json)、[书店 v2 归档](../../../art/prompts/2026-11-11-bookstore-v2/README.md) |
+| IM03-I1 | 运行时场景小图 D5 开关/额度、服务配置与书页小图投影接口完成 | [回执](IM03-I1-receipt.md) |
 | IM03–IM04、AN01–AN04 | 待执行 | 继续合成测试；正式素材采用和真实调用按具体清单处理 |
 | PK01–PK02、CP 六批、BL01–BL02、QA01 | 待执行 | 顺序 9–12 |
 

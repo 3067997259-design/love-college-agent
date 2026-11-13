@@ -35,6 +35,7 @@ WB09 定义 `src/shared/world-scenes.ts` 和纯函数 `world-scene-facts.ts`。�
 
 `SceneAdoption` 记录用户对确切 image/brief/layout hash 的采用或拒绝、审图 ID、网名和时间。它必须由可信采用入口根据明确用户决定写入；解析一份 JSON、目录里出现图片或模型给出好评都不产生权限。WB11 初版候选保留未采用状态；书店 v2 批次的全部 14 张资产已按 D4 审图记录写入生产账本并接入运行时。
 
-## 阅读材料的后续接口
+## 后续接口（WB12 / IM03-I1）
 
-D2 已选择“绑定合格真实材料后参与阅读”。WB12 前追加独立 WB12-I1，声明物品实例、真实材料来源/hash/允许范围、阅读资格与成功进度。当前 `life/material` 只接受合成材料；本批不将它扩大到真实原文，也不把薄书纪念品当成已获得全文。选择 A 不改变日记类别、加密、解锁或离线不补算工作规则。
+- **阅读材料（WB12）**：D2 已选择“绑定合格真实材料后参与阅读”，见 [world-reading.md](world-reading.md)。
+- **运行时场景小图（IM03-I1 / D5）**：[world-scenes.ts](../src/shared/world-scenes.ts) 新增 `WorldSceneLimitConfig`（`count` / `cost` / `unlimited`）、`WorldSceneImageTarget`、`WorldSceneSettingsView`、`WorldSceneVignetteView`、`WorldScenesView` 与 `WorldSceneCommand`（`world.scenes.configure` / `world.scenes.regenerate`）；`ModelSettingsView` 增加可选 `services.image` 与脱敏 `imageService`；`DiaryRead` 增加可选 `sceneVisitIds`。运行时默认关闭；启用须同时选定已配置生图模型/供应者与每日上限，且 `historical: true` 的存档条目禁止广告 `canRegenerate: true`。主进程与书页消费方由 IM03–IM04 接入。

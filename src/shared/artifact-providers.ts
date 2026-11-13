@@ -31,8 +31,12 @@ export type ArtifactProviderBinding = z.infer<typeof artifactProviderBindingSche
 export const artifactProviderSelectionSchema = z.strictObject({ revision: extensionVersionSchema, kind: z.enum(['file', 'image', 'audio', 'video', 'model']), provider: artifactProviderBindingSchema.nullable() })
 export type ArtifactProviderSelection = z.infer<typeof artifactProviderSelectionSchema>
 
-/** Limits are host-selected. Zero calls disables production. No price or real-service default is implied. */
-export const artifactBudgetPolicySchema = z.strictObject({ dailyCalls: z.number().int().min(0).max(10000), dailyMaximum: money.nullable() })
+/** Limits are host-selected. Zero calls without unlimited disables production. No price or real-service default is implied. */
+export const artifactBudgetPolicySchema = z.strictObject({
+  dailyCalls: z.number().int().min(0).max(10000),
+  dailyMaximum: money.nullable(),
+  unlimited: z.boolean().optional(),
+}).refine(value => !value.unlimited || (value.dailyCalls === 0 && value.dailyMaximum === null), 'unlimited-policy-conflict')
 export type ArtifactBudgetPolicy = z.infer<typeof artifactBudgetPolicySchema>
 export const artifactReservationSchema = z.strictObject({
   id: identifier, ledgerId: identifier, taskId: identifier, dayKey: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), calls: z.literal(1),

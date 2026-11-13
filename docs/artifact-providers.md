@@ -39,7 +39,7 @@ IM02-I1 的 `ExtensionRuntimeControl.artifact-request` 与 `ExtensionRuntimeRepl
 
 停止等待、超时、停用、来源退役和更换选择分别记录在 `waitEnded`。取消等待不证明上游已取消；没有确定回执保持 unknown。运行中的开始请求被取消等待后不会接纳迟到结果；必要时用户再核对原任务。恢复只核对同一 task / generation / 原 operationId / requestHash；查询不得自动转为 start。相同稳定 binding 的新实例只用自己的新 lease 查询旧 locator，不复用旧执行凭据。来源退役、重新继续和更换选择所撤销的材料不得经旧任务查询复活；已验证的历史文件按原来源权限保留。
 
-额度 policy 包括每日调用次数和可选的货币上界（整数微单位、显式币种）。`dailyMaximum: null` 只表示本合同没有货币上界，不代表免费或已获得付费授权。价格、汇率和真实服务预算需在对应任务单独确认，不采纳旧探针价格。供应者切换不能绕开同一宿主账本。
+额度 policy 包括每日调用次数、可选的货币上界（整数微单位、显式币种）以及可选的 `unlimited` 标记（仅当 `dailyCalls: 0` 且 `dailyMaximum: null` 时表示按用户 D5 明确选择的不限每日上限）。`dailyMaximum: null` 本身不代表免费或已获得付费授权；启用运行时图片生成仍须由用户在设置页主动选定已配置的生图模型/供应者及每日策略。价格、汇率和真实服务预算需在对应任务单独确认，不采纳旧探针价格。供应者切换不能绕开同一宿主账本。
 
 ## 缓存、回退和摘要
 

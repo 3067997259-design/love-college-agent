@@ -1,6 +1,6 @@
 import { z } from 'zod'
-import { artifactCacheKeySchema, artifactRefSchema } from './artifact-providers'
-import { extensionHashSchema, extensionIdSchema, extensionTimeSchema } from './extension-contract'
+import { artifactCacheKeySchema, artifactProviderBindingSchema, artifactRefSchema } from './artifact-providers'
+import { EXTENSION_ERRORS, extensionHashSchema, extensionIdSchema, extensionLabelSchema, extensionTimeSchema } from './extension-contract'
 import { placeBelongsToPack, worldIdSchema, worldPackIdSchema, worldPlaceIdSchema, worldVersionSchema } from './world-schema'
 
 /** WB09 data contracts. Parsing a record never grants generation or adoption permission. */
@@ -159,3 +159,93 @@ export function assessSceneObservation(observation: SceneObservation, policy: Sc
 export const sceneAdoptionSchema = z.strictObject({ schemaVersion: z.literal(1), id, imageHash: hash, briefHash: hash, layoutHash: hash,
   decision: z.enum(['adopt', 'reject']), reviewerAlias: id, observationIds: z.array(id).min(1).max(32).refine(distinct), atMs: extensionTimeSchema })
 export type SceneAdoption = z.infer<typeof sceneAdoptionSchema>
+
+const moneyCurrency = z.string().regex(/^[A-Z]{3}$/)
+const positiveMicros = z.number().int().positive().safe()
+const nonNegativeMicros = z.number().int().nonnegative().safe()
+const dayKey = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
+
+/** D5 user-selected daily ceiling for runtime scenery-only vignettes. */
+export const worldSceneLimitSchema = z.discriminatedUnion('mode', [
+  z.strictObject({ mode: z.literal('count'), dailyCalls: z.number().int().min(1).max(10000) }),
+  z.strictObject({
+    mode: z.literal('cost'),
+    dailyMaximum: z.strictObject({ currency: moneyCurrency, micros: positiveMicros }),
+    costPerImageMicros: positiveMicros,
+  }).refine(value => value.costPerImageMicros <= value.dailyMaximum.micros, 'scene-cost-exceeds-daily-maximum'),
+  z.strictObject({ mode: z.literal('unlimited') }),
+])
+export type WorldSceneLimitConfig = z.infer<typeof worldSceneLimitSchema>
+
+export const worldSceneImageTargetSchema = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('service') }),
+  z.strictObject({ kind: z.literal('provider'), provider: artifactProviderBindingSchema }),
+])
+export type WorldSceneImageTarget = z.infer<typeof worldSceneImageTargetSchema>
+
+export const worldSceneTargetOptionSchema = z.strictObject({
+  key: z.string().min(1).max(200),
+  label: extensionLabelSchema,
+  target: worldSceneImageTargetSchema,
+  available: z.boolean(),
+})
+export type WorldSceneTargetOption = z.infer<typeof worldSceneTargetOptionSchema>
+
+export const worldSceneSettingsViewSchema = z.strictObject({
+  enabled: z.boolean(),
+  revision: z.number().int().nonnegative(),
+  target: worldSceneImageTargetSchema.nullable(),
+  limit: worldSceneLimitSchema.nullable(),
+  availableTargets: z.array(worldSceneTargetOptionSchema).max(64),
+  usageToday: z.strictObject({
+    dayKey,
+    reservedCalls: z.number().int().nonnegative(),
+    reservedMicros: z.strictObject({ currency: moneyCurrency, micros: nonNegativeMicros }).nullable(),
+  }),
+}).refine(value => !value.enabled || (value.target !== null && value.limit !== null), 'scene-settings-incomplete')
+export type WorldSceneSettingsView = z.infer<typeof worldSceneSettingsViewSchema>
+
+export const worldSceneVignetteStatusSchema = z.enum(['idle', 'generating', 'ready', 'failed', 'outcome_unknown', 'static-fallback'])
+export type WorldSceneVignetteStatus = z.infer<typeof worldSceneVignetteStatusSchema>
+
+/** Safe book vignette projection. Contains no filesystem paths, keys, chat text, or raw prompts. */
+export const worldSceneVignetteViewSchema = z.strictObject({
+  visitId: extensionIdSchema,
+  worldId: worldIdSchema,
+  placeId: worldPlaceIdSchema,
+  dayKey,
+  daypart: z.enum(['day', 'evening', 'night']),
+  status: worldSceneVignetteStatusSchema,
+  generationId: extensionIdSchema.nullable(),
+  taskId: extensionIdSchema.nullable(),
+  artifact: artifactRefSchema.nullable(),
+  viewToken: extensionIdSchema.nullable(),
+  hidden: z.boolean(),
+  historical: z.boolean().optional(),
+  fallbackAssetKey: z.string().min(1).max(160).nullable(),
+  sourceLabel: extensionLabelSchema,
+  canRegenerate: z.boolean(),
+  error: z.enum(EXTENSION_ERRORS).nullable(),
+}).refine(value => !value.historical || !value.canRegenerate, 'historical-vignette-cannot-regenerate')
+export type WorldSceneVignetteView = z.infer<typeof worldSceneVignetteViewSchema>
+
+export const worldScenesViewSchema = z.strictObject({
+  settings: worldSceneSettingsViewSchema,
+  items: z.array(worldSceneVignetteViewSchema).max(64),
+})
+export type WorldScenesView = z.infer<typeof worldScenesViewSchema>
+
+export const worldSceneCommandSchema = z.discriminatedUnion('type', [
+  z.strictObject({
+    type: z.literal('world.scenes.configure'),
+    expectedRevision: z.number().int().nonnegative(),
+    enabled: z.boolean(),
+    target: worldSceneImageTargetSchema.nullable(),
+    limit: worldSceneLimitSchema.nullable(),
+  }).refine(value => !value.enabled || (value.target !== null && value.limit !== null), 'scene-settings-incomplete'),
+  z.strictObject({
+    type: z.literal('world.scenes.regenerate'),
+    visitId: extensionIdSchema,
+  }),
+])
+export type WorldSceneCommand = z.infer<typeof worldSceneCommandSchema>

@@ -449,7 +449,9 @@ export interface ModelSettingsView {
   /** Latest user-requested connection test. `detail` carries no address, provider text or key. */
   probe?: { slot: ModelProviderSlot; status: 'testing' | 'ok' | 'failed'; code?: PublicErrorCode; detail?: ConnectionProbeDetail; atMs: number }
   /** Presence only: never URLs, mail user, voices or keys. */
-  services?: { tts: boolean; rodin: boolean; mail: boolean }
+  services?: { tts: boolean; rodin: boolean; mail: boolean; image?: boolean }
+  /** Masked display metadata for the configured image generation service; never a key or full URL. */
+  imageService?: { vendor: string | null; host: string; model: string }
   error?: PublicError
 }
 export interface WindowsView {
@@ -563,6 +565,8 @@ export interface AppSnapshot {
   gifts?: GiftsView
   /** Optional until IM02: bounded metadata only; no input text, output bytes, paths or credentials. */
   artifactProviders?: import('./artifact-providers').ArtifactProvidersView
+  /** Optional until IM03: safe scene vignette projections and D5 runtime settings. */
+  worldScenes?: import('./world-scenes').WorldScenesView
 }
 export interface CharacterPackView {
   activeId: string
@@ -578,7 +582,7 @@ export interface NotificationRule { id: string; sourceRole: 'any' | 'teaching-as
 export interface NotificationsView { rules: readonly NotificationRule[]; proposal?: NotificationRule; pendingCount: number; sentLastHour: number; delivery: 'native' | 'synthetic' }
 export interface DiaryView { status: 'idle' | 'writing' | 'failed' | 'unconfigured'; source: 'real' | 'fake' | 'none'; entries: readonly { id: string; dayKey: string; createdAtMs: number; unlocked: boolean; clue: 'next-bookmark'; source: 'real' | 'fake' }[] }
 /** Explicit user-only read, absent from snapshots, debug MCP, model contexts and memory. */
-export interface DiaryRead { id: string; dayKey: string; text: string; key: string; subjective: true }
+export interface DiaryRead { id: string; dayKey: string; text: string; key: string; subjective: true; sceneVisitIds?: readonly string[] }
 /** Active consumers use the world contracts introduced by WB01. Legacy journal input stays separate. */
 export type OutingPlace = WorldPlaceId
 export type OutingView = WorldOutingRecord
