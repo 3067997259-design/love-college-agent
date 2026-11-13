@@ -1,6 +1,6 @@
 # 地点分层与有限动画合同
 
-状态：AN01 共享契约已定义（`src/shared/world-animations.ts`），播放器与合成工具由 AN02 实现，正式候选生产与采用经 D3 / D4 人审后在 AN03–AN04 接入。
+状态：AN01 共享契约（`src/shared/world-animations.ts`）与 AN02 受限播放器、注册表校验、主进程投影及离线合成/编码工具均已实现；正式候选生产与采用须经 D3 / D4 人审后在 AN03–AN04 接入。
 
 ## 定位与 D6 方向
 
@@ -20,3 +20,19 @@
 3. **跨表面播放与降级优先级（`resolveWorldAnimationPlayback`）**：
    - 无动画 → `reduced-motion`（固定 `static-fallback`） → 当前表面未启用 → 缺层回退 → `lightsOut` → `sleeping` → 表面被遮挡 / 书本与小窗互斥切换（`activeWindowMode !== surface`） → 页面隐藏 → `playing`。
    - 书本（`book`）与迷你陪伴窗（`mini`）严格受限于各自的 `maxFpsBook` / `maxFpsMini`，同一时刻仅活跃窗口允许运行帧循环。
+
+## AN02 运行时实现与离线合成工具
+
+1. **主进程注册表与投影**（[registry.ts](../src/main/world/registry.ts)、[controller.ts](../src/main/bridge/controller.ts)）：
+   - `parseWorldPack` 校验 `assets.json` 的 `animationLayers`（对应 [layers/manifest.json](../src/renderer/src/assets/character/taozi/away/layers/manifest.json)）与 `manifest.content.animations`，不合法时抛出 `WorldPackError('invalid-animation')` 等固定错误码。
+   - `animationForPlace` 按 `placeId` / `daypart` / 当前 `staticAssetKey`（含兼容细节变体）通过 `projectWorldSceneAnimation` 投影 `snapshot.companion.awayAnimation`。
+   - 隔离开发夹具（[world-animation-fixture.ts](../src/main/validation/world-animation-fixture.ts)）仅在未打包开发模式且显式设置 `LCA_DEV_ANIMATION_FIXTURE=1` 时启用，用于离线端到端回归，不修改生产包。
+2. **Renderer 受限播放器与页面接线**（[WorldAnimationLayer.tsx](../src/renderer/src/book/animation/WorldAnimationLayer.tsx)）：
+   - [playerLease.ts](../src/renderer/src/book/animation/playerLease.ts) 保证每个表面（`book` / `mini`）同一时刻至多存在一个激活的 `requestAnimationFrame` 循环；`quantizeFrameStep` 严格限制帧率；全程使用 `performance.now()` 与 `requestAnimationFrame`，禁用业务时钟与全局变量计时器。
+   - 重叠保护区显式在每帧绘制末尾通过 `ctx.clearRect(...)` 逐一清零（不使用 `evenodd` 裁剪），防止光影叠加侵入人物脸部、丝带或衣物区域。
+   - 外层带 `data-photo-omit`，`<canvas>` 设 `data-photo-ready="true"`，兼容历史拍照隔离；进入 `static-fallback` 或卸载时立即取消 `rAF`、释放租约并停止/清空离屏 `<video>`。
+   - [index.html](../src/renderer/index.html) CSP 增加 `media-src 'self' blob: lca-media:;`；分别接入 [AwayScene.tsx](../src/renderer/src/book/life/AwayScene.tsx)（经 [LeftPage.tsx](../src/renderer/src/book/LeftPage.tsx) 传入 `occluded`）与 [MiniCompanion.tsx](../src/renderer/src/companion/MiniCompanion.tsx)。
+3. **离线验证、精灵表与透明 WebM 工具链**（[world_animation_tools.py](../art/tools/world_animation_tools.py)、[world-animation-workflow.ts](../art/tools/world-animation-workflow.ts)）：
+   - `verify-exterior-layers`：校验清洁底板与动效层在中性角与 `±amplitudeDeg` 摆角下对人物保护区侵入像素为 `0`、目标区域外零差值，并生成三联预览表。
+   - `compose-sprite-sheet`：按 `characterContourMask` 校对头发剪影带越界像素（`0`）、人物保护区漂移 MAD 与首尾帧接缝 MAD，拼合 RGBA PNG 精灵表（上限 `4096×4096`）。
+   - `encode-webm`：使用 `libvpx-vp9`（`-pix_fmt yuva420p -auto-alt-ref 0 -an`）编码无音频透明通道 WebM，再由 `libvpx-vp9` 解码回 RGBA 帧逐像素核对透明底与前景 Alpha 保真。

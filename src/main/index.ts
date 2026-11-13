@@ -25,6 +25,7 @@ import { createOpticalMemory, type OpticalMemoryService } from './optical/servic
 import { renderOpticalPage } from './optical/render'
 import { probeLife } from './validation/life'
 import { probeQuestions } from './validation/questions'
+import { createAnimatedDevWorld } from './validation/world-animation-fixture'
 import { createDiary, type DiaryService } from './diary/service'
 import diaryPrompts from './diary/prompts.json'
 import { createRoomProjection } from './room/projection'
@@ -569,7 +570,10 @@ void app.whenReady().then(async () => {
       available: deskWorkAvailable, changed: () => controller?.refresh('task'), projected: () => { life?.reconcile(); roomProjection.rebuild() },
       open: (path, text, source) => previewArtifact({ id: 'life-work', artifactId: 'life-work', displayName: path.split('/').at(-1)!, kind: 'markdown', status: 'ready', createdAtMs: clock.nowMs(), sourceRefs: [], source }, text, '合成材料作品 · 仅供用户查阅，不注入对话。') })
     controller.attachLifeWork(lifeWork)
-    life = createLife({ store, clock, scheduler, world: getBuiltinWorldRegistry(), work: lifeWork, restored: restoreReceipt?.status === 'restored',
+    const lifeWorld = !app.isPackaged && prepared.developer && process.env.LCA_DEV_ANIMATION_FIXTURE === '1'
+      ? createAnimatedDevWorld(getBuiltinWorldRegistry())
+      : getBuiltinWorldRegistry()
+    life = createLife({ store, clock, scheduler, world: lifeWorld, work: lifeWork, restored: restoreReceipt?.status === 'restored',
       working: (caller) => !!dshExecution?.busy(caller) || !!continuousWork?.busy() || !!extensions?.busy() || !!skills?.busy() || !!recontinue?.busy() || !!lifeWork?.active() || !!worldReading?.activeReading() || !!minecraft?.active(),
       changed: () => { controller?.refresh('mode'); worldScenes?.reconcile() }, emit: (id, facts) => { postEvent('autonomous', facts, id) } })
     controller.attachLife(life)

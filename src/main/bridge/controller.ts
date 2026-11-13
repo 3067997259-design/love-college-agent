@@ -357,6 +357,12 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
       .filter(detail => detail.atMs <= snapshot.clock.nowMs)
       .map(detail => detail.templateId)
     snapshot.companion.awayArt = life?.world.artForPlace(snapshot.companion.locationId, snapshot.companion.daypart, activeOuting?.worldId, observedDetailIds) ?? null
+    snapshot.companion.awayAnimation = life?.world.animationForPlace(
+      snapshot.companion.locationId,
+      snapshot.companion.daypart,
+      activeOuting?.worldId,
+      snapshot.companion.awayArt?.key ?? null,
+    ) ?? null
     const event: AppEvent = { protocolVersion: PROTOCOL_VERSION, epoch: snapshot.epoch, revision: snapshot.revision,
       occurredAtMs: snapshot.clock.nowMs, type: 'state.snapshot', reason, snapshot: structuredClone(snapshot), ...(requestId ? { requestId } : {}) }
     for (const listener of listeners) listener(event)

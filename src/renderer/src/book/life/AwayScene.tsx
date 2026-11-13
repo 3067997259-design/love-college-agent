@@ -17,7 +17,9 @@ import './away.css'
  *   约 1.4 s 后外景才淡进来，总时长和原来的 2.1 s 出门转场对齐；
  * - 打开书时她本来就在外面：直接显示，不重播“刚出门”。
  */
-export function AwayScene({ snapshot, moved }: { snapshot: AppSnapshot; moved: boolean }) {
+import { WorldAnimationLayer } from '../animation/WorldAnimationLayer'
+
+export function AwayScene({ snapshot, moved, occluded = false }: { snapshot: AppSnapshot; moved: boolean; occluded?: boolean }) {
   const companion = snapshot.companion
   const art = resolveAwayArt(companion)
   const src = art ? awaySceneSrc(art.key) : undefined
@@ -37,6 +39,14 @@ export function AwayScene({ snapshot, moved }: { snapshot: AppSnapshot; moved: b
       data-moved={moved || undefined}>
       <img className="away-art" src={src} alt="" draggable={false}
         style={{ objectPosition: art.focus }} />
+      <WorldAnimationLayer
+        animation={snapshot.companion.awayAnimation}
+        surface="book"
+        snapshot={snapshot}
+        occluded={occluded}
+        objectPosition={art.focus}
+        className="away-animation"
+      />
       <div className="away-vignette" aria-hidden />
       <p className="away-caption" title={label}>
         <span className="away-caption-line">{went}</span>

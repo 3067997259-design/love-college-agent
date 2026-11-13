@@ -12,6 +12,7 @@ import { activityText } from '../voice/activity-text'
 import book from '../voice/book.zh.json'
 import { fill } from '../book/life/text'
 import { currentAway } from '../book/life/world'
+import { WorldAnimationLayer } from '../book/animation/WorldAnimationLayer'
 import './mini.css'
 
 /**
@@ -100,6 +101,17 @@ export function MiniCompanion({ snapshot, onExpand, onHover, onMove }: {
               {src && (awayArt
                 ? <image href={src} x={0} y={0} width={VIEW} height={VIEW} preserveAspectRatio={`${awayArt.align} slice`} />
                 : <image href={src} x={IMAGE.x} y={IMAGE.y} width={IMAGE.size} height={IMAGE.size} preserveAspectRatio="xMidYMid slice" />)}
+              {awayArt && companion.awayAnimation && (
+                <foreignObject x={0} y={0} width={VIEW} height={VIEW} pointerEvents="none">
+                  <WorldAnimationLayer
+                    animation={companion.awayAnimation}
+                    surface="mini"
+                    snapshot={snapshot}
+                    objectPosition={awayArt.align === 'xMinYMid' ? '0% 50%' : awayArt.align === 'xMaxYMid' ? '100% 50%' : '50% 50%'}
+                    className="mini-animation"
+                  />
+                </foreignObject>
+              )}
               {/* 没有画内夜光的姿势，时段光和熄灯跟书本一样用调色叠上去 */}
               {lighting === 'ambient' && <rect className="mini-tint" width={VIEW} height={VIEW} />}
             </g>

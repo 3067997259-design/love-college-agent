@@ -76,6 +76,8 @@ GitHub `Engineering checks` 在 Windows runner 上执行锁文件安装、类型
 | `test:life-port`、`test:life-work`、`test:room` | 生活状态、实际产物、日记与重启 |
 | `node scripts/smoke-world-0b.mjs [输出目录]` | build 和 DSH runtime 准备后，隔离 Electron/脚本模型跑 8 天两地点访问、改期、已发生事实与实例界面、实际模型请求、重新继续、重启及非空存档恢复；输出报告和 5 张稳定画面截图。不是自然语言质量、实际跨日长期使用或安装验收 |
 | `test:world-scenes` | 场景小图纯逻辑、跨重启归属持久化、历史归档与恢复、静态规则与合成服务边界校验 |
+| `test:world-animations` | 地点分层与有限动画共享契约、受限播放器单测，以及离线分层护栏、精灵表头发轮廓带、VP9 透明通道 WebM 编解码实测（0 次外部调用） |
+| `test:world-an02` | `LCA_DEV_ANIMATION_FIXTURE=1` 隔离 Electron 冒烟：旧书店程序光影双表面播放与互斥暂停、保护区清零、历史拍照兼容、开关灯退出、减缓动效及秋千缺层静态回退（0 次真实付费调用） |
 | `test:world-im04` | 隔离 Electron + 本地合成 `/images/generations` 与聊天服务：默认关闭检查、启用配额、日程/只读日记小图展示与隐藏/重生成、跨重启保留，以及 `.lca-save` 历史恢复与缺图回退（0 次真实付费调用） |
 | `test:gifts`、`test:backup`、`test:characters` | 礼物同意、存档与角色作用域 |
 | `test:package --unpacked-only` | 构建回执、包内 EXE 和独立测试数据 |

@@ -113,7 +113,7 @@ export function LeftPage({ snapshot, bridge, intro = null, furniture, onOpenDiar
 
   const scene = importedScene
     ? <div className="character character-color"><img className="character-art" data-character-package alt="" src={importedScene} draggable={false} /></div>
-    : <><WashRoom art={art} restoreId={intro ? null : restoreId} intro={intro && intro !== 'done' ? intro : null} paintFurniture={intro ? furniture?.painted : undefined} lightSwitch={lightSwitch} brushRef={brushRef} />{awayArt && <AwayScene snapshot={snapshot} moved={moved} />}</>
+    : <><WashRoom art={art} restoreId={intro ? null : restoreId} intro={intro && intro !== 'done' ? intro : null} paintFurniture={intro ? furniture?.painted : undefined} lightSwitch={lightSwitch} brushRef={brushRef} />{awayArt && <AwayScene snapshot={snapshot} moved={moved} occluded={Boolean(historyPhoto) || team} />}</>
 
   return (
     <section className="page page-left" aria-label="她在的地方" data-intro={intro ?? undefined}>
