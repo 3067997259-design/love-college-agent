@@ -67,3 +67,22 @@ describe('artifact budget outside book restore', () => {
     writeFileSync(path, initial); expect(() => facts.records()).toThrow()
   })
 })
+
+describe('ArtifactBudget unlimited mode', () => {
+  it('skips count and cost ceilings while recording reservations and todaySummary', () => {
+    const root = mkdtempSync(join(tmpdir(), 'lca-budget-unlimited-'))
+    const clock = createManualClock(Date.UTC(2026, 10, 13, 4, 0, 0))
+    const budget = openArtifactBudget({ root, clock, atomic: body => body() })
+    budget.configure({ dailyCalls: 0, dailyMaximum: null, unlimited: true })
+    const r1 = budget.reserve('task-1', { currency: 'USD', micros: 10000 })
+    budget.charge(r1.id)
+    const r2 = budget.reserve('task-2', null)
+    budget.charge(r2.id)
+    expect(budget.todaySummary()).toEqual({
+      dayKey: '2026-11-13',
+      reservedCalls: 2,
+      reservedMicros: null,
+      policy: { dailyCalls: 0, dailyMaximum: null, unlimited: true },
+    })
+  })
+})

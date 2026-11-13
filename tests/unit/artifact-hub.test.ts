@@ -267,4 +267,92 @@ describe('main-owned artifact provider tasks', () => {
     expect(f.hub.view().tasks[0].generationId).not.toBe(f.hub.view().tasks[1].generationId)
     expect(f.request.mock.calls.filter(([input]) => input.method === 'provider.start')).toHaveLength(2)
   })
+  it('supports world-scoped host providers when extension scope is null, honors bypassCache, and rejects third-party world publish', async () => {
+    const f = setup()
+    const validPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
+    const validPng2 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
+    const worldScope: ExtensionScope = { owner: { userId: 'u-world', characterId: 'taozi', profileId: 'p1', dataRootId: 'd1' }, worldId: 'lca.world.test', projectId: null }
+    const root = mkdtempSync(join(tmpdir(), 'lca-hub-world-host-'))
+    const budget = openArtifactBudget({ root, clock: f.clock, atomic: body => body() })
+    budget.configure({ dailyCalls: 4, dailyMaximum: null })
+    let seq = 0
+    const worldHub = createArtifactHub({
+      ...f.options,
+      dataDir: root,
+      budget,
+      scope: () => null,
+      worldAllowed: worldId => worldId === 'lca.world.test',
+      worldScope: worldId => worldId === 'lca.world.test' ? worldScope : null,
+      fallbackAllowed: (assetId, s) => s?.worldId === 'lca.world.test' && assetId === 'bookstore-day',
+    })
+    const hostBinding = worldHub.registerHostProvider({
+      id: 'lca.image.service',
+      version: 1,
+      name: 'Image Service',
+      kinds: ['image'],
+      outputMimeTypes: ['image/png'],
+      maxOutputBytes: 1024 * 1024,
+      supportsStatus: false,
+      supportsCancel: false,
+      idempotency: 'none',
+    }, async () => {
+      seq++
+      return { kind: 'ready', mime: 'image/png', title: `scene-${seq}`, bytes: seq === 1 ? validPng : validPng2 }
+    })
+    const baseSettings = {
+      kind: 'image' as const,
+      mime: 'image/png' as const,
+      maximumBytes: 1024 * 1024,
+      timeoutMs: 5000,
+      cache: { namespace: 'world-scene' as const, parametersHash: sha('scene-params'), visitId: 'visit-1' },
+      fallback: { kind: 'builtin' as const, assetId: 'bookstore-day' },
+      providerOverride: hostBinding,
+    }
+    const permit1 = worldHub.issueInput({ scope: worldScope, conversation: null, text: '{"visitId":"visit-1"}', sources: [], usage: 'illustration', valid: () => true })
+    const res1 = await worldHub.start(permit1, baseSettings)
+    expect(res1.cached).toBe(false)
+    expect(res1.artifact).not.toBeNull()
+    expect(seq).toBe(1)
+
+    const permit2 = worldHub.issueInput({ scope: worldScope, conversation: null, text: '{"visitId":"visit-1"}', sources: [], usage: 'illustration', valid: () => true })
+    const res2 = await worldHub.start(permit2, baseSettings)
+    expect(res2.cached).toBe(true)
+    expect(res2.artifact?.ref.id).toBe(res1.artifact?.ref.id)
+    expect(seq).toBe(1)
+
+    const permit3 = worldHub.issueInput({ scope: worldScope, conversation: null, text: '{"visitId":"visit-1"}', sources: [], usage: 'illustration', valid: () => true })
+    const res3 = await worldHub.start(permit3, { ...baseSettings, bypassCache: true })
+    expect(res3.cached).toBe(false)
+    expect(res3.artifact?.ref.id).not.toBe(res1.artifact?.ref.id)
+    expect(seq).toBe(2)
+
+    const token1 = worldHub.issueViewToken(res1.artifact!.ref.id, 'book:win1')
+    expect(token1).toBeTruthy()
+    expect(worldHub.command({ type: 'artifact.hide', viewToken: token1! }, 'book:win1')).toBeUndefined()
+    expect(worldHub.artifactInfo(res1.artifact!.ref.id)?.hidden).toBe(true)
+    expect(worldHub.readUser({ viewToken: token1!, offset: 0 }, 'book:win1')).toEqual({ ok: false, error: 'permission-denied' })
+
+    const unhideToken = worldHub.issueViewToken(res1.artifact!.ref.id, 'book:win1')
+    expect(unhideToken).toBeTruthy()
+    expect(worldHub.command({ type: 'artifact.show', viewToken: unhideToken! }, 'book:win1')).toBeUndefined()
+    const tokenAfterShow = worldHub.issueViewToken(res1.artifact!.ref.id, 'book:win1')
+    expect(worldHub.readUser({ viewToken: tokenAfterShow!, offset: 0 }, 'book:win1')).toMatchObject({ ok: true, totalBytes: validPng.length })
+
+    // Third-party DSH adapter publish stays locked to baseScope (rejected when baseScope is null or worldId !== null)
+    const badPublish = await worldHub.publish({
+      protocolVersion: 1,
+      instance: { pluginId: 'ext.test', instanceId: 'i1', generation: 1 },
+      bindingId: 'b1',
+      capabilityLease: 'lease-1',
+      operationId: 'op-1',
+      requestHash: 'b'.repeat(64),
+      conversation: null,
+      method: 'providers.register',
+      payload: f.declaration,
+    }, {
+      lease: { id: 'lease-1', bindingId: 'b1', phase: 'active', scope: worldScope, capabilities: ['providers.register', 'artifacts.publish'], authorities: [], instance: { pluginId: 'ext.test', instanceId: 'i1', generation: 1 }, issuedAtMs: 0, expiresAtMs: f.clock.nowMs() + 60000 },
+      current: () => true,
+    })
+    expect(badPublish).toEqual({ ok: false, error: 'scope-mismatch' })
+  })
 })

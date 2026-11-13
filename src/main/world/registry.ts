@@ -3,6 +3,7 @@ import type { WorldAssets, WorldAwayArt, WorldContentManifest, WorldPlaceDefinit
 import { canonicalPlaceId, canonicalSouvenirId, LOCAL_WORLD_ID } from '../../shared/world'
 import { placeBelongsToPack, souvenirBelongsToPlace, worldAssetsSchema, worldContentManifestSchema, worldPackIdSchema, worldPlaceDefinitionSchema, worldRelativeFileSchema } from '../../shared/world-schema'
 import { placeSceneLayoutSchema, type PlaceSceneLayout } from '../../shared/world-scenes'
+import { extensionDigest } from '../../../dsh/lca-bridge/v2-files.js'
 import awayManifest from '../../renderer/src/assets/character/taozi/away/manifest.json'
 import souvenirManifest from '../../renderer/src/assets/character/taozi/souvenirs/manifest.json'
 
@@ -150,6 +151,25 @@ export function createWorldRegistry(inputs: readonly WorldPackInput[], options: 
   return {
     allPlaces: () => structuredClone(allPlaces()),
     getPlace,
+    hasWorld: (worldId: string) => worldId === LOCAL_WORLD_ID && places.size > 0,
+    hasAdoptedAsset: (assetId: string, worldId: string = LOCAL_WORLD_ID) => worldId === LOCAL_WORLD_ID
+      && ([...packs.values()].some((pack) => pack.assets.some((asset) => asset.id === assetId && 'builtin' in asset && !!asset.builtin && builtinHashes.has(asset.builtin))) || builtinHashes.has(assetId)),
+    awayArtKeyForAsset: (assetId: string, worldId: string = LOCAL_WORLD_ID): string | null => {
+      if (worldId !== LOCAL_WORLD_ID) return null
+      for (const pack of packs.values()) {
+        const found = pack.assets.find((asset) => asset.id === assetId && 'builtin' in asset && !!asset.builtin)
+        if (found && 'builtin' in found && found.builtin && builtinHashes.has(found.builtin)) return found.builtin
+      }
+      return builtinHashes.has(assetId) ? assetId : null
+    },
+    sceneLayoutForPlace: (placeId: string, worldId: string = LOCAL_WORLD_ID): { layout: PlaceSceneLayout; layoutHash: string } | null => {
+      if (worldId !== LOCAL_WORLD_ID) return null
+      const place = places.get(canonicalPlaceId(placeId))
+      if (!place) return null
+      const pack = packs.get(place.source.packId)
+      if (!pack?.scene || pack.scene.location.placeId !== place.id) return null
+      return { layout: structuredClone(pack.scene), layoutHash: extensionDigest(pack.scene) }
+    },
     /** Stable reverse ordinal order. Restricted to the original two packs: 0=swing, 1=coast. */
     walkPlaces: () => structuredClone(allPlaces().filter((place) => place.walk).reverse()),
     getSouvenir: (id: string, worldId: string = LOCAL_WORLD_ID): RegisteredWorldSouvenir | undefined => {

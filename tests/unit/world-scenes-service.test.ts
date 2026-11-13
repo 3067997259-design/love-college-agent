@@ -1,0 +1,645 @@
+import { createHash } from 'node:crypto'
+import { mkdtempSync, existsSync, unlinkSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { deflateSync } from 'node:zlib'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { openArtifactBudget } from '../../src/main/artifacts/budget'
+import { createArtifactHub } from '../../src/main/artifacts/hub'
+import { validatePng } from '../../src/main/artifacts/managed-store'
+import { createManualClock } from '../../src/main/clock'
+import type { ImageServiceConfig } from '../../src/main/config/providers'
+import { createBuiltinWorldRegistry } from '../../src/main/world/builtin'
+import { createFlareImageExecutor, sanitizePngChunks } from '../../src/main/world/flare-image-provider'
+import { compileVisitSceneBrief, createWorldScenes } from '../../src/main/world/scenes'
+import type { ExtensionScope } from '../../src/shared/extension-contract'
+import { LOCAL_WORLD_ID, type WorldItemRecord, type WorldOutingRecord } from '../../src/shared/world'
+
+const CRC_TABLE = (() => {
+  const table = new Uint32Array(256)
+  for (let n = 0; n < 256; n++) {
+    let c = n
+    for (let k = 0; k < 8; k++) c = (c & 1) ? 0xedb88320 ^ (c >>> 1) : c >>> 1
+    table[n] = c >>> 0
+  }
+  return table
+})()
+
+function crc32(bytes: Uint8Array): number {
+  let c = 0xffffffff
+  for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xff] ^ (c >>> 8)
+  return (c ^ 0xffffffff) >>> 0
+}
+
+function pngChunk(type: string, data: Uint8Array): Buffer {
+  const typeBytes = Buffer.from(type, 'ascii')
+  const len = Buffer.alloc(4)
+  len.writeUInt32BE(data.length, 0)
+  const crc = Buffer.alloc(4)
+  crc.writeUInt32BE(crc32(Buffer.concat([typeBytes, data])), 0)
+  return Buffer.concat([len, typeBytes, data, crc])
+}
+
+function makeTestPng(rgb: readonly [number, number, number], textCanary?: string): Buffer {
+  const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])
+  const ihdr = Buffer.alloc(13)
+  ihdr.writeUInt32BE(1, 0)
+  ihdr.writeUInt32BE(1, 4)
+  ihdr[8] = 8
+  ihdr[9] = 2
+  const idat = deflateSync(Buffer.from([0, rgb[0], rgb[1], rgb[2]]))
+  const chunks = [signature, pngChunk('IHDR', ihdr)]
+  if (textCanary) chunks.push(pngChunk('tEXt', Buffer.from(`SecretCanary\0${textCanary}`, 'utf8')))
+  chunks.push(pngChunk('IDAT', idat), pngChunk('IEND', Buffer.alloc(0)))
+  return Buffer.concat(chunks)
+}
+
+const sha = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex')
+const microtasks = async () => {
+  for (let i = 0; i < 20; i++) await Promise.resolve()
+}
+
+const baseScope = (worldId: string | null = null): ExtensionScope => ({
+  owner: { userId: 'user-1', characterId: 'taozi', profileId: 'profile-1', dataRootId: 'data-1' },
+  worldId,
+  projectId: null,
+})
+
+function makeBookstoreOuting(overrides?: { id?: string; departedAtMs?: number; settledAtMs?: number | null }): {
+  outing: WorldOutingRecord
+  items: WorldItemRecord[]
+} {
+  const id = overrides?.id ?? 'outing-bookstore-1'
+  const departedAtMs = overrides?.departedAtMs ?? 1_700_000_000_000
+  const settledAtMs = overrides?.settledAtMs === undefined ? departedAtMs + 600_000 : overrides.settledAtMs
+  const detailId = `${id}-detail-1`
+  const eventId = `${id}-event-1`
+  const source = { kind: 'pack' as const, packId: 'lca.place.bookstore', packVersion: '1.2.0' }
+  const outing: WorldOutingRecord = {
+    id,
+    place: 'lca.place.bookstore',
+    worldId: LOCAL_WORLD_ID,
+    authority: 'local-rule',
+    source,
+    startsAtMs: departedAtMs,
+    returnsAtMs: departedAtMs + 600_000,
+    acquiredAtMs: departedAtMs + 310_000,
+    item: 'lca.place.bookstore.bookmark',
+    status: settledAtMs === null ? 'away' : 'returned',
+    settledAtMs,
+    offline: false,
+    visit: {
+      schemaVersion: 1,
+      decisionId: null,
+      departedAtMs,
+      selection: {
+        ruleVersion: '1.0.0',
+        seed: 'b'.repeat(64),
+        visitIndex: 1,
+        daypart: 'day',
+        recent: [],
+        detailCooldownFallback: false,
+        eventCooldownFallback: false,
+      },
+      plannedEvent: null,
+      details: [{
+        id: detailId,
+        templateId: 'lca.place.bookstore.detail.1',
+        atMs: departedAtMs + 120_000,
+        text: '靠窗的书架上排着几本书脊褪色的旧书。',
+      }],
+      events: [{
+        id: eventId,
+        templateId: 'lca.place.bookstore.event.3',
+        detailFactIds: [detailId],
+        atMs: departedAtMs + 300_000,
+        text: '从供人自取的小篮子里拿了一张空白纸书签。',
+      }],
+    },
+  }
+  const items: WorldItemRecord[] = [{
+    id: `${id}-item-1`,
+    outingId: id,
+    dayKey: '2023-11-15',
+    place: 'lca.place.bookstore',
+    kind: 'lca.place.bookstore.bookmark',
+    worldId: LOCAL_WORLD_ID,
+    authority: 'local-rule',
+    source,
+    acquiredAtMs: departedAtMs + 310_000,
+    display: 'desk',
+    instance: {
+      schemaVersion: 1,
+      visitId: id,
+      eventId,
+      templateId: 'lca.place.bookstore.bookmark',
+      name: '旧书店的纸书签',
+      appearance: '泛黄厚卡纸剪成的窄长书签',
+      origin: '旧书店',
+    },
+  }]
+  return { outing, items }
+}
+
+function setupHarness(initialImageConfig: ImageServiceConfig | null = {
+  baseUrl: 'https://flare.example.test/v1',
+  model: 'gemini-image-flash',
+  apiKey: 'secret-test-key',
+}) {
+  const dataDir = mkdtempSync(join(tmpdir(), 'lca-world-scenes-data-'))
+  const resourceRoot = mkdtempSync(join(tmpdir(), 'lca-world-scenes-budget-'))
+  const clock = createManualClock(1_700_000_700_000)
+  const budget = openArtifactBudget({ root: resourceRoot, clock, atomic: fn => fn() })
+  const registry = createBuiltinWorldRegistry()
+  let imageConfig = initialImageConfig
+  let outings: WorldOutingRecord[] = []
+  let items: WorldItemRecord[] = []
+  const hub = createArtifactHub({
+    dataDir,
+    clock,
+    budget,
+    historyOwner: () => ({ userId: 'user-1', characterId: 'taozi' }),
+    scope: () => baseScope(null),
+    conversation: () => ({ sessionId: 'session-1', revision: 'rev-1', turnId: 'turn-1' }),
+    blocked: () => false,
+    quiet: () => false,
+    safeText: text => text,
+    changed: vi.fn(),
+    sourceAllowed: () => true,
+    fallbackAllowed: assetId => registry.hasAdoptedAsset(assetId),
+    worldAllowed: worldId => registry.hasWorld(worldId),
+    worldScope: worldId => baseScope(worldId),
+    request: vi.fn(async () => ({ kind: 'error' as const, error: 'unsupported-capability' as const })),
+  })
+  const changed = vi.fn()
+  const scenes = createWorldScenes({
+    dataDir,
+    clock,
+    atomic: fn => fn(),
+    budget,
+    hub,
+    life: { facts: () => ({ outings, items }) },
+    registry,
+    worldScope: worldId => baseScope(worldId),
+    readImageService: async () => imageConfig,
+    changed,
+  })
+  return {
+    dataDir,
+    clock,
+    budget,
+    hub,
+    registry,
+    scenes,
+    changed,
+    setImageConfig: (cfg: ImageServiceConfig | null) => { imageConfig = cfg },
+    setLifeFacts: (nextOutings: WorldOutingRecord[], nextItems: WorldItemRecord[]) => {
+      outings = nextOutings
+      items = nextItems
+    },
+  }
+}
+
+describe('world scenes service (IM03)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  it('defaults D5 OFF with zero HTTP requests and projects static fallback', async () => {
+    const fetchSpy = vi.fn()
+    vi.stubGlobal('fetch', fetchSpy)
+    const h = setupHarness()
+    await h.scenes.syncImageProvider()
+    const facts = makeBookstoreOuting()
+    h.setLifeFacts([facts.outing], facts.items)
+
+    h.scenes.reconcile()
+    await h.scenes.idle()
+    await microtasks()
+
+    expect(fetchSpy).not.toHaveBeenCalled()
+    const view = h.scenes.view('book:1')
+    expect(view.settings.enabled).toBe(false)
+    expect(view.settings.limit).toBeNull()
+    expect(view.items).toHaveLength(1)
+    expect(view.items[0].status).toBe('static-fallback')
+    expect(view.items[0].fallbackAssetKey).toBe('bookstore-window-day')
+    expect(view.items[0].artifact).toBeNull()
+    h.scenes.close()
+  })
+
+  it('enforces zero leakage, depictsCharacter=false, and observation safety gate in executor', async () => {
+    const h = setupHarness()
+    const { outing, items } = makeBookstoreOuting()
+    const compiled = compileVisitSceneBrief({
+      outing,
+      items,
+      registry: h.registry,
+      clock: h.clock,
+      nowMs: h.clock.nowMs(),
+    })
+    expect(compiled).not.toBeNull()
+    if (compiled!.brief.kind !== 'visit-scene') throw new Error('expected visit-scene brief')
+    expect(compiled!.brief.depictsCharacter).toBe(false)
+    expect(compiled!.brief.worldEffect).toBe('none')
+
+    const seenBodies: Array<Record<string, unknown>> = []
+    const badPng = makeTestPng([20, 40, 60])
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => {
+      seenBodies.push(JSON.parse(String(init?.body ?? '{}')))
+      return new Response(JSON.stringify({
+        data: [{
+          b64_json: badPng.toString('base64'),
+          observation: {
+            schemaVersion: 1,
+            id: 'obs-1',
+            imageHash: sha(badPng),
+            atMs: h.clock.nowMs(),
+            observer: { kind: 'model', model: 'vlm-gate', requestId: 'req-1' },
+            visiblePeople: 1,
+            identity: 'not-visible',
+            adultAppearance: 'not-visible',
+            ribbonScreenSide: 'not-visible',
+            facing: 'front',
+            bookOrientation: 'not-visible',
+            hands: 'not-visible',
+            perspective: 'coherent',
+            light: 'consistent',
+            readableText: 'absent',
+            notes: [],
+          },
+        }],
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+    }))
+
+    const executor = createFlareImageExecutor({
+      clock: h.clock,
+      readConfig: async () => ({
+        baseUrl: 'https://flare.example.test/v1',
+        model: 'gemini-image-flash',
+        apiKey: 'secret-test-key',
+      }),
+    })
+
+    const result = await executor({
+      taskId: 'task-gate-1',
+      request: {
+        id: 'task-gate-1',
+        generationId: 'gen-gate-1',
+        operationId: 'op-gate-1',
+        requestHash: sha(Buffer.from('gate')),
+        scope: baseScope(LOCAL_WORLD_ID),
+        conversation: null,
+        selection: {
+          kind: 'image',
+          provider: {
+            id: 'lca.image.service',
+            version: 1,
+            bindingId: 'lca-host',
+            instance: { pluginId: 'lca.host.image', instanceId: 'host-1', generation: 1 },
+          },
+          revision: 0,
+        },
+        inputHash: sha(Buffer.from('input')),
+        sources: [],
+        usage: 'illustration',
+        worldEffect: 'none',
+        output: { mime: 'image/png', maximumBytes: 16 * 1024 * 1024 },
+        reservation: {
+          id: 'res-gate-1',
+          ledgerId: h.budget.id,
+          taskId: 'task-gate-1',
+          dayKey: '2023-11-15',
+          calls: 1,
+          maximum: null,
+          state: 'reserved',
+          atMs: h.clock.nowMs(),
+        },
+        cache: {
+          namespace: 'world-scene',
+          scope: baseScope(LOCAL_WORLD_ID),
+          provider: { id: 'lca.image.service', version: 1, bindingId: 'lca-host' },
+          inputHash: sha(Buffer.from('input')),
+          parametersHash: sha(Buffer.from('params')),
+          visitId: outing.id,
+        },
+        fallback: { kind: 'none' },
+        createdAtMs: h.clock.nowMs(),
+        deadlineAtMs: h.clock.nowMs() + 10_000,
+      },
+      input: {
+        kind: 'text',
+        text: JSON.stringify({
+          brief: compiled!.brief,
+          placeName: compiled!.placeName,
+          detailLabels: compiled!.detailLabels,
+          itemLabels: compiled!.itemLabels,
+        }),
+        references: [],
+        inputGrantId: 'grant-1',
+      },
+      deadlineAtMs: h.clock.nowMs() + 10_000,
+    })
+
+    expect(seenBodies).toHaveLength(1)
+    const prompt = String(seenBodies[0].prompt ?? '')
+    expect(prompt).toContain('depictsCharacter is strictly false')
+    expect(prompt).not.toContain('CHAT_CANARY')
+    expect(prompt).not.toContain('DIARY_CANARY')
+    expect(result).toEqual({ kind: 'failed', error: 'invalid', effect: 'none' })
+    h.scenes.close()
+  })
+
+  it('sanitizes tEXt metadata chunks while passing validatePng and ManagedArtifactStore', async () => {
+    const dirty = makeTestPng([11, 22, 33], 'PROMPT_LEAK_CANARY')
+    expect(dirty.includes(Buffer.from('PROMPT_LEAK_CANARY'))).toBe(true)
+    const clean = sanitizePngChunks(dirty)
+    expect(clean.includes(Buffer.from('PROMPT_LEAK_CANARY'))).toBe(false)
+    expect(() => validatePng(clean)).not.toThrow()
+
+    const h = setupHarness()
+    await h.scenes.syncImageProvider()
+    const facts = makeBookstoreOuting()
+    h.setLifeFacts([facts.outing], facts.items)
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
+      data: [{ b64_json: dirty.toString('base64') }],
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } })))
+
+    const err = h.scenes.command({
+      type: 'world.scenes.configure',
+      expectedRevision: 0,
+      enabled: true,
+      target: { kind: 'service' },
+      limit: { mode: 'count', dailyCalls: 5 },
+    }, 'book:1')
+    expect(err).toBeUndefined()
+
+    await h.scenes.idle()
+    await microtasks()
+
+    const item = h.scenes.view('book:1').items[0]
+    expect(item.status).toBe('ready')
+    expect(item.artifact).not.toBeNull()
+    expect(item.viewToken).not.toBeNull()
+    const readRes = h.hub.readUser({ viewToken: item.viewToken!, offset: 0 }, 'book:1')
+    expect(readRes.ok).toBe(true)
+    if (readRes.ok) {
+      const storedBytes = Buffer.from(readRes.base64, 'base64')
+      expect(storedBytes.includes(Buffer.from('PROMPT_LEAK_CANARY'))).toBe(false)
+      expect(() => validatePng(storedBytes)).not.toThrow()
+    }
+    h.scenes.close()
+  })
+
+  it('hits exact cache on repeat trigger, isolates distinct visits, bypasses cache on regenerate, and degrades on deleted blob', async () => {
+    const h = setupHarness()
+    await h.scenes.syncImageProvider()
+    const facts1 = makeBookstoreOuting({ id: 'outing-bookstore-1', departedAtMs: 1_700_000_000_000 })
+    h.setLifeFacts([facts1.outing], facts1.items)
+
+    const png1 = makeTestPng([10, 20, 30])
+    const png2 = makeTestPng([200, 120, 40])
+    const png3 = makeTestPng([90, 180, 60])
+    let callCount = 0
+    vi.stubGlobal('fetch', vi.fn(async () => {
+      callCount += 1
+      const img = callCount === 1 ? png1 : callCount === 2 ? png2 : png3
+      return new Response(JSON.stringify({
+        data: [{ b64_json: img.toString('base64') }],
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+    }))
+
+    expect(h.scenes.command({
+      type: 'world.scenes.configure',
+      expectedRevision: 0,
+      enabled: true,
+      target: { kind: 'service' },
+      limit: { mode: 'count', dailyCalls: 5 },
+    }, 'book:1')).toBeUndefined()
+    await h.scenes.idle()
+    await microtasks()
+
+    expect(callCount).toBe(1)
+    const first = h.scenes.view('book:1').items[0]
+    expect(first.status).toBe('ready')
+    const firstToken = first.viewToken!
+    const firstGenId = first.generationId
+    const firstSha = first.artifact!.sha256
+    const firstBlobPath = join(h.dataDir, 'managed-artifacts', 'blobs', `${firstSha}.blob`)
+    expect(existsSync(firstBlobPath)).toBe(true)
+
+    // Repeat without regenerate -> exact cache hit
+    await h.scenes.triggerVisitNow(facts1.outing.id, false)
+    await h.scenes.idle()
+    expect(callCount).toBe(1)
+
+    // Distinct visitId with identical place/daypart/details -> must not reuse outing-bookstore-1 cache
+    const facts2 = makeBookstoreOuting({ id: 'outing-bookstore-2', departedAtMs: 1_700_000_001_000 })
+    h.setLifeFacts([facts1.outing, facts2.outing], [...facts1.items, ...facts2.items])
+    h.scenes.reconcile()
+    await h.scenes.idle()
+    await microtasks()
+    expect(callCount).toBe(2)
+
+    // Explicit regenerate -> bypassCache, new generationId, prior blob kept
+    expect(h.scenes.command({
+      type: 'world.scenes.regenerate',
+      visitId: facts1.outing.id,
+    }, 'book:1')).toBeUndefined()
+    await h.scenes.idle()
+    await microtasks()
+
+    expect(callCount).toBe(3)
+    const regen = h.scenes.view('book:1').items.find(i => i.visitId === facts1.outing.id)!
+    expect(regen.status).toBe('ready')
+    expect(regen.generationId).not.toBe(firstGenId)
+    expect(regen.artifact!.sha256).not.toBe(firstSha)
+    expect(h.scenes.view('book:1').settings.usageToday.reservedCalls).toBe(3)
+    expect(existsSync(firstBlobPath)).toBe(true)
+    expect(h.hub.readUser({ viewToken: firstToken, offset: 0 }, 'book:1').ok).toBe(true)
+
+    // Deleting active blob on disk degrades calmly to static fallback and revokes viewToken
+    const regenBlobPath = join(h.dataDir, 'managed-artifacts', 'blobs', `${regen.artifact!.sha256}.blob`)
+    unlinkSync(regenBlobPath)
+    const degraded = h.scenes.view('book:1').items.find(i => i.visitId === facts1.outing.id)!
+    expect(degraded.status).toBe('static-fallback')
+    expect(degraded.viewToken).toBeNull()
+    expect(degraded.fallbackAssetKey).toBe('bookstore-window-day')
+    h.scenes.close()
+  })
+
+  it('enforces count, cost, and unlimited daily caps accurately', async () => {
+    const h = setupHarness()
+    await h.scenes.syncImageProvider()
+    const v1 = makeBookstoreOuting({ id: 'outing-cap-1', departedAtMs: 1_700_000_000_000 })
+    const v2 = makeBookstoreOuting({ id: 'outing-cap-2', departedAtMs: 1_700_000_001_000 })
+    h.setLifeFacts([v1.outing, v2.outing], [...v1.items, ...v2.items])
+
+    let seq = 0
+    vi.stubGlobal('fetch', vi.fn(async () => {
+      seq += 1
+      return new Response(JSON.stringify({
+        data: [{ b64_json: makeTestPng([seq * 30, 50, 70]).toString('base64') }],
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+    }))
+
+    // Count cap = 1
+    expect(h.scenes.command({
+      type: 'world.scenes.configure',
+      expectedRevision: 0,
+      enabled: true,
+      target: { kind: 'service' },
+      limit: { mode: 'count', dailyCalls: 1 },
+    }, 'book:1')).toBeUndefined()
+    await h.scenes.idle()
+    await microtasks()
+
+    const afterCountCap = h.scenes.view('book:1').items
+    const readyCount = afterCountCap.filter(i => i.status === 'ready').length
+    const fallbackCount = afterCountCap.filter(i => i.status === 'static-fallback' && i.error === 'quota-exhausted').length
+    expect(seq).toBe(1)
+    expect(readyCount).toBe(1)
+    expect(fallbackCount).toBe(1)
+
+    // Switch to cost cap on a new budget day ($0.005 daily maximum, $0.002 per image) and trigger regenerate on v2
+    h.clock.advanceBy(24 * 3600_000)
+    expect(h.scenes.command({
+      type: 'world.scenes.configure',
+      expectedRevision: 1,
+      enabled: true,
+      target: { kind: 'service' },
+      limit: { mode: 'cost', dailyMaximum: { currency: 'USD', micros: 5000 }, costPerImageMicros: 2000 },
+    }, 'book:1')).toBeUndefined()
+    expect(h.scenes.command({ type: 'world.scenes.regenerate', visitId: v2.outing.id }, 'book:1')).toBeUndefined()
+    await h.scenes.idle()
+    await microtasks()
+    expect(seq).toBe(2)
+    expect(h.scenes.view('book:1').settings.usageToday.reservedMicros).toEqual({ currency: 'USD', micros: 2000 })
+
+    h.budget.reserve('manual-cost-exhaust', { currency: 'USD', micros: 3000 })
+    expect(() => h.budget.reserve('manual-cost-over', { currency: 'USD', micros: 1000 })).toThrow()
+
+    // Unlimited exemption allows subsequent regeneration even with cost/call caps exhausted
+    expect(h.scenes.command({
+      type: 'world.scenes.configure',
+      expectedRevision: 2,
+      enabled: true,
+      target: { kind: 'service' },
+      limit: { mode: 'unlimited' },
+    }, 'book:1')).toBeUndefined()
+    expect(h.scenes.command({ type: 'world.scenes.regenerate', visitId: v1.outing.id }, 'book:1')).toBeUndefined()
+    await h.scenes.idle()
+    await microtasks()
+    expect(seq).toBe(3)
+    h.scenes.close()
+  })
+
+  it('falls back to static assets on HTTP 500 and 429 without mutating life facts', async () => {
+    const h = setupHarness()
+    await h.scenes.syncImageProvider()
+    const v500 = makeBookstoreOuting({ id: 'outing-err-500', departedAtMs: 1_700_000_000_000 })
+    const snapshotBefore = JSON.stringify({ outings: [v500.outing], items: v500.items })
+    h.setLifeFacts([v500.outing], v500.items)
+
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('upstream error', { status: 500 })))
+    expect(h.scenes.command({
+      type: 'world.scenes.configure',
+      expectedRevision: 0,
+      enabled: true,
+      target: { kind: 'service' },
+      limit: { mode: 'count', dailyCalls: 5 },
+    }, 'book:1')).toBeUndefined()
+    await h.scenes.idle()
+    await microtasks()
+
+    const firstItem = h.scenes.view('book:1').items[0]
+    expect(firstItem.status).toBe('static-fallback')
+    expect(firstItem.error).toBe('unavailable')
+    expect(JSON.stringify({ outings: [v500.outing], items: v500.items })).toBe(snapshotBefore)
+
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('rate limit', { status: 429 })))
+    expect(h.scenes.command({ type: 'world.scenes.regenerate', visitId: v500.outing.id }, 'book:1')).toBeUndefined()
+    await h.scenes.idle()
+    await microtasks()
+
+    const secondItem = h.scenes.view('book:1').items[0]
+    expect(secondItem.status).toBe('static-fallback')
+    expect(secondItem.error).toBe('quota-exhausted')
+    expect(JSON.stringify({ outings: [v500.outing], items: v500.items })).toBe(snapshotBefore)
+    h.scenes.close()
+  })
+
+  it('validates command permissions/revisions and supports artifact.hide/show', async () => {
+    const h = setupHarness(null)
+    await h.scenes.syncImageProvider()
+    const facts = makeBookstoreOuting()
+    h.setLifeFacts([facts.outing], facts.items)
+
+    // Non-book client denied
+    expect(h.scenes.command({
+      type: 'world.scenes.configure',
+      expectedRevision: 0,
+      enabled: false,
+      target: null,
+      limit: null,
+    }, 'ext:other')).toBe('permission-denied')
+
+    // Enabling without configured target fails
+    expect(h.scenes.command({
+      type: 'world.scenes.configure',
+      expectedRevision: 0,
+      enabled: true,
+      target: { kind: 'service' },
+      limit: { mode: 'count', dailyCalls: 3 },
+    }, 'book:1')).toBe('inactive')
+
+    // Revision mismatch rejected
+    expect(h.scenes.command({
+      type: 'world.scenes.configure',
+      expectedRevision: 99,
+      enabled: false,
+      target: null,
+      limit: null,
+    }, 'book:1')).toBe('stale-version')
+
+    // Configure image service -> enable -> generate -> hide/show
+    h.setImageConfig({
+      baseUrl: 'https://flare.example.test/v1',
+      model: 'gemini-image-flash',
+      apiKey: 'secret-test-key',
+    })
+    await h.scenes.syncImageProvider()
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
+      data: [{ b64_json: makeTestPng([45, 90, 135]).toString('base64') }],
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } })))
+
+    expect(h.scenes.command({
+      type: 'world.scenes.configure',
+      expectedRevision: 0,
+      enabled: true,
+      target: { kind: 'service' },
+      limit: { mode: 'count', dailyCalls: 3 },
+    }, 'book:1')).toBeUndefined()
+    await h.scenes.idle()
+    await microtasks()
+
+    const created = h.scenes.view('book:1').items[0]
+    expect(created.status).toBe('ready')
+    expect(created.hidden).toBe(false)
+    expect(created.viewToken).not.toBeNull()
+
+    expect(h.hub.command({ type: 'artifact.hide', viewToken: created.viewToken! }, 'book:1')).toBeUndefined()
+    const hiddenView = h.scenes.view('book:1').items[0]
+    expect(hiddenView.hidden).toBe(true)
+    expect(hiddenView.viewToken).not.toBeNull()
+    expect(h.hub.readUser({ viewToken: hiddenView.viewToken!, offset: 0 }, 'book:1')).toEqual({ ok: false, error: 'permission-denied' })
+
+    expect(h.hub.command({ type: 'artifact.show', viewToken: hiddenView.viewToken! }, 'book:1')).toBeUndefined()
+    const shownView = h.scenes.view('book:1').items[0]
+    expect(shownView.hidden).toBe(false)
+    expect(shownView.viewToken).not.toBeNull()
+    expect(h.hub.readUser({ viewToken: shownView.viewToken!, offset: 0 }, 'book:1').ok).toBe(true)
+    h.scenes.close()
+  })
+})

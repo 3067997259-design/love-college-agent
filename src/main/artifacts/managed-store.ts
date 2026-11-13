@@ -15,7 +15,7 @@ const crc = (bytes: Uint8Array) => { let value = 0xffffffff; for (const byte of 
 const activeTemporary = new Set<string>()
 
 /** Do not let MIME declarations or a small compressed stream imply safe decoded dimensions. */
-function validatePng(bytes: Buffer) {
+export function validatePng(bytes: Buffer) {
   if (!bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) throw new ArtifactFailure('integrity-mismatch')
   let offset = 8, width = 0, height = 0, channels = 0, colour = 0, ended = false, dataEnded = false, seenData = false, palette = false
   const ancillary = new Set<string>()

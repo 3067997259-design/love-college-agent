@@ -80,9 +80,27 @@ export function createModelSettings(options: { root: string; fallback?: string; 
     const file = path(); if (existsSync(file) && (lstatSync(file).isSymbolicLink() || !lstatSync(file).isFile())) throw new Error('MODEL_CONFIGURATION_INVALID')
     writeFileSync(file + '.tmp', serialized, { mode: 0o600 }); renameSync(file + '.tmp', file)
   }
-  const presence = (value: Config) => ({ tts: !!value.providers.tts, rodin: !!value.providers.rodin, mail: !!value.mail })
-  const described = (value: Config) => ({ routing: inferModelRouting(value), details: detailsOf(value), efforts: { ...value.efforts } })
-  try { const current = readCurrent(); view = { ...view, services: presence(current), ...described(current) } } catch { view = { ...view, services: { tts: false, rodin: false, mail: false } } }
+const presence = (value: Config) => {
+    const image = value.providers.image
+    return {
+      tts: !!value.providers.tts,
+      rodin: !!value.providers.rodin,
+      mail: !!value.mail,
+      image: !!(image && 'base_url' in image && image.base_url && image.api_key && image.model),
+    }
+  }
+  const imageServiceOf = (value: Config): ModelSettingsView['imageService'] => {
+    const image = value.providers.image
+    if (!image || !('base_url' in image) || !image.base_url || !image.api_key || !image.model) return undefined
+    return { vendor: vendorOf(image.base_url)?.label ?? null, host: maskedHost(image.base_url), model: image.model }
+  }
+  const described = (value: Config) => ({
+    routing: inferModelRouting(value),
+    details: detailsOf(value),
+    efforts: { ...value.efforts },
+    imageService: imageServiceOf(value),
+  })
+  try { const current = readCurrent(); view = { ...view, services: presence(current), ...described(current) } } catch { view = { ...view, services: { tts: false, rodin: false, mail: false, image: false } } }
   const refreshSlots = async () => { const applied = await readModelProviders(path()); const current = readCurrent(); view = { ...view, configuredSlots: [...applied.keys()], services: presence(current), ...described(current) }; delete view.levels; await options.apply?.() }
   const fail = (code: PublicErrorCode) => { view = { ...view, status: 'failed', error: { code, retryable: true } } }
   return { view: () => structuredClone(view), isBusy: () => !!worker,
@@ -200,13 +218,15 @@ export function createModelSettings(options: { root: string; fallback?: string; 
           const apiKey = command.apiKey?.trim() || old?.api_key || ''
           const voice = command.voice?.trim() || (existing && 'voice' in existing ? existing.voice : '') || ''
           const url = new URL(baseUrl)
-          if (!baseUrl || command.service === 'tts' && !model || !apiKey || !['https:', 'http:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) throw new Error('MODEL_CONFIGURATION_INVALID')
+          if (!baseUrl || (command.service === 'tts' || command.service === 'image') && !model || !apiKey || !['https:', 'http:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) throw new Error('MODEL_CONFIGURATION_INVALID')
           if (command.service === 'tts') {
             if (!voice) throw new Error('MODEL_CONFIGURATION_INVALID')
             value.providers.tts = { protocol: 'openai-speech', base_url: baseUrl, api_key: apiKey, model, voice }
+          } else if (command.service === 'image') {
+            value.providers.image = { base_url: baseUrl, api_key: apiKey, model }
           } else value.providers.rodin = { base_url: baseUrl, api_key: apiKey, model }
           writeCurrent(value); await refreshSlots()
-          view = { ...view, status: 'saved', restartRequired: true }
+          view = { ...view, status: 'saved', ...(command.service === 'image' ? {} : { restartRequired: true }) }
         })().catch(() => fail('configuration-failed')).finally(() => { worker = undefined; options.changed() })
         return
       }

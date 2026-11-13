@@ -3,6 +3,7 @@ import { agentTargetSchema } from '../dsh/identity'
 import { artifactProviderCommandSchema } from '../../shared/artifact-providers'
 import { extensionCommandArgsSchema } from '../../shared/extension-views'
 import { worldReadingCommandSchema } from '../../shared/world-reading'
+import { worldSceneImageTargetSchema, worldSceneLimitSchema } from '../../shared/world-scenes'
 
 /** Closed vocabulary even before consumers are installed. Native preparation issues opaque ids;
  * no extension RPC, filesystem path, tool result or child transcript is accepted here. */
@@ -12,6 +13,15 @@ export function v12CommandSchemas(envelope: { protocolVersion: z.ZodLiteral<1>; 
   return [
     ...artifactProviderCommandSchema.options.map(schema => schema.extend(envelope)),
     ...worldReadingCommandSchema.options.map(schema => schema.extend(envelope)),
+    z.strictObject({
+      ...envelope,
+      type: z.literal('world.scenes.configure'),
+      expectedRevision: revision,
+      enabled: z.boolean(),
+      target: worldSceneImageTargetSchema.nullable(),
+      limit: worldSceneLimitSchema.nullable(),
+    }).refine(value => !value.enabled || (value.target !== null && value.limit !== null), 'scene-settings-incomplete'),
+    z.strictObject({ ...envelope, type: z.literal('world.scenes.regenerate'), visitId: id }),
     z.strictObject({ ...envelope, type: z.literal('agent.refresh'), workId: z.string().uuid().nullable().optional() }),
     z.strictObject({ ...envelope, type: z.literal('skills.refresh') }),
     z.strictObject({ ...envelope, type: z.literal('skills.import'), scope: z.enum(['profile', 'project']) }),

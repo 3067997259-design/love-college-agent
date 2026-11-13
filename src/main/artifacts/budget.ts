@@ -51,13 +51,24 @@ export function openArtifactBudget(options: { root: string; clock: Clock; atomic
       if (current.tasks.has(taskId)) throw new ArtifactFailure('idempotency-conflict')
       const reservation = artifactReservationSchema.parse({ id: randomUUID(), ledgerId: ledger.id, taskId, dayKey, calls: 1, maximum, state: 'reserved', atMs: now })
       const today = [...current.reservations.values()].filter(value => value.dayKey === dayKey && value.state !== 'released')
-      if (today.length >= current.policy.dailyCalls) throw new ArtifactFailure('quota-exhausted')
-      const cap = current.policy.dailyMaximum
-      if (cap) {
-        if (!maximum || maximum.currency !== cap.currency || today.some(value => !value.maximum || value.maximum.currency !== cap.currency)) throw new ArtifactFailure('permission-denied')
-        if (today.reduce((total, value) => total + BigInt(value.maximum!.micros), BigInt(maximum.micros)) > BigInt(cap.micros)) throw new ArtifactFailure('quota-exhausted')
+      if (!current.policy.unlimited) {
+        if (today.length >= current.policy.dailyCalls) throw new ArtifactFailure('quota-exhausted')
+        const cap = current.policy.dailyMaximum
+        if (cap) {
+          if (!maximum || maximum.currency !== cap.currency || today.some(value => !value.maximum || value.maximum.currency !== cap.currency)) throw new ArtifactFailure('permission-denied')
+          if (today.reduce((total, value) => total + BigInt(value.maximum!.micros), BigInt(maximum.micros)) > BigInt(cap.micros)) throw new ArtifactFailure('quota-exhausted')
+        }
       }
       ledger.append({ kind: 'reservation', reservation, atMs: now }); return reservation
+    }),
+    todaySummary: () => atomic(() => {
+      const now = clock.nowMs(), dayKey = clock.iso(now + 8 * 3600000).slice(0, 10), current = state()
+      const today = [...current.reservations.values()].filter(value => value.dayKey === dayKey && value.state !== 'released')
+      const cap = current.policy.dailyMaximum
+      const reservedMicros = cap
+        ? { currency: cap.currency, micros: today.reduce((total, value) => (value.maximum && value.maximum.currency === cap.currency ? total + value.maximum.micros : total), 0) }
+        : null
+      return { dayKey, reservedCalls: today.length, reservedMicros, policy: current.policy }
     }),
     charge: (id: string) => change(id, 'charged'), uncertain: (id: string) => change(id, 'uncertain'), release: (id: string) => change(id, 'released'),
   }

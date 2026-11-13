@@ -33,6 +33,8 @@ import type { ProjectsService } from '../dsh/projects'
 import type { ContinuousWorkService } from '../work/service'
 import type { ContinuousWorkCommand } from '../../shared/continuity'
 import { workCommandSchemas } from '../work/commands'
+import type { WorldScenesService } from '../world/scenes'
+import type { ExtensionError } from '../../shared/extension-contract'
 import type { CompanionWindows, WindowSurface } from '../windows/companion'
 import { aboutUserInput, applyProfile, characterNameInput, initialOnboarding, onboardingView, userNameInput } from '../onboarding/schema'
 import { giftSpecSchema } from '../gifts/schema'
@@ -153,7 +155,7 @@ const schema = z.discriminatedUnion('type', [
   z.strictObject({ ...envelope, type: z.literal('models.routing.set'), slot: z.enum(['background', 'privacy', 'work']), mode: z.enum(['follow-main', 'independent']) }),
   z.strictObject({ ...envelope, type: z.literal('models.effort.set'), role: z.enum(['chat', 'work']), effort: z.enum(['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']).nullable() }),
   z.strictObject({ ...envelope, type: z.literal('models.probe'), slot: z.enum(['chat', 'work', 'background', 'chat_google', 'chat_claude', 'privacy']) }),
-  z.strictObject({ ...envelope, type: z.literal('models.service.save'), service: z.enum(['tts', 'rodin']), baseUrl: z.string().max(4096).default(''), model: z.string().max(256).default(''), apiKey: z.string().max(8192).optional(), voice: z.string().max(256).optional() }),
+  z.strictObject({ ...envelope, type: z.literal('models.service.save'), service: z.enum(['tts', 'rodin', 'image']), baseUrl: z.string().max(4096).default(''), model: z.string().max(256).default(''), apiKey: z.string().max(8192).optional(), voice: z.string().max(256).optional() }),
   z.strictObject({ ...envelope, type: z.literal('mail.configure'), host: z.string().max(256).default(''), port: z.number().int().min(1).max(65535).optional(), user: z.string().max(320).default(''), authCode: z.string().max(8192).optional() }),
   z.strictObject({ ...envelope, type: z.literal('window.mini') }),
   z.strictObject({ ...envelope, type: z.literal('window.expand') }),
@@ -211,6 +213,7 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
   let extensions: ExtensionsService | undefined
   let extensionPorts: ExtensionPorts | undefined
   let artifactHub: ArtifactHub | undefined
+  let worldScenes: WorldScenesService | undefined
   let skills: SkillsService | undefined
   let collaboration: CollaborationPort | undefined
   let projects: ProjectsService | undefined
@@ -342,6 +345,7 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
     if (extensions) snapshot.extensions = extensions.view()
     if (extensionPorts) snapshot.extensionPorts = extensionPorts.view()
     if (artifactHub) snapshot.artifactProviders = artifactHub.view()
+    if (worldScenes) snapshot.worldScenes = worldScenes.view()
     if (skills) snapshot.skills = skills.view()
     if (collaboration) snapshot.collaboration = collaboration.view(); else delete snapshot.collaboration
     if (projects) snapshot.work = projects.view(); else delete snapshot.work
@@ -389,6 +393,7 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
     if ((command.type.startsWith('minecraft.') || command.type === 'developer.minecraft') && surface !== 'book') return reject(command.requestId, 'permission-denied')
     if ((command.type.startsWith('life.work.') || command.type === 'developer.life.seed') && surface !== 'book') return reject(command.requestId, 'permission-denied')
     if (command.type.startsWith('world.reading.') && surface !== 'book') return reject(command.requestId, 'permission-denied')
+    if (command.type.startsWith('world.scenes.') && surface !== 'book') return reject(command.requestId, 'permission-denied')
     if (command.type === 'onboarding.reset' && options.booth) return reject(command.requestId, 'permission-denied')
     const signature = commandHash(command)
     const prior = requests.get(command.requestId)
@@ -522,9 +527,19 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
     } else if (worldReading && command.type.startsWith('world.reading.')) {
       try { const error = worldReading.dispatch(command); life?.reconcile(); ack = error ? reject(command.requestId, error) : { protocolVersion: PROTOCOL_VERSION, requestId: command.requestId, epoch: snapshot.epoch, status: 'accepted' }; publish('mode', command.requestId) }
       catch { ack = reject(command.requestId, 'internal') }
+    } else if (command.type.startsWith('world.scenes.')) {
+      const mapSceneError = (code: ExtensionError): PublicErrorCode => code === 'stale-version' ? 'stale-epoch'
+        : code === 'invalid' ? 'invalid-command'
+          : code === 'quota-exhausted' ? 'quota-exhausted'
+            : code === 'inactive' || code === 'unavailable' || code === 'busy' || code === 'timeout' || code === 'rhythm-deferred' ? 'unavailable'
+              : 'permission-denied'
+      const input = Object.fromEntries(Object.entries(command).filter(([key]) => !['protocolVersion', 'requestId', 'epoch'].includes(key)))
+      const error = !worldScenes || !client ? 'permission-denied' : worldScenes.command(input, client)
+      ack = error ? reject(command.requestId, mapSceneError(error)) : { protocolVersion: PROTOCOL_VERSION, requestId: command.requestId, epoch: snapshot.epoch, status: 'accepted' }
+      publish('mode', command.requestId)
     } else if (life && command.type.startsWith('life.')) {
       lifeWork?.foreground(); worldReading?.foreground()
-      const error = life.dispatch(command); ack = error ? reject(command.requestId, error) : { protocolVersion: PROTOCOL_VERSION, requestId: command.requestId, epoch: snapshot.epoch, status: 'accepted' }; publish('mode', command.requestId)
+      const error = life.dispatch(command); if (!error) worldScenes?.reconcile(); ack = error ? reject(command.requestId, error) : { protocolVersion: PROTOCOL_VERSION, requestId: command.requestId, epoch: snapshot.epoch, status: 'accepted' }; publish('mode', command.requestId)
     } else if (gifts && command.type.startsWith('gift.')) {
       try { const error = gifts.dispatch(command); ack = error ? reject(command.requestId, error) : { protocolVersion: PROTOCOL_VERSION, requestId: command.requestId, epoch: snapshot.epoch, status: 'accepted' }; publish('task', command.requestId) }
       catch { ack = reject(command.requestId, 'internal') }
@@ -611,8 +626,8 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
   let ticking = false
   const tick = () => { if (!ticking) return; publish('timer'); stopTimer = clock.after(1000, tick) }
   return {
-    getSnapshot: (client?: string) => ({ ...structuredClone(snapshot), ...(life && extensionPorts && client ? { world: life.world.view((packId, assetId) => extensionPorts!.assetToken(client, packId, assetId)) } : {}), ...(extensionPorts ? { extensionPorts: extensionPorts.view(client) } : {}), ...(artifactHub ? { artifactProviders: artifactHub.view(client) } : {}) }), dispatch,
-    clientSnapshot: (value: AppSnapshot, client?: string) => ({ ...value, ...(life && extensionPorts && client ? { world: life.world.view((packId, assetId) => extensionPorts!.assetToken(client, packId, assetId)) } : {}), ...(extensionPorts ? { extensionPorts: extensionPorts.view(client) } : {}), ...(artifactHub ? { artifactProviders: artifactHub.view(client) } : {}) }),
+    getSnapshot: (client?: string) => ({ ...structuredClone(snapshot), ...(life && extensionPorts && client ? { world: life.world.view((packId, assetId) => extensionPorts!.assetToken(client, packId, assetId)) } : {}), ...(extensionPorts ? { extensionPorts: extensionPorts.view(client) } : {}), ...(artifactHub ? { artifactProviders: artifactHub.view(client) } : {}), ...(worldScenes ? { worldScenes: worldScenes.view(client) } : {}) }), dispatch,
+    clientSnapshot: (value: AppSnapshot, client?: string) => ({ ...value, ...(life && extensionPorts && client ? { world: life.world.view((packId, assetId) => extensionPorts!.assetToken(client, packId, assetId)) } : {}), ...(extensionPorts ? { extensionPorts: extensionPorts.view(client) } : {}), ...(artifactHub ? { artifactProviders: artifactHub.view(client) } : {}), ...(worldScenes ? { worldScenes: worldScenes.view(client) } : {}) }),
     readExtensionOriginal: (token: unknown, client: string) => extensionPorts?.readUser(token, client) ?? Promise.resolve({ ok: false as const, error: 'unavailable' as const }),
     readExtensionAsset: (token: unknown, client: string) => extensionPorts?.readAsset(token, client) ?? { ok: false as const, error: 'unavailable' as const },
     readArtifact: (input: unknown, client: string) => artifactHub?.readUser(input, client) ?? { ok: false as const, error: 'unavailable' as const },
@@ -663,6 +678,7 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
     attachExtensions: (port: ExtensionsService) => { extensions = port; publish('connection') },
     attachExtensionPorts: (port: ExtensionPorts) => { extensionPorts = port; publish('connection') },
     attachArtifactHub: (port: ArtifactHub) => { artifactHub = port; publish('connection') },
+    attachWorldScenes: (port?: WorldScenesService) => { worldScenes = port; publish('connection') },
     attachSkills: (port: SkillsService) => { skills = port; publish('connection') },
     attachCollaboration: (port?: CollaborationPort) => { collaboration = port; publish('task') },
     attachProjects: (port: ProjectsService) => { projects = port; publish('task') },

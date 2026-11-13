@@ -77,7 +77,7 @@ import { probeJournal } from './validation/journal'
 import { probeModel } from './validation/model'
 import { probeCacheUsage } from './validation/cache-usage'
 import { probeDshSpike } from './validation/dsh-spike'
-import { readMailCredentials, readModelEfforts, readModelProviders, readPrivateCredentialValues, readModelRouting, resolveModelProviders, type ModelEfforts, type ModelRouting } from './config/providers'
+import { readImageServiceConfig, readMailCredentials, readModelEfforts, readModelProviders, readPrivateCredentialValues, readModelRouting, resolveModelProviders, type ModelEfforts, type ModelRouting } from './config/providers'
 import { dshRoutes } from './dsh/routes'
 import { createModelClient } from './model/client'
 import { builtinTools } from './harness/tools'
@@ -135,6 +135,7 @@ import { normalizeGamePixels } from './minecraft/pixels'
 import { createResourceBudget, type ResourceBudget } from './resources/service'
 import { ResourceFailure } from './resources/ledger'
 import { getBuiltinWorldRegistry, initializeBuiltinWorldRegistry } from './world/builtin'
+import { createWorldScenes, type WorldScenesService } from './world/scenes'
 
 initializeBuiltinWorldRegistry(app.isPackaged
   ? { mode: 'skip-invalid', onRejected: (rejection) => console.error(JSON.stringify({ event: 'world/pack-rejected', ...rejection })) }
@@ -182,6 +183,7 @@ let extensionHost: DshHost | undefined
 let extensions: ExtensionsService | undefined
 let extensionPorts: ExtensionPorts | undefined
 let artifactHub: ArtifactHub | undefined
+let worldScenes: WorldScenesService | undefined
 let artifactMutex: ReturnType<typeof openResourceMutex> | undefined
 let skills: SkillsService | undefined
 let dshExecution: DshExecution | undefined
@@ -568,7 +570,7 @@ void app.whenReady().then(async () => {
     controller.attachLifeWork(lifeWork)
     life = createLife({ store, clock, scheduler, world: getBuiltinWorldRegistry(), work: lifeWork, restored: restoreReceipt?.status === 'restored',
       working: (caller) => !!dshExecution?.busy(caller) || !!continuousWork?.busy() || !!extensions?.busy() || !!skills?.busy() || !!recontinue?.busy() || !!lifeWork?.active() || !!worldReading?.activeReading() || !!minecraft?.active(),
-      changed: () => controller?.refresh('mode'), emit: (id, facts) => { postEvent('autonomous', facts, id) } })
+      changed: () => { controller?.refresh('mode'); worldScenes?.reconcile() }, emit: (id, facts) => { postEvent('autonomous', facts, id) } })
     controller.attachLife(life)
     sleep = createSleep({ store, clock, scheduler, canSleep: () => !herBusy() && !lifeWork?.active() && !worldReading?.activeReading() && !minecraft?.active() && store!.projection().pomodoro.status !== 'running' && life?.view().locationId === 'room' && controller?.getSnapshot().onboarding?.status === 'completed',
       changed: () => { voice?.interrupt(); lifeWork?.foreground(); worldReading?.foreground(); controller?.refresh('mode') } })
@@ -949,10 +951,19 @@ void app.whenReady().then(async () => {
       const root = join(prepared.developer ? dataDir : dataRoot, 'runtime-resources', 'artifact-providers')
       artifactMutex = openResourceMutex(root)
       const budget = openArtifactBudget({ root, clock, atomic: artifactMutex.atomic })
+      const worldRegistry = getBuiltinWorldRegistry()
+      const resolveWorldScope = (worldId: string) => {
+        if (!store || !worldRegistry.hasWorld(worldId)) return null
+        const catalog = readExtensionCatalog(dataDir)
+        if (catalog.owner && (catalog.owner.userId !== store.scope.userId || catalog.owner.characterId !== store.scope.characterId)) return null
+        return { owner: { userId: store.scope.userId, characterId: store.scope.characterId, profileId: catalog.profileId, dataRootId: catalog.dataRootId }, worldId, projectId: null }
+      }
       artifactHub = createArtifactHub({ dataDir, clock, budget,
         historyOwner: () => ({ userId: store!.scope.userId, characterId: store!.scope.characterId }),
         scope: () => { const catalog = readExtensionCatalog(dataDir); return catalog.owner && catalog.owner.userId === store!.scope.userId && catalog.owner.characterId === store!.scope.characterId
           ? { owner: { ...catalog.owner, profileId: catalog.profileId, dataRootId: catalog.dataRootId }, worldId: null, projectId: null } : null },
+        worldAllowed: worldId => worldRegistry.hasWorld(worldId),
+        worldScope: resolveWorldScope,
         conversation: () => dshExecution?.extensionConversation() ?? { sessionId: store!.scope.sessionId, revision: continuationPolicy(store!.records()).revision, turnId: 'idle' },
         // Cordis admission/lease gates extension changes. Its management operation may still be
         // settling when an already-active adapter publishes a file; that is not a revoked grant.
@@ -960,11 +971,27 @@ void app.whenReady().then(async () => {
         quiet: () => { const state = store!.projection(); return state.lightsOut || state.sleeping || state.mode === 'quiet' || state.pomodoro.phase === 'focus' || !!minecraft?.active() },
         safeText: text => privateCredentials.reduce((clean, value) => value ? clean.replaceAll(value, '[密钥已遮盖]') : clean, redactSecrets(text)),
         sourceAllowed: (scope, source, purpose) => extensionPorts?.sourceCurrent(scope, source, purpose === 'new-use') ?? false,
-        fallbackAllowed: () => false, // IM03 will bind adopted world assets; no adapter can nominate one.
+        fallbackAllowed: (assetId, scope) => !!scope?.worldId && worldRegistry.hasAdoptedAsset(assetId, scope.worldId),
         request: async input => { if (dshExecution) return dshExecution.requestArtifact(input)
           const result = await extensionHost?.extensions({ action: 'bridge', input: { action: 'artifact-request', request: input } }); return result?.bridge?.artifactReply ?? { kind: 'error', error: result?.bridge?.error ?? 'unavailable' } },
         changed: () => controller?.refresh('connection') })
       controller.attachArtifactHub(artifactHub)
+      worldScenes = createWorldScenes({
+        dataDir,
+        settingsRoot: join(prepared.developer ? dataDir : dataRoot, 'runtime-resources', 'world-scenes-settings'),
+        clock,
+        atomic: artifactMutex.atomic,
+        budget,
+        hub: artifactHub,
+        life: life!,
+        registry: worldRegistry,
+        worldScope: resolveWorldScope,
+        readImageService: () => readImageServiceConfig(providerConfigPath(dataRoot, providersFile)),
+        changed: () => controller?.refresh('mode'),
+      })
+      await worldScenes.syncImageProvider()
+      worldScenes.reconcile()
+      controller.attachWorldScenes(worldScenes)
     } catch { console.error('ARTIFACT_HOST_UNAVAILABLE') }
     extensions = createExtensions({ dataDir, dshRoot, clock: systemClock, blocked: () => !!skills?.busy(), withRuntime: withExtensionRuntime, approve: approveExtension,
       choose: async () => { const selected = await dialog.showOpenDialog({ title: '选择 DSH 本地扩展目录', properties: ['openDirectory'] }); return selected.canceled ? null : selected.filePaths[0] ?? null },
@@ -984,12 +1011,12 @@ void app.whenReady().then(async () => {
     controller.attachCollaboration(workCollaboration)
     controller.attachWorldReading(worldReading)
     modelSettings = createModelSettings({ root: dataRoot, fallback: prepared.developer ? undefined : providersFile, developer: prepared.developer, slots: [...rawProviders.keys()], clock, budget: resourceBudget,
-      canConfigure: () => !herBusy() && !memorySettings?.isBusy() && !backup?.isBusy() && !minecraft?.active() && !lifeWork?.active() && !worldReading?.busy() && campus?.view().status !== 'scanning' && !documents?.view().jobs.some((job) => job.status === 'processing' || job.status === 'queued'),
+      canConfigure: () => !herBusy() && !memorySettings?.isBusy() && !backup?.isBusy() && !minecraft?.active() && !lifeWork?.active() && !worldReading?.busy() && !worldScenes?.busy() && campus?.view().status !== 'scanning' && !documents?.view().jobs.some((job) => job.status === 'processing' || job.status === 'queued'),
       apply: async () => {
         scheduler!.pauseBackground(true)
         try {
         memory?.foreground(); diary?.foreground(); lifeWork?.foreground(); worldReading?.retireConversation()
-        await Promise.all([memory?.idle(), diary?.idle(), lifeWork?.idle(), worldReading?.idle()])
+        await Promise.all([memory?.idle(), diary?.idle(), lifeWork?.idle(), worldReading?.idle(), worldScenes?.idle()])
         const file = providerConfigPath(dataRoot, providersFile)
         routing = await readModelRouting(file)
         efforts = await readModelEfforts(file)
@@ -1005,6 +1032,7 @@ void app.whenReady().then(async () => {
         controller!.attachExecution(chatPort(), !!dshExecution)
         controller!.attachCollaboration(workCollaboration)
         documents?.stateChanged(); campus?.stateChanged()
+        await worldScenes?.syncImageProvider(); worldScenes?.reconcile()
         } finally { scheduler!.pauseBackground(store!.projection().lightsOut) }
       },
       effortsChanged: (next) => { efforts = next; dshExecution?.efforts(next); continuousWork?.efforts(next) },
@@ -1020,8 +1048,8 @@ void app.whenReady().then(async () => {
       continuity: () => exportContinuity({ root: dataDir, owner: workOwner, memory: () => memoryFacts.archive(privateCredentials) }),
       extensionHistory: () => exportExtensionHistory(dataDir, { userId: store!.scope.userId, characterId: store!.scope.characterId }, extensionPorts?.view(), artifactHub?.archiveArtifacts() ?? []),
       readingHistory: () => exportWorldReadingHistory(dataDir, { userId: store!.scope.userId, characterId: store!.scope.characterId }, worldReading?.archiveEntries() ?? []),
-      canStart: () => !herBusy() && !gifts?.isBusy() && !modelSettings?.isBusy() && !memorySettings?.isBusy() && !minecraft?.active() && !worldReading?.busy() && !extensions?.busy() && !extensionPorts?.busy() && !artifactHub?.busy() && campus!.view().status !== 'scanning' && !documents!.view().jobs.some((job) => job.status === 'processing'),
-      freeze: async () => { scheduler!.pauseBackground(true); voice?.interrupt(); memory!.foreground(); diary?.foreground(); lifeWork?.foreground(); worldReading?.foreground(); optical?.foreground(); await Promise.all([memory!.idle(), diary?.idle(), photos?.idle(), lifeWork?.idle(), worldReading?.idle(), optical?.idle()]); if (herBusy() || gifts?.isBusy() || modelSettings?.isBusy() || memorySettings?.isBusy() || worldReading?.busy() || extensions?.busy() || extensionPorts?.busy() || artifactHub?.busy() || campus!.view().status === 'scanning' || documents!.view().jobs.some((job) => job.status === 'processing')) { scheduler!.pauseBackground(store!.projection().lightsOut); throw new Error('BACKUP_BUSY') }; return () => { scheduler!.pauseBackground(store!.projection().lightsOut); pomodoro?.reconcile() } },
+      canStart: () => !herBusy() && !gifts?.isBusy() && !modelSettings?.isBusy() && !memorySettings?.isBusy() && !minecraft?.active() && !worldReading?.busy() && !worldScenes?.busy() && !extensions?.busy() && !extensionPorts?.busy() && !artifactHub?.busy() && campus!.view().status !== 'scanning' && !documents!.view().jobs.some((job) => job.status === 'processing'),
+      freeze: async () => { scheduler!.pauseBackground(true); voice?.interrupt(); memory!.foreground(); diary?.foreground(); lifeWork?.foreground(); worldReading?.foreground(); optical?.foreground(); await Promise.all([memory!.idle(), diary?.idle(), photos?.idle(), lifeWork?.idle(), worldReading?.idle(), optical?.idle(), worldScenes?.idle()]); if (herBusy() || gifts?.isBusy() || modelSettings?.isBusy() || memorySettings?.isBusy() || worldReading?.busy() || worldScenes?.busy() || extensions?.busy() || extensionPorts?.busy() || artifactHub?.busy() || campus!.view().status === 'scanning' || documents!.view().jobs.some((job) => job.status === 'processing')) { scheduler!.pauseBackground(store!.projection().lightsOut); throw new Error('BACKUP_BUSY') }; return () => { scheduler!.pauseBackground(store!.projection().lightsOut); pomodoro?.reconcile() } },
       chooseExport: async (name) => { const selected = await dialog.showSaveDialog({ title: '导出私人存档', defaultPath: name, filters: [{ name: '私人存档', extensions: ['lca-save'] }] }); return selected.canceled ? null : selected.filePath ?? null },
       chooseImport: async () => { const selected = await dialog.showOpenDialog({ title: '选择私人存档', properties: ['openFile'], filters: [{ name: '私人存档', extensions: ['lca-save'] }] }); return selected.canceled ? null : selected.filePaths[0] ?? null },
       restart: () => { systemClock.after(100, () => { app.relaunch(); app.quit() }) }, changed: () => { continuousWork?.stateChanged(); controller?.refresh('restore') } })
@@ -1075,6 +1103,7 @@ app.on('before-quit', (event) => {
     // Her DSH session stops first: from here it records nothing, so what DSH sends while it stops never reaches the
     // journal closed below. The quit does not wait for DSH to exit; it exits on the shutdown message or when we go.
     extensionPorts?.close()
+    worldScenes?.close()
     artifactHub?.close()
     extensions?.close()
     skills?.close()
@@ -1096,5 +1125,5 @@ app.on('before-quit', (event) => {
     artifactMutex?.close(); artifactMutex = undefined
     // Keep the development clock alive until every service has finished its cancellation/release RPCs.
     void Promise.all([closeExecution, closeCampus, closeDocuments, closeMemory, closeGame, gifts?.close(), backup?.close(), modelSettings?.close(), diary?.close(), character?.close(), photos?.close(), lifeWork?.close(), worldReading?.close(), optical?.close(), voice?.close()]).then(() => runtime?.close()).then(() => mcpFixture?.close()).then(() => scriptedEndpoint?.close()).catch(() => { console.error('Shutdown interrupted; durable data preserved.') }).finally(() => { controller?.dispose(); bridge?.dispose(); memoryRepository?.close(); documentVault?.close(); vault?.close(); store?.close(); resourceBudget?.close(); storageClosed = true; app.quit() })
-  } else if (!storageClosed) { artifactHub?.close(); artifactMutex?.close(); artifactMutex = undefined; scheduler?.dispose(); controller?.dispose(); bridge?.dispose(); store?.close(); resourceBudget?.close(); storageClosed = true }
+  } else if (!storageClosed) { worldScenes?.close(); artifactHub?.close(); artifactMutex?.close(); artifactMutex = undefined; scheduler?.dispose(); controller?.dispose(); bridge?.dispose(); store?.close(); resourceBudget?.close(); storageClosed = true }
 })

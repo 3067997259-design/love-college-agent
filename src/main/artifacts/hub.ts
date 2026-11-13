@@ -1,8 +1,9 @@
 import { createHash, randomUUID } from 'node:crypto'
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { readExtensionHistory, readHistoryArtifact, type HistoryOwner } from '../extensions/history'
-import { ARTIFACT_CHUNK_BYTES, artifactDescriptorSchema, artifactHostReplySchema, artifactHostRequestSchema, artifactPortRequestSchema, artifactProviderCommandSchema, artifactProviderInputSchema, artifactProvidersViewSchema, artifactTaskRequestSchema, artifactTaskStateSchema, artifactUserReadRequestSchema,
-  type ArtifactCacheKey, type ArtifactDescriptor, type ArtifactFallback, type ArtifactHostRequest, type ArtifactHostReply, type ArtifactOffer, type ArtifactPortReply, type ArtifactPortRequest, type ArtifactProviderBinding, type ArtifactProviderCommand, type ArtifactProviderDeclaration, type ArtifactProviderInput, type ArtifactProviderSelection, type ArtifactProvidersView, type ArtifactReservation, type ArtifactTaskState, type ArtifactUserRead } from '../../shared/artifact-providers'
+import { ARTIFACT_CHUNK_BYTES, artifactDescriptorSchema, artifactHostReplySchema, artifactHostRequestSchema, artifactOfferSchema, artifactPortRequestSchema, artifactProviderCommandSchema, artifactProviderInputSchema, artifactProvidersViewSchema, artifactTaskRequestSchema, artifactTaskStateSchema, artifactUserReadRequestSchema,
+  type ArtifactCacheKey, type ArtifactDescriptor, type ArtifactFallback, type ArtifactHostRequest, type ArtifactHostReply, type ArtifactOffer, type ArtifactPortReply, type ArtifactPortRequest, type ArtifactProviderBinding, type ArtifactProviderCommand, type ArtifactProviderDeclaration, type ArtifactProviderInput, type ArtifactProviderSelection, type ArtifactProvidersView, type ArtifactReservation, type ArtifactTaskRequest, type ArtifactTaskState, type ArtifactUserRead } from '../../shared/artifact-providers'
 import type { ExtensionConversation, ExtensionError, ExtensionLifecycle, ExtensionScope, ExtensionSource } from '../../shared/extension-contract'
 import type { Clock } from '../clock'
 import type { ExtensionCallContext } from '../extensions/ports'
@@ -20,6 +21,12 @@ const stable = ({ instance: _instance, ...binding }: ArtifactProviderBinding) =>
 const terminal = (state: ArtifactTaskState) => ['ready', 'failed', 'cancelled'].includes(state.status)
 const errorCode = (error: unknown): ExtensionError => error instanceof ArtifactFailure ? error.code : 'unavailable'
 type Provider = { scope: ExtensionScope; declaration: ArtifactProviderDeclaration; binding: ArtifactProviderBinding; withdrawn: boolean }
+export type ArtifactHostExecutor = (input: { taskId: string; request: ArtifactTaskRequest; input: ArtifactProviderInput; deadlineAtMs: number }) => Promise<
+  | { kind: 'ready'; mime: ArtifactOffer['mime']; title?: string; bytes: Buffer }
+  | { kind: 'failed'; error: ExtensionError; effect?: 'none' | 'possible' }
+>
+type HostProvider = { declaration: ArtifactProviderDeclaration; binding: ArtifactProviderBinding; execute: ArtifactHostExecutor; withdrawn: boolean }
+const hostKey = (value: Pick<ArtifactProviderBinding, 'id' | 'bindingId'>) => extensionDigest(['host', value.bindingId, value.id])
 type Task = Extract<ArtifactFact, { kind: 'task' }>
 type Stored = { descriptor: ArtifactDescriptor; hidden: boolean; historical?: boolean }
 type Permit = { scope: ExtensionScope; conversation: ExtensionConversation | null; input: ArtifactProviderInput; sources: ExtensionSource[]; usage: ArtifactDescriptor['usage']; expires: number; valid(): boolean }
@@ -29,9 +36,12 @@ export type ArtifactInputPermit = Readonly<{ id: string }>
 export function createArtifactHub(options: {
   dataDir: string; clock: Clock; budget: ArtifactBudget; scope(): ExtensionScope | null; conversation(): ExtensionConversation
   historyOwner?(): HistoryOwner
+  worldAllowed?(worldId: string): boolean
+  worldScope?(worldId: string): ExtensionScope | null
+  readHistoricalBytes?(descriptor: ArtifactDescriptor): Buffer | null
   blocked(): boolean; quiet(): boolean; safeText(text: string): string; changed(): void
   sourceAllowed(scope: ExtensionScope, source: ExtensionSource, purpose: 'new-use' | 'stored-read'): boolean
-  fallbackAllowed(assetId: string): boolean
+  fallbackAllowed(assetId: string, scope?: ExtensionScope): boolean
   request(input: ArtifactHostRequest): Promise<ArtifactHostReply>
 }) {
   const { clock, budget } = options
@@ -46,7 +56,18 @@ export function createArtifactHub(options: {
   const readSnapshots = new Map<string, { bytes: Buffer; nextOffset: number }>()
   let closed = !ledger || !store, revision = 0, imports = 0
   let viewScope: { value: ExtensionScope | null } | undefined
-  const scoped = (scope: ExtensionScope) => same(scope, viewScope ? viewScope.value : options.scope())
+  const hostProviders = new Map<string, HostProvider>()
+  const overriddenTasks = new Set<string>()
+  const baseScope = () => (viewScope ? viewScope.value : options.scope())
+  const scoped = (scope: ExtensionScope) => {
+    const base = baseScope()
+    if (base && same(scope, base)) return true
+    if (scope.worldId !== null && options.worldAllowed?.(scope.worldId)) {
+      const expected = options.worldScope?.(scope.worldId) ?? (base ? { ...base, worldId: scope.worldId } : null)
+      return !!expected && same(scope, expected)
+    }
+    return false
+  }
   const belongs = (entry: Stored) => entry.historical ? entry.descriptor.scope.owner.userId === options.historyOwner?.().userId
     && entry.descriptor.scope.owner.characterId === options.historyOwner?.().characterId : scoped(entry.descriptor.scope)
   const readable = (entry: Stored) => belongs(entry) && (!!entry.historical || sourcesAllowed(entry.descriptor.scope, entry.descriptor.sources, 'stored-read'))
@@ -103,12 +124,28 @@ export function createArtifactHub(options: {
     if (entry.state.attemptedAtMs === null && ['reserved', 'released'].includes(reservation.state)) { validity.delete(entry.state.id); return updateTask(entry, { status: 'cancelled', reservation: budget.release(reservation.id), waitEnded: reason, error: 'cancelled' }) }
     return updateTask(entry, { status: 'outcome_unknown', attemptedAtMs: entry.state.attemptedAtMs ?? clock.nowMs(), reservation: budget.uncertain(reservation.id), waitEnded: reason, error: 'outcome-unknown' })
   }
+  const resolveProviderScope = (scope: ExtensionScope, binding: ArtifactProviderBinding) => {
+    if (providers.has(providerKey(scope, binding))) return scope
+    if (scope.worldId !== null) {
+      const parent = { ...scope, worldId: null }
+      if (providers.has(providerKey(parent, binding))) return parent
+    }
+    return scope
+  }
   const taskReason = (entry: Task): ArtifactTaskState['waitEnded'] | null => {
-    if (!scoped(entry.request.scope) || !context(entry.request.scope, entry.state.provider)) return 'disabled'
-    const provider = providers.get(providerKey(entry.request.scope, entry.state.provider))
-    if (!provider || !available(provider) || !same(provider.binding, entry.state.provider)) return 'disabled'
+    if (!scoped(entry.request.scope)) return 'disabled'
+    const host = hostProviders.get(hostKey(entry.state.provider))
+    if (host) {
+      if (host.withdrawn || !same(host.binding, entry.state.provider)) return 'disabled'
+    } else {
+      const pScope = resolveProviderScope(entry.request.scope, entry.state.provider)
+      if (!context(pScope, entry.state.provider)) return 'disabled'
+      const provider = providers.get(providerKey(pScope, entry.state.provider))
+      if (!provider || !available(provider) || !same(provider.binding, entry.state.provider)) return 'disabled'
+      if (!overriddenTasks.has(entry.state.id) && !same(selectionFor(entry.request.scope, entry.request.selection.kind), entry.request.selection)) return 'superseded'
+    }
     if (!sourcesAllowed(entry.request.scope, entry.request.sources)) return 'source-retired'
-    if (!same(selectionFor(entry.request.scope, entry.request.selection.kind), entry.request.selection) || entry.request.conversation && !same(entry.request.conversation, options.conversation()) || validity.has(entry.state.id) && !validity.get(entry.state.id)!()) return 'superseded'
+    if (entry.request.conversation && !same(entry.request.conversation, options.conversation()) || validity.has(entry.state.id) && !validity.get(entry.state.id)!()) return 'superseded'
     if (clock.nowMs() >= entry.request.deadlineAtMs) return 'timeout'
     if (options.blocked()) return 'disabled'
     return null
@@ -165,7 +202,8 @@ export function createArtifactHub(options: {
     if (closed) return { ok: false, error: 'unavailable' }
     if (!parsed.success) return { ok: false, error: 'invalid' }
     const input = parsed.data, scope = auth.lease.scope
-    if (!auth.current() || auth.lease.phase !== 'active' || !scoped(scope) || input.capabilityLease !== auth.lease.id || input.bindingId !== auth.lease.bindingId || !same(input.instance, auth.lease.instance)) return { ok: false, error: 'scope-mismatch' }
+    const base = baseScope()
+    if (!auth.current() || auth.lease.phase !== 'active' || !base || !same(scope, base) || input.capabilityLease !== auth.lease.id || input.bindingId !== auth.lease.bindingId || !same(input.instance, auth.lease.instance)) return { ok: false, error: 'scope-mismatch' }
     if (input.conversation && !same(input.conversation, options.conversation())) return { ok: false, error: 'stale-conversation' }
     const capability = input.method === 'artifacts.offer' ? 'artifacts.publish' : 'providers.register'
     if (!auth.lease.capabilities.includes(capability)) return { ok: false, error: 'permission-denied' }
@@ -240,7 +278,7 @@ export function createArtifactHub(options: {
     }
     timers.get(id)?.(); timers.delete(id); validity.delete(id)
   }
-  const fallbackValid = (value: ArtifactFallback, scope: ExtensionScope) => value.kind === 'none' || value.kind === 'builtin' && options.fallbackAllowed(value.assetId)
+  const fallbackValid = (value: ArtifactFallback, scope: ExtensionScope) => value.kind === 'none' || value.kind === 'builtin' && options.fallbackAllowed(value.assetId, scope)
     || value.kind === 'artifact' && (() => { const entry = artifacts.get(value.artifact.id); return !!entry && !entry.historical && !entry.hidden && same(entry.descriptor.scope, scope) && same(entry.descriptor.ref, value.artifact) && sourcesAllowed(scope, entry.descriptor.sources) && entry.descriptor.mime === 'image/png' && !!store?.read(value.artifact.sha256) })()
   const service = {
     publish,
@@ -250,18 +288,28 @@ export function createArtifactHub(options: {
       const permit = Object.freeze({ id: randomUUID() }), value = artifactProviderInputSchema.parse({ kind: 'text', text: input.text, references: [], inputGrantId: permit.id })
       permits.set(permit, { ...input, input: value, expires: clock.nowMs() + 60000 }); return permit
     },
-    async start(permit: ArtifactInputPermit, settings: { kind: ArtifactProviderSelection['kind']; mime: ArtifactOffer['mime']; maximumBytes: number; maximumCost?: ArtifactReservation['maximum']; timeoutMs: number; cache: Omit<ArtifactCacheKey, 'scope' | 'provider' | 'inputHash'> | null; fallback: ArtifactFallback }): Promise<{ taskId: string | null; artifact: ArtifactDescriptor | null; cached: boolean }> {
+    async start(permit: ArtifactInputPermit, settings: { kind: ArtifactProviderSelection['kind']; mime: ArtifactOffer['mime']; maximumBytes: number; maximumCost?: ArtifactReservation['maximum']; timeoutMs: number; cache: Omit<ArtifactCacheKey, 'scope' | 'provider' | 'inputHash'> | null; fallback: ArtifactFallback; bypassCache?: boolean; providerOverride?: ArtifactProviderBinding }): Promise<{ taskId: string | null; artifact: ArtifactDescriptor | null; cached: boolean }> {
       invalidate(); const input = permits.get(permit); permits.delete(permit)
       if (!input || closed || options.blocked() || !input.valid() || !scoped(input.scope) || input.expires <= clock.nowMs() || input.conversation && !same(input.conversation, options.conversation()) || !sourcesAllowed(input.scope, input.sources)) throw new ArtifactFailure('permission-denied')
       if (options.quiet()) throw new ArtifactFailure('rhythm-deferred')
       if ([...tasks.values()].filter(entry => ['reserved', 'submitting', 'pending'].includes(entry.state.status)).length + imports >= 2 || running.size + imports >= 2 || tasks.size >= 4096) throw new ArtifactFailure('busy')
-      const selection = selectionFor(input.scope, settings.kind), binding = selection?.provider
-      const provider = binding && providers.get(providerKey(input.scope, binding)), auth = binding && context(input.scope, binding)
-      if (!selection || !binding || !provider || !auth || !available(provider) || !same(binding, provider.binding)) throw new ArtifactFailure('inactive')
-      if (!provider.declaration.outputMimeTypes.includes(settings.mime) || settings.maximumBytes > provider.declaration.maxOutputBytes || !fallbackValid(settings.fallback, input.scope) || input.usage === 'deliverable' && settings.fallback.kind !== 'none') throw new ArtifactFailure('unsupported-capability')
+      const override = settings.providerOverride ?? null
+      const selection = override ? { kind: settings.kind, revision: 1, provider: override } : selectionFor(input.scope, settings.kind)
+      const binding = selection?.provider ?? null
+      const host = binding ? hostProviders.get(hostKey(binding)) : undefined
+      const extScope = binding && !host ? resolveProviderScope(input.scope, binding) : input.scope
+      const provider = binding && !host ? providers.get(providerKey(extScope, binding)) : undefined
+      const auth = binding && !host ? context(extScope, binding) : undefined
+      if (host) {
+        if (!selection || !binding || host.withdrawn || !same(binding, host.binding) || !host.declaration.kinds.includes(settings.kind)) throw new ArtifactFailure('inactive')
+        if (!host.declaration.outputMimeTypes.includes(settings.mime) || settings.maximumBytes > host.declaration.maxOutputBytes || !fallbackValid(settings.fallback, input.scope) || input.usage === 'deliverable' && settings.fallback.kind !== 'none') throw new ArtifactFailure('unsupported-capability')
+      } else {
+        if (!selection || !binding || !provider || !auth || !available(provider) || !same(binding, provider.binding) || !provider.declaration.kinds.includes(settings.kind)) throw new ArtifactFailure('inactive')
+        if (!provider.declaration.outputMimeTypes.includes(settings.mime) || settings.maximumBytes > provider.declaration.maxOutputBytes || !fallbackValid(settings.fallback, input.scope) || input.usage === 'deliverable' && settings.fallback.kind !== 'none') throw new ArtifactFailure('unsupported-capability')
+      }
       const { inputGrantId: _grant, ...semanticInput } = input.input; void _grant
       const inputHash = extensionDigest(semanticInput), cache = settings.cache ? { ...settings.cache, scope: input.scope, provider: stable(binding), inputHash } : null
-      if (cache) for (const entry of [...tasks.values()].reverse()) {
+      if (cache && !settings.bypassCache) for (const entry of [...tasks.values()].reverse()) {
         const stored = entry.state.output && artifacts.get(entry.state.output.id)
         if (entry.state.status === 'ready' && same(entry.request.cache, cache) && stored && !stored.hidden && entry.request.usage === input.usage && same(entry.request.sources, input.sources) && entry.request.output.mime === settings.mime && stored.descriptor.bytes <= settings.maximumBytes && sourcesAllowed(input.scope, stored.descriptor.sources)) {
           try { store!.read(stored.descriptor.ref.sha256); return { taskId: null, artifact: stored.descriptor, cached: true } } catch { /* Corrupt/missing bytes are never a cache hit. */ }
@@ -285,6 +333,7 @@ export function createArtifactHub(options: {
       try {
         const request = makeRequest(reservation), now = request.createdAtMs, requestHash = request.requestHash
         const locator = { taskId: id, generationId: request.generationId, operationId: request.operationId, requestHash, upstreamTaskId: null }
+        if (override && !host) overriddenTasks.add(id)
         const pending: Task = { kind: 'task', request, locator, state: artifactTaskStateSchema.parse({ id, generationId: request.generationId, revision: 1, provider: binding, status: 'reserved', attemptedAtMs: null, createdAtMs: now, updatedAtMs: now, reservation, output: null, waitEnded: 'none', error: null, fallback: settings.fallback }) }
         append(pending); entry = pending; validity.set(id, input.valid)
         if (taskReason(entry)) { endWait(entry, taskReason(entry)!); return { taskId: id, artifact: null, cached: false } }
@@ -292,24 +341,71 @@ export function createArtifactHub(options: {
         entry = updateTask(entry, { status: 'submitting', attemptedAtMs: clock.nowMs(), reservation: charged })
         timers.set(id, clock.after(Math.max(0, request.deadlineAtMs - clock.nowMs()), () => { try { const latest = tasks.get(id); if (latest) endWait(latest, 'timeout'); options.changed() } catch { failClosed() } }))
         running.add(id); options.changed()
-        const current = () => { invalidate(); const latest = tasks.get(id); return !closed && !!latest && !terminal(latest.state) && latest.state.status !== 'outcome_unknown' && !taskReason(latest) && auth.current() }
-        const reply = await timedRequest({ protocolVersion: 1, instance: binding.instance, bindingId: binding.bindingId, capabilityLease: auth.lease.id, operationId: request.operationId, requestHash, conversation: input.conversation, method: 'provider.start', payload: { request, input: input.input } }, request.deadlineAtMs)
-        await acceptResult(id, reply, auth, current)
+        if (host) {
+          let stopTimer: (() => void) | undefined
+          const outcome = await Promise.race([
+            host.execute({ taskId: id, request, input: input.input, deadlineAtMs: request.deadlineAtMs }),
+            new Promise<never>((_, reject) => { stopTimer = clock.after(Math.max(0, request.deadlineAtMs - clock.nowMs()), () => reject(new ArtifactFailure('timeout'))) }),
+          ]).finally(() => stopTimer?.())
+          invalidate()
+          const latest = tasks.get(id)
+          if (!closed && latest && !terminal(latest.state) && latest.state.status !== 'outcome_unknown' && !taskReason(latest)) {
+            if (outcome.kind === 'failed') {
+              timers.get(id)?.(); timers.delete(id); validity.delete(id)
+              if (outcome.effect === 'possible') endWait(latest, 'timeout')
+              else updateTask(latest, { status: 'failed', error: outcome.error, reservation: budget.charge(latest.state.reservation.id) }, latest.locator)
+            } else {
+              const bytes = outcome.bytes
+              if (outcome.mime !== request.output.mime || bytes.byteLength === 0 || bytes.byteLength > request.output.maximumBytes) {
+                endWait(latest, 'disabled')
+              } else {
+                const nowMs = clock.nowMs()
+                const offer = artifactOfferSchema.parse({
+                  id: randomUUID(),
+                  version: 1,
+                  title: options.safeText((outcome.title ?? 'scene').slice(0, 120)) || 'scene',
+                  mime: outcome.mime,
+                  bytes: bytes.byteLength,
+                  sha256: hash(bytes),
+                  sources: input.sources,
+                  usage: input.usage,
+                  worldEffect: 'none',
+                  createdAtMs: nowMs,
+                  expiresAtMs: nowMs + 60_000,
+                })
+                try {
+                  store!.write(offer, bytes)
+                  const descriptor = persistArtifact(offer, request.scope, { kind: 'provider', provider: binding, taskId: id, generationId: request.generationId, requestHash })
+                  timers.get(id)?.(); timers.delete(id); validity.delete(id)
+                  updateTask(latest, { status: 'ready', reservation: budget.charge(latest.state.reservation.id), output: descriptor.ref, error: null }, latest.locator)
+                } catch (writeError) {
+                  timers.get(id)?.(); timers.delete(id); validity.delete(id)
+                  updateTask(latest, { status: 'failed', error: errorCode(writeError), reservation: budget.charge(latest.state.reservation.id) }, latest.locator)
+                }
+              }
+            }
+          }
+        } else {
+          const current = () => { invalidate(); const latest = tasks.get(id); return !closed && !!latest && !terminal(latest.state) && latest.state.status !== 'outcome_unknown' && !taskReason(latest) && auth!.current() }
+          const reply = await timedRequest({ protocolVersion: 1, instance: binding.instance, bindingId: binding.bindingId, capabilityLease: auth!.lease.id, operationId: request.operationId, requestHash, conversation: input.conversation, method: 'provider.start', payload: { request, input: input.input } }, request.deadlineAtMs)
+          await acceptResult(id, reply, auth!, current)
+        }
       } catch (error) {
         if (entry && !closed) { try { endWait(tasks.get(id)!, errorCode(error) === 'timeout' ? 'timeout' : 'disabled') } catch { failClosed() } }
         else if (!entry) { if (budget.get(reservation.id)?.state === 'reserved') budget.release(reservation.id); throw error }
-      } finally { running.delete(id); options.changed() }
+      } finally { running.delete(id); overriddenTasks.delete(id); options.changed() }
       const output = tasks.get(id)?.state.output
       return { taskId: id, artifact: output ? artifacts.get(output.id)?.descriptor ?? null : null, cached: false }
     },
     command(raw: ArtifactProviderCommand, client: string): ExtensionError | undefined {
       invalidate(); const parsed = artifactProviderCommandSchema.safeParse(raw), scope = options.scope()
       if (!parsed.success) return 'invalid'
-      if (closed || !scope) return 'unavailable'
+      if (closed) return 'unavailable'
       if (options.blocked() || !client.startsWith('book:')) return 'permission-denied'
       const command = parsed.data
       try {
         if (command.type === 'provider.select') {
+          if (!scope) return 'unavailable'
           const prior = selectionFor(scope, command.kind)
           if ((prior?.revision ?? 0) !== command.expectedRevision) return 'stale-version'
           if (command.provider) { const entry = providers.get(providerKey(scope, command.provider)); if (!entry || !same(entry.binding, command.provider) || !available(entry) || !entry.declaration.kinds.includes(command.kind)) return 'inactive' }
@@ -317,8 +413,8 @@ export function createArtifactHub(options: {
         }
         if (command.type === 'artifact.hide' || command.type === 'artifact.show') {
           const token = tokens.get(command.viewToken), entry = token && artifacts.get(token.id)
-          if (!token || token.client !== client || token.expires <= clock.nowMs() || !same(token.scope, scope) || !entry || entry.historical || entry.hidden !== token.hidden) return 'permission-denied'
-          append({ kind: 'visibility', scope, id: entry.descriptor.ref.id, hidden: command.type === 'artifact.hide', atMs: clock.nowMs() })
+          if (!token || token.client !== client || token.expires <= clock.nowMs() || !scoped(token.scope) || !entry || entry.historical || entry.hidden !== token.hidden) return 'permission-denied'
+          append({ kind: 'visibility', scope: token.scope, id: entry.descriptor.ref.id, hidden: command.type === 'artifact.hide', atMs: clock.nowMs() })
           for (const [id, value] of tokens) if (value.id === entry.descriptor.ref.id) tokens.delete(id)
           options.changed(); return
         }
@@ -332,14 +428,17 @@ export function createArtifactHub(options: {
         if (terminal(entry.state)) return
         if (running.has(command.taskId)) return command.type === 'provider.task.cancel' ? undefined : 'busy'
         if (running.size + imports >= 2) return 'busy'
-        const provider = providers.get(providerKey(scope, entry.state.provider)), auth = context(scope, entry.state.provider, true), selection = selectionFor(scope, entry.request.selection.kind)
-        if (!provider || !available(provider) || !auth || !same(stable(provider.binding), stable(entry.state.provider)) || !selection?.provider || !same(stable(selection.provider), stable(entry.state.provider)) || !sourcesAllowed(scope, entry.request.sources)) return 'inactive'
+        if (hostProviders.get(hostKey(entry.state.provider))) return 'unsupported-capability'
+        const pScope = resolveProviderScope(entry.request.scope, entry.state.provider)
+        const provider = providers.get(providerKey(pScope, entry.state.provider)), auth = context(pScope, entry.state.provider, true), selection = selectionFor(entry.request.scope, entry.request.selection.kind)
+        const selectionValid = overriddenTasks.has(entry.state.id) || (!!selection?.provider && same(stable(selection.provider), stable(entry.state.provider)))
+        if (!provider || !available(provider) || !auth || !same(stable(provider.binding), stable(entry.state.provider)) || !selectionValid || !sourcesAllowed(entry.request.scope, entry.request.sources)) return 'inactive'
         const method = command.type === 'provider.task.cancel' ? 'provider.cancel' : 'provider.status'
         if (!(method === 'provider.cancel' ? provider.declaration.supportsCancel : provider.declaration.supportsStatus)) return 'unsupported-capability'
         const expected = entry.state.revision
         running.add(entry.state.id)
-        const current = () => !closed && !options.blocked() && scoped(scope) && auth.current() && available(provider) && providers.get(providerKey(scope, provider.binding)) === provider
-          && tasks.get(command.taskId)?.state.revision === expected && sourcesAllowed(scope, entry!.request.sources) && same(selectionFor(scope, entry!.request.selection.kind), selection)
+        const current = () => !closed && !options.blocked() && scoped(entry!.request.scope) && auth.current() && available(provider) && providers.get(providerKey(pScope, provider.binding)) === provider
+          && tasks.get(command.taskId)?.state.revision === expected && sourcesAllowed(entry!.request.scope, entry!.request.sources) && (overriddenTasks.has(entry!.state.id) || same(selectionFor(entry!.request.scope, entry!.request.selection.kind), selection))
           && (!entry!.request.conversation || same(entry!.request.conversation, options.conversation())) && (!validity.has(command.taskId) || validity.get(command.taskId)!())
         const task = entry
         void (async () => {
@@ -350,6 +449,53 @@ export function createArtifactHub(options: {
           finally { running.delete(task.state.id); options.changed() }
         })()
       } catch (error) { return errorCode(error) }
+    },
+    issueViewToken(artifactId: string, client?: string): string | null {
+      invalidate()
+      const entry = artifacts.get(artifactId)
+      if (closed || !client?.startsWith('book:') || options.blocked() || !entry || !readable(entry)) return null
+      const existing = [...tokens].find(([, value]) => value.client === client && value.id === entry.descriptor.ref.id && value.hidden === entry.hidden && value.expires > clock.nowMs())?.[0]
+      if (existing) return existing
+      if (tokens.size >= 2048) return null
+      const viewToken = randomUUID()
+      tokens.set(viewToken, { client, id: entry.descriptor.ref.id, scope: entry.descriptor.scope, expires: clock.nowMs() + 300000, hidden: entry.hidden })
+      return viewToken
+    },
+    artifactInfo(artifactId: string): { descriptor: ArtifactDescriptor; hidden: boolean; historical: boolean; available: boolean } | null {
+      invalidate()
+      const entry = artifacts.get(artifactId)
+      if (!entry || !belongs(entry)) return null
+      const blobPresent = entry.historical || existsSync(join(options.dataDir, 'managed-artifacts', 'blobs', entry.descriptor.ref.sha256 + '.blob'))
+      return { descriptor: entry.descriptor, hidden: entry.hidden, historical: !!entry.historical, available: !closed && readable(entry) && blobPresent }
+    },
+    registerHostProvider(declaration: ArtifactProviderDeclaration, execute: ArtifactHostExecutor, bindingId = 'lca-host'): ArtifactProviderBinding {
+      const binding: ArtifactProviderBinding = {
+        id: declaration.id,
+        version: declaration.version,
+        bindingId,
+        instance: { pluginId: 'lca.host.image', instanceId: 'host-1', generation: 1 },
+      }
+      hostProviders.set(hostKey(binding), { declaration, binding, execute, withdrawn: false })
+      invalidate(); options.changed()
+      return binding
+    },
+    withdrawHostProvider(id: string, bindingId = 'lca-host') {
+      const entry = hostProviders.get(hostKey({ id, bindingId }))
+      if (entry && !entry.withdrawn) {
+        entry.withdrawn = true
+        invalidate(); options.changed()
+      }
+    },
+    listHostProviders() {
+      return [...hostProviders.values()].filter(entry => !entry.withdrawn).map(entry => ({ declaration: entry.declaration, binding: entry.binding, available: !closed }))
+    },
+    loadHistoricalArtifacts(entries: readonly { descriptor: ArtifactDescriptor; hidden: boolean }[]) {
+      for (const item of entries) {
+        const existing = artifacts.get(item.descriptor.ref.id)
+        if (!existing || (!readable(existing) && same(existing.descriptor.ref, item.descriptor.ref))) {
+          artifacts.set(item.descriptor.ref.id, { descriptor: item.descriptor, hidden: item.hidden || !!existing?.hidden, historical: true })
+        }
+      }
     },
     view(client?: string): ArtifactProvidersView {
       const previousScope = viewScope; viewScope = { value: options.scope() }
@@ -377,7 +523,7 @@ export function createArtifactHub(options: {
       try {
         const saved = readSnapshots.get(viewToken)
         const bytes = offset !== 0 && saved?.nextOffset === offset ? saved.bytes
-          : entry.historical ? readHistoryArtifact(options.dataDir, entry.descriptor) : store!.read(entry.descriptor.ref.sha256)
+          : entry.historical ? (options.readHistoricalBytes?.(entry.descriptor) ?? readHistoryArtifact(options.dataDir, entry.descriptor)) : store!.read(entry.descriptor.ref.sha256)
         if (bytes.length !== entry.descriptor.bytes) return { ok: false, error: 'integrity-mismatch' }
         const nextOffset = Math.min(bytes.length, offset + ARTIFACT_CHUNK_BYTES)
         readSnapshots.delete(viewToken)
@@ -394,7 +540,8 @@ export function createArtifactHub(options: {
     retireConversation() { for (const id of validity.keys()) validity.set(id, () => false); tokens.clear(); readSnapshots.clear(); invalidate() },
     releaseClient(client: string) { for (const [id, value] of tokens) if (value.client === client) { tokens.delete(id); readSnapshots.delete(id) } },
     records: () => ledger?.records() ?? [],
-    archiveArtifacts: () => [...artifacts.values()].filter(belongs).map(({ descriptor, hidden }) => ({ descriptor, hidden })),
+    archiveArtifacts: () => [...artifacts.values()].filter(entry => belongs(entry) && entry.descriptor.scope.worldId === null).map(({ descriptor, hidden }) => ({ descriptor, hidden })),
+    archiveWorldArtifacts: () => [...artifacts.values()].filter(entry => belongs(entry) && entry.descriptor.scope.worldId !== null).map(({ descriptor, hidden }) => ({ descriptor, hidden })),
     busy: () => imports > 0 || running.size > 0,
     close() { active.clear(); invalidate(); failClosed() },
   }

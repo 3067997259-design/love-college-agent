@@ -87,3 +87,33 @@ export function resolveModelProviders(providers: ReadonlyMap<ProviderSlot, Provi
   if (routing.privacy === 'follow-main') resolved.delete('privacy')
   return resolved
 }
+
+export interface ImageServiceConfig {
+  baseUrl: string
+  apiKey: string
+  model: string
+}
+
+const imageServiceEntrySchema = z.object({
+  base_url: z.string().min(1).max(4096),
+  api_key: z.string().min(1).max(8192),
+  model: z.string().min(1).max(256),
+})
+
+/** Reads main-only `providers.image` credentials; never returns keys to renderer/DSH. */
+export async function readImageServiceConfig(filename: string): Promise<ImageServiceConfig | null> {
+  try {
+    const parsed = z.object({ providers: z.record(z.string(), z.unknown()).optional() }).parse(JSON.parse(await readFile(filename, 'utf8')))
+    const entry = imageServiceEntrySchema.safeParse(parsed.providers?.image)
+    if (!entry.success) return null
+    const url = new URL(entry.data.base_url.trim())
+    if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) return null
+    return {
+      baseUrl: entry.data.base_url.trim(),
+      apiKey: entry.data.api_key.trim(),
+      model: entry.data.model.trim(),
+    }
+  } catch {
+    return null
+  }
+}
