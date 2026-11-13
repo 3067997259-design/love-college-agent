@@ -53,7 +53,7 @@ export interface WorldContentManifest {
   id: string
   version: string
   uses: ['world']
-  content: { places: string[]; assets: string }
+  content: { places: string[]; assets: string; animations?: string }
 }
 export interface WorldAwayArt {
   key: string
@@ -73,7 +73,21 @@ export interface WorldSouvenirAsset {
   width: number
   height: number
 }
-export interface WorldAssets { assets: WorldAssetDefinition[]; souvenirs?: WorldSouvenirAsset[] }
+export type WorldAnimationLayerAsset = {
+  id: string
+  mime: 'image/png' | 'image/webp' | 'video/webm'
+  sha256: string
+  width: number
+  height: number
+} & (
+  | { builtin: string; file?: never }
+  | { file: string; builtin?: never }
+)
+export interface WorldAssets {
+  assets: WorldAssetDefinition[]
+  souvenirs?: WorldSouvenirAsset[]
+  animationLayers?: WorldAnimationLayerAsset[]
+}
 
 /** Deliberately omits pack files, hashes and executable content. */
 export interface WorldSouvenirView {

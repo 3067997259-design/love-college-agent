@@ -24,7 +24,7 @@ const unique = <T extends { id: string }>(values: T[]) => new Set(values.map((va
 
 export const worldContentManifestSchema = z.strictObject({
   lca: z.literal(2), id: worldPackIdSchema, version: worldVersionSchema, uses: z.tuple([z.literal('world')]),
-  content: z.strictObject({ places: z.array(jsonFile).min(1).max(32).refine((paths) => new Set(paths).size === paths.length), assets: jsonFile }),
+  content: z.strictObject({ places: z.array(jsonFile).min(1).max(32).refine((paths) => new Set(paths).size === paths.length), assets: jsonFile, animations: jsonFile.optional() }),
 })
 const templateId = canonicalSouvenirSchema
 const poolEntry = { id: templateId, weight: z.number().int().min(1).max(100), cooldownVisits: z.number().int().min(0).max(30) }
@@ -75,9 +75,26 @@ export const worldSouvenirAssetSchema = z.strictObject({
   height: z.number().int().min(1).max(2048),
 }).refine((asset) => (asset.mime === 'image/png' && asset.file.endsWith('.png'))
   || (asset.mime === 'image/webp' && asset.file.endsWith('.webp')), 'asset-mime-extension-mismatch')
+const animationLayerShape = {
+  id: assetId,
+  mime: z.enum(['image/png', 'image/webp', 'video/webm']),
+  sha256: z.string().regex(/^[a-f0-9]{64}$/),
+  width: z.number().int().min(1).max(8192),
+  height: z.number().int().min(1).max(8192),
+}
+const matchesAnimationExtension = (mime: string, file: string) =>
+  (mime === 'image/png' && file.endsWith('.png'))
+  || (mime === 'image/webp' && file.endsWith('.webp'))
+  || (mime === 'video/webm' && file.endsWith('.webm'))
+export const worldAnimationLayerAssetSchema = z.union([
+  z.strictObject({ ...animationLayerShape, builtin: assetId }),
+  z.strictObject({ ...animationLayerShape, file: worldRelativeFileSchema })
+    .refine((asset) => matchesAnimationExtension(asset.mime, asset.file), 'asset-mime-extension-mismatch'),
+])
 export const worldAssetsSchema = z.strictObject({
   assets: z.array(worldAssetSchema).max(256).refine(unique),
   souvenirs: z.array(worldSouvenirAssetSchema).max(256).refine(unique).optional(),
+  animationLayers: z.array(worldAnimationLayerAssetSchema).max(128).refine(unique).optional(),
 })
 export function placeBelongsToPack(placeId: string, packId: string): boolean {
   return placeId === packId || placeId.startsWith(packId + '.')

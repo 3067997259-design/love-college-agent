@@ -50,6 +50,8 @@ export interface CompanionView {
   daypart: Daypart
   /** Main-owned world projection. Absent on older fixtures; null means no outside art. */
   awayArt?: WorldAwayArt | null
+  /** Main-owned finite scene animation projection. Absent on older fixtures; null means static away art only. */
+  awayAnimation?: import('./world-animations').WorldSceneAnimationView | null
   /** Meaningful only while the mail capability is ready. Failure is not zero new mail. */
   mailboxUnseen: number
 }
