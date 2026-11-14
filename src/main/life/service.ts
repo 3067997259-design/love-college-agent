@@ -213,12 +213,22 @@ export function createLife(options: { store: SessionStore; clock: Clock; schedul
       }
     },
     reconcile,
-    retirePack: (packId: string): boolean => {
+    retirePack: (
+      packId: string,
+      scope?: { removedPlaceIds?: readonly string[]; removedSouvenirIds?: readonly string[] },
+    ): boolean => {
       const now = clock.nowMs()
+      const placeSet = scope?.removedPlaceIds ? new Set(scope.removedPlaceIds) : undefined
+      const souvenirSet = scope?.removedSouvenirIds ? new Set(scope.removedSouvenirIds) : undefined
       let changed = false
       for (const outing of state.outings) {
         if (outing.worldId !== 'local') continue
         if (outing.source.packId !== packId) continue
+        if (scope) {
+          const matchesPlace = placeSet?.has(outing.place) ?? false
+          const matchesSouvenir = Boolean(outing.item && souvenirSet?.has(outing.item))
+          if (!matchesPlace && !matchesSouvenir) continue
+        }
         if (outing.status === 'proposed') {
           outing.status = 'cancelled'
           outing.settledAtMs = now

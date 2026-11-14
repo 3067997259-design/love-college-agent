@@ -150,6 +150,27 @@ function inspectPng(bytes: Buffer): MediaInspectResult {
   return { ok: true, mime: 'image/png', width, height }
 }
 
+function parseVp8Dimensions(chunk: Buffer): { width: number; height: number } | null {
+  if (chunk.length < 10 || chunk[3] !== 0x9d || chunk[4] !== 0x01 || chunk[5] !== 0x2a) {
+    return null
+  }
+  return {
+    width: chunk.readUInt16LE(6) & 0x3fff,
+    height: chunk.readUInt16LE(8) & 0x3fff,
+  }
+}
+
+function parseVp8lDimensions(chunk: Buffer): { width: number; height: number } | null {
+  if (chunk.length < 5 || chunk[0] !== 0x2f) return null
+  const bits = chunk.readUInt32LE(1)
+  return {
+    width: 1 + (bits & 0x3fff),
+    height: 1 + ((bits >>> 14) & 0x3fff),
+  }
+}
+
+const VALID_VP8X_SUBCHUNKS = new Set(['ICCP', 'ALPH', 'VP8 ', 'VP8L', 'EXIF', 'XMP '])
+
 function inspectWebp(bytes: Buffer): MediaInspectResult {
   if (bytes.length > CONTENT_PACK_MAX_RASTER_BYTES) {
     return { ok: false, code: 'asset-too-large' }
@@ -158,35 +179,81 @@ function inspectWebp(bytes: Buffer): MediaInspectResult {
     return { ok: false, code: 'unsupported-asset-mime' }
   }
   const declaredRiffSize = bytes.readUInt32LE(4)
-  if (declaredRiffSize + 8 > bytes.length || declaredRiffSize < 12) {
+  if (declaredRiffSize < 12 || declaredRiffSize + 8 !== bytes.length) {
     return { ok: false, code: 'unsupported-asset-mime' }
   }
 
   const chunkType = bytes.toString('ascii', 12, 16)
   const chunkSize = bytes.readUInt32LE(16)
+  const chunkPadded = chunkSize + (chunkSize & 1)
   const payloadOffset = 20
-  if (payloadOffset + chunkSize > bytes.length) {
+  if (chunkSize > bytes.length || payloadOffset + chunkPadded > bytes.length) {
     return { ok: false, code: 'unsupported-asset-mime' }
   }
   const chunk = bytes.subarray(payloadOffset, payloadOffset + chunkSize)
   let width: number
   let height: number
 
-  if (chunkType === 'VP8X') {
-    if (chunk.length < 10) return { ok: false, code: 'unsupported-asset-mime' }
-    width = 1 + (chunk[4] | (chunk[5] << 8) | (chunk[6] << 16))
-    height = 1 + (chunk[7] | (chunk[8] << 8) | (chunk[9] << 16))
-  } else if (chunkType === 'VP8L') {
-    if (chunk.length < 5 || chunk[0] !== 0x2f) return { ok: false, code: 'unsupported-asset-mime' }
-    const bits = chunk[1] | (chunk[2] << 8) | (chunk[3] << 16) | (chunk[4] << 24)
-    width = 1 + (bits & 0x3fff)
-    height = 1 + ((bits >>> 14) & 0x3fff)
-  } else if (chunkType === 'VP8 ') {
-    if (chunk.length < 10 || chunk[3] !== 0x9d || chunk[4] !== 0x01 || chunk[5] !== 0x2a) {
+  if (chunkType === 'VP8 ' || chunkType === 'VP8L') {
+    if (payloadOffset + chunkPadded !== bytes.length) {
       return { ok: false, code: 'unsupported-asset-mime' }
     }
-    width = chunk.readUInt16LE(6) & 0x3fff
-    height = chunk.readUInt16LE(8) & 0x3fff
+    const parsed = chunkType === 'VP8 ' ? parseVp8Dimensions(chunk) : parseVp8lDimensions(chunk)
+    if (!parsed) return { ok: false, code: 'unsupported-asset-mime' }
+    width = parsed.width
+    height = parsed.height
+  } else if (chunkType === 'VP8X') {
+    if (chunkSize !== 10) return { ok: false, code: 'unsupported-asset-mime' }
+    const flags = chunk[0]
+    if ((flags & 0xc1) !== 0 || (flags & 0x02) !== 0 || chunk[1] !== 0 || chunk[2] !== 0 || chunk[3] !== 0) {
+      return { ok: false, code: 'unsupported-asset-mime' }
+    }
+    width = 1 + (chunk[4] | (chunk[5] << 8) | (chunk[6] << 16))
+    height = 1 + (chunk[7] | (chunk[8] << 8) | (chunk[9] << 16))
+    if (width < 1 || height < 1 || width > CONTENT_PACK_MAX_DIMENSION || height > CONTENT_PACK_MAX_DIMENSION) {
+      return { ok: false, code: 'asset-dimension-invalid' }
+    }
+
+    let offset = payloadOffset + chunkPadded
+    let imageChunks = 0
+    while (offset < bytes.length) {
+      if (offset + 8 > bytes.length) {
+        return { ok: false, code: 'unsupported-asset-mime' }
+      }
+      const tag = bytes.subarray(offset, offset + 4)
+      if ([...tag].some((b) => b < 0x20 || b > 0x7e)) {
+        return { ok: false, code: 'unsupported-asset-mime' }
+      }
+      const subType = tag.toString('ascii')
+      if (subType === 'ANIM' || subType === 'ANMF' || subType === 'VP8X' || !VALID_VP8X_SUBCHUNKS.has(subType)) {
+        return { ok: false, code: 'unsupported-asset-mime' }
+      }
+      const subSize = bytes.readUInt32LE(offset + 4)
+      const subPadded = subSize + (subSize & 1)
+      if (subSize > bytes.length || offset + 8 + subPadded > bytes.length) {
+        return { ok: false, code: 'unsupported-asset-mime' }
+      }
+      if (subType === 'ALPH' && subSize < 1) {
+        return { ok: false, code: 'unsupported-asset-mime' }
+      }
+      if (subType === 'VP8 ' || subType === 'VP8L') {
+        imageChunks++
+        if (imageChunks > 1) return { ok: false, code: 'unsupported-asset-mime' }
+        const subChunk = bytes.subarray(offset + 8, offset + 8 + subSize)
+        const frame = subType === 'VP8 ' ? parseVp8Dimensions(subChunk) : parseVp8lDimensions(subChunk)
+        if (!frame) return { ok: false, code: 'unsupported-asset-mime' }
+        if (frame.width < 1 || frame.height < 1 || frame.width > CONTENT_PACK_MAX_DIMENSION || frame.height > CONTENT_PACK_MAX_DIMENSION) {
+          return { ok: false, code: 'asset-dimension-invalid' }
+        }
+        if (frame.width !== width || frame.height !== height) {
+          return { ok: false, code: 'unsupported-asset-mime' }
+        }
+      }
+      offset += 8 + subPadded
+    }
+    if (offset !== bytes.length || imageChunks !== 1) {
+      return { ok: false, code: 'unsupported-asset-mime' }
+    }
   } else {
     return { ok: false, code: 'unsupported-asset-mime' }
   }

@@ -10,7 +10,7 @@ import { continuityTargets, prepareContinuityRestore, type OpenRestoreDatabase }
 import { historyPath, validExtensionHistoryPath } from '../extensions/history'
 import { readingHistoryPath, validReadingHistoryPath } from '../world/reading-history'
 import { scenesHistoryPath, validScenesHistoryPath } from '../world/scenes-history'
-import { contentPackHistoryPath, validContentPackHistoryPath } from '../world/content-pack-history'
+import { contentPackHistoryPath, contentPacksRuntimePath, validContentPackHistoryPath } from '../world/content-pack-history'
 
 const pendingSchema = z.strictObject({ restoreId: z.string().uuid(), manifestHash: z.string().regex(/^[a-f0-9]{64}$/), safetyBackupId: z.string().uuid() })
 const transactionSchema = z.strictObject({ phase: z.enum(['applying', 'committed', 'rolled-back']), targets: z.array(z.string().max(240)).max(2100), previous: z.array(z.string().max(240)).max(2100) })
@@ -53,7 +53,7 @@ async function applyPendingRestoreUnchecked(root: string, owner: SaveManifest['o
   const preReadingRuntimeTargets = ['extension-ports', 'managed-artifacts']
   const preScenesRuntimeTargets = [...preReadingRuntimeTargets, 'world-reading']
   const preContentPacksRuntimeTargets = [...preScenesRuntimeTargets, 'world-scenes']
-  const runtimeTargets = [...preContentPacksRuntimeTargets, 'content-packs']
+  const runtimeTargets = [...preContentPacksRuntimeTargets, contentPacksRuntimePath(owner)]
   // If the identity was already moved when the process died, derive paths from
   // that preserved identity. Rehashing a moved profile's folder would select a
   // different work log and prevent rollback of the original transaction.
@@ -68,12 +68,13 @@ async function applyPendingRestoreUnchecked(root: string, owner: SaveManifest['o
   const preContentPacksOldTargets = [...preContentPacksSessionTargets, ...continuityTargets(restoreOwner)]
   const preContentPacksTargets = [...preContentPacksOldTargets, ...preContentPacksRuntimeTargets]
   const oldTargets = [...sessionTargets, ...continuityTargets(restoreOwner)]
+  const legacySharedContentPacksTargets = [...oldTargets, ...preContentPacksRuntimeTargets, 'content-packs']
   const targets = [...oldTargets, ...runtimeTargets]
   const ledgerPath = join(stage, 'transaction.json')
   let transaction: z.infer<typeof transactionSchema> | undefined
   if (existsSync(ledgerPath)) {
     transaction = transactionSchema.parse(JSON.parse(readFileSync(regular(root, ledgerPath, 1024 * 1024), 'utf8')))
-    if (![targets, oldTargets, sessionTargets, preContentPacksTargets, preContentPacksOldTargets, preContentPacksSessionTargets, preScenesTargets, preScenesOldTargets, preScenesSessionTargets, preReadingTargets, preReadingOldTargets, preReadingSessionTargets, legacyTargets, oldSessionTargets, [...oldSessionTargets, ...continuityTargets(restoreOwner)]].some((expected) => JSON.stringify(transaction!.targets) === JSON.stringify(expected)) || new Set(transaction.previous).size !== transaction.previous.length || transaction.previous.some(name => !transaction!.targets.includes(name))) throw new BackupFailure('backup-invalid')
+    if (![targets, legacySharedContentPacksTargets, oldTargets, sessionTargets, preContentPacksTargets, preContentPacksOldTargets, preContentPacksSessionTargets, preScenesTargets, preScenesOldTargets, preScenesSessionTargets, preReadingTargets, preReadingOldTargets, preReadingSessionTargets, legacyTargets, oldSessionTargets, [...oldSessionTargets, ...continuityTargets(restoreOwner)]].some((expected) => JSON.stringify(transaction!.targets) === JSON.stringify(expected)) || new Set(transaction.previous).size !== transaction.previous.length || transaction.previous.some(name => !transaction!.targets.includes(name))) throw new BackupFailure('backup-invalid')
   }
   const move = (from: string, to: string) => { inside(root, from); inside(root, to); directory(root, dirname(to)); renameSync(from, to) }
   const recover = () => {

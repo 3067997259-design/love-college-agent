@@ -628,6 +628,7 @@ void app.whenReady().then(async () => {
       open: (path, text, source) => previewArtifact({ id: 'life-work', artifactId: 'life-work', displayName: path.split('/').at(-1)!, kind: 'markdown', status: 'ready', createdAtMs: clock.nowMs(), sourceRefs: [], source }, text, '合成材料作品 · 仅供用户查阅，不注入对话。') })
     controller.attachLifeWork(lifeWork)
     const mutableWorld = createMutableWorldRegistry(builtinWorldPacks())
+    let retiringContentPack = false
     contentPacks = createContentPacks({
       dataDir,
       owner: { userId: store.scope.userId, characterId: store.scope.characterId },
@@ -644,10 +645,18 @@ void app.whenReady().then(async () => {
       getLifeItems: () => life?.facts().items ?? [],
       getLifeOutings: () => life?.facts().outings ?? [],
       isPackBusy: () => !!dshExecution?.turnBusy() || !!recontinue?.busy() || !!backup?.isBusy() || !!worldReading?.busy() || !!worldScenes?.busy(),
+      onBeforeRetirePack: (packId, scope) => {
+        retiringContentPack = true
+        try {
+          life?.retirePack(packId, scope)
+        } finally {
+          retiringContentPack = false
+        }
+      },
       onRetirePack: (packId) => {
-        life?.retirePack(packId)
         worldScenes?.retirePack(packId)
         worldReading?.rebuild()
+        worldScenes?.reconcile()
       },
       onChanged: () => controller?.refresh('mode'),
     })
@@ -657,7 +666,7 @@ void app.whenReady().then(async () => {
     life = createLife({ store, clock, scheduler, world: lifeWorld, work: lifeWork, restored: restoreReceipt?.status === 'restored',
       retainedSouvenirMedia: (items) => contentPacks?.retainedSouvenirMedia(items),
       working: (caller) => !!dshExecution?.busy(caller) || !!continuousWork?.busy() || !!extensions?.busy() || !!skills?.busy() || !!recontinue?.busy() || !!lifeWork?.active() || !!worldReading?.activeReading() || !!minecraft?.active(),
-      changed: () => { controller?.refresh('mode'); worldScenes?.reconcile() }, emit: (id, facts) => { postEvent('autonomous', facts, id) } })
+      changed: () => { controller?.refresh('mode'); if (!retiringContentPack) worldScenes?.reconcile() }, emit: (id, facts) => { postEvent('autonomous', facts, id) } })
     controller.attachLife(life)
     controller.attachContentPacks(contentPacks)
     sleep = createSleep({ store, clock, scheduler, canSleep: () => !herBusy() && !lifeWork?.active() && !worldReading?.activeReading() && !minecraft?.active() && store!.projection().pomodoro.status !== 'running' && life?.view().locationId === 'room' && controller?.getSnapshot().onboarding?.status === 'completed',

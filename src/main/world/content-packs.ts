@@ -43,7 +43,7 @@ import {
   type ContentPackInstalledSummary,
 } from '../../shared/content-pack-preflight'
 import type { WorldContentManifest, WorldItemRecord, WorldLifeView, WorldOutingRecord } from '../../shared/world'
-import { worldPlaceDefinitionSchema } from '../../shared/world-schema'
+import { worldAssetsSchema, worldContentManifestSchema, worldPlaceDefinitionSchema } from '../../shared/world-schema'
 import type { Clock } from '../clock'
 import { inside, regular } from '../backup/paths'
 import {
@@ -176,8 +176,16 @@ export interface ContentPackServiceOptions {
   getLifeItems(): readonly WorldItemRecord[]
   getLifeOutings(): readonly WorldOutingRecord[]
   isPackBusy?(packId: string): boolean
+  onBeforeRetirePack?(packId: string, scope?: { removedPlaceIds?: readonly string[]; removedSouvenirIds?: readonly string[] }): void
   onRetirePack?(packId: string): void
   onChanged?(): void
+}
+
+function fsErrorCode(err: unknown, missingCode: ContentPackErrorCode = 'invalid-file-path'): ContentPackErrorCode {
+  const code = (err as NodeJS.ErrnoException | null | undefined)?.code
+  if (code === 'EACCES' || code === 'EPERM') return 'permission-denied'
+  if (code === 'ENOENT' || code === 'ENOTDIR') return missingCode
+  return 'unavailable'
 }
 
 const sha256 = (value: Uint8Array | string) => createHash('sha256').update(value).digest('hex')
@@ -245,13 +253,13 @@ function collectDirectoryCandidate(sourceDir: string): CollectedDirectory {
   try {
     resolvedRoot = resolve(sourceDir)
     rootStat = lstatSync(resolvedRoot)
-  } catch {
+  } catch (err) {
     return {
       candidateFiles,
       buffers,
       mediaFailures,
       archiveDigest: '0'.repeat(64),
-      earlyError: { code: 'invalid-file-path', reason: 'source-dir-missing', packId: null },
+      earlyError: { code: fsErrorCode(err, 'invalid-file-path'), reason: 'source-dir-missing', packId: null },
     }
   }
 
@@ -265,7 +273,18 @@ function collectDirectoryCandidate(sourceDir: string): CollectedDirectory {
     }
   }
 
-  const realRoot = realpathSync(resolvedRoot)
+  let realRoot: string
+  try {
+    realRoot = realpathSync(resolvedRoot)
+  } catch (err) {
+    return {
+      candidateFiles,
+      buffers,
+      mediaFailures,
+      archiveDigest: '0'.repeat(64),
+      earlyError: { code: fsErrorCode(err, 'symlink-or-link-escape'), reason: 'root-realpath-error', packId: null },
+    }
+  }
   const realRootCanonical = canonicalPath(realRoot)
   if (realRootCanonical !== canonicalPath(resolvedRoot)) {
     return {
@@ -279,7 +298,12 @@ function collectDirectoryCandidate(sourceDir: string): CollectedDirectory {
 
   let totalBytes = 0
   const walk = (absDir: string, relPrefix: string): { code: ContentPackErrorCode; reason: string } | undefined => {
-    const dirents = readdirSync(absDir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))
+    let dirents
+    try {
+      dirents = readdirSync(absDir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))
+    } catch (err) {
+      return { code: fsErrorCode(err, 'missing-pack-file'), reason: relPrefix || '.' }
+    }
     for (const dirent of dirents) {
       const relPath = relPrefix ? `${relPrefix}/${dirent.name}` : dirent.name
       const fullPath = join(absDir, dirent.name)
@@ -347,7 +371,12 @@ function collectDirectoryCandidate(sourceDir: string): CollectedDirectory {
       if (totalBytes > CONTENT_PACK_MAX_TOTAL_BYTES) {
         return { code: 'pack-too-large', reason: 'pack-byte-limit-exceeded' }
       }
-      const bytes = readFileSync(fullPath)
+      let bytes: Buffer
+      try {
+        bytes = readFileSync(fullPath)
+      } catch (err) {
+        return { code: fsErrorCode(err, 'missing-pack-file'), reason: relPath }
+      }
       const digest = sha256(bytes)
       buffers.set(relPath, bytes)
       const mime = mimeForPackAssetPath(relPath)
@@ -508,16 +537,46 @@ export function createContentPacks(options: ContentPackServiceOptions) {
   assertSafeDir(root, stagingRoot)
   assertSafeDir(root, packagesRoot)
 
+  let initialLoadError: ContentPackErrorCode | null = null
+  const quarantineCorruptCatalog = (): void => {
+    try {
+      const st = lstatSync(catalogPath)
+      if (!st.isSymbolicLink() && st.isFile()) {
+        const quarantinePath = join(root, `catalog.corrupt-${options.clock.nowMs()}-${randomUUID()}.json`)
+        renameSync(catalogPath, quarantinePath)
+      } else {
+        rmSync(catalogPath, { force: true })
+      }
+    } catch {
+      try {
+        if (existsSync(catalogPath)) rmSync(catalogPath, { force: true })
+      } catch {
+        // Ignore cleanup failure; startup still recovers to an empty catalog.
+      }
+    }
+  }
+
   const readCatalog = (): PersistedCatalog => {
     if (!existsSync(catalogPath)) {
+      try {
+        if (lstatSync(catalogPath).isSymbolicLink()) rmSync(catalogPath, { force: true })
+      } catch {
+        // Absent catalogPath on first startup is normal.
+      }
       return { version: 1, owner: options.owner, nextGeneration: 1, packs: [] }
     }
-    const bytes = readFileSync(regular(options.dataDir, catalogPath, 4 * 1024 * 1024))
-    const parsed = persistedCatalogSchema.parse(JSON.parse(bytes.toString('utf8')))
-    if (parsed.owner.userId !== options.owner.userId || parsed.owner.characterId !== options.owner.characterId) {
-      throw new Error('CONTENT_PACK_OWNER_MISMATCH')
+    try {
+      const bytes = readFileSync(regular(options.dataDir, catalogPath, 4 * 1024 * 1024))
+      const parsed = persistedCatalogSchema.parse(JSON.parse(bytes.toString('utf8')))
+      if (parsed.owner.userId !== options.owner.userId || parsed.owner.characterId !== options.owner.characterId) {
+        throw new Error('CONTENT_PACK_OWNER_MISMATCH')
+      }
+      return parsed
+    } catch {
+      initialLoadError = 'artifact-integrity-mismatch'
+      quarantineCorruptCatalog()
+      return { version: 1, owner: options.owner, nextGeneration: 1, packs: [] }
     }
-    return parsed
   }
 
   const writeCatalog = (next: PersistedCatalog): void => {
@@ -528,7 +587,9 @@ export function createContentPacks(options: ContentPackServiceOptions) {
   const catalog = readCatalog()
   let activeLoaded = new Map<string, ActiveLoadedPack>()
   let pendingProposal: StagedCandidate | null = null
-  let lastReceipt: ContentPackReceiptView | null = null
+  let lastReceipt: ContentPackReceiptView | null = initialLoadError
+    ? { action: 'enable', packId: null, status: 'rejected', error: initialLoadError, atMs: options.clock.nowMs() }
+    : null
   let busyFlag = false
   let pendingPick: Promise<void> | undefined
   let closed = false
@@ -614,33 +675,71 @@ export function createContentPacks(options: ContentPackServiceOptions) {
           }
         }
       }
-      const collected = collectDirectoryCandidate(versionDir)
-      if (!collected.earlyError) {
-        const input = buildWorldPackInput(pack.id, collected.candidateFiles)
+      const relevantItems = items.filter((item) =>
+        item.source.packId === pack.id || version.souvenirIds.includes(item.kind),
+      )
+      if (relevantItems.length > 0 && existsSync(versionDir)) {
         try {
-          const parsed = parseWorldPack(input)
-          const relevantItems = items.filter((item) =>
-            item.source.packId === pack.id || version.souvenirIds.includes(item.kind),
-          )
-          for (const item of relevantItems) {
-            const place = parsed.places.find((p) => p.souvenirs.some((s) => s.id === item.kind))
-            const souvenirDef = place?.souvenirs.find((s) => s.id === item.kind)
-            const asset = souvenirDef?.art ? parsed.souvenirs.find((s) => s.id === souvenirDef.art) : undefined
-            if (!asset) continue
-            const raw = collected.buffers.get(asset.file)
-            if (!raw) continue
-            try {
-              validateRetainedRasterBytes(raw, asset.sha256, asset.mime, raw.length)
-            } catch {
-              continue
+          const dirStat = lstatSync(versionDir)
+          const realVersionDir = realpathSync(versionDir)
+          if (!dirStat.isSymbolicLink() && dirStat.isDirectory() && canonicalPath(realVersionDir) === canonicalPath(resolve(versionDir))) {
+            const pinnedByPath = new Map(version.files.map((f) => [f.path, f]))
+            const readPinnedFile = (relPath: string): Buffer | null => {
+              const pinned = pinnedByPath.get(relPath)
+              if (!pinned) return null
+              try {
+                const absPath = resolve(realVersionDir, ...relPath.split('/'))
+                const raw = readFileSync(regular(realVersionDir, absPath, Math.min(pinned.bytes, CONTENT_PACK_MAX_TOTAL_BYTES)))
+                if (raw.length !== pinned.bytes || sha256(raw) !== pinned.sha256) return null
+                return raw
+              } catch {
+                return null
+              }
             }
-            const existingMeta = retainedAssets[asset.sha256]
-            const nextIds = existingMeta ? [...new Set([...existingMeta.souvenirIds, item.kind])] : [item.kind]
-            retainedAssets[asset.sha256] = { mime: asset.mime, bytes: raw.length, souvenirIds: nextIds }
-            blobs.set(asset.sha256, raw)
+            const manifestRaw = readPinnedFile('manifest.json')
+            const manifest = manifestRaw ? worldContentManifestSchema.parse(JSON.parse(manifestRaw.toString('utf8'))) : null
+            if (manifest && manifest.id === pack.id && manifest.version === version.version) {
+              const assetsRaw = readPinnedFile(manifest.content.assets)
+              const parsedAssets = assetsRaw ? worldAssetsSchema.parse(JSON.parse(assetsRaw.toString('utf8'))) : null
+              if (parsedAssets) {
+                const parsedPlaces: ReturnType<typeof worldPlaceDefinitionSchema.parse>[] = []
+                for (const placePath of manifest.content.places) {
+                  const placeRaw = readPinnedFile(placePath)
+                  if (!placeRaw) continue
+                  try {
+                    parsedPlaces.push(worldPlaceDefinitionSchema.parse(JSON.parse(placeRaw.toString('utf8'))))
+                  } catch {
+                    // Ignore individually corrupted place definitions while retaining other intact souvenirs.
+                  }
+                }
+                for (const item of relevantItems) {
+                  const place = parsedPlaces.find((p) => p.souvenirs.some((s) => s.id === item.kind))
+                  const souvenirDef = place?.souvenirs.find((s) => s.id === item.kind)
+                  const asset = souvenirDef?.art ? parsedAssets.souvenirs?.find((s) => s.id === souvenirDef.art) : undefined
+                  if (!asset) continue
+                  const pinnedSouvenir = pinnedByPath.get(asset.file)
+                  if (!pinnedSouvenir || pinnedSouvenir.sha256 !== asset.sha256) continue
+                  const raw = readPinnedFile(asset.file)
+                  if (!raw || raw.length !== pinnedSouvenir.bytes) continue
+                  try {
+                    validateRetainedRasterBytes(raw, pinnedSouvenir.sha256, asset.mime, pinnedSouvenir.bytes)
+                  } catch {
+                    continue
+                  }
+                  const existingMeta = retainedAssets[pinnedSouvenir.sha256]
+                  const nextIds = existingMeta ? [...new Set([...existingMeta.souvenirIds, item.kind])] : [item.kind]
+                  retainedAssets[pinnedSouvenir.sha256] = {
+                    mime: asset.mime,
+                    bytes: raw.length,
+                    souvenirIds: nextIds,
+                  }
+                  blobs.set(pinnedSouvenir.sha256, raw)
+                }
+              }
+            }
           }
         } catch {
-          // Ignore malformed unactivated payloads.
+          // Ignore malformed or missing cached payload directories.
         }
       }
     }
@@ -857,8 +956,13 @@ export function createContentPacks(options: ContentPackServiceOptions) {
 
     const stageId = randomUUID()
     const stageRoot = join(stagingRoot, stageId)
-    assertSafeDir(root, stageRoot)
-    writeDirectoryPayload(stageRoot, collected.buffers)
+    try {
+      assertSafeDir(root, stageRoot)
+      writeDirectoryPayload(stageRoot, collected.buffers)
+    } catch (err) {
+      if (existsSync(stageRoot)) rmSync(stageRoot, { recursive: true, force: true })
+      return { ok: false, code: fsErrorCode(err, 'unavailable'), packId: preflight.manifest.id }
+    }
 
     const now = options.clock.nowMs()
     const placeLabels = extractPlaceLabels(preflight.manifest, collected.candidateFiles)
@@ -922,7 +1026,7 @@ export function createContentPacks(options: ContentPackServiceOptions) {
     }
 
     const existing = catalog.packs.find((p) => p.id === proposal.packId)
-    if (existing && options.isPackBusy?.(proposal.packId)) {
+    if (options.isPackBusy?.(proposal.packId)) {
       lastReceipt = { action, packId: proposal.packId, status: 'rejected', error: 'active-pack-busy', atMs: options.clock.nowMs() }
       return 'active-pack-busy'
     }
@@ -968,21 +1072,34 @@ export function createContentPacks(options: ContentPackServiceOptions) {
       return 'invalid-manifest'
     }
 
-    // Retain historical media from previous version if retiring places or upgrading.
-    const removedPlaces = existing?.activeVersion
-      ? (versionOf(existing, existing.activeVersion)?.placeIds ?? []).filter((pid) => !proposal.placeIds.includes(pid))
+    // Retire removed places/souvenirs while the old version is still registered so tombstones & retained media capture cleanly.
+    const prevCached = existing?.status === 'active' && existing.activeVersion
+      ? versionOf(existing, existing.activeVersion)
+      : undefined
+    const removedPlaceIds = prevCached
+      ? prevCached.placeIds.filter((pid) => !rePreflight.placeIds.includes(pid))
       : []
-    if (existing?.status === 'active' && existing.activeVersion) {
-      const prevCached = versionOf(existing, existing.activeVersion)
-      if (prevCached) persistPackHistorySnapshot(existing, prevCached)
-      if (removedPlaces.length > 0) {
-        options.onRetirePack?.(proposal.packId)
+    const removedSouvenirIds = prevCached
+      ? prevCached.souvenirIds.filter((sid) => !rePreflight.souvenirIds.includes(sid))
+      : []
+    const hadRemovedScope = removedPlaceIds.length > 0 || removedSouvenirIds.length > 0
+    if (existing && prevCached) {
+      if (hadRemovedScope) {
+        options.onBeforeRetirePack?.(proposal.packId, { removedPlaceIds, removedSouvenirIds })
       }
+      persistPackHistorySnapshot(existing, prevCached)
     }
 
     const destVersionDir = packVersionDir(proposal.packId, proposal.version)
-    assertSafeDir(packagesRoot, dirname(destVersionDir))
-    writeDirectoryPayload(destVersionDir, recollected.buffers)
+    try {
+      assertSafeDir(packagesRoot, dirname(destVersionDir))
+      writeDirectoryPayload(destVersionDir, recollected.buffers)
+    } catch (err) {
+      if (existsSync(destVersionDir)) rmSync(destVersionDir, { recursive: true, force: true })
+      const errCode = fsErrorCode(err, 'unavailable')
+      lastReceipt = { action, packId: proposal.packId, status: 'rejected', error: errCode, atMs: options.clock.nowMs() }
+      return errCode
+    }
 
     const now = options.clock.nowMs()
     const generation = catalog.nextGeneration++
@@ -1041,6 +1158,9 @@ export function createContentPacks(options: ContentPackServiceOptions) {
       dependencies: rePreflight.dependencies,
     })
     syncRegistry()
+    if (hadRemovedScope) {
+      options.onRetirePack?.(proposal.packId)
+    }
 
     rmSync(proposal.stageRoot, { recursive: true, force: true })
     pendingProposal = null
@@ -1061,8 +1181,12 @@ export function createContentPacks(options: ContentPackServiceOptions) {
     const targetVersion = requestedVersion ?? existing.selectedVersion ?? primaryCachedVersion(existing).version
     const cached = versionOf(existing, targetVersion)
     if (!cached) {
-      lastReceipt = { action: 'enable', packId, status: 'rejected', error: 'pack-not-found', atMs: options.clock.nowMs() }
-      return 'pack-not-found'
+      const errCode: ContentPackErrorCode =
+        requestedVersion && /^\d+\.\d+\.\d+$/.test(requestedVersion) && comparePackSemver(requestedVersion, existing.highestApprovedVersion) < 0
+          ? 'downgrade-rejected'
+          : 'pack-not-found'
+      lastReceipt = { action: 'enable', packId, status: 'rejected', error: errCode, atMs: options.clock.nowMs() }
+      return errCode
     }
     if (existing.status === 'active' && existing.activeVersion === cached.version) {
       return undefined
@@ -1091,13 +1215,17 @@ export function createContentPacks(options: ContentPackServiceOptions) {
       return verified.code
     }
 
+    let hadRemovedScope = false
     if (existing.status === 'active' && existing.activeVersion && existing.activeVersion !== cached.version) {
       const prevCached = versionOf(existing, existing.activeVersion)
       if (prevCached) {
-        persistPackHistorySnapshot(existing, prevCached)
-        if (prevCached.placeIds.some((pid) => !cached.placeIds.includes(pid))) {
-          options.onRetirePack?.(packId)
+        const removedPlaceIds = prevCached.placeIds.filter((pid) => !cached.placeIds.includes(pid))
+        const removedSouvenirIds = prevCached.souvenirIds.filter((sid) => !cached.souvenirIds.includes(sid))
+        hadRemovedScope = removedPlaceIds.length > 0 || removedSouvenirIds.length > 0
+        if (hadRemovedScope) {
+          options.onBeforeRetirePack?.(packId, { removedPlaceIds, removedSouvenirIds })
         }
+        persistPackHistorySnapshot(existing, prevCached)
       }
     }
 
@@ -1112,6 +1240,9 @@ export function createContentPacks(options: ContentPackServiceOptions) {
 
     activeLoaded.set(packId, verified.loaded)
     syncRegistry()
+    if (hadRemovedScope) {
+      options.onRetirePack?.(packId)
+    }
     lastReceipt = { action: 'enable', packId, status: 'ok', error: null, atMs: now }
     return undefined
   }
@@ -1136,6 +1267,7 @@ export function createContentPacks(options: ContentPackServiceOptions) {
 
     const currentVersion = versionOf(existing, existing.activeVersion) ?? primaryCachedVersion(existing)
     if (existing.status === 'active') {
+      options.onBeforeRetirePack?.(packId)
       persistPackHistorySnapshot(existing, currentVersion)
     }
 
@@ -1174,9 +1306,8 @@ export function createContentPacks(options: ContentPackServiceOptions) {
     }
 
     const currentVersion = versionOf(existing, existing.activeVersion) ?? primaryCachedVersion(existing)
-    if (existing.status !== 'failed') {
-      persistPackHistorySnapshot(existing, currentVersion)
-    }
+    options.onBeforeRetirePack?.(packId)
+    persistPackHistorySnapshot(existing, currentVersion)
 
     existing.status = 'removing'
     writeCatalog(catalog)
@@ -1379,7 +1510,7 @@ export function createContentPacks(options: ContentPackServiceOptions) {
   return {
     busy: () => busyFlag,
     whenIdle: async () => {
-      if (pendingPick) await pendingPick
+      if (pendingPick) await pendingPick.catch(() => undefined)
     },
     view: (lifeView?: WorldLifeView): ContentPacksView => ({
       busy: busyFlag,
@@ -1440,6 +1571,16 @@ export function createContentPacks(options: ContentPackServiceOptions) {
             const result = stageFromDirectoryInternal(picked)
             if (!result.ok) {
               lastReceipt = { action: 'install', packId: result.packId, status: 'rejected', error: result.code, atMs: options.clock.nowMs() }
+            }
+          } catch (err) {
+            if (!closed) {
+              lastReceipt = {
+                action: 'install',
+                packId: null,
+                status: 'rejected',
+                error: fsErrorCode(err, 'unavailable'),
+                atMs: options.clock.nowMs(),
+              }
             }
           } finally {
             busyFlag = false

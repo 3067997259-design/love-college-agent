@@ -23,7 +23,7 @@
   "screenshots": [
     {
       "file": "01-proposal-review.png",
-      "sha256": "e9f43bd71cbfe0e7559d8e0b29e831b9bec518bd0b3789b076324e1ce61457ce",
+      "sha256": "31f0bf08f15cba78d94420c1c32229aa00194859f574582664bb44174f9a10e3",
       "bytes": 857530
     },
     {
@@ -33,18 +33,18 @@
     },
     {
       "file": "03-external-souvenir.png",
-      "sha256": "85101e12c689e63a903dd612bfde5e43cbf96cdc3bc72fc1bc4bf4d93deb1bc3",
-      "bytes": 707060
+      "sha256": "bbe633b68de9e6ec9a7a2e0db44feec8173e349bb286e600c50bab28d85cc80e",
+      "bytes": 707284
     },
     {
       "file": "04-missing-pack-panel.png",
-      "sha256": "992c4e6e47cda00de9999188c6a2e5bd3b63d28359cbbb31355b8fdc3707d197",
-      "bytes": 868981
+      "sha256": "6d69d60ff8ac5af534a19b8d67eaa5c6fc5ca85d855c9995dc66f24073627837",
+      "bytes": 869313
     },
     {
       "file": "05-retained-souvenir-recovery.png",
-      "sha256": "2b2c8b2e984dc4cae5e6e2606238c754020d69cb5512194817358f1b10bda2a5",
-      "bytes": 712269
+      "sha256": "21b390c508ab67a5b06ce35a8a579589bcda9524e2eeb4df9a57df06be717080",
+      "bytes": 712513
     }
   ]
 }

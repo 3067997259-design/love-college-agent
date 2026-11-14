@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { deflateSync } from 'node:zlib'
@@ -23,6 +23,7 @@ import { createScheduler } from '../../src/main/scheduler'
 import type { SessionStore } from '../../src/main/store/session'
 import { builtinWorldPacks, createBuiltinWorldRegistry } from '../../src/main/world/builtin'
 import { createContentPacks } from '../../src/main/world/content-packs'
+import { contentPacksRuntimePath } from '../../src/main/world/content-pack-history'
 import { inspectPackMediaBytes, validateRetainedRasterBytes } from '../../src/main/world/content-pack-media'
 import { createMutableWorldRegistry } from '../../src/main/world/registry'
 import { createWorldScenes } from '../../src/main/world/scenes'
@@ -78,11 +79,24 @@ function makePng(width = 2, height = 2, fillByte = 0x80): Buffer {
   return Buffer.concat([sig, pngChunk('IHDR', ihdr), pngChunk('IDAT', deflateSync(raw)), pngChunk('IEND', Buffer.alloc(0))])
 }
 
-function makeVp8lWebp(width = 4, height = 3): Buffer {
+function makeVp8lPayload(width = 4, height = 3): Buffer {
   const payload = Buffer.alloc(6)
   payload[0] = 0x2f
   const bits = ((width - 1) & 0x3fff) | (((height - 1) & 0x3fff) << 14)
   payload.writeUInt32LE(bits >>> 0, 1)
+  return payload
+}
+
+function webpChunk(fourcc: string, payload: Buffer): Buffer {
+  const header = Buffer.alloc(8)
+  header.write(fourcc, 0, 'ascii')
+  header.writeUInt32LE(payload.length, 4)
+  const pad = payload.length % 2 === 1 ? Buffer.alloc(1) : Buffer.alloc(0)
+  return Buffer.concat([header, payload, pad])
+}
+
+function makeVp8lWebp(width = 4, height = 3): Buffer {
+  const payload = makeVp8lPayload(width, height)
   const riffSize = 4 + 8 + payload.length
   const out = Buffer.alloc(8 + riffSize)
   out.write('RIFF', 0, 'ascii')
@@ -92,6 +106,36 @@ function makeVp8lWebp(width = 4, height = 3): Buffer {
   out.writeUInt32LE(payload.length, 16)
   payload.copy(out, 20)
   return out
+}
+
+function makeVp8xWebp(options: {
+  width?: number
+  height?: number
+  flags?: number
+  chunks?: Buffer[]
+}): Buffer {
+  const width = options.width ?? 4
+  const height = options.height ?? 3
+  const vp8xPayload = Buffer.alloc(10)
+  vp8xPayload[0] = options.flags ?? 0x10
+  const wMinus1 = width - 1
+  const hMinus1 = height - 1
+  vp8xPayload[4] = wMinus1 & 0xff
+  vp8xPayload[5] = (wMinus1 >> 8) & 0xff
+  vp8xPayload[6] = (wMinus1 >> 16) & 0xff
+  vp8xPayload[7] = hMinus1 & 0xff
+  vp8xPayload[8] = (hMinus1 >> 8) & 0xff
+  vp8xPayload[9] = (hMinus1 >> 16) & 0xff
+  const extraChunks = options.chunks ?? [
+    webpChunk('ALPH', Buffer.from([0x00, 0x00])),
+    webpChunk('VP8L', makeVp8lPayload(width, height)),
+  ]
+  const body = Buffer.concat([webpChunk('VP8X', vp8xPayload), ...extraChunks])
+  const header = Buffer.alloc(12)
+  header.write('RIFF', 0, 'ascii')
+  header.writeUInt32LE(4 + body.length, 4)
+  header.write('WEBP', 8, 'ascii')
+  return Buffer.concat([header, body])
 }
 
 function makeReal1x1Webp(): Buffer {
@@ -297,6 +341,7 @@ function writeExternalPackDir(targetDir: string, opts: PackBuildInput = {}) {
 
 function createHarness(options?: {
   dataDir?: string
+  owner?: { userId: string; characterId: string }
   clockMs?: number
   chosenDir?: () => Promise<string | null>
   isPackBusy?: (packId: string) => boolean
@@ -304,19 +349,21 @@ function createHarness(options?: {
   withBackupStores?: boolean
 }) {
   const dataDir = options?.dataDir ?? tempDir('lca-pk02-')
+  const harnessOwner = options?.owner ?? owner
   const clock = createManualClock(options?.clockMs ?? Date.parse('2026-11-14T10:00:00+08:00'))
   const builtinRegistry = createBuiltinWorldRegistry()
   const worldRegistry = createMutableWorldRegistry(builtinWorldPacks())
 
+  const storeClosers: (() => void)[] = []
   let store: SessionStore
   if (options?.withBackupStores) {
-    const sessionStore = openSessionStore(dataDir, owner, clock)
+    const sessionStore = openSessionStore(dataDir, harnessOwner, clock)
     const mem = openMemoryRepository(dataDir, sessionStore)
-    const ev = openEvidenceVault(dataDir, owner)
-    const docs = openDocumentVault(dataDir, owner)
+    const ev = openEvidenceVault(dataDir, harnessOwner)
+    const docs = openDocumentVault(dataDir, harnessOwner)
     // Create the day's journal file so exportPrivateSave sees an initial journal page cleanly
     sessionStore.append({ type: 'user/message', id: 'pk02-seed', text: 'seed', requestId: 'pk02-seed', commandHash: 'pk02' })
-    cleanups.push(() => {
+    storeClosers.push(() => {
       docs.close()
       ev.close()
       mem.close()
@@ -324,7 +371,7 @@ function createHarness(options?: {
     })
     store = sessionStore
   } else {
-    const journal = openJournal(dataDir, owner, clock)
+    const journal = openJournal(dataDir, harnessOwner, clock)
     store = {
       scope: journal.scope,
       records: journal.records,
@@ -332,11 +379,11 @@ function createHarness(options?: {
       projection: () => projectJournal(journal.records()),
       close: journal.close,
     }
-    cleanups.push(journal.close)
+    storeClosers.push(journal.close)
   }
   const scheduler = createScheduler(clock)
-  cleanups.push(scheduler.dispose)
 
+  const packsHolder: { current?: ReturnType<typeof createContentPacks> } = {}
   const life = createLife({
     store,
     clock,
@@ -345,6 +392,7 @@ function createHarness(options?: {
     working: () => false,
     changed: () => {},
     emit: () => {},
+    retainedSouvenirMedia: (items) => packsHolder.current?.retainedSouvenirMedia(items),
   })
   scheduler.cancel('life.settle')
 
@@ -353,7 +401,7 @@ function createHarness(options?: {
     const resourceRoot = tempDir('lca-pk02-budget-')
     const budget = openArtifactBudget({ root: resourceRoot, clock, atomic: (fn) => fn() })
     const baseScope = (worldId: string | null = null) => ({
-      owner: { ...owner, profileId: 'profile-1', dataRootId: 'data-1' },
+      owner: { ...harnessOwner, profileId: 'profile-1', dataRootId: 'data-1' },
       worldId,
       projectId: null,
     })
@@ -361,7 +409,7 @@ function createHarness(options?: {
       dataDir,
       clock,
       budget,
-      historyOwner: () => owner,
+      historyOwner: () => harnessOwner,
       scope: () => baseScope(null),
       conversation: () => ({ sessionId: 'session-1', revision: 'rev-1', turnId: 'turn-1' }),
       blocked: () => false,
@@ -391,7 +439,7 @@ function createHarness(options?: {
   let chosenDir = options?.chosenDir ?? (async () => null)
   const packs = createContentPacks({
     dataDir,
-    owner,
+    owner: harnessOwner,
     clock,
     builtinRegistry,
     worldRegistry,
@@ -399,12 +447,23 @@ function createHarness(options?: {
     getLifeItems: () => life.view().items,
     getLifeOutings: () => life.view().outings,
     isPackBusy: options?.isPackBusy,
+    onBeforeRetirePack: (packId, scope) => {
+      life.retirePack(packId, scope)
+    },
     onRetirePack: (packId) => {
-      life.retirePack(packId)
       worldScenes?.retirePack(packId)
     },
   })
-  cleanups.push(packs.close)
+  packsHolder.current = packs
+  let harnessClosed = false
+  const close = () => {
+    if (harnessClosed) return
+    harnessClosed = true
+    packs.close()
+    scheduler.dispose()
+    for (const closer of storeClosers) closer()
+  }
+  cleanups.push(close)
 
   return {
     dataDir,
@@ -416,6 +475,7 @@ function createHarness(options?: {
     life,
     worldScenes,
     packs,
+    close,
     setChosenDir: (dir: string | null) => {
       chosenDir = async () => dir
     },
@@ -437,6 +497,20 @@ describe('PK02 content pack media validation, lifecycle, retirement, and save re
     expect(inspectPackMediaBytes(webp, 'image/webp')).toEqual({ ok: true, mime: 'image/webp', width: 5, height: 7 })
     expect(inspectPackMediaBytes(makeReal1x1Webp(), 'image/webp')).toEqual({ ok: true, mime: 'image/webp', width: 1, height: 1 })
     expect(inspectPackMediaBytes(makeVp8lWebp(CONTENT_PACK_MAX_DIMENSION + 1, 2), 'image/webp')).toEqual({ ok: false, code: 'asset-dimension-invalid' })
+    expect(inspectPackMediaBytes(makeVp8xWebp({ width: 5, height: 7 }), 'image/webp')).toEqual({ ok: true, mime: 'image/webp', width: 5, height: 7 })
+    expect(
+      inspectPackMediaBytes(
+        makeVp8xWebp({ flags: 0x02, chunks: [webpChunk('VP8L', makeVp8lPayload(4, 3))] }),
+        'image/webp',
+      ),
+    ).toEqual({ ok: false, code: 'unsupported-asset-mime' })
+    expect(
+      inspectPackMediaBytes(
+        makeVp8xWebp({ flags: 0x10, chunks: [webpChunk('ALPH', Buffer.from([0x00, 0x00]))] }),
+        'image/webp',
+      ),
+    ).toEqual({ ok: false, code: 'unsupported-asset-mime' })
+    expect(inspectPackMediaBytes(Buffer.concat([webp, Buffer.from([0x00])]), 'image/webp')).toEqual({ ok: false, code: 'unsupported-asset-mime' })
 
     const silentWebm = makeWebm({ width: 16, height: 12, includeAudio: false })
     expect(inspectPackMediaBytes(silentWebm, 'video/webm')).toEqual({ ok: true, mime: 'video/webm', width: 16, height: 12, hasAudio: false })
@@ -616,6 +690,27 @@ describe('PK02 content pack media validation, lifecycle, retirement, and save re
     const downgradeDir = tempDir('lca-ver-down-')
     writeExternalPackDir(downgradeDir, { version: '0.9.0', placeNameZh: '旧版', dayFill: 0x11 })
     expect(h.packs.stageFromDirectory(downgradeDir)).toEqual({ ok: false, error: 'downgrade-rejected' })
+
+    // Uncached lower version via content.pack.enable -> downgrade-rejected
+    expect(h.packs.dispatch({ type: 'content.pack.enable', packId: v1.packId, version: '0.9.0' })).toBe('downgrade-rejected')
+
+    // Rolling back cached 1.1.0 -> 1.0.0 when an active dependent requires ^1.1.0 -> dependency-version-mismatch
+    expect(h.packs.dispatch({ type: 'content.pack.enable', packId: v1.packId, version: '1.1.0' })).toBeUndefined()
+    const dependentDir = tempDir('lca-ver-dep-')
+    writeExternalPackDir(dependentDir, {
+      packId: 'ext.place.observatory.wing',
+      placeId: 'ext.place.observatory.wing',
+      version: '1.0.0',
+      placeNameZh: '观测翼',
+      dependencies: [{ id: v1.packId, version: '^1.1.0' }],
+      dayFill: 0x33,
+    })
+    const sDep = h.packs.stageFromDirectory(dependentDir)
+    expect(sDep.ok).toBe(true)
+    if (!sDep.ok) return
+    expect(h.packs.dispatch({ type: 'content.pack.approve', stageId: sDep.proposal.stageId, archiveDigest: sDep.proposal.archiveDigest })).toBeUndefined()
+    expect(h.packs.dispatch({ type: 'content.pack.enable', packId: v1.packId, version: '1.0.0' })).toBe('dependency-version-mismatch')
+    expect(h.worldRegistry.getPlace(v1.placeId)?.name.zh).toBe('天文台二期')
   })
 
   it('6. enforces missing dependency, version range mismatch, dependency cycles, and active dependent blocks', () => {
@@ -672,7 +767,7 @@ describe('PK02 content pack media validation, lifecycle, retirement, and save re
   })
 
   it('7. rejects mutations while pack is busy and settles outings, scenes, and life_outing schema upon retirement', async () => {
-    let busy = false
+    let busy = true
     const h = createHarness({
       isPackBusy: (packId) => busy && packId === 'ext.place.observatory',
       withLifeAndScenes: true,
@@ -682,6 +777,11 @@ describe('PK02 content pack media validation, lifecycle, retirement, and save re
     const staged = h.packs.stageFromDirectory(dir)
     expect(staged.ok).toBe(true)
     if (!staged.ok) return
+
+    // First-time install approval must also honor isPackBusy before any existing catalog entry exists
+    expect(h.packs.dispatch({ type: 'content.pack.approve', stageId: staged.proposal.stageId, archiveDigest: staged.proposal.archiveDigest })).toBe('active-pack-busy')
+
+    busy = false
     expect(h.packs.dispatch({ type: 'content.pack.approve', stageId: staged.proposal.stageId, archiveDigest: staged.proposal.archiveDigest })).toBeUndefined()
 
     const tools = lifeTools(h.life)
@@ -693,51 +793,157 @@ describe('PK02 content pack media validation, lifecycle, retirement, and save re
     expect((await outingTool.run({ action: 'depart' }, ctx)).ok).toBe(true)
     expect(h.life.view().locationId).toBe(built.placeId)
 
+    // Advance past acquiredAtMs while still before returnsAtMs (outing remains away)
+    const firstOuting = h.life.view().outings[0]
+    expect(firstOuting.status).toBe('away')
+    h.clock.advanceBy(firstOuting.acquiredAtMs - h.clock.nowMs() + 1000)
+    expect(h.clock.nowMs()).toBeGreaterThanOrEqual(firstOuting.acquiredAtMs)
+    expect(h.clock.nowMs()).toBeLessThan(firstOuting.returnsAtMs)
+
     busy = true
     expect(h.packs.dispatch({ type: 'content.pack.disable', packId: built.packId })).toBe('active-pack-busy')
     expect(h.packs.dispatch({ type: 'content.pack.remove', packId: built.packId })).toBe('active-pack-busy')
 
     busy = false
     const retireSpy = vi.spyOn(h.worldScenes!, 'retirePack')
-    expect(h.packs.dispatch({ type: 'content.pack.remove', packId: built.packId })).toBeUndefined()
+    expect(h.packs.dispatch({ type: 'content.pack.disable', packId: built.packId })).toBeUndefined()
 
     expect(retireSpy).toHaveBeenCalledWith(built.packId)
     expect(h.life.view().locationId).toBe('room')
     expect(h.life.view().outings[0]).toMatchObject({ place: built.placeId, status: 'cut_short' })
+    const disableItem = h.life.view().items.find((i) => i.kind === built.souvenirId)
+    expect(disableItem?.tombstone).toMatchObject({
+      name: '星图玻璃片',
+      placeLabel: '山坡天文台',
+      sketchFallback: 'leaf',
+    })
+    expect(h.packs.readMedia(built.souvenirSha)?.bytes.equals(built.souvenirPng)).toBe(true)
+    expect(h.life.view().retainedSouvenirMedia?.[disableItem!.id]).toBe(toContentMediaUrl(built.souvenirSha))
+    expect((outingTool.definition.parameters.properties as { place: { enum: string[] } }).place.enum).not.toContain(built.placeId)
+    expect(h.worldRegistry.getPlace(built.placeId)).toBeUndefined()
+
+    // Re-enable next day, depart again past acquiredAtMs, and retire via remove
+    h.clock.advanceBy(24 * 3600000)
+    expect(h.packs.dispatch({ type: 'content.pack.enable', packId: built.packId })).toBeUndefined()
+    expect((await outingTool.run({ action: 'propose', place: built.placeId }, ctx)).ok).toBe(true)
+    expect((await outingTool.run({ action: 'depart' }, ctx)).ok).toBe(true)
+    const secondOuting = h.life.view().outings.at(-1)!
+    expect(secondOuting.status).toBe('away')
+    h.clock.advanceBy(secondOuting.acquiredAtMs - h.clock.nowMs() + 1000)
+    expect(h.clock.nowMs()).toBeGreaterThanOrEqual(secondOuting.acquiredAtMs)
+    expect(h.clock.nowMs()).toBeLessThan(secondOuting.returnsAtMs)
+
+    expect(h.packs.dispatch({ type: 'content.pack.remove', packId: built.packId })).toBeUndefined()
+    expect(h.life.view().locationId).toBe('room')
+    expect(h.life.view().outings.at(-1)).toMatchObject({ place: built.placeId, status: 'cut_short' })
+    const removeItems = h.life.view().items.filter((i) => i.kind === built.souvenirId)
+    expect(removeItems.length).toBeGreaterThanOrEqual(1)
+    expect(removeItems.at(-1)?.tombstone).toMatchObject({
+      name: '星图玻璃片',
+      placeLabel: '山坡天文台',
+      sketchFallback: 'leaf',
+    })
+    expect(h.packs.readMedia(built.souvenirSha)?.bytes.equals(built.souvenirPng)).toBe(true)
+    expect(h.life.view().retainedSouvenirMedia?.[removeItems.at(-1)!.id]).toBe(toContentMediaUrl(built.souvenirSha))
     expect((outingTool.definition.parameters.properties as { place: { enum: string[] } }).place.enum).not.toContain(built.placeId)
     expect(h.worldRegistry.getPlace(built.placeId)).toBeUndefined()
   })
 
-  it('8. marks corrupted cached files failed on startup without crashing and preserves history on remove', () => {
+  it('8. marks corrupted cached files failed on startup, retains only verified souvenirs on failed remove, and quarantines corrupt catalog.json', async () => {
     const sharedDataDir = tempDir('lca-corrupt-')
     const clockMs = Date.parse('2026-11-14T11:00:00+08:00')
-    const h1 = createHarness({ dataDir: sharedDataDir, clockMs })
-    const dir = tempDir('lca-corrupt-src-')
-    const built = writeExternalPackDir(dir)
-    const staged = h1.packs.stageFromDirectory(dir)
-    expect(staged.ok).toBe(true)
-    if (!staged.ok) return
-    expect(h1.packs.dispatch({ type: 'content.pack.approve', stageId: staged.proposal.stageId, archiveDigest: staged.proposal.archiveDigest })).toBeUndefined()
+    const h1 = createHarness({ dataDir: sharedDataDir, clockMs, withBackupStores: true })
 
-    // Corrupt active cached image on disk behind service's back
-    const cachedDay = join(sharedDataDir, 'content-packs', ownerKey, 'packages', built.packId, 'versions', '1.0.0', 'assets', 'day.png')
-    writeFileSync(cachedDay, makePng(2, 2, 0xaa))
+    const dirA = tempDir('lca-corrupt-src-a-')
+    const packA = writeExternalPackDir(dirA, {
+      packId: 'ext.place.obs.a',
+      placeId: 'ext.place.obs.a',
+      souvenirFill: 0x71,
+    })
+    const dirB = tempDir('lca-corrupt-src-b-')
+    const packB = writeExternalPackDir(dirB, {
+      packId: 'ext.place.obs.b',
+      placeId: 'ext.place.obs.b',
+      placeNameZh: '第二观星台',
+      souvenirNameZh: '旧铜刻度盘',
+      souvenirFill: 0x82,
+    })
+    for (const dir of [dirA, dirB]) {
+      const staged = h1.packs.stageFromDirectory(dir)
+      expect(staged.ok).toBe(true)
+      if (!staged.ok) return
+      expect(h1.packs.dispatch({ type: 'content.pack.approve', stageId: staged.proposal.stageId, archiveDigest: staged.proposal.archiveDigest })).toBeUndefined()
+    }
+
+    const outingTool = lifeTools(h1.life).find((t) => t.templateId === 'life.outing')!
+    const ctx = { clock: h1.clock, store: h1.store, turnId: 'turn-corrupt', signal: new AbortController().signal }
+    expect((await outingTool.run({ action: 'propose', place: packA.placeId }, ctx)).ok).toBe(true)
+    expect((await outingTool.run({ action: 'depart' }, ctx)).ok).toBe(true)
+    h1.clock.advanceBy(65 * 60000)
+    h1.life.reconcile()
+
+    h1.clock.advanceBy(24 * 3600000)
+    expect((await outingTool.run({ action: 'propose', place: packB.placeId }, ctx)).ok).toBe(true)
+    expect((await outingTool.run({ action: 'depart' }, ctx)).ok).toBe(true)
+    h1.clock.advanceBy(65 * 60000)
+    h1.life.reconcile()
+    expect(h1.life.view().items.map((i) => i.kind)).toEqual(expect.arrayContaining([packA.souvenirId, packB.souvenirId]))
+
+    const restartClockMs = h1.clock.nowMs() + 5000
+    h1.close()
+
+    // Pack A: tamper day.png while keeping souvenir.png intact
+    const cachedDayA = join(sharedDataDir, 'content-packs', ownerKey, 'packages', packA.packId, 'versions', '1.0.0', 'assets', 'day.png')
+    writeFileSync(cachedDayA, makePng(2, 2, 0xaa))
+    // Pack B: tamper souvenir.png directly
+    const cachedSouvenirB = join(sharedDataDir, 'content-packs', ownerKey, 'packages', packB.packId, 'versions', '1.0.0', 'assets', 'souvenir.png')
+    writeFileSync(cachedSouvenirB, makePng(2, 2, 0xbb))
 
     // Restart service over same dataDir
-    const h2 = createHarness({ dataDir: sharedDataDir, clockMs: clockMs + 5000 })
+    const h2 = createHarness({ dataDir: sharedDataDir, clockMs: restartClockMs, withBackupStores: true })
     const restartedView = h2.packs.view(h2.life.view())
-    const entry = restartedView.items.find((p) => p.id === built.packId)
-    expect(entry).toMatchObject({
-      status: 'failed',
-      activeVersion: null,
-      lastError: 'artifact-integrity-mismatch',
-    })
-    expect(h2.packs.activePackIds()).not.toContain(built.packId)
-    expect(h2.worldRegistry.getPlace(built.placeId)).toBeUndefined()
+    for (const packId of [packA.packId, packB.packId]) {
+      const entry = restartedView.items.find((p) => p.id === packId)
+      expect(entry).toMatchObject({
+        status: 'failed',
+        activeVersion: null,
+        lastError: 'artifact-integrity-mismatch',
+      })
+      expect(h2.packs.activePackIds()).not.toContain(packId)
+    }
+    expect(h2.worldRegistry.getPlace(packA.placeId)).toBeUndefined()
+    expect(h2.worldRegistry.getPlace(packB.placeId)).toBeUndefined()
 
-    // Remove the failed pack: cleanly removes package and preserves missing history without crashing
-    expect(h2.packs.dispatch({ type: 'content.pack.remove', packId: built.packId })).toBeUndefined()
-    expect(h2.packs.hasPack(built.packId)).toBe(false)
+    // Remove failed pack A: intact souvenir image IS retained
+    expect(h2.packs.dispatch({ type: 'content.pack.remove', packId: packA.packId })).toBeUndefined()
+    expect(h2.packs.hasPack(packA.packId)).toBe(false)
+    expect(h2.packs.readMedia(packA.souvenirSha)?.bytes.equals(packA.souvenirPng)).toBe(true)
+    expect(h2.packs.view(h2.life.view()).missingPacks.find((m) => m.packId === packA.packId)).toMatchObject({
+      historicalFallback: 'retained-media',
+      retainedMediaCount: 1,
+    })
+
+    // Remove failed pack B: tampered souvenir image is NOT retained
+    expect(h2.packs.dispatch({ type: 'content.pack.remove', packId: packB.packId })).toBeUndefined()
+    expect(h2.packs.hasPack(packB.packId)).toBe(false)
+    expect(h2.packs.readMedia(packB.souvenirSha)).toBeNull()
+    expect(h2.packs.view(h2.life.view()).missingPacks.find((m) => m.packId === packB.packId)).toMatchObject({
+      historicalFallback: 'text-tombstone',
+      retainedMediaCount: 0,
+    })
+
+    // Corrupt catalog.json and restart: no throw, quarantined catalog.corrupt-*.json, receipt error surfaced, missingPacks intact
+    h2.close()
+    const ownerPackRoot = join(sharedDataDir, 'content-packs', ownerKey)
+    writeFileSync(join(ownerPackRoot, 'catalog.json'), '{corrupt')
+
+    const h3 = createHarness({ dataDir: sharedDataDir, clockMs: restartClockMs + 5000, withBackupStores: true })
+    const quarantined = readdirSync(ownerPackRoot).filter((name) => /^catalog\.corrupt-.*\.json$/.test(name))
+    expect(quarantined.length).toBeGreaterThanOrEqual(1)
+    const h3View = h3.packs.view(h3.life.view())
+    expect(h3View.lastReceipt?.error).toBe('artifact-integrity-mismatch')
+    expect(h3View.missingPacks.map((m) => m.packId).sort()).toEqual([packA.packId, packB.packId].sort())
+    expect(h3.packs.readMedia(packA.souvenirSha)?.bytes.equals(packA.souvenirPng)).toBe(true)
   })
 
   it('9. preserves retain-verified-media vs text-only tombstones and round-trips through .lca-save export/restore', async () => {
@@ -941,5 +1147,106 @@ describe('PK02 content pack media validation, lifecycle, retirement, and save re
       expect(actual).toEqual(expected)
       expect(actual.reason).toBe(expectedReason)
     }
+  })
+
+  it('11. maps EACCES install errors cleanly without unhandled rejections and isolates multi-owner .lca-save restores', async () => {
+    // 1) chooseDirectory EACCES -> lastReceipt permission-denied with clean whenIdle()
+    let unhandled: unknown
+    const onUnhandled = (reason: unknown) => {
+      unhandled = reason
+    }
+    process.on('unhandledRejection', onUnhandled)
+    try {
+      const hPerm = createHarness({
+        chosenDir: async () => {
+          throw Object.assign(new Error('Permission denied'), { code: 'EACCES' })
+        },
+      })
+      expect(hPerm.packs.dispatch({ type: 'content.pack.install' })).toBeUndefined()
+      await hPerm.packs.whenIdle()
+      expect(unhandled).toBeUndefined()
+      expect(hPerm.packs.view().lastReceipt).toMatchObject({
+        action: 'install',
+        status: 'rejected',
+        error: 'permission-denied',
+      })
+    } finally {
+      process.off('unhandledRejection', onUnhandled)
+    }
+
+    // 2) Multi-owner cold .lca-save restore keeps Owner B's contentPacksRuntimePath intact while restoring Owner A
+    const ownerA = { userId: 'owner-a', characterId: 'char-a' }
+    const ownerB = { userId: 'owner-b', characterId: 'char-b' }
+
+    const sourceRootA = tempDir('lca-owner-a-src-')
+    const hA = createHarness({ dataDir: sourceRootA, owner: ownerA, withBackupStores: true })
+    const packADir = tempDir('lca-owner-a-pack-')
+    const packA = writeExternalPackDir(packADir, {
+      packId: 'ext.place.owner.a',
+      placeId: 'ext.place.owner.a',
+      placeNameZh: '甲角色庭院',
+      souvenirNameZh: '木雕徽章',
+      retention: 'retain-verified-media',
+      allowSaveExport: true,
+      souvenirFill: 0x45,
+    })
+    const sA = hA.packs.stageFromDirectory(packADir)
+    expect(sA.ok).toBe(true)
+    if (!sA.ok) return
+    expect(hA.packs.dispatch({ type: 'content.pack.approve', stageId: sA.proposal.stageId, archiveDigest: sA.proposal.archiveDigest })).toBeUndefined()
+    const outingToolA = lifeTools(hA.life).find((t) => t.templateId === 'life.outing')!
+    const ctxA = { clock: hA.clock, store: hA.store, turnId: 'turn-a', signal: new AbortController().signal }
+    expect((await outingToolA.run({ action: 'propose', place: packA.placeId }, ctxA)).ok).toBe(true)
+    expect((await outingToolA.run({ action: 'depart' }, ctxA)).ok).toBe(true)
+    hA.clock.advanceBy(65 * 60000)
+    hA.life.reconcile()
+    expect(hA.packs.dispatch({ type: 'content.pack.remove', packId: packA.packId })).toBeUndefined()
+
+    const exportedA = await exportPrivateSave({
+      root: hA.dataDir,
+      store: hA.store,
+      clock: hA.clock,
+      source: 'fake',
+      fileFilteringEnabled: false,
+      contentPackHistory: () => hA.packs.exportHistory(),
+    })
+
+    const sharedRestoreRoot = tempDir('lca-multi-owner-restore-')
+    const hB = createHarness({ dataDir: sharedRestoreRoot, owner: ownerB, clockMs: hA.clock.nowMs() })
+    const packBDir = tempDir('lca-owner-b-pack-')
+    const packB = writeExternalPackDir(packBDir, {
+      packId: 'ext.place.owner.b',
+      placeId: 'ext.place.owner.b',
+      placeNameZh: '乙角色咖啡屋',
+      dayFill: 0x56,
+    })
+    const sB = hB.packs.stageFromDirectory(packBDir)
+    expect(sB.ok).toBe(true)
+    if (!sB.ok) return
+    expect(hB.packs.dispatch({ type: 'content.pack.approve', stageId: sB.proposal.stageId, archiveDigest: sB.proposal.archiveDigest })).toBeUndefined()
+    hB.close()
+
+    const ownerAPackDir = join(sharedRestoreRoot, contentPacksRuntimePath(ownerA))
+    const ownerBPackDir = join(sharedRestoreRoot, contentPacksRuntimePath(ownerB))
+    mkdirSync(ownerAPackDir, { recursive: true })
+    writeFileSync(join(ownerAPackDir, 'stale.txt'), 'old-owner-a-runtime')
+    expect(existsSync(join(ownerBPackDir, 'catalog.json'))).toBe(true)
+
+    const restoreClock = createManualClock(hA.clock.nowMs() + 1000)
+    const stagedA = await stagePrivateSave(sharedRestoreRoot, exportedA.bytes, ownerA, 'fake')
+    queueRestore(sharedRestoreRoot, stagedA.restoreId, randomUUID())
+    const receipt = await applyPendingRestore(sharedRestoreRoot, ownerA, 'fake', restoreClock)
+    expect(receipt?.status).toBe('restored')
+
+    // Owner A's own runtime pack dir was replaced/cleaned while Owner B's remains intact
+    expect(existsSync(join(ownerAPackDir, 'stale.txt'))).toBe(false)
+    expect(existsSync(join(ownerBPackDir, 'catalog.json'))).toBe(true)
+
+    const hARestored = createHarness({ dataDir: sharedRestoreRoot, owner: ownerA, clockMs: restoreClock.nowMs() + 1000, withBackupStores: true })
+    expect(hARestored.packs.readMedia(packA.souvenirSha)?.bytes.equals(packA.souvenirPng)).toBe(true)
+    expect(hARestored.packs.view(hARestored.life.view()).missingPacks.map((m) => m.packId)).toContain(packA.packId)
+
+    const hBStillIntact = createHarness({ dataDir: sharedRestoreRoot, owner: ownerB, clockMs: restoreClock.nowMs() + 1000 })
+    expect(hBStillIntact.worldRegistry.getPlace(packB.placeId)?.name.zh).toBe('乙角色咖啡屋')
   })
 })

@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, join, resolve, sep } from 'node:path'
 import { z } from 'zod'
 import {
   CONTENT_PACK_MAX_RASTER_BYTES,
@@ -31,6 +31,9 @@ const digest = (value: string | Uint8Array) => createHash('sha256').update(value
 const distinct = (values: readonly string[]) => new Set(values).size === values.length
 const sameOwner = (a: ContentPackHistoryOwner, b: ContentPackHistoryOwner) =>
   a.userId === b.userId && a.characterId === b.characterId
+
+export const contentPacksRuntimePath = (owner: ContentPackHistoryOwner) =>
+  `content-packs/${digest(JSON.stringify([owner.userId, owner.characterId]))}`
 
 export const contentPackHistoryPath = (owner: ContentPackHistoryOwner) =>
   `content-pack-history/${digest(JSON.stringify([owner.userId, owner.characterId]))}.json`
@@ -84,7 +87,9 @@ function assertSafeDirectory(root: string, target: string): string {
   if (stat.isSymbolicLink() || !stat.isDirectory() || canonicalPath(realpathSync(dir)) !== canonicalPath(dir)) {
     throw new Error('CONTENT_PACK_HISTORY_PATH')
   }
-  if (dir !== base && !canonicalPath(dir).startsWith(canonicalPath(base))) {
+  const baseCanonical = canonicalPath(base)
+  const dirCanonical = canonicalPath(dir)
+  if (dirCanonical !== baseCanonical && !dirCanonical.startsWith(baseCanonical + sep)) {
     throw new Error('CONTENT_PACK_HISTORY_PATH')
   }
   return dir
