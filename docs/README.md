@@ -11,7 +11,7 @@
 | 实验校园 v2：独立后端、书页记录、精确选择、本地制品与只读存档 | [校园 facade 接入](campus-facade.md)、[SH04 回执](research/world-goals/SH04-receipt.md)、[SH05 回执](research/world-goals/SH05-receipt.md) |
 | 通用扩展桥：生命周期、事件、受限原文、决定与日程 | [扩展桥 v1 合同](extension-bridge.md)、[EX03 回执](research/world-goals/EX03-receipt.md)、[EX04 回执](research/world-goals/EX04-receipt.md)、[EX05 回执](research/world-goals/EX05-receipt.md) |
 | 受控制品、供应者选择与任务（合成验收，生产额度默认 0） | [制品与供应者合同与实现](artifact-providers.md)、[IM01 回执](research/world-goals/IM01-receipt.md)、[IM02 回执](research/world-goals/IM02-receipt.md) |
-| 内置地点包、访问与纪念品实例、旧日志兼容 | [地点内容包](place-packs.md)、[0A 阶段回执](research/world-bubble-0a-receipt-20261110.md)、[0B 事实合同](research/world-bubble-0b-facts-20261110.md)、[0B 阶段回执](research/world-bubble-0b-receipt-20261110.md) |
+| 内置地点包、访问与纪念品实例、旧日志兼容 | [地点内容包](place-packs.md)、[可安装内容包合同（PK01）](content-packs.md)、[0A 阶段回执](research/world-bubble-0a-receipt-20261110.md)、[0B 事实合同](research/world-bubble-0b-facts-20261110.md)、[0B 阶段回执](research/world-bubble-0b-receipt-20261110.md) |
 | 地点画面合同、事实约束、缓存和人工采用（消费方待接入） | [场景合同](world-scenes.md)、[书店方向与 D2](research/world-bookstore-brief-20261110.md) |
 | 地点分层与有限动画契约（AN01 已定稿，播放器与采用待续） | [动画合同](world-animations.md)、[AN01 回执](research/world-goals/AN01-receipt.md) |
 | 书本实例、真实阅读材料、当前回合权限和实际进度（消费方待接入） | [阅读材料合同](world-reading.md)、[WB12-I1 回执](research/world-goals/WB12-I1-receipt.md) |

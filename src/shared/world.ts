@@ -1,4 +1,5 @@
 import type { Daypart, GiftObjectId, LifeWorkView } from './state'
+import type { ContentPackDependency, ContentPackHostApi, ContentPackRasterMime, ContentPackRetention } from './content-packs'
 import type { BookReadingView } from './world-reading'
 import type { WorldPlaceContent, WorldSouvenirInstance, WorldVisitDecision, WorldVisitRecord } from './world-visits'
 
@@ -47,29 +48,43 @@ export interface WorldPlaceDefinition {
   souvenirs: WorldSouvenirDefinition[]
   content?: WorldPlaceContent
 }
-/** Only the content manifest is executable by the 0A parser; dsh/service arrive in later contracts. */
+/** Content manifest for both builtin and verified installable content packs. */
 export interface WorldContentManifest {
   lca: 2
   id: string
   version: string
   uses: ['world']
   content: { places: string[]; assets: string; animations?: string }
+  name?: WorldText
+  description?: WorldText
+  hostApi?: ContentPackHostApi
+  dependencies?: ContentPackDependency[]
+  retention?: ContentPackRetention
 }
 export interface WorldAwayArt {
   key: string
   focus: string
   align: 'xMidYMid' | 'xMaxYMid' | 'xMinYMid'
   lighting: 'ambient' | 'baked-night'
+  mediaUrl?: string
 }
-export type WorldAssetDefinition = Omit<WorldAwayArt, 'key'> & { id: string; sha256: string } & (
+export type WorldAssetDefinition = Omit<WorldAwayArt, 'key' | 'mediaUrl'> & { id: string; sha256: string } & (
   | { builtin: string; file?: never }
-  | { file: string; builtin?: never }
+  | {
+      file: string
+      builtin?: never
+      mime?: ContentPackRasterMime
+      bytes?: number
+      width?: number
+      height?: number
+    }
 )
 export interface WorldSouvenirAsset {
   id: string
   file: string
   mime: 'image/png' | 'image/webp'
   sha256: string
+  bytes?: number
   width: number
   height: number
 }
@@ -81,7 +96,7 @@ export type WorldAnimationLayerAsset = {
   height: number
 } & (
   | { builtin: string; file?: never }
-  | { file: string; builtin?: never }
+  | { file: string; builtin?: never; bytes?: number }
 )
 export interface WorldAssets {
   assets: WorldAssetDefinition[]
@@ -95,6 +110,7 @@ export interface WorldSouvenirView {
   name: string
   sketch: GiftObjectId
   assetToken?: string | null
+  mediaUrl?: string | null
   reading?: 'bind-local-text'
 }
 export interface WorldPlaceView {
@@ -162,6 +178,7 @@ export interface WorldLifeView extends Omit<WorldLifeState, 'agenda' | 'outings'
   items: readonly WorldItemRecord[]
   work?: LifeWorkView
   readings?: readonly BookReadingView[]
+  retainedSouvenirMedia?: Readonly<Record<string, string>>
 }
 export type WorldOutingInput = Omit<WorldOutingRecord, keyof WorldProvenance> & Partial<WorldProvenance>
 export type WorldItemInput = Omit<WorldItemRecord, keyof WorldProvenance> & Partial<WorldProvenance>

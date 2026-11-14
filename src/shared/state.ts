@@ -516,6 +516,8 @@ export interface AppSnapshot {
   life?: LifeView
   /** Registered safe metadata; never pack paths, hashes or executable definitions. */
   world?: WorldView
+  /** Installable local content pack lifecycle, pending fingerprint proposal & missing historical pack state. */
+  contentPacks?: import('./content-packs').ContentPacksView
   /** Old heart-flow sessions, readable as history (the user settings page). */
   legacyFlows?: readonly LegacyFlowSessionView[]
   protocolVersion: typeof PROTOCOL_VERSION

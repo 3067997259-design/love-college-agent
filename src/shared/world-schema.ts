@@ -1,4 +1,14 @@
 import { z } from 'zod'
+import {
+  CONTENT_PACK_MAX_DIMENSION,
+  CONTENT_PACK_MAX_RASTER_BYTES,
+  CONTENT_PACK_MAX_VIDEO_BYTES,
+  contentMediaUrlSchema,
+  contentPackDependencySchema,
+  contentPackHostApiSchema,
+  contentPackRasterMimeSchema,
+  contentPackRetentionSchema,
+} from './content-packs'
 import { GIFT_OBJECT_IDS } from './state'
 import { canonicalSouvenirId, LEGACY_WORLD_IDS, WORLD_AUTHORITIES } from './world'
 import { WORLD_DECISION_REASONS } from './world-visits'
@@ -25,7 +35,14 @@ const unique = <T extends { id: string }>(values: T[]) => new Set(values.map((va
 export const worldContentManifestSchema = z.strictObject({
   lca: z.literal(2), id: worldPackIdSchema, version: worldVersionSchema, uses: z.tuple([z.literal('world')]),
   content: z.strictObject({ places: z.array(jsonFile).min(1).max(32).refine((paths) => new Set(paths).size === paths.length), assets: jsonFile, animations: jsonFile.optional() }),
-})
+  name: name.optional(),
+  description: z.strictObject({
+    zh: z.string().trim().min(1).max(240).refine((value) => [...value].every((char) => char.charCodeAt(0) > 31 && char.charCodeAt(0) !== 127)),
+  }).optional(),
+  hostApi: contentPackHostApiSchema.optional(),
+  dependencies: z.array(contentPackDependencySchema).max(32).refine((rows) => new Set(rows.map((row) => row.id)).size === rows.length, 'duplicate-dependency').optional(),
+  retention: contentPackRetentionSchema.optional(),
+}).refine((manifest) => !manifest.dependencies?.some((dep) => dep.id === manifest.id), 'self-dependency')
 const templateId = canonicalSouvenirSchema
 const poolEntry = { id: templateId, weight: z.number().int().min(1).max(100), cooldownVisits: z.number().int().min(0).max(30) }
 const daypart = z.enum(['morning', 'day', 'evening', 'night'])
@@ -56,21 +73,35 @@ export const worldAwayArtSchema = z.strictObject({
   focus: z.string().max(40).refine((value) => /^\d+(?:\.\d+)?% \d+(?:\.\d+)?%$/.test(value)
     && value.split(' ').every((part) => Number(part.slice(0, -1)) <= 100)),
   align: z.enum(['xMidYMid', 'xMaxYMid', 'xMinYMid']), lighting: z.enum(['ambient', 'baked-night']),
+  mediaUrl: contentMediaUrlSchema.optional(),
 })
 const assetShape = {
-  ...worldAwayArtSchema.omit({ key: true }).shape,
+  ...worldAwayArtSchema.omit({ key: true, mediaUrl: true }).shape,
   id: assetId, sha256: z.string().regex(/^[a-f0-9]{64}$/),
 }
-/** file is a reserved contract; the 0A registry rejects it as unsupported. */
+/** builtin assets are bundled in the app; file assets come from verified installed content packs. */
 export const worldAssetSchema = z.union([
   z.strictObject({ ...assetShape, builtin: assetId }),
-  z.strictObject({ ...assetShape, file: worldRelativeFileSchema }),
+  z.strictObject({
+    ...assetShape,
+    file: worldRelativeFileSchema,
+    mime: contentPackRasterMimeSchema.optional(),
+    bytes: z.number().int().positive().max(CONTENT_PACK_MAX_RASTER_BYTES).optional(),
+    width: z.number().int().min(1).max(CONTENT_PACK_MAX_DIMENSION).optional(),
+    height: z.number().int().min(1).max(CONTENT_PACK_MAX_DIMENSION).optional(),
+  }).refine(
+    (asset) => !asset.mime
+      || (asset.mime === 'image/png' && asset.file.endsWith('.png'))
+      || (asset.mime === 'image/webp' && asset.file.endsWith('.webp')),
+    'asset-mime-extension-mismatch',
+  ),
 ])
 export const worldSouvenirAssetSchema = z.strictObject({
   id: canonicalSouvenirSchema,
   file: worldRelativeFileSchema,
   mime: z.enum(['image/png', 'image/webp']),
   sha256: z.string().regex(/^[a-f0-9]{64}$/),
+  bytes: z.number().int().positive().max(CONTENT_PACK_MAX_RASTER_BYTES).optional(),
   width: z.number().int().min(1).max(2048),
   height: z.number().int().min(1).max(2048),
 }).refine((asset) => (asset.mime === 'image/png' && asset.file.endsWith('.png'))
@@ -88,8 +119,13 @@ const matchesAnimationExtension = (mime: string, file: string) =>
   || (mime === 'video/webm' && file.endsWith('.webm'))
 export const worldAnimationLayerAssetSchema = z.union([
   z.strictObject({ ...animationLayerShape, builtin: assetId }),
-  z.strictObject({ ...animationLayerShape, file: worldRelativeFileSchema })
-    .refine((asset) => matchesAnimationExtension(asset.mime, asset.file), 'asset-mime-extension-mismatch'),
+  z.strictObject({
+    ...animationLayerShape,
+    file: worldRelativeFileSchema,
+    bytes: z.number().int().positive().max(CONTENT_PACK_MAX_RASTER_BYTES).optional(),
+  })
+    .refine((asset) => matchesAnimationExtension(asset.mime, asset.file), 'asset-mime-extension-mismatch')
+    .refine((asset) => asset.bytes === undefined || asset.mime !== 'video/webm' || asset.bytes <= CONTENT_PACK_MAX_VIDEO_BYTES, 'asset-too-large'),
 ])
 export const worldAssetsSchema = z.strictObject({
   assets: z.array(worldAssetSchema).max(256).refine(unique),

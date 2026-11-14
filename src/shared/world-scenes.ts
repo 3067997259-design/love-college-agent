@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { artifactCacheKeySchema, artifactProviderBindingSchema, artifactRefSchema } from './artifact-providers'
+import { contentMediaUrlSchema } from './content-packs'
 import { EXTENSION_ERRORS, extensionHashSchema, extensionIdSchema, extensionLabelSchema, extensionTimeSchema } from './extension-contract'
 import { placeBelongsToPack, worldIdSchema, worldPackIdSchema, worldPlaceIdSchema, worldVersionSchema } from './world-schema'
 
@@ -17,6 +18,7 @@ export const sceneContains = (outer: SceneRect, inner: SceneRect) => inner.x >= 
   && inner.x + inner.width <= outer.x + outer.width + 1e-9 && inner.y + inner.height <= outer.y + outer.height + 1e-9
 export const sceneImageRefSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('builtin'), id: worldPackIdSchema, sha256: hash }),
+  z.strictObject({ kind: z.literal('file'), id: worldPackIdSchema, sha256: hash }),
   z.strictObject({ kind: z.literal('artifact'), ref: artifactRefSchema }),
 ])
 export const sceneLocationSchema = z.strictObject({ worldId: worldIdSchema, placeId: worldPlaceIdSchema,
@@ -223,6 +225,7 @@ export const worldSceneVignetteViewSchema = z.strictObject({
   hidden: z.boolean(),
   historical: z.boolean().optional(),
   fallbackAssetKey: z.string().min(1).max(160).nullable(),
+  fallbackMediaUrl: contentMediaUrlSchema.nullable().optional(),
   sourceLabel: extensionLabelSchema,
   canRegenerate: z.boolean(),
   error: z.enum(EXTENSION_ERRORS).nullable(),

@@ -76,7 +76,7 @@ packs/builtin/lca.place.coast/
 
 `focus` 是两个 0–100 的百分数；`align` 为 `xMinYMid`、`xMidYMid` 或 `xMaxYMid`；`lighting` 为 `ambient` 或 `baked-night`。秋千、海岸与旧书店的夜景都使用 `baked-night`，不重复叠加时段调色。
 
-只有随应用编译的内置包可以使用 `builtin`。schema 为后续阶段预留了与 builtin 互斥的 `file`，但 **0A 注册器始终拒绝 file**；不能据此安装本地图片目录。地点引用的素材必须存在于同包 assets 中。
+只有随应用编译的内置包可以使用 `builtin`。自 `PK01` 起，第三方安装包在同一 v2 清单下使用 `file` 资源引用、`name` / `description` / `hostApi` / `dependencies` / `retention` 可选扩展字段及 `lca-media://content/<sha256>` 受控投影，详见 [可安装内容包合同](content-packs.md)；主进程安装器、版本缓存、按 hash 供图与 `PluginCenter` 接入将在 `PK02` 交付，此前现有 `createWorldRegistry` Builtin 路径继续保持只读兼容。地点引用的素材必须存在于同包 assets 中。
 
 ## 注册与进程边界
 

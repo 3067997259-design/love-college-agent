@@ -53,6 +53,7 @@
 | AN02 | 受限播放器、注册表校验、主进程投影、离线分层/精灵表/透明 WebM 工具链及隔离 Electron 冒烟完成 | [回执](AN02-receipt.md)、[合同](../../world-animations.md) |
 | AN03 | 正式候选、循环校验证据与审图拼板已提交（D4 已拍板方案 1） | [回执](AN03-receipt.md)、[证据](../evidence/world-an03-20261113.json)、[候选归档](../../../art/prompts/2026-11-13-world-animations-an03/README.md) |
 | AN04 | 已接入已采用动画与静态回退；Electron 冒烟与全回归通过 | [回执](AN04-receipt.md)、[证据](../evidence/world-an04-20261114.json)、[D4 采用记录](../../../art/prompts/2026-11-13-world-animations-an03/d4-adoption.json) |
-| PK01–PK02、CP 六批、BL01–BL02、QA01 | 待执行 | 顺序 9–12 |
+| PK01 | 可安装内容包共享契约、纯前置预检与历史保留策略接口完成（消费方待 PK02 接入） | [回执](PK01-receipt.md)、[合同](../../content-packs.md) |
+| PK02、CP 六批、BL01–BL02、QA01 | 待执行 | 顺序 9–12 |
 
 本次各阶段 review 将记录实际审查者和证据范围；执行模型自审不冒称独立审阅，不替代用户的素材采用和体验判断。真实服务与实际安装的 QA02/QA03 不在本次顺序 1–12 范围内。

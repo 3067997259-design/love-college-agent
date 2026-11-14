@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { artifactRefSchema } from './artifact-providers'
+import { contentMediaUrlSchema } from './content-packs'
 import { extensionHashSchema, extensionIdSchema } from './extension-contract'
 import { placeBelongsToPack, worldIdSchema, worldPackIdSchema, worldPlaceIdSchema, worldVersionSchema } from './world-schema'
 import { sceneContains, sceneRectSchema, type PlaceSceneLayout, type SceneRect } from './world-scenes'
@@ -59,18 +60,22 @@ export const worldAnimationMediaMimeSchema = z.enum(WORLD_ANIMATION_MEDIA_MIMES)
 
 export const animationImageRefSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('builtin'), id: assetId, mime: worldAnimationImageMimeSchema, sha256: hash, width: boundedDim, height: boundedDim }),
+  z.strictObject({ kind: z.literal('file'), id: assetId, mime: worldAnimationImageMimeSchema, sha256: hash, width: boundedDim, height: boundedDim }),
   z.strictObject({ kind: z.literal('artifact'), ref: artifactRefSchema, mime: worldAnimationImageMimeSchema, width: boundedDim, height: boundedDim }),
 ])
 export const animationPngRefSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('builtin'), id: assetId, mime: z.literal('image/png'), sha256: hash, width: z.number().int().min(1).max(4096), height: z.number().int().min(1).max(4096) }),
+  z.strictObject({ kind: z.literal('file'), id: assetId, mime: z.literal('image/png'), sha256: hash, width: z.number().int().min(1).max(4096), height: z.number().int().min(1).max(4096) }),
   z.strictObject({ kind: z.literal('artifact'), ref: artifactRefSchema, mime: z.literal('image/png'), width: z.number().int().min(1).max(4096), height: z.number().int().min(1).max(4096) }),
 ])
 export const animationWebmRefSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('builtin'), id: assetId, mime: z.literal('video/webm'), sha256: hash, width: boundedDim, height: boundedDim }),
+  z.strictObject({ kind: z.literal('file'), id: assetId, mime: z.literal('video/webm'), sha256: hash, width: boundedDim, height: boundedDim }),
   z.strictObject({ kind: z.literal('artifact'), ref: artifactRefSchema, mime: z.literal('video/webm'), width: boundedDim, height: boundedDim }),
 ])
 export const animationMediaRefSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('builtin'), id: assetId, mime: worldAnimationMediaMimeSchema, sha256: hash, width: boundedDim, height: boundedDim }),
+  z.strictObject({ kind: z.literal('file'), id: assetId, mime: worldAnimationMediaMimeSchema, sha256: hash, width: boundedDim, height: boundedDim }),
   z.strictObject({ kind: z.literal('artifact'), ref: artifactRefSchema, mime: worldAnimationMediaMimeSchema, width: boundedDim, height: boundedDim }),
 ])
 export type AnimationMediaRef = z.infer<typeof animationMediaRefSchema>
@@ -378,7 +383,7 @@ export function validatePlaceAnimationManifest(
         }
       }
       for (const ref of collectMediaRefs(clip.spec)) {
-        if (ref.kind === 'builtin' && !options.availableAssetIds.has(ref.id)) {
+        if ((ref.kind === 'builtin' || ref.kind === 'file') && !options.availableAssetIds.has(ref.id)) {
           throw new WorldAnimationValidationError('missing-layer-asset', ref.id)
         }
       }
@@ -408,9 +413,10 @@ export function validatePlaceAnimationManifest(
   return manifest
 }
 
-/** Safe renderer media projection: asset lookup key + immutable mime/dimensions, zero paths or hashes. */
+/** Safe renderer media projection: asset lookup key + optional hash-addressed URL + immutable mime/dimensions. */
 export const worldAnimationAssetViewSchema = z.strictObject({
   assetKey: z.string().regex(/^[a-z][a-z0-9.-]{0,63}$/),
+  mediaUrl: contentMediaUrlSchema.optional(),
   mime: worldAnimationMediaMimeSchema,
   width: boundedDim,
   height: boundedDim,
@@ -622,6 +628,7 @@ export function projectWorldSceneAnimation(
   daypart: 'day' | 'evening' | 'night',
   resolvedStaticAssetKey: string,
   resolveAssetKey: (assetIdOrRef: string | AnimationMediaRef) => string | null,
+  resolveMediaUrl?: (ref: AnimationMediaRef) => string | undefined,
 ): WorldSceneAnimationView | null {
   const layerById = new Map(manifest.layers.map((row) => [row.id, row]))
   const clips = manifest.clips
@@ -638,7 +645,9 @@ export function projectWorldSceneAnimation(
 
   const projectMedia = (ref: AnimationMediaRef) => {
     const assetKey = resolveAssetKey(ref)
-    return assetKey ? { assetKey, mime: ref.mime, width: ref.width, height: ref.height } : null
+    if (!assetKey) return null
+    const mediaUrl = resolveMediaUrl?.(ref)
+    return { assetKey, ...(mediaUrl ? { mediaUrl } : {}), mime: ref.mime, width: ref.width, height: ref.height }
   }
   const layers: WorldAnimationLayerView[] = []
   for (const clip of clips) {
