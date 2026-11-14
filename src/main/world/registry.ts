@@ -1,4 +1,5 @@
 import type { Daypart } from '../../shared/state'
+import { isGifPackPath, mimeForPackAssetPath, toContentMediaUrl } from '../../shared/content-packs'
 import type { WorldAnimationLayerAsset, WorldAssets, WorldAwayArt, WorldContentManifest, WorldPlaceDefinition, WorldProvenance, WorldSouvenirAsset, WorldSouvenirDefinition, WorldView } from '../../shared/world'
 import { canonicalPlaceId, canonicalSouvenirId, LOCAL_WORLD_ID } from '../../shared/world'
 import { placeBelongsToPack, souvenirBelongsToPlace, worldAssetsSchema, worldContentManifestSchema, worldPackIdSchema, worldPlaceDefinitionSchema, worldRelativeFileSchema } from '../../shared/world-schema'
@@ -37,7 +38,7 @@ export interface WorldPackInput {
   files: Readonly<Record<string, unknown>>
 }
 type PackErrorCode = 'code-content' | 'invalid-file-path' | 'unsupported-content-file' | 'missing-file' | 'invalid-json'
-  | 'invalid-manifest' | 'manifest-id-mismatch' | 'invalid-assets' | 'invalid-place' | 'invalid-place-namespace'
+  | 'invalid-manifest' | 'manifest-id-mismatch' | 'reserved-pack-namespace' | 'invalid-assets' | 'invalid-place' | 'invalid-place-namespace'
   | 'invalid-souvenir-namespace' | 'missing-art-asset' | 'file-assets-not-supported' | 'builtin-assets-not-allowed'
   | 'unknown-builtin-asset' | 'asset-hash-mismatch' | 'invalid-scene' | 'invalid-animation' | 'duplicate-pack' | 'duplicate-place' | 'duplicate-souvenir'
 export class WorldPackError extends Error {
@@ -79,16 +80,23 @@ function animationSpecRefs(spec: PlaceAnimationSpec): AnimationMediaRef[] {
   }
 }
 
-function validateAnimationRefBuiltin(
+function validateAnimationRef(
   ref: AnimationMediaRef,
   builtinPack: boolean,
   animationLayers: readonly WorldAnimationLayerAsset[],
   assets: WorldAssets['assets'],
 ): void {
-  if (ref.kind !== 'builtin') throw new WorldPackError('file-assets-not-supported')
-  if (!builtinPack) throw new WorldPackError('builtin-assets-not-allowed')
+  if (builtinPack) {
+    if (ref.kind !== 'builtin') throw new WorldPackError('file-assets-not-supported')
+  } else {
+    if (ref.kind === 'builtin') throw new WorldPackError('builtin-assets-not-allowed')
+    if (ref.kind !== 'file') throw new WorldPackError('invalid-animation')
+  }
   const declaredLayer = animationLayers.find((item) => item.id === ref.id)
   if (declaredLayer) {
+    if (builtinPack ? !('builtin' in declaredLayer) : !('file' in declaredLayer)) {
+      throw new WorldPackError(builtinPack ? 'file-assets-not-supported' : 'builtin-assets-not-allowed')
+    }
     if (declaredLayer.sha256 !== ref.sha256 || declaredLayer.mime !== ref.mime
       || declaredLayer.width !== ref.width || declaredLayer.height !== ref.height) {
       throw new WorldPackError('asset-hash-mismatch')
@@ -98,42 +106,80 @@ function validateAnimationRefBuiltin(
   const declaredAsset = assets.find((item) => item.id === ref.id)
   if (!declaredAsset) throw new WorldPackError('missing-art-asset')
   if (declaredAsset.sha256 !== ref.sha256) throw new WorldPackError('asset-hash-mismatch')
+  if (!builtinPack && typeof declaredAsset.file === 'string') {
+    if (declaredAsset.mime && declaredAsset.mime !== ref.mime) throw new WorldPackError('invalid-animation')
+    if ((declaredAsset.width !== undefined && declaredAsset.width !== ref.width)
+      || (declaredAsset.height !== undefined && declaredAsset.height !== ref.height)) {
+      throw new WorldPackError('invalid-animation')
+    }
+  }
 }
 
-/** Pure data parser shared by bundled packs and future install validation. No filesystem or code loader. */
+/** Pure data parser shared by bundled packs and verified installable content packs. No code execution. */
 export function parseWorldPack(input: WorldPackInput): ParsedWorldPack {
   for (const path of Object.keys(input.files)) {
     if (!worldRelativeFileSchema.safeParse(path).success) throw new WorldPackError('invalid-file-path')
     if (/\.(?:js|cjs|mjs)$/i.test(path)) throw new WorldPackError('code-content')
+    if (isGifPackPath(path)) throw new WorldPackError('unsupported-content-file')
   }
   const manifest = parse(worldContentManifestSchema, jsonFile(input, 'manifest.json'), 'invalid-manifest')
   if (manifest.id !== input.directoryId) throw new WorldPackError('manifest-id-mismatch')
   const { assets, souvenirs: souvenirAssets = [], animationLayers = [] } = parse(worldAssetsSchema, jsonFile(input, manifest.content.assets), 'invalid-assets')
+  const declaredFiles = new Set<string>([
+    'manifest.json',
+    ...manifest.content.places,
+    manifest.content.assets,
+    ...(manifest.content.animations ? [manifest.content.animations] : []),
+    ...(Object.hasOwn(input.files, 'scene.json') ? ['scene.json'] : []),
+  ])
   for (const asset of assets) {
-    if (!('builtin' in asset)) throw new WorldPackError('file-assets-not-supported')
-    if (!input.builtin) throw new WorldPackError('builtin-assets-not-allowed')
-    if (!builtinHashes.has(asset.builtin)) throw new WorldPackError('unknown-builtin-asset')
-    if (builtinHashes.get(asset.builtin) !== asset.sha256) throw new WorldPackError('asset-hash-mismatch')
+    if ('builtin' in asset && asset.builtin !== undefined) {
+      if (!input.builtin) throw new WorldPackError('builtin-assets-not-allowed')
+      if (!builtinHashes.has(asset.builtin)) throw new WorldPackError('unknown-builtin-asset')
+      if (builtinHashes.get(asset.builtin) !== asset.sha256) throw new WorldPackError('asset-hash-mismatch')
+      continue
+    }
+    if (input.builtin || !('file' in asset) || !asset.file) throw new WorldPackError('file-assets-not-supported')
+    const inferredMime = mimeForPackAssetPath(asset.file)
+    if (!inferredMime || inferredMime === 'video/webm' || (asset.mime && asset.mime !== inferredMime)) {
+      throw new WorldPackError('invalid-assets')
+    }
+    if (!Object.hasOwn(input.files, asset.file)) throw new WorldPackError('missing-file')
+    declaredFiles.add(asset.file)
   }
   for (const layerAsset of animationLayers) {
-    if (!('builtin' in layerAsset)) throw new WorldPackError('file-assets-not-supported')
-    if (!input.builtin) throw new WorldPackError('builtin-assets-not-allowed')
-    const shipped = builtinAnimationLayers.get(layerAsset.builtin)
-    if (!shipped) throw new WorldPackError('unknown-builtin-asset')
-    if (shipped.sha256 !== layerAsset.sha256 || shipped.width !== layerAsset.width
-      || shipped.height !== layerAsset.height || shipped.mime !== layerAsset.mime) {
-      throw new WorldPackError('asset-hash-mismatch')
+    if ('builtin' in layerAsset && layerAsset.builtin !== undefined) {
+      if (!input.builtin) throw new WorldPackError('builtin-assets-not-allowed')
+      const shipped = builtinAnimationLayers.get(layerAsset.builtin)
+      if (!shipped) throw new WorldPackError('unknown-builtin-asset')
+      if (shipped.sha256 !== layerAsset.sha256 || shipped.width !== layerAsset.width
+        || shipped.height !== layerAsset.height || shipped.mime !== layerAsset.mime) {
+        throw new WorldPackError('asset-hash-mismatch')
+      }
+      continue
     }
+    if (input.builtin || !('file' in layerAsset) || !layerAsset.file) throw new WorldPackError('file-assets-not-supported')
+    if (mimeForPackAssetPath(layerAsset.file) !== layerAsset.mime) throw new WorldPackError('invalid-assets')
+    if (!Object.hasOwn(input.files, layerAsset.file)) throw new WorldPackError('missing-file')
+    declaredFiles.add(layerAsset.file)
   }
   for (const souvenirAsset of souvenirAssets) {
-    if (!input.builtin) throw new WorldPackError('file-assets-not-supported')
-    const shipped = builtinSouvenirs.get(souvenirAsset.id)
-    if (!shipped || shipped.runtime !== souvenirAsset.file) throw new WorldPackError('unknown-builtin-asset')
-    if (shipped.sha256 !== souvenirAsset.sha256 || shipped.width !== souvenirAsset.width
-      || shipped.height !== souvenirAsset.height || shipped.mime !== souvenirAsset.mime) throw new WorldPackError('asset-hash-mismatch')
+    if (input.builtin) {
+      const shipped = builtinSouvenirs.get(souvenirAsset.id)
+      if (!shipped || shipped.runtime !== souvenirAsset.file) throw new WorldPackError('unknown-builtin-asset')
+      if (shipped.sha256 !== souvenirAsset.sha256 || shipped.width !== souvenirAsset.width
+        || shipped.height !== souvenirAsset.height || shipped.mime !== souvenirAsset.mime) throw new WorldPackError('asset-hash-mismatch')
+      continue
+    }
+    if (!Object.hasOwn(input.files, souvenirAsset.file)) throw new WorldPackError('missing-file')
+    declaredFiles.add(souvenirAsset.file)
   }
-  // Builtin packs ship JSON only. Reserved file assets must wait for the content installation stage.
-  if (Object.keys(input.files).some((path) => !path.endsWith('.json'))) throw new WorldPackError('unsupported-content-file')
+  if (!input.builtin && manifest.id.startsWith('lca.')) throw new WorldPackError('reserved-pack-namespace')
+  if (input.builtin) {
+    if (Object.keys(input.files).some((path) => !path.endsWith('.json'))) throw new WorldPackError('unsupported-content-file')
+  } else {
+    if (Object.keys(input.files).some((path) => !declaredFiles.has(path))) throw new WorldPackError('unsupported-content-file')
+  }
   const assetIds = new Set(assets.map((asset) => asset.id))
   const animationAssetIds = new Set(animationLayers.map((asset) => asset.id))
   const souvenirAssetIds = new Set(souvenirAssets.map((asset) => asset.id))
@@ -161,8 +207,12 @@ export function parseWorldPack(input: WorldPackInput): ParsedWorldPack {
       || scene.location.packVersion !== manifest.version) throw new WorldPackError('invalid-scene')
     const detailTemplates = new Set(scenePlace.content?.details.map((entry) => entry.id) ?? [])
     for (const bg of scene.backgrounds) {
-      if (bg.asset.kind !== 'builtin') throw new WorldPackError('file-assets-not-supported')
-      if (!input.builtin) throw new WorldPackError('builtin-assets-not-allowed')
+      if (input.builtin) {
+        if (bg.asset.kind !== 'builtin') throw new WorldPackError('file-assets-not-supported')
+      } else {
+        if (bg.asset.kind === 'builtin') throw new WorldPackError('builtin-assets-not-allowed')
+        if (bg.asset.kind !== 'file') throw new WorldPackError('invalid-scene')
+      }
       const ref = bg.asset
       const declared = assets.find((item) => item.id === ref.id)
       if (!declared) throw new WorldPackError('missing-art-asset')
@@ -171,8 +221,12 @@ export function parseWorldPack(input: WorldPackInput): ParsedWorldPack {
     }
     for (const slot of scene.detailSlots) for (const variant of slot.variants) {
       if (!detailTemplates.has(variant.detailTemplateId)) throw new WorldPackError('invalid-scene')
-      if (variant.asset.kind !== 'builtin') throw new WorldPackError('file-assets-not-supported')
-      if (!input.builtin) throw new WorldPackError('builtin-assets-not-allowed')
+      if (input.builtin) {
+        if (variant.asset.kind !== 'builtin') throw new WorldPackError('file-assets-not-supported')
+      } else {
+        if (variant.asset.kind === 'builtin') throw new WorldPackError('builtin-assets-not-allowed')
+        if (variant.asset.kind !== 'file') throw new WorldPackError('invalid-scene')
+      }
       const ref = variant.asset
       const declared = assets.find((item) => item.id === ref.id)
       if (!declared) throw new WorldPackError('missing-art-asset')
@@ -199,7 +253,7 @@ export function parseWorldPack(input: WorldPackInput): ParsedWorldPack {
     }
     for (const clip of animations.clips) {
       for (const ref of animationSpecRefs(clip.spec)) {
-        validateAnimationRefBuiltin(ref, input.builtin, animationLayers, assets)
+        validateAnimationRef(ref, input.builtin, animationLayers, assets)
       }
     }
   }
@@ -216,6 +270,7 @@ export function parseWorldPack(input: WorldPackInput): ParsedWorldPack {
 
 export function createWorldRegistry(inputs: readonly WorldPackInput[], options: WorldRegistryOptions = { mode: 'strict' }) {
   const packs = new Map<string, ParsedWorldPack>()
+  const builtinPackIds = new Set<string>()
   const places = new Map<string, RegisteredWorldPlace>()
   const souvenirs = new Map<string, RegisteredWorldSouvenir>()
   for (const input of inputs) {
@@ -228,6 +283,7 @@ export function createWorldRegistry(inputs: readonly WorldPackInput[], options: 
       }
       // Commit a whole validated pack, never a partially registered place list.
       packs.set(pack.manifest.id, pack)
+      if (input.builtin) builtinPackIds.add(pack.manifest.id)
       const provenance: WorldProvenance = { worldId: LOCAL_WORLD_ID, authority: 'local-rule', source: { kind: 'pack', packId: pack.manifest.id, packVersion: pack.manifest.version } }
       for (const place of pack.places) {
         places.set(place.id, { ...place, ...provenance })
@@ -245,12 +301,35 @@ export function createWorldRegistry(inputs: readonly WorldPackInput[], options: 
     const place = places.get(canonicalPlaceId(id))
     return place && structuredClone(place)
   }
+  const externalMediaUrlForKey = (assetKey: string): string | undefined => {
+    for (const pack of packs.values()) {
+      if (builtinPackIds.has(pack.manifest.id)) continue
+      const prefix = `${pack.manifest.id}:`
+      if (!assetKey.startsWith(prefix)) continue
+      const assetId = assetKey.slice(prefix.length)
+      const found = pack.assets.find((asset) => asset.id === assetId && 'file' in asset && !!asset.file)
+      if (found) return toContentMediaUrl(found.sha256)
+    }
+    return undefined
+  }
   return {
     allPlaces: () => structuredClone(allPlaces()),
     getPlace,
+    packForPlace: (placeId: string, worldId: string = LOCAL_WORLD_ID): { id: string; version: string; builtin: boolean } | undefined => {
+      if (worldId !== LOCAL_WORLD_ID) return undefined
+      const place = places.get(canonicalPlaceId(placeId))
+      if (!place) return undefined
+      return { id: place.source.packId, version: place.source.packVersion, builtin: builtinPackIds.has(place.source.packId) }
+    },
+    mediaUrlForAssetKey: (assetKey: string, worldId: string = LOCAL_WORLD_ID): string | undefined => {
+      if (worldId !== LOCAL_WORLD_ID) return undefined
+      return externalMediaUrlForKey(assetKey)
+    },
     hasWorld: (worldId: string) => worldId === LOCAL_WORLD_ID && places.size > 0,
     hasAdoptedAsset: (assetId: string, worldId: string = LOCAL_WORLD_ID) => worldId === LOCAL_WORLD_ID
-      && ([...packs.values()].some((pack) => pack.assets.some((asset) => asset.id === assetId && 'builtin' in asset && !!asset.builtin && builtinHashes.has(asset.builtin))) || builtinHashes.has(assetId)),
+      && ([...packs.values()].some((pack) => pack.assets.some((asset) => asset.id === assetId && 'builtin' in asset && !!asset.builtin && builtinHashes.has(asset.builtin)))
+        || builtinHashes.has(assetId)
+        || Boolean(externalMediaUrlForKey(assetId))),
     awayArtKeyForAsset: (assetId: string, worldId: string = LOCAL_WORLD_ID): string | null => {
       if (worldId !== LOCAL_WORLD_ID) return null
       for (const pack of packs.values()) {
@@ -287,7 +366,7 @@ export function createWorldRegistry(inputs: readonly WorldPackInput[], options: 
           let matched: string | undefined
           for (const slot of pack.scene.detailSlots) {
             for (const variant of slot.variants) {
-              if (variant.detailTemplateId !== templateId || variant.asset.kind !== 'builtin') continue
+              if (variant.detailTemplateId !== templateId || (variant.asset.kind !== 'builtin' && variant.asset.kind !== 'file')) continue
               const ref = variant.asset
               const candidate = pack.assets.find((item) => item.id === ref.id)
               if (candidate && candidate.lighting === expectedLighting && variant.id.endsWith(`-${effectiveDaypart}`)) {
@@ -302,8 +381,20 @@ export function createWorldRegistry(inputs: readonly WorldPackInput[], options: 
       }
       if (!assetId) return null
       const asset = pack?.assets.find((candidate) => candidate.id === assetId)
-      if (!asset || !('builtin' in asset) || !asset.builtin) return null
-      return { key: asset.builtin, focus: asset.focus, align: asset.align, lighting: asset.lighting }
+      if (!asset) return null
+      if ('builtin' in asset && asset.builtin) {
+        return { key: asset.builtin, focus: asset.focus, align: asset.align, lighting: asset.lighting }
+      }
+      if ('file' in asset && asset.file && pack && !builtinPackIds.has(pack.manifest.id)) {
+        return {
+          key: `${pack.manifest.id}:${asset.id}`,
+          focus: asset.focus,
+          align: asset.align,
+          lighting: asset.lighting,
+          mediaUrl: toContentMediaUrl(asset.sha256),
+        }
+      }
+      return null
     },
     animationForPlace: (
       placeId: string,
@@ -320,35 +411,106 @@ export function createWorldRegistry(inputs: readonly WorldPackInput[], options: 
       const resolvedStaticKey = staticAssetKey ?? (() => {
         const assetId = place.art?.[effectiveDaypart]
         const asset = assetId ? pack.assets.find((item) => item.id === assetId) : undefined
-        return asset && 'builtin' in asset ? asset.builtin : null
+        if (!asset) return null
+        if ('builtin' in asset && asset.builtin) return asset.builtin
+        if ('file' in asset && asset.file) return `${pack.manifest.id}:${asset.id}`
+        return null
       })()
       if (!resolvedStaticKey) return null
       const resolveAssetKey = (assetIdOrRef: string | AnimationMediaRef): string | null => {
         if (typeof assetIdOrRef === 'string') {
           const staticAsset = pack.assets.find((item) => item.id === assetIdOrRef)
-          if (staticAsset && 'builtin' in staticAsset && staticAsset.builtin) return staticAsset.builtin
+          if (staticAsset) {
+            if ('builtin' in staticAsset && staticAsset.builtin) return staticAsset.builtin
+            if ('file' in staticAsset && staticAsset.file) return `${pack.manifest.id}:${staticAsset.id}`
+          }
           const layerAsset = pack.animationLayers?.find((item) => item.id === assetIdOrRef)
-          return layerAsset && 'builtin' in layerAsset && layerAsset.builtin ? layerAsset.builtin : null
+          if (layerAsset) {
+            if ('builtin' in layerAsset && layerAsset.builtin) return layerAsset.builtin
+            if ('file' in layerAsset && layerAsset.file) return `${pack.manifest.id}:${layerAsset.id}`
+          }
+          return null
         }
-        if (assetIdOrRef.kind !== 'builtin') return null
-        const layerAsset = pack.animationLayers?.find((item) => item.id === assetIdOrRef.id)
-        if (layerAsset && 'builtin' in layerAsset && layerAsset.builtin) return layerAsset.builtin
-        const staticAsset = pack.assets.find((item) => item.id === assetIdOrRef.id)
-        return staticAsset && 'builtin' in staticAsset && staticAsset.builtin ? staticAsset.builtin : null
+        if (assetIdOrRef.kind === 'builtin') {
+          const layerAsset = pack.animationLayers?.find((item) => item.id === assetIdOrRef.id)
+          if (layerAsset && 'builtin' in layerAsset && layerAsset.builtin) return layerAsset.builtin
+          const staticAsset = pack.assets.find((item) => item.id === assetIdOrRef.id)
+          return staticAsset && 'builtin' in staticAsset && staticAsset.builtin ? staticAsset.builtin : null
+        }
+        if (assetIdOrRef.kind === 'file') {
+          const layerAsset = pack.animationLayers?.find((item) => item.id === assetIdOrRef.id)
+          if (layerAsset && 'file' in layerAsset && layerAsset.file && layerAsset.sha256 === assetIdOrRef.sha256) {
+            return `${pack.manifest.id}:${layerAsset.id}`
+          }
+          const staticAsset = pack.assets.find((item) => item.id === assetIdOrRef.id)
+          if (staticAsset && 'file' in staticAsset && staticAsset.file && staticAsset.sha256 === assetIdOrRef.sha256) {
+            return `${pack.manifest.id}:${staticAsset.id}`
+          }
+          return null
+        }
+        return null
       }
-      return projectWorldSceneAnimation(pack.animations, effectiveDaypart, resolvedStaticKey, resolveAssetKey)
+      const resolveMediaUrl = (ref: AnimationMediaRef): string | undefined =>
+        ref.kind === 'file' ? toContentMediaUrl(ref.sha256) : undefined
+      return projectWorldSceneAnimation(
+        pack.animations,
+        effectiveDaypart,
+        resolvedStaticKey,
+        resolveAssetKey,
+        resolveMediaUrl,
+      )
     },
-    view: (tokenForAsset?: (packId: string, assetId: string) => string | null): WorldView => ({ places: allPlaces().map((place) => ({
-      id: place.id, worldId: place.worldId, name: place.name.zh, note: place.note.zh,
-      souvenirs: place.souvenirs.map((item) => ({
-        id: item.id,
-        name: item.name.zh,
-        sketch: item.sketch,
-        ...(item.art ? { assetToken: tokenForAsset?.(place.source.packId, item.art) ?? null } : {}),
-        ...(item.reading ? { reading: item.reading } : {}),
-      })),
-      hasArt: Boolean(place.art),
-    })) }),
+    view: (tokenForAsset?: (packId: string, assetId: string) => string | null): WorldView => ({ places: allPlaces().map((place) => {
+      const pack = packs.get(place.source.packId)
+      const isExternalPack = pack ? !builtinPackIds.has(pack.manifest.id) : false
+      return {
+        id: place.id, worldId: place.worldId, name: place.name.zh, note: place.note.zh,
+        souvenirs: place.souvenirs.map((item) => {
+          const souvenirAsset = isExternalPack && item.art
+            ? pack?.souvenirs.find((asset) => asset.id === item.art)
+            : undefined
+          return {
+            id: item.id,
+            name: item.name.zh,
+            sketch: item.sketch,
+            ...(item.art && !isExternalPack ? { assetToken: tokenForAsset?.(place.source.packId, item.art) ?? null } : {}),
+            ...(souvenirAsset ? { mediaUrl: toContentMediaUrl(souvenirAsset.sha256) } : {}),
+            ...(item.reading ? { reading: item.reading } : {}),
+          }
+        }),
+        hasArt: Boolean(place.art),
+      }
+    }) }),
   }
 }
 export type WorldRegistry = ReturnType<typeof createWorldRegistry>
+
+export interface MutableWorldRegistry extends WorldRegistry {
+  replaceExternalPacks(externalPacks: readonly WorldPackInput[]): void
+}
+
+export function createMutableWorldRegistry(
+  builtinPacks: readonly WorldPackInput[],
+  initialExternal: readonly WorldPackInput[] = [],
+): MutableWorldRegistry {
+  let current = createWorldRegistry([...builtinPacks, ...initialExternal])
+  return {
+    allPlaces: () => current.allPlaces(),
+    getPlace: (id, worldId) => current.getPlace(id, worldId),
+    packForPlace: (placeId, worldId) => current.packForPlace(placeId, worldId),
+    mediaUrlForAssetKey: (assetKey, worldId) => current.mediaUrlForAssetKey(assetKey, worldId),
+    hasWorld: (worldId) => current.hasWorld(worldId),
+    hasAdoptedAsset: (assetId, worldId) => current.hasAdoptedAsset(assetId, worldId),
+    awayArtKeyForAsset: (assetId, worldId) => current.awayArtKeyForAsset(assetId, worldId),
+    sceneLayoutForPlace: (placeId, worldId) => current.sceneLayoutForPlace(placeId, worldId),
+    walkPlaces: () => current.walkPlaces(),
+    getSouvenir: (id, worldId) => current.getSouvenir(id, worldId),
+    artForPlace: (id, daypart, worldId, detailTemplateIds) => current.artForPlace(id, daypart, worldId, detailTemplateIds),
+    animationForPlace: (placeId, daypart, worldId, staticAssetKey) => current.animationForPlace(placeId, daypart, worldId, staticAssetKey),
+    view: (tokenForAsset) => current.view(tokenForAsset),
+    replaceExternalPacks: (externalPacks) => {
+      const next = createWorldRegistry([...builtinPacks, ...externalPacks])
+      current = next
+    },
+  }
+}

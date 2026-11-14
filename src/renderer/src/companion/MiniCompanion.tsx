@@ -1,10 +1,10 @@
 import { useId, useRef, useState } from 'react'
 import type { ActivityView, AppSnapshot } from '../../../shared'
 import { useRootAmbience } from '../book/ambience'
-import { awaySceneSrc, sceneSrc } from '../book/Character'
+import { sceneSrc } from '../book/Character'
 import { resolvePackageScene } from '../book/characterPackage'
 import { resolveCharacterArt } from '../book/characterArt'
-import { resolveAwayArt } from '../book/life/awayArt'
+import { awayArtUrl, resolveAwayArt } from '../book/life/awayArt'
 import { formatRemaining } from '../book/format'
 import { locationLabel } from '../book/labels'
 import { useCountdown } from '../book/useCountdown'
@@ -52,7 +52,7 @@ export function MiniCompanion({ snapshot, onExpand, onHover, onMove }: {
   const imported = packageArt?.src
   // 她出门时小窗也显示同一张外景（体验设计 §6）；自定义角色包优先用包内素材，缺了才回退
   const awayArt = companion.locationId !== 'room' && !imported ? resolveAwayArt(companion) : null
-  const src = imported ?? (awayArt ? awaySceneSrc(awayArt.key) : undefined) ?? sceneSrc(art.key)
+  const src = imported ?? awayArtUrl(awayArt) ?? sceneSrc(art.key)
   const lighting = awayArt ? awayArt.lighting : packageArt?.lighting ?? art.lighting
   const onBreak = pomodoro.phase === 'short-break' || pomodoro.phase === 'long-break'
   const away = companion.locationId !== 'room'

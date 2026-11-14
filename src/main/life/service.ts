@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import type { AppCommand, BookReadingView, PublicErrorCode, WorldDecisionReason, WorldLifeActionContext, WorldOutingRecord, WorldPlaceId, WorldVisitDecision } from '../../shared'
+import type { AppCommand, BookReadingView, PublicErrorCode, WorldDecisionReason, WorldItemRecord, WorldLifeActionContext, WorldOutingRecord, WorldPlaceId, WorldVisitDecision } from '../../shared'
 import { WORLD_VISIT_RULE_VERSION } from '../../shared'
 import type { Clock } from '../clock'
 import { deriveDaypart } from '../clock/daypart'
@@ -23,7 +23,7 @@ export interface LifeReadingPort {
   ensureDailyRead(dayKey: string): boolean
 }
 export const calendarDay = (clock: Clock, at = clock.nowMs()) => clock.iso(at + 8 * 3600000).slice(0, 10)
-export function createLife(options: { store: SessionStore; clock: Clock; scheduler: Scheduler; working(caller?: WorldLifeActionContext): boolean; changed(): void; emit(id: string, facts: string): void; restored?: boolean; work?: LifeWorkService; reading?: LifeReadingPort; world?: WorldRegistry }) {
+export function createLife(options: { store: SessionStore; clock: Clock; scheduler: Scheduler; working(caller?: WorldLifeActionContext): boolean; changed(): void; emit(id: string, facts: string): void; restored?: boolean; work?: LifeWorkService; reading?: LifeReadingPort; world?: WorldRegistry; retainedSouvenirMedia?(items: readonly WorldItemRecord[]): Readonly<Record<string, string>> | undefined }) {
   const { clock, store } = options; const rows = () => store.history?.() ?? store.records()
   const world = options.world ?? createBuiltinWorldRegistry()
   let readingPort = options.reading
@@ -203,7 +203,34 @@ export function createLife(options: { store: SessionStore; clock: Clock; schedul
     world,
     attachReading: (port: LifeReadingPort) => { readingPort = port },
     facts: () => ({ outings: structuredClone(state.outings), items: structuredClone(state.items) }),
-    view: () => ({ ...structuredClone(state), ...(options.work ? { work: options.work.view() } : {}), ...(readingPort ? { readings: readingPort.view() } : {}) }), reconcile,
+    view: () => {
+      const retained = options.retainedSouvenirMedia?.(state.items)
+      return {
+        ...structuredClone(state),
+        ...(options.work ? { work: options.work.view() } : {}),
+        ...(readingPort ? { readings: readingPort.view() } : {}),
+        ...(retained && Object.keys(retained).length > 0 ? { retainedSouvenirMedia: retained } : {}),
+      }
+    },
+    reconcile,
+    retirePack: (packId: string): boolean => {
+      const now = clock.nowMs()
+      let changed = false
+      for (const outing of state.outings) {
+        if (outing.worldId !== 'local') continue
+        if (outing.source.packId !== packId) continue
+        if (outing.status === 'proposed') {
+          outing.status = 'cancelled'
+          outing.settledAtMs = now
+          changed = true
+        } else if (outing.status === 'away') {
+          settle(outing, now, true)
+          changed = true
+        }
+      }
+      if (changed) save()
+      return changed
+    },
     foreground: () => { const away = state.outings.findLast((outing) => outing.status === 'away'); if (away) { settle(away, clock.nowMs(), true); state.settledUntilMs = clock.nowMs(); save() } },
     dispatch: (command: AppCommand, caller?: WorldLifeActionContext): PublicErrorCode | undefined => {
       if (expireProposals(clock.nowMs())) save()

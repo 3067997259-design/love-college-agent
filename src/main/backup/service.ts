@@ -17,7 +17,7 @@ function writeArchive(file: string, bytes: Buffer) {
   try { writeFileSync(fd, bytes); fsyncSync(fd) } finally { closeSync(fd) }
   renameSync(temporary, path)
 }
-export function createBackupService(options: { root: string; store: SessionStore; clock: Clock; source: 'real' | 'fake'; fileFilteringEnabled(): boolean; credentials?: readonly string[]; onboarding?(): OnboardingView; continuity?(): Promise<ContinuityArchive>; extensionHistory?(): Map<string, Buffer>; readingHistory?(): Map<string, Buffer>; scenesHistory?(): Map<string, Buffer>;
+export function createBackupService(options: { root: string; store: SessionStore; clock: Clock; source: 'real' | 'fake'; fileFilteringEnabled(): boolean; credentials?: readonly string[]; onboarding?(): OnboardingView; continuity?(): Promise<ContinuityArchive>; extensionHistory?(): Map<string, Buffer>; readingHistory?(): Map<string, Buffer>; scenesHistory?(): Map<string, Buffer>; contentPackHistory?(): Map<string, Buffer>;
   canStart(): boolean; freeze(): Promise<() => void>; chooseExport(name: string): Promise<string | null>; chooseImport(): Promise<string | null>; restart(): void; changed(): void }) {
   const receipt = readRestoreReceipt(options.root)
   let view: BackupView = existsSync(join(options.root, '.restore-error.json')) ? { status: 'failed', error: { code: 'restore-failed', retryable: true } } : receipt ? { status: receipt.status, operationId: receipt.restoreId, archiveId: receipt.manifest.archiveId, safetyBackupId: receipt.safetyBackupId,

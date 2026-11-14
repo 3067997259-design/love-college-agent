@@ -136,7 +136,9 @@ import { createMinecraftChat, type MinecraftChat } from './minecraft/chat'
 import { normalizeGamePixels } from './minecraft/pixels'
 import { createResourceBudget, type ResourceBudget } from './resources/service'
 import { ResourceFailure } from './resources/ledger'
-import { getBuiltinWorldRegistry, initializeBuiltinWorldRegistry } from './world/builtin'
+import { builtinWorldPacks, getBuiltinWorldRegistry, initializeBuiltinWorldRegistry } from './world/builtin'
+import { createMutableWorldRegistry } from './world/registry'
+import { createContentPacks, type ContentPacksService } from './world/content-packs'
 import { createWorldScenes, type WorldScenesService } from './world/scenes'
 
 initializeBuiltinWorldRegistry(app.isPackaged
@@ -186,6 +188,7 @@ let extensions: ExtensionsService | undefined
 let extensionPorts: ExtensionPorts | undefined
 let artifactHub: ArtifactHub | undefined
 let worldScenes: WorldScenesService | undefined
+let contentPacks: ContentPacksService | undefined
 let artifactMutex: ReturnType<typeof openResourceMutex> | undefined
 let skills: SkillsService | undefined
 let dshExecution: DshExecution | undefined
@@ -413,7 +416,61 @@ void app.whenReady().then(async () => {
       if (!store.history!().some((row) => row.type === 'character/definition' && row.definition.id === activeCharacter.id)) store.append({ type: 'character/definition', definition: definitionSchema.parse(activeCharacter) })
     }
     protocol.handle('lca-media', (request) => {
-      try { const url = new URL(request.url); if (request.method !== 'GET' || url.host !== 'asset' || !/^\/[a-f0-9]{64}$/.test(url.pathname) || url.search || url.hash) return new Response(null, { status: 404 })
+      try {
+        const url = new URL(request.url)
+        if (request.method !== 'GET' || !/^\/[a-f0-9]{64}$/.test(url.pathname) || url.search || url.hash) {
+          return new Response(null, { status: 404 })
+        }
+        if (url.host === 'content') {
+          const media = contentPacks?.readMedia(url.pathname.slice(1))
+          if (!media) return new Response(null, { status: 404 })
+          const baseHeaders = {
+            'Content-Type': media.mime,
+            'Accept-Ranges': 'bytes',
+            'Cache-Control': 'no-store',
+            'X-Content-Type-Options': 'nosniff',
+            'Access-Control-Allow-Origin': 'null',
+          }
+          const rangeHeader = request.headers.get('range')
+          if (rangeHeader) {
+            const match = /^bytes=(\d*)-(\d*)$/.exec(rangeHeader.trim())
+            if (!match || (!match[1] && !match[2])) {
+              return new Response(null, { status: 416, headers: { ...baseHeaders, 'Content-Range': `bytes */${media.bytes.length}` } })
+            }
+            const total = media.bytes.length
+            let start: number
+            let end: number
+            if (match[1]) {
+              start = Number(match[1])
+              end = match[2] ? Math.min(Number(match[2]), total - 1) : total - 1
+            } else {
+              const suffix = Number(match[2])
+              start = Math.max(0, total - suffix)
+              end = total - 1
+            }
+            if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || start >= total || end < start) {
+              return new Response(null, { status: 416, headers: { ...baseHeaders, 'Content-Range': `bytes */${total}` } })
+            }
+            const slice = Uint8Array.from(media.bytes.subarray(start, end + 1))
+            return new Response(slice, {
+              status: 206,
+              headers: {
+                ...baseHeaders,
+                'Content-Range': `bytes ${start}-${end}/${total}`,
+                'Content-Length': String(slice.byteLength),
+              },
+            })
+          }
+          const body = Uint8Array.from(media.bytes)
+          return new Response(body, {
+            status: 200,
+            headers: {
+              ...baseHeaders,
+              'Content-Length': String(body.byteLength),
+            },
+          })
+        }
+        if (url.host !== 'asset') return new Response(null, { status: 404 })
         const asset = binaryAssets.owned(url.pathname.slice(1)); if (!asset) return new Response(null, { status: 404 })
         const mime = { glb: 'model/gltf-binary', png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp', zip: 'application/zip' }[asset.format]
         return new Response(Uint8Array.from(binaryAssets.read(asset)), { headers: { 'Content-Type': mime, 'X-Content-Type-Options': 'nosniff', 'Access-Control-Allow-Origin': 'null' } })
@@ -570,13 +627,39 @@ void app.whenReady().then(async () => {
       available: deskWorkAvailable, changed: () => controller?.refresh('task'), projected: () => { life?.reconcile(); roomProjection.rebuild() },
       open: (path, text, source) => previewArtifact({ id: 'life-work', artifactId: 'life-work', displayName: path.split('/').at(-1)!, kind: 'markdown', status: 'ready', createdAtMs: clock.nowMs(), sourceRefs: [], source }, text, '合成材料作品 · 仅供用户查阅，不注入对话。') })
     controller.attachLifeWork(lifeWork)
+    const mutableWorld = createMutableWorldRegistry(builtinWorldPacks())
+    contentPacks = createContentPacks({
+      dataDir,
+      owner: { userId: store.scope.userId, characterId: store.scope.characterId },
+      clock,
+      builtinRegistry: getBuiltinWorldRegistry(),
+      worldRegistry: mutableWorld,
+      chooseDirectory: async () => {
+        if (!app.isPackaged && process.env.LCA_TEST_CONTENT_PACK_DIR) return process.env.LCA_TEST_CONTENT_PACK_DIR
+        const opts = { title: '选择本地世界内容包文件夹（仅读取声明的资源与清单）', properties: ['openDirectory' as const, 'dontAddToRecent' as const] }
+        const parent = BrowserWindow.getFocusedWindow()
+        const picked = parent ? await dialog.showOpenDialog(parent, opts) : await dialog.showOpenDialog(opts)
+        return picked.canceled ? null : (picked.filePaths[0] ?? null)
+      },
+      getLifeItems: () => life?.facts().items ?? [],
+      getLifeOutings: () => life?.facts().outings ?? [],
+      isPackBusy: () => !!dshExecution?.turnBusy() || !!recontinue?.busy() || !!backup?.isBusy() || !!worldReading?.busy() || !!worldScenes?.busy(),
+      onRetirePack: (packId) => {
+        life?.retirePack(packId)
+        worldScenes?.retirePack(packId)
+        worldReading?.rebuild()
+      },
+      onChanged: () => controller?.refresh('mode'),
+    })
     const lifeWorld = !app.isPackaged && prepared.developer && process.env.LCA_DEV_ANIMATION_FIXTURE === '1'
-      ? createAnimatedDevWorld(getBuiltinWorldRegistry())
-      : getBuiltinWorldRegistry()
+      ? createAnimatedDevWorld(mutableWorld)
+      : mutableWorld
     life = createLife({ store, clock, scheduler, world: lifeWorld, work: lifeWork, restored: restoreReceipt?.status === 'restored',
+      retainedSouvenirMedia: (items) => contentPacks?.retainedSouvenirMedia(items),
       working: (caller) => !!dshExecution?.busy(caller) || !!continuousWork?.busy() || !!extensions?.busy() || !!skills?.busy() || !!recontinue?.busy() || !!lifeWork?.active() || !!worldReading?.activeReading() || !!minecraft?.active(),
       changed: () => { controller?.refresh('mode'); worldScenes?.reconcile() }, emit: (id, facts) => { postEvent('autonomous', facts, id) } })
     controller.attachLife(life)
+    controller.attachContentPacks(contentPacks)
     sleep = createSleep({ store, clock, scheduler, canSleep: () => !herBusy() && !lifeWork?.active() && !worldReading?.activeReading() && !minecraft?.active() && store!.projection().pomodoro.status !== 'running' && life?.view().locationId === 'room' && controller?.getSnapshot().onboarding?.status === 'completed',
       changed: () => { voice?.interrupt(); lifeWork?.foreground(); worldReading?.foreground(); controller?.refresh('mode') } })
     controller.attachSleep(sleep)
@@ -956,7 +1039,7 @@ void app.whenReady().then(async () => {
       const root = join(prepared.developer ? dataDir : dataRoot, 'runtime-resources', 'artifact-providers')
       artifactMutex = openResourceMutex(root)
       const budget = openArtifactBudget({ root, clock, atomic: artifactMutex.atomic })
-      const worldRegistry = getBuiltinWorldRegistry()
+      const worldRegistry = life.world
       ensureExtensionCatalogIds(dataDir)
       const resolveWorldScope = (worldId: string) => {
         if (!store || !worldRegistry.hasWorld(worldId)) return null
@@ -1062,8 +1145,9 @@ void app.whenReady().then(async () => {
       extensionHistory: () => exportExtensionHistory(dataDir, { userId: store!.scope.userId, characterId: store!.scope.characterId }, extensionPorts?.view(), artifactHub?.archiveArtifacts() ?? []),
       readingHistory: () => exportWorldReadingHistory(dataDir, { userId: store!.scope.userId, characterId: store!.scope.characterId }, worldReading?.archiveEntries() ?? []),
       scenesHistory: () => exportWorldScenesHistory(dataDir, { userId: store!.scope.userId, characterId: store!.scope.characterId }, worldScenes?.exportHistoricalRecords() ?? [], artifactHub?.archiveWorldArtifacts() ?? []),
-      canStart: () => !herBusy() && !gifts?.isBusy() && !modelSettings?.isBusy() && !memorySettings?.isBusy() && !minecraft?.active() && !worldReading?.busy() && !worldScenes?.busy() && !extensions?.busy() && !extensionPorts?.busy() && !artifactHub?.busy() && campus!.view().status !== 'scanning' && !documents!.view().jobs.some((job) => job.status === 'processing'),
-      freeze: async () => { scheduler!.pauseBackground(true); voice?.interrupt(); memory!.foreground(); diary?.foreground(); lifeWork?.foreground(); worldReading?.foreground(); optical?.foreground(); await Promise.all([memory!.idle(), diary?.idle(), photos?.idle(), lifeWork?.idle(), worldReading?.idle(), optical?.idle(), worldScenes?.idle()]); if (herBusy() || gifts?.isBusy() || modelSettings?.isBusy() || memorySettings?.isBusy() || worldReading?.busy() || worldScenes?.busy() || extensions?.busy() || extensionPorts?.busy() || artifactHub?.busy() || campus!.view().status === 'scanning' || documents!.view().jobs.some((job) => job.status === 'processing')) { scheduler!.pauseBackground(store!.projection().lightsOut); throw new Error('BACKUP_BUSY') }; return () => { scheduler!.pauseBackground(store!.projection().lightsOut); pomodoro?.reconcile() } },
+      contentPackHistory: () => contentPacks?.exportHistory() ?? new Map(),
+      canStart: () => !herBusy() && !gifts?.isBusy() && !modelSettings?.isBusy() && !memorySettings?.isBusy() && !minecraft?.active() && !worldReading?.busy() && !worldScenes?.busy() && !contentPacks?.busy() && !extensions?.busy() && !extensionPorts?.busy() && !artifactHub?.busy() && campus!.view().status !== 'scanning' && !documents!.view().jobs.some((job) => job.status === 'processing'),
+      freeze: async () => { scheduler!.pauseBackground(true); voice?.interrupt(); memory!.foreground(); diary?.foreground(); lifeWork?.foreground(); worldReading?.foreground(); optical?.foreground(); await Promise.all([memory!.idle(), diary?.idle(), photos?.idle(), lifeWork?.idle(), worldReading?.idle(), optical?.idle(), worldScenes?.idle()]); if (herBusy() || gifts?.isBusy() || modelSettings?.isBusy() || memorySettings?.isBusy() || worldReading?.busy() || worldScenes?.busy() || contentPacks?.busy() || extensions?.busy() || extensionPorts?.busy() || artifactHub?.busy() || campus!.view().status === 'scanning' || documents!.view().jobs.some((job) => job.status === 'processing')) { scheduler!.pauseBackground(store!.projection().lightsOut); throw new Error('BACKUP_BUSY') }; return () => { scheduler!.pauseBackground(store!.projection().lightsOut); pomodoro?.reconcile() } },
       chooseExport: async (name) => { const selected = await dialog.showSaveDialog({ title: '导出私人存档', defaultPath: name, filters: [{ name: '私人存档', extensions: ['lca-save'] }] }); return selected.canceled ? null : selected.filePath ?? null },
       chooseImport: async () => { const selected = await dialog.showOpenDialog({ title: '选择私人存档', properties: ['openFile'], filters: [{ name: '私人存档', extensions: ['lca-save'] }] }); return selected.canceled ? null : selected.filePaths[0] ?? null },
       restart: () => { systemClock.after(100, () => { app.relaunch(); app.quit() }) }, changed: () => { continuousWork?.stateChanged(); controller?.refresh('restore') } })
@@ -1117,6 +1201,7 @@ app.on('before-quit', (event) => {
     // Her DSH session stops first: from here it records nothing, so what DSH sends while it stops never reaches the
     // journal closed below. The quit does not wait for DSH to exit; it exits on the shutdown message or when we go.
     extensionPorts?.close()
+    contentPacks?.close()
     worldScenes?.close()
     artifactHub?.close()
     extensions?.close()
@@ -1139,5 +1224,5 @@ app.on('before-quit', (event) => {
     artifactMutex?.close(); artifactMutex = undefined
     // Keep the development clock alive until every service has finished its cancellation/release RPCs.
     void Promise.all([closeExecution, closeCampus, closeDocuments, closeMemory, closeGame, gifts?.close(), backup?.close(), modelSettings?.close(), diary?.close(), character?.close(), photos?.close(), lifeWork?.close(), worldReading?.close(), optical?.close(), voice?.close()]).then(() => runtime?.close()).then(() => mcpFixture?.close()).then(() => scriptedEndpoint?.close()).catch(() => { console.error('Shutdown interrupted; durable data preserved.') }).finally(() => { controller?.dispose(); bridge?.dispose(); memoryRepository?.close(); documentVault?.close(); vault?.close(); store?.close(); resourceBudget?.close(); storageClosed = true; app.quit() })
-  } else if (!storageClosed) { worldScenes?.close(); artifactHub?.close(); artifactMutex?.close(); artifactMutex = undefined; scheduler?.dispose(); controller?.dispose(); bridge?.dispose(); store?.close(); resourceBudget?.close(); storageClosed = true }
+  } else if (!storageClosed) { contentPacks?.close(); worldScenes?.close(); artifactHub?.close(); artifactMutex?.close(); artifactMutex = undefined; scheduler?.dispose(); controller?.dispose(); bridge?.dispose(); store?.close(); resourceBudget?.close(); storageClosed = true }
 })

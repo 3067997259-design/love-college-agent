@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron'
-import { IPC_CHANNELS, type AppBridge, type AppEvent } from '../shared'
+import { IPC_CHANNELS, type AppBridge } from '../shared/bridge'
+import type { AppEvent } from '../shared/events'
 
 const bridge: AppBridge = {
   getSnapshot: () => ipcRenderer.invoke(IPC_CHANNELS.snapshot),

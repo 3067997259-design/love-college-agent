@@ -10,6 +10,7 @@ import { continuityTargets, prepareContinuityRestore, type OpenRestoreDatabase }
 import { historyPath, validExtensionHistoryPath } from '../extensions/history'
 import { readingHistoryPath, validReadingHistoryPath } from '../world/reading-history'
 import { scenesHistoryPath, validScenesHistoryPath } from '../world/scenes-history'
+import { contentPackHistoryPath, validContentPackHistoryPath } from '../world/content-pack-history'
 
 const pendingSchema = z.strictObject({ restoreId: z.string().uuid(), manifestHash: z.string().regex(/^[a-f0-9]{64}$/), safetyBackupId: z.string().uuid() })
 const transactionSchema = z.strictObject({ phase: z.enum(['applying', 'committed', 'rolled-back']), targets: z.array(z.string().max(240)).max(2100), previous: z.array(z.string().max(240)).max(2100) })
@@ -43,13 +44,16 @@ async function applyPendingRestoreUnchecked(root: string, owner: SaveManifest['o
   const preReadingSessionTargets = [...oldSessionTargets, ...preReadingHistoryTargets]
   const preScenesHistoryTargets = [...new Set([...preReadingHistoryTargets, readingHistoryPath(owner), ...manifest.files.filter(file => validReadingHistoryPath(file.path, owner)).map(file => file.path)])]
   const preScenesSessionTargets = [...oldSessionTargets, ...preScenesHistoryTargets]
-  const historyTargets = [...new Set([...preScenesHistoryTargets, scenesHistoryPath(owner), ...manifest.files.filter(file => validScenesHistoryPath(file.path, owner)).map(file => file.path)])]
+  const preContentPacksHistoryTargets = [...new Set([...preScenesHistoryTargets, scenesHistoryPath(owner), ...manifest.files.filter(file => validScenesHistoryPath(file.path, owner)).map(file => file.path)])]
+  const preContentPacksSessionTargets = [...oldSessionTargets, ...preContentPacksHistoryTargets]
+  const historyTargets = [...new Set([...preContentPacksHistoryTargets, contentPackHistoryPath(owner), ...manifest.files.filter(file => validContentPackHistoryPath(file.path, owner)).map(file => file.path)])]
   const sessionTargets = [...oldSessionTargets, ...historyTargets]
   // Live post-save authority is never restored. Preserve it in the same rollback
   // transaction; archive payloads contain only the scoped read-only history.
   const preReadingRuntimeTargets = ['extension-ports', 'managed-artifacts']
   const preScenesRuntimeTargets = [...preReadingRuntimeTargets, 'world-reading']
-  const runtimeTargets = [...preScenesRuntimeTargets, 'world-scenes']
+  const preContentPacksRuntimeTargets = [...preScenesRuntimeTargets, 'world-scenes']
+  const runtimeTargets = [...preContentPacksRuntimeTargets, 'content-packs']
   // If the identity was already moved when the process died, derive paths from
   // that preserved identity. Rehashing a moved profile's folder would select a
   // different work log and prevent rollback of the original transaction.
@@ -61,13 +65,15 @@ async function applyPendingRestoreUnchecked(root: string, owner: SaveManifest['o
   const preReadingTargets = [...preReadingOldTargets, ...preReadingRuntimeTargets]
   const preScenesOldTargets = [...preScenesSessionTargets, ...continuityTargets(restoreOwner)]
   const preScenesTargets = [...preScenesOldTargets, ...preScenesRuntimeTargets]
+  const preContentPacksOldTargets = [...preContentPacksSessionTargets, ...continuityTargets(restoreOwner)]
+  const preContentPacksTargets = [...preContentPacksOldTargets, ...preContentPacksRuntimeTargets]
   const oldTargets = [...sessionTargets, ...continuityTargets(restoreOwner)]
   const targets = [...oldTargets, ...runtimeTargets]
   const ledgerPath = join(stage, 'transaction.json')
   let transaction: z.infer<typeof transactionSchema> | undefined
   if (existsSync(ledgerPath)) {
     transaction = transactionSchema.parse(JSON.parse(readFileSync(regular(root, ledgerPath, 1024 * 1024), 'utf8')))
-    if (![targets, oldTargets, sessionTargets, preScenesTargets, preScenesOldTargets, preScenesSessionTargets, preReadingTargets, preReadingOldTargets, preReadingSessionTargets, legacyTargets, oldSessionTargets, [...oldSessionTargets, ...continuityTargets(restoreOwner)]].some((expected) => JSON.stringify(transaction!.targets) === JSON.stringify(expected)) || new Set(transaction.previous).size !== transaction.previous.length || transaction.previous.some(name => !transaction!.targets.includes(name))) throw new BackupFailure('backup-invalid')
+    if (![targets, oldTargets, sessionTargets, preContentPacksTargets, preContentPacksOldTargets, preContentPacksSessionTargets, preScenesTargets, preScenesOldTargets, preScenesSessionTargets, preReadingTargets, preReadingOldTargets, preReadingSessionTargets, legacyTargets, oldSessionTargets, [...oldSessionTargets, ...continuityTargets(restoreOwner)]].some((expected) => JSON.stringify(transaction!.targets) === JSON.stringify(expected)) || new Set(transaction.previous).size !== transaction.previous.length || transaction.previous.some(name => !transaction!.targets.includes(name))) throw new BackupFailure('backup-invalid')
   }
   const move = (from: string, to: string) => { inside(root, from); inside(root, to); directory(root, dirname(to)); renameSync(from, to) }
   const recover = () => {
@@ -115,7 +121,7 @@ async function applyPendingRestoreUnchecked(root: string, owner: SaveManifest['o
       for (const name of added) if (existsSync(join(payload, name))) move(join(payload, name), join(root, name))
       transaction.phase = 'committed'; writeJson(ledgerPath, transaction)
     }
-    if (success && transaction && (!transaction.targets.includes(historyPath(owner)) || !transaction.targets.includes(readingHistoryPath(owner)) || !transaction.targets.includes(scenesHistoryPath(owner)) || runtimeTargets.some(name => !transaction!.targets.includes(name)))) {
+    if (success && transaction && (!transaction.targets.includes(historyPath(owner)) || !transaction.targets.includes(readingHistoryPath(owner)) || !transaction.targets.includes(scenesHistoryPath(owner)) || !transaction.targets.includes(contentPackHistoryPath(owner)) || runtimeTargets.some(name => !transaction!.targets.includes(name)))) {
       // Complete an older committed restore without retaining later archive
       // projections. External service data/configuration are never targets.
       const added = [...historyTargets, ...runtimeTargets].filter(name => !transaction!.targets.includes(name))

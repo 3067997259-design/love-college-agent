@@ -1,4 +1,4 @@
-import { PUBLIC_ERROR_CODES } from '../../../shared'
+import { PUBLIC_ERROR_CODES } from '../../../shared/state'
 import words from '../voice/settings.zh.json'
 
 /** Only closed public codes are eligible for technical detail; never render arbitrary exceptions. */

@@ -34,6 +34,8 @@ import type { ContinuousWorkService } from '../work/service'
 import type { ContinuousWorkCommand } from '../../shared/continuity'
 import { workCommandSchemas } from '../work/commands'
 import type { WorldScenesService } from '../world/scenes'
+import type { ContentPacksService } from '../world/content-packs'
+import type { ContentPackCommand, ContentPackErrorCode } from '../../shared/content-packs'
 import type { ExtensionError } from '../../shared/extension-contract'
 import type { CompanionWindows, WindowSurface } from '../windows/companion'
 import { aboutUserInput, applyProfile, characterNameInput, initialOnboarding, onboardingView, userNameInput } from '../onboarding/schema'
@@ -214,6 +216,7 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
   let extensionPorts: ExtensionPorts | undefined
   let artifactHub: ArtifactHub | undefined
   let worldScenes: WorldScenesService | undefined
+  let contentPacks: ContentPacksService | undefined
   let skills: SkillsService | undefined
   let collaboration: CollaborationPort | undefined
   let projects: ProjectsService | undefined
@@ -328,6 +331,7 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
     if (gifts) { snapshot.gifts = gifts.view(); snapshot.capabilities = snapshot.capabilities.map((item) => item.id === 'rodin' ? { ...item, status: snapshot.gifts!.configured ? 'ready' : 'unconfigured', source: snapshot.gifts!.items.at(-1)?.source ?? 'none' } : item) }
     if (legacyFlows) { const sessions = legacyFlows.sessions(); if (sessions.length) snapshot.legacyFlows = sessions }
     if (life) { snapshot.life = { ...life.view(), ...(worldReading ? { readings: worldReading.view() } : {}) }; snapshot.world = life.world.view(); snapshot.companion.locationId = snapshot.life.locationId }
+    if (contentPacks) snapshot.contentPacks = contentPacks.view(snapshot.life)
     if (diary) snapshot.diary = diary.view()
     if (notifications) snapshot.notifications = notifications.view()
     if (character) snapshot.characterPack = character.view()
@@ -400,6 +404,7 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
     if ((command.type.startsWith('life.work.') || command.type === 'developer.life.seed') && surface !== 'book') return reject(command.requestId, 'permission-denied')
     if (command.type.startsWith('world.reading.') && surface !== 'book') return reject(command.requestId, 'permission-denied')
     if (command.type.startsWith('world.scenes.') && surface !== 'book') return reject(command.requestId, 'permission-denied')
+    if (command.type.startsWith('content.pack.') && surface !== 'book') return reject(command.requestId, 'permission-denied')
     if (command.type === 'onboarding.reset' && options.booth) return reject(command.requestId, 'permission-denied')
     const signature = commandHash(command)
     const prior = requests.get(command.requestId)
@@ -543,6 +548,21 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
       const error = !worldScenes || !client ? 'permission-denied' : worldScenes.command(input, client)
       ack = error ? reject(command.requestId, mapSceneError(error)) : { protocolVersion: PROTOCOL_VERSION, requestId: command.requestId, epoch: snapshot.epoch, status: 'accepted' }
       publish('mode', command.requestId)
+    } else if (contentPacks && command.type.startsWith('content.pack.')) {
+      const mapPackError = (code: ContentPackErrorCode): PublicErrorCode => code === 'permission-denied' ? 'permission-denied'
+        : code === 'pack-not-found' ? 'invalid-command'
+          : 'unavailable'
+      try {
+        const input = Object.fromEntries(
+          Object.entries(command).filter(([key]) => !['protocolVersion', 'requestId', 'epoch'].includes(key)),
+        ) as ContentPackCommand
+        const error = contentPacks.dispatch(input)
+        if (!error) { life?.reconcile(); worldScenes?.reconcile() }
+        ack = error ? reject(command.requestId, mapPackError(error)) : { protocolVersion: PROTOCOL_VERSION, requestId: command.requestId, epoch: snapshot.epoch, status: 'accepted' }
+        publish('mode', command.requestId)
+      } catch {
+        ack = reject(command.requestId, 'internal')
+      }
     } else if (life && command.type.startsWith('life.')) {
       lifeWork?.foreground(); worldReading?.foreground()
       const error = life.dispatch(command); if (!error) worldScenes?.reconcile(); ack = error ? reject(command.requestId, error) : { protocolVersion: PROTOCOL_VERSION, requestId: command.requestId, epoch: snapshot.epoch, status: 'accepted' }; publish('mode', command.requestId)
@@ -685,6 +705,7 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
     attachExtensionPorts: (port: ExtensionPorts) => { extensionPorts = port; publish('connection') },
     attachArtifactHub: (port: ArtifactHub) => { artifactHub = port; publish('connection') },
     attachWorldScenes: (port?: WorldScenesService) => { worldScenes = port; publish('connection') },
+    attachContentPacks: (port?: ContentPacksService) => { contentPacks = port; publish('connection') },
     attachSkills: (port: SkillsService) => { skills = port; publish('connection') },
     attachCollaboration: (port?: CollaborationPort) => { collaboration = port; publish('task') },
     attachProjects: (port: ProjectsService) => { projects = port; publish('task') },

@@ -1,6 +1,6 @@
-# 可安装世界内容包合同（PK01 接口）
+# 可安装世界内容包（PK01–PK02）
 
-本文档说明自 PK01 起定稿的本地可安装世界内容包共享合同，以及计划在 PK02 接入的主进程安装器、版本缓存、`lca-media://content/<sha256>` 受控供图与缺包历史恢复边界。当前 PK01 仅提交 `src/shared/` 契约、纯前置预检器与单测；内置 `lca.place.*` 六包以外的实际运行期安装消费方将在 PK02 接入。
+本文档说明自 PK01 起定稿的本地可安装世界内容包共享合同（`src/shared/`），以及 PK02 接入的主进程安装器、版本缓存、`lca-media://content/<sha256>` 受控供图、缺包历史恢复与备份集成。内置 `lca.place.*` 六包以外的可安装地点、散步表现与纪念物通过同一包契约与主进程隔离边界接入。
 
 ## 与现有 v2 地点包格式的关系
 
@@ -35,4 +35,16 @@
 ## 受控媒体 URL 与安全投影
 
 - 主进程激活或保留的历史媒体仅通过属主隔离后的不可变 URL `lca-media://content/<sha256>`（`contentMediaUrlSchema`）暴露给 `WorldAwayArt.mediaUrl`、`WorldSouvenirView.mediaUrl`、`WorldLifeView.retainedSouvenirMedia`、`WorldAnimationAssetView.mediaUrl` 与 `WorldSceneVignetteView.fallbackMediaUrl`。
-- `AppSnapshot.contentPacks`（`ContentPacksView`）与命令 `content.pack.{install,approve,enable,disable,remove,cancel,dismiss}`（`ContentPackCommand`）只传包 ID、标题、版本缓存列表、待确认指纹摘要、安全保留策略、缺包历史摘要与固定错误码，其中 `content.pack.approve` 绑定 `stageId` 与 `archiveDigest`，不接受也不暴露任意本机文件系统路径；原生选目录与指纹审批完全留待 PK02 主进程实现。
+- `AppSnapshot.contentPacks`（`ContentPacksView`）与命令 `content.pack.{install,approve,enable,disable,remove,cancel,dismiss}`（`ContentPackCommand`）只传包 ID、标题、版本缓存列表、待确认指纹摘要、安全保留策略、缺包历史摘要与固定错误码，其中 `content.pack.approve` 绑定 `stageId` 与 `archiveDigest`，不接受也不暴露任意本机文件系统路径。PK02 已在主进程与渲染进程完成对应消费接入。
+
+## PK02 主进程安装、版本缓存与媒体供图
+
+1. **目录暂存与 TOCTOU 审批**：`createContentPacks`（[content-packs.ts](../src/main/world/content-packs.ts)）经受控目录选择入口或 `stageFromDirectory` 读取本地目录，结合 `preflightContentPackCandidate` 拒收符号链接、路径逃逸、脚本/HTML/压缩包等禁止文件及未知字段；确认安装时校验 `stageId` 与 `archiveDigest` 一致后落盘到按所属角色作用域隔离的版本缓存并持久化 `content-packs.json`。
+2. **版本升级、依赖与忙守卫**：同 ID 更高语义版本安装后纳入版本缓存并切换为激活版本；`content.pack.enable` 按版本号切换而不支持降级；依赖缺失或存在激活依赖方时拒绝停用或卸载。`isPackBusy` 通过 `dshExecution.turnBusy()`（排除插件面板挂载自动触发的 `extension.refresh` 维护状态）与 `recontinue` / `backup` / `worldReading` / `worldScenes` 状态保护并发安全。
+3. **媒体校验与 `lca-media://content/<sha256>`**：[content-pack-media.ts](../src/main/world/content-pack-media.ts) 的 `inspectPackMediaBytes` 与 `validateRetainedRasterBytes` 解析 PNG/WebP/WebM 结构与尺寸/字节上限；[index.ts](../src/main/index.ts) 的 `lca-media` 协议处理器仅按当前激活包与属主已获纪念物历史提供 `lca-media://content/<sha256>` 的 `GET` 与 HTTP `Range`（`200` / `206` / `416` / `404`），并附带 `Cache-Control: no-store`、`X-Content-Type-Options: nosniff` 与 `Access-Control-Allow-Origin: null`。
+
+## 停用卸载、缺包历史恢复与 CSP 隔离
+
+- **激活包退役与缺包墓碑**：停用或卸载当前激活包时通过 `onRetirePack` 通知 `life.retirePack`、`worldScenes.retirePack` 与 `worldReading.rebuild()` 安全退出外出或读报上下文。同时经 [content-pack-history.ts](../src/main/world/content-pack-history.ts) 写入按 `owner`（`userId` + `characterId`）隔离的缺包墓碑与标题信息：`keep-obtained-souvenir-images` 保留经校验的已获纪念物 PNG/WebP 副本，`text-only` 仅保留只读文字墓碑并用 `shell` 线稿回退展示。
+- **`.lca-save` 备份/恢复与重装**：[archive.ts](../src/main/backup/archive.ts)、[restore.ts](../src/main/backup/restore.ts) 与 [service.ts](../src/main/backup/service.ts) 在导出与还原 `.lca-save` 时校验并携带所属角色的缺包历史与保留媒体块；重新安装同 ID 内容包后自动解除缺包状态。
+- **渲染界面与零 CSP 违例**：[ContentPackPanel.tsx](../src/renderer/src/plugins/ContentPackPanel.tsx) 在 `插件` 书签中呈现指纹摘要、卸载策略与缺包摘要；动画播放在 [proceduralMath.ts](../src/renderer/src/book/animation/proceduralMath.ts) 提供 `resolveRendererAnimationPlayback`，使渲染与 preload 产物在不引入 `zod` 运行时或 `new Function` 求值的前提下与 `script-src 'self'` CSP 一致。

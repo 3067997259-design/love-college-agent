@@ -27,6 +27,7 @@ export function GiftShelf({ snapshot, bridge }: { snapshot: AppSnapshot; bridge:
   ].sort((a, b) => a.at - b.at)
   const selected = entries.find((entry) => entry.id === selectedId) ?? entries.findLast((entry) => entry.kind === 'quill' || entry.gift.status === 'given') ?? entries.at(-1)
   const items = snapshot.life?.items ?? []
+  const retainedMedia = snapshot.life?.retainedSouvenirMedia
   const command = async (body: CommandBody) => setFailed(!(await sendCommand(bridge, snapshot.epoch, body)).ok)
 
   return (
@@ -65,7 +66,17 @@ export function GiftShelf({ snapshot, bridge }: { snapshot: AppSnapshot; bridge:
               const reading = snapshot.life?.readings?.find((entry) => entry.itemId === item.id)
               return (
               <li key={item.id} className="brought-item" data-souvenir-id={item.id}>
-                {sketch ? <SouvenirArt souvenirId={souvenir?.id} hasArt={Boolean(souvenir && Object.hasOwn(souvenir, 'assetToken'))} sketch={sketch} assetToken={souvenir?.assetToken} bridge={bridge} className="brought-sketch" /> : <span className="brought-placeholder" aria-hidden />}
+                {sketch ? (
+                  <SouvenirArt
+                    souvenirId={souvenir?.id}
+                    hasArt={Boolean(souvenir && (Object.hasOwn(souvenir, 'assetToken') || souvenir.mediaUrl))}
+                    sketch={sketch}
+                    mediaUrl={souvenir?.mediaUrl ?? retainedMedia?.[item.id] ?? retainedMedia?.[item.kind]}
+                    assetToken={souvenir?.assetToken}
+                    bridge={bridge}
+                    className="brought-sketch"
+                  />
+                ) : <span className="brought-placeholder" aria-hidden />}
                 <span className="brought-name">{souvenirName(snapshot.world, item)}</span>
                 <span className="brought-note">{fill(copy.shelf.broughtOn, { date: dayKeyLabel(item.dayKey), place: souvenirPlaceLabel(snapshot.world, item) })}</span>
                 <span className="brought-where">{!sketch ? copy.shelf.kept : item.display === 'desk' ? copy.shelf.onSill : copy.shelf.inDrawer}</span>

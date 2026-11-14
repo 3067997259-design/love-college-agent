@@ -291,6 +291,7 @@ export function createWorldScenes(options: {
   const vignettes = new Map<string, Extract<WorldSceneFact, { kind: 'vignette' }>>()
   const historicalVignettes = new Map<string, WorldScenesHistoricalVignette>()
   const inFlight = new Map<string, Promise<ExtensionError | undefined>>()
+  const activeRuns = new Map<string, { packId: string; aborted: boolean }>()
   let hostBinding: ArtifactProviderBinding | null = null
   let currentImageConfig: ImageServiceConfig | null = null
 
@@ -373,7 +374,9 @@ export function createWorldScenes(options: {
   }
 
   const outingStillActive = (id: string) =>
-    options.life.facts().outings.some(o => o.id === id && ['away', 'returned', 'cut_short'].includes(o.status))
+    options.life.facts().outings.some(
+      o => o.id === id && ['away', 'returned', 'cut_short'].includes(o.status) && Boolean(registry.getPlace(o.place, o.worldId)),
+    )
 
   const appendFact = (fact: WorldSceneFact) => {
     if (!settingsLedger || !vignetteLedger || closed) return
@@ -432,6 +435,8 @@ export function createWorldScenes(options: {
     })
     options.changed()
 
+    const runState = { packId: outing.source.packId, aborted: false }
+    activeRuns.set(visitId, runState)
     try {
       const payload: SceneExecutorPayload = {
         brief: compiled.brief,
@@ -445,7 +450,7 @@ export function createWorldScenes(options: {
         text: JSON.stringify(payload),
         sources: [],
         usage: 'illustration',
-        valid: () => !closed && settings.enabled && !!options.worldScope(outing.worldId) && outingStillActive(visitId),
+        valid: () => !closed && !runState.aborted && settings.enabled && !!options.worldScope(outing.worldId) && outingStillActive(visitId),
       })
       const authorizedBriefHash = extensionDigest(compiled.brief)
       const cacheKey = sceneCacheKeyForBrief(compiled.brief, {
@@ -461,7 +466,8 @@ export function createWorldScenes(options: {
         authorizedBriefHash,
       })
       if (cacheKey.namespace !== 'visit-scene') throw new ArtifactFailure('invalid')
-      const fallback = compiled.fallbackAssetKey && registry.hasAdoptedAsset(compiled.fallbackAssetKey, outing.worldId)
+      const isBuiltinPack = Boolean(registry.packForPlace(outing.place, outing.worldId)?.builtin)
+      const fallback = isBuiltinPack && compiled.fallbackAssetKey && registry.hasAdoptedAsset(compiled.fallbackAssetKey, outing.worldId)
         ? { kind: 'builtin' as const, assetId: compiled.fallbackAssetKey }
         : { kind: 'none' as const }
 
@@ -485,7 +491,29 @@ export function createWorldScenes(options: {
         providerOverride: binding,
       })
 
-      if (closed || !outingStillActive(visitId)) return 'cancelled'
+      if (closed || runState.aborted || !outingStillActive(visitId)) {
+        if (!closed) {
+          appendFact({
+            kind: 'vignette',
+            owner,
+            visitId,
+            worldId: outing.worldId,
+            placeId: outing.place,
+            dayKey: compiled.dayKey,
+            daypart: compiled.daypart,
+            status: prior?.artifact ? 'ready' : 'failed',
+            generationId: prior?.generationId ?? null,
+            taskId: prior?.taskId ?? null,
+            artifact: prior?.artifact ?? null,
+            fallbackAssetKey: compiled.fallbackAssetKey,
+            sourceLabel: compiled.sourceLabel,
+            error: prior?.artifact ? null : 'cancelled',
+            atMs: clock.nowMs(),
+          })
+          options.changed()
+        }
+        return 'cancelled'
+      }
       const latestTask = result.taskId ? hub.view().tasks.find(t => t.id === result.taskId) : undefined
       if (result.artifact) {
         appendFact({
@@ -533,7 +561,29 @@ export function createWorldScenes(options: {
       options.changed()
       return taskError
     } catch (error) {
-      if (closed || !outingStillActive(visitId)) return 'cancelled'
+      if (closed || runState.aborted || !outingStillActive(visitId)) {
+        if (!closed) {
+          appendFact({
+            kind: 'vignette',
+            owner,
+            visitId,
+            worldId: outing.worldId,
+            placeId: outing.place,
+            dayKey: compiled.dayKey,
+            daypart: compiled.daypart,
+            status: prior?.artifact ? 'ready' : 'failed',
+            generationId: prior?.generationId ?? null,
+            taskId: prior?.taskId ?? null,
+            artifact: prior?.artifact ?? null,
+            fallbackAssetKey: compiled.fallbackAssetKey,
+            sourceLabel: compiled.sourceLabel,
+            error: prior?.artifact ? null : 'cancelled',
+            atMs: clock.nowMs(),
+          })
+          options.changed()
+        }
+        return 'cancelled'
+      }
       const code = error instanceof ArtifactFailure ? error.code : 'unavailable'
       appendFact({
         kind: 'vignette',
@@ -554,6 +604,8 @@ export function createWorldScenes(options: {
       })
       options.changed()
       return code
+    } finally {
+      activeRuns.delete(visitId)
     }
   }
 
@@ -591,6 +643,7 @@ export function createWorldScenes(options: {
       }
     })()
 
+    const fallbackMediaFor = (key: string | null, worldId: string) => (key ? registry.mediaUrlForAssetKey(key, worldId) : undefined)
     const currentOwner = activeOwner()
     const currentOwnerKey = ownerKey(currentOwner)
     const projected = new Map<string, WorldSceneVignetteView>()
@@ -598,6 +651,7 @@ export function createWorldScenes(options: {
       if (ownerKey(hist.owner ?? currentOwner) !== currentOwnerKey) continue
       const info = hist.artifact ? hub.artifactInfo(hist.artifact.id) : null
       const validFallback = hist.fallbackAssetKey && registry.hasAdoptedAsset(hist.fallbackAssetKey, hist.worldId) ? hist.fallbackAssetKey : null
+      const fallbackMediaUrl = fallbackMediaFor(validFallback, hist.worldId)
       const downgraded = hist.status === 'ready' && !info?.available
       const effectiveStatus = downgraded ? (validFallback ? 'static-fallback' : 'failed') : hist.status
       const viewToken = !downgraded && hist.artifact && info?.available && !hist.hidden ? hub.issueViewToken(hist.artifact.id, client) : null
@@ -615,6 +669,7 @@ export function createWorldScenes(options: {
         hidden: hist.hidden,
         historical: true,
         fallbackAssetKey: validFallback,
+        ...(fallbackMediaUrl ? { fallbackMediaUrl } : {}),
         sourceLabel: hist.sourceLabel,
         canRegenerate: false,
         error: downgraded && !hist.error ? 'unavailable' : hist.error,
@@ -633,7 +688,36 @@ export function createWorldScenes(options: {
         clock,
         nowMs: clock.nowMs(),
       })
-      if (!compiled) continue
+      if (!compiled) {
+        if (existing) {
+          const info = existing.artifact ? hub.artifactInfo(existing.artifact.id) : null
+          const validFallback = existing.fallbackAssetKey && registry.hasAdoptedAsset(existing.fallbackAssetKey, existing.worldId) ? existing.fallbackAssetKey : null
+          const fallbackMediaUrl = fallbackMediaFor(validFallback, existing.worldId)
+          const downgraded = existing.status === 'ready' && !info?.available
+          const effectiveStatus = downgraded ? (validFallback ? 'static-fallback' : 'failed') : existing.status
+          const viewToken = !downgraded && existing.artifact && info?.available && !info.hidden ? hub.issueViewToken(existing.artifact.id, client) : null
+          projected.set(outing.id, {
+            visitId: existing.visitId,
+            worldId: existing.worldId,
+            placeId: existing.placeId,
+            dayKey: existing.dayKey,
+            daypart: existing.daypart,
+            status: effectiveStatus,
+            generationId: existing.generationId,
+            taskId: existing.taskId,
+            artifact: existing.artifact,
+            viewToken,
+            hidden: info?.hidden ?? false,
+            fallbackAssetKey: validFallback,
+            ...(fallbackMediaUrl ? { fallbackMediaUrl } : {}),
+            sourceLabel: existing.sourceLabel,
+            canRegenerate: false,
+            error: downgraded && !existing.error ? 'unavailable' : existing.error,
+          })
+        }
+        continue
+      }
+      const fallbackMediaUrl = fallbackMediaFor(compiled.fallbackAssetKey, outing.worldId)
       if (existing) {
         const info = existing.artifact ? hub.artifactInfo(existing.artifact.id) : null
         const missingReadyBlob = existing.status === 'ready' && !info?.available
@@ -654,6 +738,7 @@ export function createWorldScenes(options: {
           viewToken,
           hidden: info?.hidden ?? false,
           fallbackAssetKey: compiled.fallbackAssetKey,
+          ...(fallbackMediaUrl ? { fallbackMediaUrl } : {}),
           sourceLabel: compiled.sourceLabel,
           canRegenerate: settings.enabled && !inFlight.has(outing.id) && !!resolveBindingForTarget(settings.target),
           error: missingReadyBlob && !existing.error ? 'unavailable' : existing.error,
@@ -672,6 +757,7 @@ export function createWorldScenes(options: {
           viewToken: null,
           hidden: false,
           fallbackAssetKey: compiled.fallbackAssetKey,
+          ...(fallbackMediaUrl ? { fallbackMediaUrl } : {}),
           sourceLabel: compiled.sourceLabel,
           canRegenerate: settings.enabled && !inFlight.has(outing.id) && !!resolveBindingForTarget(settings.target),
           error: null,
@@ -792,9 +878,20 @@ export function createWorldScenes(options: {
       return undefined
     },
     triggerVisitNow: async (visitId: string, regenerate = false) => runForVisit(visitId, { regenerate }),
+    retirePack: (packId: string) => {
+      let touched = false
+      for (const run of activeRuns.values()) {
+        if (run.packId === packId) {
+          run.aborted = true
+          touched = true
+        }
+      }
+      if (touched) options.changed()
+    },
     close: () => {
       closed = true
       inFlight.clear()
+      activeRuns.clear()
     },
   }
 }

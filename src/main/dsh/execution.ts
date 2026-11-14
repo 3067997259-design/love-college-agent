@@ -937,6 +937,7 @@ export function createDshExecution(options: {
     /** Default guards keep every turn busy. Life may exclude only its own live user/chat caller. */
     busy: (lifeCaller?: WorldLifeActionContext) => !!(turn && !(lifeCaller?.turnId === turn.lcaTurnId && turn.role === 'chat' && turn.trigger === 'user' && options.rootPolicy?.role !== 'worker' && !turn.asks.signal.aborted))
       || !!opening || preparing > 0 || starts.length > 0 || maintaining || collaboration.busy(),
+    turnBusy: () => !!turn || !!opening || preparing > 0 || starts.length > 0 || collaboration.busy(),
     withExtensions: async <T>(job: (runtime: ExtensionRuntime) => Promise<T>): Promise<T> => {
       if (closed || maintaining || turn || opening || preparing || starts.length || collaboration.busy()) throw new Error('DSH_BUSY')
       maintaining = true

@@ -80,9 +80,10 @@ export function VisitSceneVignette({ vignette, placeLabel, snapshot, bridge, com
     }
   }, [token, vignette.artifact?.id, vignette.artifact?.sha256, bridge])
 
-  const fallbackSrc = vignette.fallbackAssetKey ? awaySceneSrc(vignette.fallbackAssetKey) : undefined
+  const [fallbackFailedUrl, setFallbackFailedUrl] = useState<string | null>(null)
+  const fallbackSrc = vignette.fallbackMediaUrl ?? (vignette.fallbackAssetKey ? awaySceneSrc(vignette.fallbackAssetKey) : undefined)
   const showGenerated = vignette.status === 'ready' && !vignette.hidden && !!blobUrl && !readFailed
-  const showFallback = !vignette.hidden && !showGenerated && !!fallbackSrc
+  const showFallback = !vignette.hidden && !showGenerated && !!fallbackSrc && fallbackFailedUrl !== fallbackSrc
 
   const dispatchArtifact = async (body: ArtifactProviderCommand) => {
     setPending(true)
@@ -131,6 +132,7 @@ export function VisitSceneVignette({ vignette, placeLabel, snapshot, bridge, com
           data-vignette-source="static-fallback"
           src={fallbackSrc}
           alt={`${placeLabel}${book.scenes.staticFallback}`}
+          onError={() => setFallbackFailedUrl(fallbackSrc!)}
         />
       ) : null}
       <figcaption className="visit-vignette-bar">

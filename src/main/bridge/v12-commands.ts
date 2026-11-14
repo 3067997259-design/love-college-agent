@@ -3,6 +3,7 @@ import { agentTargetSchema } from '../dsh/identity'
 import { artifactProviderCommandSchema } from '../../shared/artifact-providers'
 import { extensionCommandArgsSchema } from '../../shared/extension-views'
 import { worldReadingCommandSchema } from '../../shared/world-reading'
+import { contentPackCommandSchema } from '../../shared/content-packs'
 import { worldSceneImageTargetSchema, worldSceneLimitSchema } from '../../shared/world-scenes'
 
 /** Closed vocabulary even before consumers are installed. Native preparation issues opaque ids;
@@ -13,6 +14,7 @@ export function v12CommandSchemas(envelope: { protocolVersion: z.ZodLiteral<1>; 
   return [
     ...artifactProviderCommandSchema.options.map(schema => schema.extend(envelope)),
     ...worldReadingCommandSchema.options.map(schema => schema.extend(envelope)),
+    ...contentPackCommandSchema.options.map(schema => schema.extend(envelope)),
     z.strictObject({
       ...envelope,
       type: z.literal('world.scenes.configure'),

@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { AppSnapshot } from '../../../../shared/state'
-import {
-  resolveWorldAnimationPlayback,
-  type WorldAnimationPlaybackDecision,
-  type WorldAnimationSurface,
-  type WorldSceneAnimationView,
+import type {
+  WorldAnimationPlaybackDecision,
+  WorldAnimationSurface,
+  WorldSceneAnimationView,
 } from '../../../../shared/world-animations'
 import { animationAssetSrc, collectLayerAssetViews } from './animationAssets'
 import {
@@ -16,6 +15,7 @@ import {
 import {
   protectedPixelRects,
   quantizeFrameStep,
+  resolveRendererAnimationPlayback,
   sampleLightDriftState,
   samplePendulumTransform,
   sampleShimmerState,
@@ -26,6 +26,7 @@ import './animation.css'
 
 interface MediaEntry {
   key: string
+  mediaUrl: string | undefined
   status: 'loading' | 'ready' | 'error'
   kind: 'image' | 'video'
   img?: HTMLImageElement
@@ -125,7 +126,10 @@ export function WorldAnimationLayer({
 
   useEffect(() => {
     const cache = mediaRef.current
-    const needed = new Map<string, { assetKey: string; mime: 'image/png' | 'image/webp' | 'video/webm'; width: number; height: number }>()
+    const needed = new Map<
+      string,
+      { assetKey: string; mime: 'image/png' | 'image/webp' | 'video/webm'; width: number; height: number; mediaUrl?: string }
+    >()
     if (animation) {
       for (const layer of animation.layers) {
         if (!layer.visibility.surfaces.includes(surface)) continue
@@ -143,6 +147,11 @@ export function WorldAnimationLayer({
     }
 
     for (const [id, asset] of needed.entries()) {
+      const current = cache.get(id)
+      if (current && current.mediaUrl !== asset.mediaUrl) {
+        disposeMediaEntry(current)
+        cache.delete(id)
+      }
       const existing = cache.get(id)
       if (existing) {
         // Snapshot updates create fresh `animation` object references while assets are still decoding;
@@ -157,9 +166,9 @@ export function WorldAnimationLayer({
         }
         continue
       }
-      const url = animationAssetSrc(asset.assetKey, asset.mime)
+      const url = animationAssetSrc(asset.assetKey, asset.mime, asset.mediaUrl)
       if (!url) {
-        cache.set(id, { key: id, status: 'error', kind: asset.mime === 'video/webm' ? 'video' : 'image' })
+        cache.set(id, { key: id, mediaUrl: asset.mediaUrl, status: 'error', kind: asset.mime === 'video/webm' ? 'video' : 'image' })
         continue
       }
       if (asset.mime === 'video/webm') {
@@ -168,7 +177,7 @@ export function WorldAnimationLayer({
         video.loop = true
         video.playsInline = true
         video.preload = 'auto'
-        const entry: MediaEntry = { key: id, status: 'loading', kind: 'video', video }
+        const entry: MediaEntry = { key: id, mediaUrl: asset.mediaUrl, status: 'loading', kind: 'video', video }
         cache.set(id, entry)
         video.onloadeddata = () => {
           if (cache.get(id) !== entry) return
@@ -190,7 +199,7 @@ export function WorldAnimationLayer({
         }
       } else {
         const img = new Image()
-        const entry: MediaEntry = { key: id, status: 'loading', kind: 'image', img }
+        const entry: MediaEntry = { key: id, mediaUrl: asset.mediaUrl, status: 'loading', kind: 'image', img }
         cache.set(id, entry)
         img.onload = () => {
           if (cache.get(id) !== entry) return
@@ -229,7 +238,7 @@ export function WorldAnimationLayer({
       for (const asset of assets) {
         const id = `${asset.mime}:${asset.assetKey}`
         const cached = cache.get(id)
-        if (cached?.status === 'error' || (!cached && !animationAssetSrc(asset.assetKey, asset.mime))) {
+        if (cached?.status === 'error' || (!cached && !animationAssetSrc(asset.assetKey, asset.mime, asset.mediaUrl))) {
           missing.push(layer.id)
           break
         }
@@ -240,7 +249,7 @@ export function WorldAnimationLayer({
   }, [animation, surface, mediaRevision])
 
   const decision: WorldAnimationPlaybackDecision = useMemo(
-    () => resolveWorldAnimationPlayback(animation, {
+    () => resolveRendererAnimationPlayback(animation, {
       surface,
       activeWindowMode: snapshot.windows?.mode ?? 'book',
       reducedMotion,

@@ -1,10 +1,10 @@
+import { useState } from 'react'
 import type { AppSnapshot } from '../../../../shared'
 import copy from '../../voice/book.zh.json'
-import { awaySceneSrc } from '../Character'
 import { formatClock } from '../format'
 import { fill } from './text'
 import { locationLabel } from '../labels'
-import { resolveAwayArt } from './awayArt'
+import { awayArtUrl, resolveAwayArt } from './awayArt'
 import { currentAway, placeView } from './world'
 import './away.css'
 
@@ -20,9 +20,10 @@ import './away.css'
 import { WorldAnimationLayer } from '../animation/WorldAnimationLayer'
 
 export function AwayScene({ snapshot, moved, occluded = false }: { snapshot: AppSnapshot; moved: boolean; occluded?: boolean }) {
+  const [failedSrc, setFailedSrc] = useState<string | null>(null)
   const companion = snapshot.companion
   const art = resolveAwayArt(companion)
-  const src = art ? awaySceneSrc(art.key) : undefined
+  const src = awayArtUrl(art)
   if (!art || !src) return null
 
   const place = companion.locationId
@@ -37,8 +38,10 @@ export function AwayScene({ snapshot, moved, occluded = false }: { snapshot: App
   return (
     <div className="away-scene" data-away={place} data-art={art.key} data-lighting={art.lighting}
       data-moved={moved || undefined}>
-      <img className="away-art" src={src} alt="" draggable={false}
-        style={{ objectPosition: art.focus }} />
+      {failedSrc !== src && (
+        <img className="away-art" src={src} alt="" draggable={false}
+          style={{ objectPosition: art.focus }} onError={() => setFailedSrc(src)} />
+      )}
       <WorldAnimationLayer
         animation={snapshot.companion.awayAnimation}
         surface="book"

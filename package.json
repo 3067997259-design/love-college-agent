@@ -95,6 +95,7 @@
     "test:campus-protocol": "node scripts/campus-protocol-check.mjs",
     "test:world-0a": "pnpm build && node scripts/smoke-world-0a.mjs",
     "test:world-wb12": "pnpm build && node scripts/smoke-world-wb12.mjs",
+    "test:world-pk02": "pnpm build && node scripts/smoke-world-pk02.mjs",
     "test:world-scenes": "node scripts/world-scenes-check.mjs",
     "test:world-animations": "vitest run tests/unit/world-animations-contract.test.ts tests/unit/world-animations-player.test.ts && node scripts/world-animation-check.mjs",
     "test:world-an02": "pnpm build && node scripts/smoke-world-an02.mjs",

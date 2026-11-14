@@ -13,6 +13,7 @@ import { souvenirName, souvenirPlaceLabel, souvenirSketch, souvenirView } from '
 const SPOTS = [{ x: 37.6, y: 54.7, tilt: -4 }, { x: 43, y: 54.7, tilt: 3 }, { x: 48.2, y: 54.7, tilt: -2 }] as const
 
 export function SillItems({ snapshot, bridge, onOpenDiary }: { snapshot: AppSnapshot; bridge?: AppBridge; onOpenDiary: (dayKey: string) => void }) {
+  const retainedMedia = snapshot.life?.retainedSouvenirMedia
   const items = (snapshot.life?.items ?? []).filter((item) => item.display === 'desk').flatMap(item => {
     const souvenir = souvenirView(snapshot.world, item)
     const sketch = souvenirSketch(snapshot.world, item)
@@ -31,7 +32,16 @@ export function SillItems({ snapshot, bridge, onOpenDiary }: { snapshot: AppSnap
             style={{ left: `${spot.x}%`, top: `${spot.y}%`, rotate: `${spot.tilt}deg` }}
             aria-label={fill(copy.shelf.broughtOn, { date: dayKeyLabel(item.dayKey), place: souvenirPlaceLabel(snapshot.world, item) }) + '的' + souvenirName(snapshot.world, item)}
             aria-expanded={openId === item.id} onClick={() => setOpenId(openId === item.id ? null : item.id)}>
-            <SouvenirArt souvenirId={souvenir?.id} hasArt={Boolean(souvenir && Object.hasOwn(souvenir, 'assetToken'))} sketch={sketch} assetToken={souvenir?.assetToken} bridge={bridge} className="sill-sketch" drawing={entering.has(item.id)} />
+            <SouvenirArt
+              souvenirId={souvenir?.id}
+              hasArt={Boolean(souvenir && (Object.hasOwn(souvenir, 'assetToken') || souvenir.mediaUrl))}
+              sketch={sketch}
+              mediaUrl={souvenir?.mediaUrl ?? retainedMedia?.[item.id] ?? retainedMedia?.[item.kind]}
+              assetToken={souvenir?.assetToken}
+              bridge={bridge}
+              className="sill-sketch"
+              drawing={entering.has(item.id)}
+            />
           </button>
         )
       })}

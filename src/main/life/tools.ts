@@ -19,19 +19,21 @@ const rejection: Record<string, string> = {
 type Visible = Record<string, string | number | boolean | null>
 
 export function lifeTools(life: LifeService): HarnessTool[] {
-  const places = life.world.allPlaces()
   const place = worldPlaceIdSchema.refine((id) => Boolean(life.world.getPlace(id)))
   const outingInput = z.strictObject({ action: z.enum(['propose', 'depart', 'return']), place: place.optional() })
   const dispatch = (body: Record<string, unknown>, caller?: WorldLifeActionContext): PublicErrorCode | undefined => life.dispatch({ ...body, protocolVersion: 1, requestId: 'life-tool', epoch: 'life-tool' } as AppCommand, caller)
   return [
     {
-      definition: {
-        name: 'life_outing',
-        description: 'Handle a user invitation to go out, leave for an accepted proposal, or come back early. Propose records a code-decided acceptance, refusal or suggested later time with a reason; read the decision before speaking. A suggested time needs a fresh invitation and never starts a trip automatically. Only depart confirms an existing accepted plan; never treat propose as travel or claim a souvenir without a returned-item record.',
-        parameters: { type: 'object', required: ['action'], additionalProperties: false, properties: {
-          action: { type: 'string', enum: ['propose', 'depart', 'return'], description: 'propose a new outing, leave for the pending proposal, or return from the current one' },
-          place: { type: 'string', enum: places.map((place) => place.id), description: `Only with propose; defaults to a registered walk destination. Places: ${places.map((place) => `${place.id}（${place.name.zh}）`).join('、')}` },
-        } },
+      get definition() {
+        const places = life.world.allPlaces()
+        return {
+          name: 'life_outing',
+          description: 'Handle a user invitation to go out, leave for an accepted proposal, or come back early. Propose records a code-decided acceptance, refusal or suggested later time with a reason; read the decision before speaking. A suggested time needs a fresh invitation and never starts a trip automatically. Only depart confirms an existing accepted plan; never treat propose as travel or claim a souvenir without a returned-item record.',
+          parameters: { type: 'object', required: ['action'], additionalProperties: false, properties: {
+            action: { type: 'string', enum: ['propose', 'depart', 'return'], description: 'propose a new outing, leave for the pending proposal, or return from the current one' },
+            place: { type: 'string', enum: places.map((item) => item.id), description: `Only with propose; defaults to a registered walk destination. Places: ${places.map((item) => `${item.id}（${item.name.zh}）`).join('、')}` },
+          } },
+        }
       },
       templateId: 'life.outing',
       validate: (input) => outingInput.safeParse(input).success,

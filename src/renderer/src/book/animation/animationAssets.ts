@@ -30,8 +30,9 @@ function extensionForMime(mime: WorldAnimationMediaMime): 'png' | 'webp' | 'webm
   }
 }
 
-/** Resolve a bundled away-layer media URL strictly from exact key + declared MIME extension. */
-export function animationAssetSrc(assetKey: string, mime: WorldAnimationMediaMime): string | undefined {
+/** Resolve a bundled away-layer or content-pack media URL strictly from exact key + declared MIME extension. */
+export function animationAssetSrc(assetKey: string, mime: WorldAnimationMediaMime, mediaUrl?: string): string | undefined {
+  if (mediaUrl) return mediaUrl
   const filename = `${assetKey}.${extensionForMime(mime)}`
   const layerMatch = LAYER_BY_FILE.get(filename)
   if (layerMatch) return layerMatch

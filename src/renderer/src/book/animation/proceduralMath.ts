@@ -1,7 +1,11 @@
 import type { SceneRect } from '../../../../shared/world-scenes'
 import type {
+  WorldAnimationEnvironment,
   WorldAnimationLayerSpecView,
+  WorldAnimationLayerView,
   WorldAnimationLoop,
+  WorldAnimationPlaybackDecision,
+  WorldSceneAnimationView,
 } from '../../../../shared/world-animations'
 
 type PendulumSpec = Extract<WorldAnimationLayerSpecView, { kind: 'pendulum' }>
@@ -279,4 +283,115 @@ export function protectedPixelRects(
       }
     })
     .filter((rect) => rect.width > 0 && rect.height > 0)
+}
+
+function degradedIds(all: readonly WorldAnimationLayerView[], active: readonly WorldAnimationLayerView[]): string[] {
+  const kept = new Set(active.map((layer) => layer.id))
+  return all.filter((layer) => !kept.has(layer.id)).map((layer) => layer.id)
+}
+
+/** Renderer-side pure playback gate kept separate from Zod schemas to satisfy strict `script-src 'self'` CSP. */
+export function resolveRendererAnimationPlayback(
+  animation: WorldSceneAnimationView | null | undefined,
+  env: WorldAnimationEnvironment,
+): WorldAnimationPlaybackDecision {
+  if (!animation || animation.layers.length === 0) {
+    return {
+      mode: 'static-fallback',
+      reason: 'no-animation',
+      activeLayers: [],
+      degradedLayerIds: [],
+      maxFps: 0,
+      staticAssetKey: animation?.staticAssetKey ?? null,
+    }
+  }
+  const allLayers = animation.layers
+  if (env.reducedMotion) {
+    return {
+      mode: 'static-fallback',
+      reason: 'reduced-motion',
+      activeLayers: [],
+      degradedLayerIds: allLayers.map((layer) => layer.id),
+      maxFps: 0,
+      staticAssetKey: animation.staticAssetKey,
+    }
+  }
+  const surfaceLayers = allLayers.filter((layer) => layer.visibility.surfaces.includes(env.surface))
+  if (surfaceLayers.length === 0) {
+    return {
+      mode: 'static-fallback',
+      reason: 'surface-disabled',
+      activeLayers: [],
+      degradedLayerIds: allLayers.map((layer) => layer.id),
+      maxFps: 0,
+      staticAssetKey: animation.staticAssetKey,
+    }
+  }
+  const missing = new Set(env.missingLayerIds ?? [])
+  const readyLayers = surfaceLayers.filter((layer) => !missing.has(layer.id))
+  if (readyLayers.length === 0) {
+    return {
+      mode: 'static-fallback',
+      reason: 'missing-layer-asset',
+      activeLayers: [],
+      degradedLayerIds: allLayers.map((layer) => layer.id),
+      maxFps: 0,
+      staticAssetKey: animation.staticAssetKey,
+    }
+  }
+  if (env.lightsOut) {
+    const pause = readyLayers.every((layer) => layer.visibility.onLightsOut === 'pause')
+    const activeLayers = pause ? readyLayers : []
+    return {
+      mode: pause ? 'paused' : 'static-fallback',
+      reason: 'lights-out',
+      activeLayers,
+      degradedLayerIds: degradedIds(allLayers, activeLayers),
+      maxFps: 0,
+      staticAssetKey: animation.staticAssetKey,
+    }
+  }
+  if (env.sleeping) {
+    const pause = readyLayers.every((layer) => layer.visibility.onSleeping === 'pause')
+    const activeLayers = pause ? readyLayers : []
+    return {
+      mode: pause ? 'paused' : 'static-fallback',
+      reason: 'sleeping',
+      activeLayers,
+      degradedLayerIds: degradedIds(allLayers, activeLayers),
+      maxFps: 0,
+      staticAssetKey: animation.staticAssetKey,
+    }
+  }
+  if (env.activeWindowMode !== env.surface || env.occluded) {
+    const pause = readyLayers.every((layer) => layer.visibility.onOccluded === 'pause')
+    const activeLayers = pause ? readyLayers : []
+    return {
+      mode: pause ? 'paused' : 'static-fallback',
+      reason: 'surface-occluded',
+      activeLayers,
+      degradedLayerIds: degradedIds(allLayers, activeLayers),
+      maxFps: 0,
+      staticAssetKey: animation.staticAssetKey,
+    }
+  }
+  if (!env.documentVisible) {
+    return {
+      mode: 'paused',
+      reason: 'document-hidden',
+      activeLayers: readyLayers,
+      degradedLayerIds: degradedIds(allLayers, readyLayers),
+      maxFps: 0,
+      staticAssetKey: animation.staticAssetKey,
+    }
+  }
+  const maxFps = Math.min(...readyLayers.map((layer) => env.surface === 'book' ? layer.visibility.maxFpsBook : layer.visibility.maxFpsMini))
+  return {
+    mode: 'playing',
+    reason: 'active',
+    activeLayers: readyLayers,
+    degradedLayerIds: degradedIds(allLayers, readyLayers),
+    maxFps,
+    staticAssetKey: animation.staticAssetKey,
+  }
 }

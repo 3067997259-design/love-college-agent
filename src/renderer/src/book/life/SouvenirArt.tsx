@@ -9,6 +9,7 @@ export function SouvenirArt({
   souvenirId,
   hasArt = false,
   sketch,
+  mediaUrl,
   assetToken,
   bridge,
   className,
@@ -17,12 +18,14 @@ export function SouvenirArt({
   souvenirId?: string | null
   hasArt?: boolean
   sketch: WorldSouvenirView['sketch']
+  mediaUrl?: string | null
   assetToken?: string | null
   bridge?: AppBridge
   className?: string
   drawing?: boolean
 }) {
   const [src, setSrc] = useState<string | null>(() => (assetToken ? assetCache.get(assetToken) ?? null : null))
+  const [failedUrl, setFailedUrl] = useState<string | null>(null)
 
   useEffect(() => {
     if (!assetToken || typeof bridge?.readExtensionAsset !== 'function') {
@@ -51,9 +54,18 @@ export function SouvenirArt({
     return () => { cancelled = true }
   }, [assetToken, bridge])
 
-  const resolvedSrc = src ?? (hasArt ? builtinSouvenirSrc(souvenirId) : undefined)
-  if (resolvedSrc) {
-    return <img className={className} src={resolvedSrc} alt="" draggable={false} data-drawing={drawing || undefined} />
+  const resolvedSrc = mediaUrl ?? src ?? (hasArt ? builtinSouvenirSrc(souvenirId) : undefined)
+  if (resolvedSrc && resolvedSrc !== failedUrl) {
+    return (
+      <img
+        className={className}
+        src={resolvedSrc}
+        alt=""
+        draggable={false}
+        data-drawing={drawing || undefined}
+        onError={() => setFailedUrl(resolvedSrc)}
+      />
+    )
   }
   return <ObjectSketch kind={sketch} className={className} drawing={drawing} />
 }
