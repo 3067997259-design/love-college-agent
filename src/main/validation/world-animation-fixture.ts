@@ -173,6 +173,9 @@ export function createAnimatedDevWorld(base: WorldRegistry = createBuiltinWorldR
         const resolvedStaticKey = staticAssetKey ?? `swing-${effectiveDaypart}`
         return buildSwingMissingAssetView(effectiveDaypart, resolvedStaticKey)
       }
+      if (canonical === 'lca.place.coast') {
+        return null
+      }
       return base.animationForPlace(placeId, daypart, worldId, staticAssetKey)
     },
   }

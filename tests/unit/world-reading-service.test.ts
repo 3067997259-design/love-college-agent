@@ -381,12 +381,18 @@ describe('WB12 main-process world reading service', () => {
       if (pack.directoryId !== 'lca.place.bookstore') return pack
       const manifest = JSON.parse(pack.files['manifest.json'] as string) as Record<string, unknown>
       const scene = JSON.parse(pack.files['scene.json'] as string) as { location: Record<string, unknown> } & Record<string, unknown>
+      const animations = typeof pack.files['animations.json'] === 'string'
+        ? JSON.parse(pack.files['animations.json']) as { location: Record<string, unknown> } & Record<string, unknown>
+        : null
       return {
         ...pack,
         files: {
           ...pack.files,
           'manifest.json': JSON.stringify({ ...manifest, version: '1.3.0' }),
           'scene.json': JSON.stringify({ ...scene, location: { ...scene.location, packVersion: '1.3.0' } }),
+          ...(animations
+            ? { 'animations.json': JSON.stringify({ ...animations, location: { ...animations.location, packVersion: '1.3.0' } }) }
+            : {}),
         },
       }
     })

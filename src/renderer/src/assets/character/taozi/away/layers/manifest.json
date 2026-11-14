@@ -1,4 +1,36 @@
 {
-  "_说明": "外出场景局部动画图层与透明 WebM 清单。AN02 先建立空清单骨架，待 AN03/AN04 经候选审核与采用后逐条登记。",
-  "layers": []
+  "_说明": "外出场景已采用局部动画图层与透明 WebM 清单。由主进程 src/main/world/registry.ts 核对 SHA-256、尺寸与 MIME，renderer 经 animationAssets.ts 按固定 key 取用。",
+  "source": "2026-11-14 经用户 D4 方案 1 确认采用（AN03 候选批次，afterrain）。",
+  "layers": [
+    {
+      "id": "swing-day-clean-plate",
+      "runtime": "swing-day-clean-plate.png",
+      "from": "art/retouch/2026-11-13-world-animations-an03/candidates/swing-day-clean-plate.png",
+      "mime": "image/png",
+      "width": 440,
+      "height": 696,
+      "sha256": "4303435c8db50cbc62b8c66c629a2cc026538f290f171c5d2d656eda29958f19",
+      "use": "秋千：白天局部清洁底板（440x696，移除秋千绳与木板）"
+    },
+    {
+      "id": "swing-day-pendulum-layer",
+      "runtime": "swing-day-pendulum-layer.png",
+      "from": "art/retouch/2026-11-13-world-animations-an03/candidates/swing-day-pendulum-layer.png",
+      "mime": "image/png",
+      "width": 440,
+      "height": 696,
+      "sha256": "87007553c73f98e5e96f85d3b4b790aa50ab6f7e8da3f8299134518fdddb2ae9",
+      "use": "秋千：白天独立绳索、木板与打开书本摆动层（440x696 RGBA）"
+    },
+    {
+      "id": "bookstore-day-head-loop",
+      "runtime": "bookstore-day-head-loop.webm",
+      "from": "art/retouch/2026-11-13-world-animations-an03/candidates/bookstore-day-head-loop.webm",
+      "mime": "video/webm",
+      "width": 288,
+      "height": 240,
+      "sha256": "0808a7537b1dabc459571306e09bbf909f7daa2efc153fe30897a0646ec8643a",
+      "use": "旧书店：白天桃子头部眨眼与视线微动循环（288x240 VP9+Alpha WebM，24帧@12fps，无音轨）"
+    }
+  ]
 }

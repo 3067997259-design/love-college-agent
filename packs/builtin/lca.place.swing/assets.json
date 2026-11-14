@@ -24,5 +24,23 @@
       "align": "xMidYMid",
       "lighting": "baked-night"
     }
+  ],
+  "animationLayers": [
+    {
+      "id": "swing-day-clean-plate",
+      "builtin": "swing-day-clean-plate",
+      "mime": "image/png",
+      "sha256": "4303435c8db50cbc62b8c66c629a2cc026538f290f171c5d2d656eda29958f19",
+      "width": 440,
+      "height": 696
+    },
+    {
+      "id": "swing-day-pendulum-layer",
+      "builtin": "swing-day-pendulum-layer",
+      "mime": "image/png",
+      "sha256": "87007553c73f98e5e96f85d3b4b790aa50ab6f7e8da3f8299134518fdddb2ae9",
+      "width": 440,
+      "height": 696
+    }
   ]
 }

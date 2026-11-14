@@ -37,7 +37,15 @@
    - `compose-sprite-sheet`：按 `characterContourMask` 校对头发剪影带越界像素（`0`）、人物保护区漂移 MAD 与首尾帧接缝 MAD，拼合 RGBA PNG 精灵表（上限 `4096×4096`）。
    - `encode-webm`：使用 `libvpx-vp9`（`-pix_fmt yuva420p -auto-alt-ref 0 -an`）编码无音频透明通道 WebM，再由 `libvpx-vp9` 解码回 RGBA 帧逐像素核对透明底与前景 Alpha 保真。
 
-## AN03 正式候选与循环证据（待 D4 采用）
+## AN03 正式候选与循环证据（D4 已采用）
 
 - **D3 授权与实际账本**：在 `D6` + `D3`（方案 B，`gpt-image-2.6-sunburst`，上限 4 次 / `0.50 USD`）授权下共发起 **2 / 4 次** 真实生成（`swing-day-clean-plate`、`bookstore-day-sprite-3x2`），零重试，合计花费 **`0.1805 USD`**；详细范围、票据与哈希见 [d3-authorization-scope.json](../art/prompts/2026-11-13-world-animations-an03/d3-authorization-scope.json) 与 [world-an03-20261113.json](research/evidence/world-an03-20261113.json)。
-- **三处地点候选清单**：[候选归档](../art/prompts/2026-11-13-world-animations-an03/README.md) 包含四份已通过 `validatePlaceAnimationManifest` 与 `projectWorldSceneAnimation` 校验的 `.candidate.json`（旧书店纯外景、旧书店外景+人物头部 WebM、秋千物理摆动+海面/树荫光斑、海岸波光/天光）；所有产物正等待 **D4 视觉采用拍板** 后于 `AN04` 接入 `packs/builtin/**` 与运行期渲染排序调整。
+- **三处地点候选清单**：[候选归档](../art/prompts/2026-11-13-world-animations-an03/README.md) 包含四份已通过 `validatePlaceAnimationManifest` 与 `projectWorldSceneAnimation` 校验的 `.candidate.json`（旧书店纯外景、旧书店外景+人物头部 WebM、秋千物理摆动+海面/树荫光斑、海岸波光/天光）；经 **D4 拍板（方案 1）** 已在 `AN04` 全部采用并接入正式包。
+
+## AN04 已采用动画与运行期接入
+
+- **D4 采用范围与正式图层（方案 1）**：[d4-adoption.json](../art/prompts/2026-11-13-world-animations-an03/d4-adoption.json) 记录用户拍板采用全部 3 处地点外景动画及 `bookstore-day` 人物头部透明 WebM，具体接入 [packs/builtin/lca.place.bookstore/animations.json](../packs/builtin/lca.place.bookstore/animations.json)、[packs/builtin/lca.place.swing/animations.json](../packs/builtin/lca.place.swing/animations.json) 与 [packs/builtin/lca.place.coast/animations.json](../packs/builtin/lca.place.coast/animations.json)；三个新增运行期分层文件落地于 `src/renderer/src/assets/character/taozi/away/layers/`（`swing-day-clean-plate.png`、`swing-day-pendulum-layer.png`、`bookstore-day-head-loop.webm`），详细 SHA-256 见 [AN04 回执](research/world-goals/AN04-receipt.md) 与 [world-an04-20261114.json](research/evidence/world-an04-20261114.json)。
+- **合成绘制顺序与边界保护**：[WorldAnimationLayer.tsx](../src/renderer/src/book/animation/WorldAnimationLayer.tsx) 执行两遍合成：Pass 1 先绘制 `procedural-overlay` 与 `sprite-sheet` 外景层，随后对已就绪外景层的 `protectedRegions` 执行 `clearRect` 清理，Pass 2 再绘制含非静态 `protectedRegions` 的角色动画层（`sprite-sheet` / `webm-clip`），避免旧书店左侧光束与漂浮尘粒越界覆盖人物轮廓，同时保留头部 WebM 摆头表现。
+- **异步媒体加载保活与按层回退**：`WorldAnimationLayer.tsx` 移除因父级 `animation` prop 引用刷新而把在途 `<video>` / `<img>` 加载卡死在 `loading` 的 `canceled` 标志，改为基于当前缓存条目比对并在就绪时提升状态；任一层加载失败（含真实文件请求中止场景）时将该层记入 `data-degraded-layers` 并保持其余外景层运行，不再整包清空。
+- **遮挡、减弱动态与熄灯回退**：`bookstore-taozi-head-day` 保持 `"onOccluded": "static-fallback"`，进入迷你窗时 Book 面板立即释放 `<canvas>` 与 `<video>` 并切回静态帧，Mini 窗则保留可安全降级的外景光束/尘粒（`protectedRegions` 清零侵入）；开启 `reduced-motion` 或熄灯（`lightsOut`）时释放全部动画媒体资源并回退到 `staticFallbackAssetId` 静态底图。
+- **Electron 端到端与持续运行证据**：`pnpm test:world-an04`（[smoke-world-an04.mjs](../scripts/smoke-world-an04.mjs)）在不启用 `LCA_DEV_ANIMATION_FIXTURE` 的生产包下以零真实模型/零付费调用跑通旧书店日景、缩放、迷你窗、恢复展开、减弱动态、熄灯截断、旧书店夜景（20:15）、秋千欠层拦截+完整三层物理摆动、海岸黄昏 `ambient` 光照及重启恢复，`pageError` 与 `consoleError` 均为 `0`，4.5s 连续遥测 `framesOver50ms: 0`、平均总 CPU `2.57%`、渲染器堆增长 `0 MB`。

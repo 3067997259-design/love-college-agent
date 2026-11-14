@@ -58,6 +58,7 @@ describe('built-in world registry', () => {
     expect(registry.artForPlace('acme.missing', 'night')).toBeNull()
     let assets = 0
     let souvenirAssets = 0
+    let animationLayerAssets = 0
     for (const pack of builtinWorldPacks()) {
       const parsed = parseWorldPack(pack)
       for (const asset of parsed.assets) {
@@ -69,9 +70,18 @@ describe('built-in world registry', () => {
         expect(hash(readFileSync(join('src/renderer/src/assets/character/taozi/souvenirs', souvenir.file)))).toBe(souvenir.sha256)
         souvenirAssets++
       }
+      for (const layerAsset of parsed.animationLayers ?? []) {
+        expect('builtin' in layerAsset).toBe(true)
+        const ext = layerAsset.mime === 'video/webm' ? '.webm' : layerAsset.mime === 'image/webp' ? '.webp' : '.png'
+        if ('builtin' in layerAsset) {
+          expect(hash(readFileSync(join('src/renderer/src/assets/character/taozi/away/layers', layerAsset.builtin + ext)))).toBe(layerAsset.sha256)
+        }
+        animationLayerAssets++
+      }
     }
     expect(assets).toBe(18)
     expect(souvenirAssets).toBe(2)
+    expect(animationLayerAssets).toBe(3)
   })
 
   it('still reproduces the frozen 0A mapping when explicitly restricted to its two destinations', () => {

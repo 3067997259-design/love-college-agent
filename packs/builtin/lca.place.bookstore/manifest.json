@@ -9,6 +9,7 @@
     "places": [
       "place.json"
     ],
-    "assets": "assets.json"
+    "assets": "assets.json",
+    "animations": "animations.json"
   }
 }

@@ -1,7 +1,9 @@
 import { existsSync, readFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { Daypart } from '../../src/shared'
+import { animationAssetSrc } from '../../src/renderer/src/book/animation/animationAssets'
 import { AWAY_ART_KEYS, awaySceneSrc } from '../../src/renderer/src/book/life/awayAssets'
 import { SOUVENIR_ART_KEYS, builtinSouvenirSrc } from '../../src/renderer/src/book/life/souvenirAssets'
 import { resolveAwayArt } from '../../src/renderer/src/book/life/awayArt'
@@ -83,6 +85,19 @@ describe('safe world projection in the renderer', () => {
     for (const scene of Object.values(SCENARIOS)) {
       const art = resolveAwayArt(scene.companion)
       if (art) expect(existsSync(resolve(awayDir, art.key + '.png'))).toBe(true)
+    }
+  })
+  it('ships valid animation layer assets and resolves every id via animationAssetSrc', () => {
+    const layersDir = resolve(awayDir, 'layers')
+    const manifest = JSON.parse(readFileSync(resolve(layersDir, 'manifest.json'), 'utf8')) as {
+      layers: { id: string; runtime: string; mime: 'image/png' | 'image/webp' | 'video/webm'; sha256: string }[]
+    }
+    expect(manifest.layers).toHaveLength(3)
+    for (const layer of manifest.layers) {
+      const filePath = resolve(layersDir, layer.runtime)
+      expect(existsSync(filePath)).toBe(true)
+      expect(createHash('sha256').update(readFileSync(filePath)).digest('hex')).toBe(layer.sha256)
+      expect(animationAssetSrc(layer.id, layer.mime)).toBeDefined()
     }
   })
 })

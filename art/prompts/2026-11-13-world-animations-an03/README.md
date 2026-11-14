@@ -1,6 +1,8 @@
-# AN03 世界动画候选与提示词归档（2026-11-13）
+# AN03 / AN04 世界动画候选与 D4 采用归档（2026-11-13 / 2026-11-14）
 
-本目录保存 `AN03（美术：提交世界动画候选与循环证据）` 的追踪提示词、D3 授权范围与四份候选 `PlaceAnimationManifest` 清单。所有文件仅作为 **D4 人审采用前** 的候选声明，尚未写入 `packs/builtin/**`、`src/**` 或 `src/renderer/src/assets/character/taozi/away/layers/manifest.json`（上述运行期接线全部留待 D4 拍板后在 `AN04` 执行）。
+本目录保存 `AN03（美术：提交世界动画候选与循环证据）` 的追踪提示词、D3 授权范围与四份候选 `PlaceAnimationManifest` 清单，以及 `2026-11-14` 用户 **D4 方案 1** 确认采用后的接线记录（见 [d4-adoption.json](d4-adoption.json)）：正式接入三处外景程序/分层动画（`packs/builtin/lca.place.{bookstore,swing,coast}/animations.json`）及旧书店白天人物头部透明 WebM（`src/renderer/src/assets/character/taozi/away/layers/`）。
+
+- **D4 采用边界**：仅将 `swing-day-clean-plate.png`、`swing-day-pendulum-layer.png` 与 `bookstore-day-head-loop.webm` 放入运行时 `away/layers/`；`bookstore-day-head-sheet.png` 保留作离线精灵表合成源（不重复打包），`bookstore-animations.candidate.json` 保留作纯外景对照归档。
 
 ## D3 授权与实际调用账本
 

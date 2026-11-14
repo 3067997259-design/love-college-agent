@@ -1,8 +1,11 @@
 import { describe, expect, test, beforeEach } from 'vitest'
-import { builtinWorldPacks } from '../../src/main/world/builtin'
+import { builtinWorldPacks, createBuiltinWorldRegistry } from '../../src/main/world/builtin'
 import { createWorldRegistry, parseWorldPack, WorldPackError } from '../../src/main/world/registry'
 import { createAnimatedDevWorld } from '../../src/main/validation/world-animation-fixture'
-import { worldSceneAnimationViewSchema } from '../../src/shared/world-animations'
+import {
+  resolveWorldAnimationPlayback,
+  worldSceneAnimationViewSchema,
+} from '../../src/shared/world-animations'
 import {
   acquireAnimationLease,
   activeAnimationLeaseCount,
@@ -332,5 +335,65 @@ describe('offline animation workflow schema validation', () => {
 
     const { animations, scene } = bookstoreWithSyntheticAnimations()
     expect(validateCandidateAnimationManifest(animations, { sceneLayout: scene }).clips).toHaveLength(1)
+  })
+})
+
+describe('AN04 adopted builtin place animations', () => {
+  const baseEnv = {
+    activeWindowMode: 'book' as const,
+    reducedMotion: false,
+    lightsOut: false,
+    sleeping: false,
+    documentVisible: true,
+    occluded: false,
+  }
+
+  test('projects adopted animations across bookstore variants, swing pendulum, and coast while keeping cafe/rooftop/store static', () => {
+    const registry = createBuiltinWorldRegistry()
+
+    // Bookstore: morning aliases day (3 layers on book, 2 exterior layers on mini); evening/night (2 exterior layers)
+    const bookstoreDay = registry.animationForPlace('lca.place.bookstore', 'morning', 'local', 'bookstore-day')
+    expect(bookstoreDay?.layers.map((layer) => layer.spec.kind)).toEqual(['light-drift', 'shimmer', 'webm-clip'])
+    expect(bookstoreDay?.protectedRegions).toHaveLength(3)
+
+    const bookDecision = resolveWorldAnimationPlayback(bookstoreDay, { ...baseEnv, surface: 'book' })
+    expect(bookDecision.mode).toBe('playing')
+    expect(bookDecision.maxFps).toBe(12)
+    expect(bookDecision.activeLayers).toHaveLength(3)
+
+    const miniDecision = resolveWorldAnimationPlayback(bookstoreDay, { ...baseEnv, surface: 'mini', activeWindowMode: 'mini' })
+    expect(miniDecision.mode).toBe('playing')
+    expect(miniDecision.maxFps).toBe(10)
+    expect(miniDecision.activeLayers.map((layer) => layer.id)).toEqual(['bookstore-beam-day', 'bookstore-dust-day'])
+    expect(miniDecision.degradedLayerIds).toEqual(['bookstore-taozi-head-day'])
+
+    for (const daypart of ['day', 'evening', 'night'] as const) {
+      for (const variant of ['window', 'bookmark', 'gap'] as const) {
+        const key = `bookstore-${variant}-${daypart}`
+        const view = registry.animationForPlace('lca.place.bookstore', daypart, 'local', key)
+        expect(view?.staticAssetKey).toBe(key)
+        expect(view?.layers.length).toBeGreaterThanOrEqual(2)
+      }
+    }
+
+    // Swing: day includes pendulum clean plate + layer + non-overlapping protected regions
+    const swingDay = registry.animationForPlace('lca.place.swing', 'day', 'local', 'swing-day')
+    expect(swingDay?.layers.map((layer) => layer.spec.kind)).toEqual(['shimmer', 'light-drift', 'pendulum'])
+    expect(swingDay?.protectedRegions).toHaveLength(4)
+    expect(registry.animationForPlace('lca.place.swing', 'evening', 'local', 'swing-evening')?.layers).toHaveLength(2)
+    expect(registry.animationForPlace('lca.place.swing', 'night', 'local', 'swing-night')?.layers).toHaveLength(1)
+
+    // Coast: all 3 dayparts project light-drift + shimmer
+    for (const daypart of ['morning', 'day', 'evening', 'night'] as const) {
+      const staticDaypart = daypart === 'morning' ? 'day' : daypart
+      const coastView = registry.animationForPlace('lca.place.coast', daypart, 'local', `coast-${staticDaypart}`)
+      expect(coastView?.protectedRegions).toHaveLength(1)
+      expect(coastView?.layers.map((layer) => layer.spec.kind)).toEqual(['light-drift', 'shimmer'])
+    }
+
+    // Unillustrated / un-animated places remain static
+    for (const staticPlace of ['lca.place.cafe', 'lca.place.rooftop', 'lca.place.store']) {
+      expect(registry.animationForPlace(staticPlace, 'day', 'local')).toBeNull()
+    }
   })
 })

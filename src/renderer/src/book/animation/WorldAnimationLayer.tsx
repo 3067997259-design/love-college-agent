@@ -142,9 +142,21 @@ export function WorldAnimationLayer({
       }
     }
 
-    let canceled = false
     for (const [id, asset] of needed.entries()) {
-      if (cache.has(id)) continue
+      const existing = cache.get(id)
+      if (existing) {
+        // Snapshot updates create fresh `animation` object references while assets are still decoding;
+        // promote any entry whose underlying element finished loading between effect passes.
+        if (
+          existing.status === 'loading' &&
+          ((existing.kind === 'video' && existing.video && existing.video.readyState >= 2) ||
+            (existing.kind === 'image' && existing.img && existing.img.complete && existing.img.naturalWidth > 0))
+        ) {
+          existing.status = 'ready'
+          setMediaRevision((n) => n + 1)
+        }
+        continue
+      }
       const url = animationAssetSrc(asset.assetKey, asset.mime)
       if (!url) {
         cache.set(id, { key: id, status: 'error', kind: asset.mime === 'video/webm' ? 'video' : 'image' })
@@ -159,36 +171,45 @@ export function WorldAnimationLayer({
         const entry: MediaEntry = { key: id, status: 'loading', kind: 'video', video }
         cache.set(id, entry)
         video.onloadeddata = () => {
-          if (canceled || cache.get(id) !== entry) return
-          entry.status = 'ready'
-          setMediaRevision((n) => n + 1)
+          if (cache.get(id) !== entry) return
+          if (entry.status !== 'ready') {
+            entry.status = 'ready'
+            setMediaRevision((n) => n + 1)
+          }
         }
         video.onerror = () => {
-          if (canceled || cache.get(id) !== entry) return
+          if (cache.get(id) !== entry) return
           entry.status = 'error'
           setMediaRevision((n) => n + 1)
         }
         video.src = url
         video.load()
+        if (video.readyState >= 2 && entry.status === 'loading') {
+          entry.status = 'ready'
+          setMediaRevision((n) => n + 1)
+        }
       } else {
         const img = new Image()
         const entry: MediaEntry = { key: id, status: 'loading', kind: 'image', img }
         cache.set(id, entry)
         img.onload = () => {
-          if (canceled || cache.get(id) !== entry) return
-          entry.status = 'ready'
-          setMediaRevision((n) => n + 1)
+          if (cache.get(id) !== entry) return
+          if (entry.status !== 'ready') {
+            entry.status = 'ready'
+            setMediaRevision((n) => n + 1)
+          }
         }
         img.onerror = () => {
-          if (canceled || cache.get(id) !== entry) return
+          if (cache.get(id) !== entry) return
           entry.status = 'error'
           setMediaRevision((n) => n + 1)
         }
         img.src = url
+        if (img.complete && img.naturalWidth > 0 && entry.status === 'loading') {
+          entry.status = 'ready'
+          setMediaRevision((n) => n + 1)
+        }
       }
-    }
-    return () => {
-      canceled = true
     }
   }, [animation, surface])
 
@@ -362,9 +383,22 @@ export function WorldAnimationLayer({
             }
           }
           ctx.restore()
-          continue
         }
+      }
 
+      // Clear protected character regions right after exterior overlays so they stay unintruded
+      // while subsequent character micro-motion layers (sprite-sheet / webm-clip) render intact.
+      if (clearRects.length > 0) {
+        ctx.setTransform(1, 0, 0, 1, 0, 0)
+        ctx.globalCompositeOperation = 'source-over'
+        ctx.globalAlpha = 1
+        for (const rect of clearRects) {
+          ctx.clearRect(rect.x, rect.y, rect.width, rect.height)
+        }
+      }
+
+      for (const layer of decision.activeLayers) {
+        const spec = layer.spec
         if (spec.kind === 'sprite-sheet') {
           const img = lookupReady(spec.sheetAsset.assetKey, spec.sheetAsset.mime)?.img
           if (!img) continue
@@ -387,25 +421,19 @@ export function WorldAnimationLayer({
           continue
         }
 
-        const video = lookupReady(spec.clipAsset.assetKey, spec.clipAsset.mime)?.video
-        if (video && video.readyState >= 2) {
-          const targetPx = pixelRect(spec.targetRegion, animation.canvas)
-          ctx.save()
-          ctx.globalCompositeOperation = 'source-over'
-          ctx.beginPath()
-          ctx.rect(targetPx.x, targetPx.y, targetPx.width, targetPx.height)
-          ctx.clip()
-          ctx.drawImage(video, targetPx.x, targetPx.y, targetPx.width, targetPx.height)
-          ctx.restore()
+        if (spec.kind === 'webm-clip') {
+          const video = lookupReady(spec.clipAsset.assetKey, spec.clipAsset.mime)?.video
+          if (video && video.readyState >= 2) {
+            const targetPx = pixelRect(spec.targetRegion, animation.canvas)
+            ctx.save()
+            ctx.globalCompositeOperation = 'source-over'
+            ctx.beginPath()
+            ctx.rect(targetPx.x, targetPx.y, targetPx.width, targetPx.height)
+            ctx.clip()
+            ctx.drawImage(video, targetPx.x, targetPx.y, targetPx.width, targetPx.height)
+            ctx.restore()
+          }
         }
-      }
-
-      // Never erase protected regions with evenodd clipping; clear each rect explicitly instead.
-      ctx.setTransform(1, 0, 0, 1, 0, 0)
-      ctx.globalCompositeOperation = 'source-over'
-      ctx.globalAlpha = 1
-      for (const rect of clearRects) {
-        ctx.clearRect(rect.x, rect.y, rect.width, rect.height)
       }
       canvas.dataset.photoReady = 'true'
     }
@@ -475,6 +503,7 @@ export function WorldAnimationLayer({
         data-surface={surface}
         data-playback-mode="static-fallback"
         data-playback-reason={decision.reason}
+        data-degraded-layers={decision.degradedLayerIds.join(',')}
         hidden
         aria-hidden
       />
@@ -489,6 +518,7 @@ export function WorldAnimationLayer({
       data-playback-mode={decision.mode}
       data-playback-reason={decision.reason}
       data-active-layers={decision.activeLayers.map((layer) => layer.id).join(',')}
+      data-degraded-layers={decision.degradedLayerIds.join(',')}
       aria-hidden
     >
       <canvas

@@ -1,0 +1,186 @@
+{
+  "batch": "AN04",
+  "date": "2026-11-14",
+  "precursorCommit": "b1f0223eee0d3c8e9e7c0b0a0bd6156ff7caf54f",
+  "d4Decision": {
+    "option": 1,
+    "summary": "Adopted all 3 exterior animations (lca.place.bookstore, lca.place.swing, lca.place.coast) plus bookstore-day character head transparent WebM (bookstore-day-head-loop.webm).",
+    "record": "art/prompts/2026-11-13-world-animations-an03/d4-adoption.json",
+    "onOccludedBookstoreHead": "static-fallback"
+  },
+  "shippedAssets": [
+    {
+      "path": "src/renderer/src/assets/character/taozi/away/layers/swing-day-clean-plate.png",
+      "dimensions": "440x696",
+      "mimeType": "image/png",
+      "bytes": 469757,
+      "sha256": "4303435c8db50cbc62b8c66c629a2cc026538f290f171c5d2d656eda29958f19"
+    },
+    {
+      "path": "src/renderer/src/assets/character/taozi/away/layers/swing-day-pendulum-layer.png",
+      "dimensions": "440x696",
+      "mimeType": "image/png",
+      "bytes": 521111,
+      "sha256": "87007553c73f98e5e96f85d3b4b790aa50ab6f7e8da3f8299134518fdddb2ae9"
+    },
+    {
+      "path": "src/renderer/src/assets/character/taozi/away/layers/bookstore-day-head-loop.webm",
+      "dimensions": "288x240",
+      "mimeType": "video/webm",
+      "bytes": 74915,
+      "frames": 24,
+      "fps": 12,
+      "durationMs": 2000,
+      "sha256": "0808a7537b1dabc459571306e09bbf909f7daa2efc153fe30897a0646ec8643a"
+    }
+  ],
+  "runtimeBoundaryAndFixes": {
+    "rendererComponent": "src/renderer/src/book/animation/WorldAnimationLayer.tsx",
+    "drawOrder": [
+      "Pass 1: draw exterior procedural-overlay and sprite-sheet layers",
+      "Clear protectedRegions of ready exterior layers via clearRect",
+      "Pass 2: draw character sprite-sheet / webm-clip layers above cleared protectedRegions"
+    ],
+    "mediaCacheLifecycleFix": "Removed per-effect canceled flag that stranded in-flight video/image loads on snapshot prop reference churn; promotes ready cached media and tracks missing-layer failures per layer in data-degraded-layers.",
+    "devFixtureIsolation": "src/main/validation/world-animation-fixture.ts pins lca.place.coast animation to null only when LCA_DEV_ANIMATION_FIXTURE=1.",
+    "wb12UpgradeFixtureAlignment": "tests/unit/world-reading-service.test.ts bumps animations.json location.packVersion to 1.3.0 alongside manifest.json and scene.json when present in upgradedPacks."
+  },
+  "electronSmoke": {
+    "script": "scripts/smoke-world-an04.mjs",
+    "metricsPath": "test-results/world-goals/AN04/electron/metrics.json",
+    "realProvider": false,
+    "paidCalls": 0,
+    "fixtureEnvEnabled": false,
+    "pageErrorCount": 0,
+    "consoleErrorCount": 0,
+    "expectedMissingLayerAborts": 1,
+    "sustainedMetrics": {
+      "durationMs": 4505,
+      "rafCallbacks": 744,
+      "effectiveDisplayFps": 165.14,
+      "p95DeltaMs": 6.2,
+      "maxDeltaMs": 6.4,
+      "framesOver50ms": 0,
+      "headSampleCount": 7,
+      "headLoopMaxChangedPixels": 1979,
+      "cpuSampleCount": 18,
+      "avgTotalProcessCpuPct": 2.57,
+      "peakTotalProcessCpuPct": 3.44,
+      "peakWorkingSetMB": 1206.14,
+      "rendererHeapStartMB": 14.5,
+      "rendererHeapEndMB": 14.5,
+      "rendererHeapDeltaMB": 0
+    },
+    "pixelChecks": {
+      "bookstoreDay": {
+        "dimensions": "1536x1024",
+        "protectedZeroCheck": {
+          "taozi-left-arm.nonZero": 0,
+          "taozi-body-below-head.nonZero": 0
+        },
+        "maxProbeDiffRatio": 0.9478,
+        "maxProbeAlpha": 255,
+        "cornerPixel": [0, 0, 0, 0]
+      },
+      "bookstoreMini": {
+        "dimensions": "1536x1024",
+        "protectedZeroCheck": {
+          "protected-0..2.nonZero": 0
+        },
+        "maxProbeDiffRatio": 0.1567,
+        "maxProbeAlpha": 21
+      },
+      "bookstoreNight": {
+        "dimensions": "1536x1024",
+        "protectedZeroCheck": {
+          "protected-0..2.nonZero": 0
+        },
+        "maxProbeDiffRatio": 0.0811,
+        "maxProbeAlpha": 14
+      },
+      "swingDay": {
+        "dimensions": "1516x1037",
+        "protectedZeroCheck": {
+          "protected-0..3.nonZero": 0
+        },
+        "maxProbeDiffRatio": 0.2154,
+        "maxProbeAlpha": 255
+      },
+      "coastEvening": {
+        "dimensions": "1517x1037",
+        "protectedZeroCheck": {
+          "protected-0.nonZero": 0
+        },
+        "maxProbeDiffRatio": 0.0309,
+        "maxProbeAlpha": 24
+      }
+    },
+    "fallbacksVerified": [
+      "window.mini releases Book canvas/video (static-fallback via surface-occluded) while Mini runs exterior layers with degraded bookstore-taozi-head-day",
+      "window.expand restores bookstore-taozi-head-day WebM playback on Book",
+      "reduced-motion enters static-fallback with 0 canvas/video elements",
+      "lights.set({ lightsOut: true }) settles active outing (cut_short, room, 0 layers)",
+      "missing swing-pendulum-layer asset request aborted via webRequest marks swing-pendulum-day in data-degraded-layers while swing exterior shimmer continues playing"
+    ],
+    "screenshots": [
+      {
+        "file": "01-bookstore-day-book.png",
+        "bytes": 929634,
+        "sha256": "166d52bc0815a81b3050ade74c5cc469006765ca9838a660b763d8cf839cf15e"
+      },
+      {
+        "file": "02-bookstore-resized.png",
+        "bytes": 635950,
+        "sha256": "5a9111233873011207808161eb9cb3069ae877943d8c873cb0e3a28a871385bc"
+      },
+      {
+        "file": "03-bookstore-mini.png",
+        "bytes": 206636,
+        "sha256": "2dc3ec99c0adc3b0bb9a5bd17b4dd9da4df6844382cd3ccf676c2f0d06d7a56c"
+      },
+      {
+        "file": "04-bookstore-night.png",
+        "bytes": 919424,
+        "sha256": "5c83508ba47d03c98cb865356dab604208451d08b4c5df2c9a036637121d77c8"
+      },
+      {
+        "file": "05-swing-day-pendulum.png",
+        "bytes": 992911,
+        "sha256": "e0afabd1a749686c2f0d6e228247021a3e6e42f4a603b43a04df6a08e27d8aa9"
+      },
+      {
+        "file": "06-coast-evening.png",
+        "bytes": 970392,
+        "sha256": "ed5a0d7b45f154e1ef4514e951ddacb2f97af1a277eee442908f6004cd2db328"
+      }
+    ]
+  },
+  "verification": {
+    "typecheck": "passed",
+    "lint": "passed",
+    "vitest": {
+      "passedFiles": 181,
+      "skippedFiles": 3,
+      "failedFiles": 0,
+      "totalFiles": 184,
+      "passedTests": 1360,
+      "skippedTests": 9,
+      "failedTests": 0,
+      "totalTests": 1369
+    },
+    "worldAnimationsSuite": {
+      "passedFiles": 2,
+      "passedTests": 14,
+      "worldAnimationCheck": {
+        "ok": true,
+        "vp9AlphaPreserved": true,
+        "transparentMeanAlpha": 0.019,
+        "opaqueMeanAlpha": 254.98,
+        "contourViolationPixels": 0,
+        "protectedRegionIntrusionPixels": 0
+      }
+    },
+    "worldAn02Smoke": "passed (LCA_DEV_ANIMATION_FIXTURE=1, ok=true, 4 screenshots)",
+    "worldAn04Smoke": "passed (fixtureEnvEnabled=false, ok=true, 6 screenshots)"
+  }
+}

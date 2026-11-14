@@ -98,6 +98,7 @@
     "test:world-scenes": "node scripts/world-scenes-check.mjs",
     "test:world-animations": "vitest run tests/unit/world-animations-contract.test.ts tests/unit/world-animations-player.test.ts && node scripts/world-animation-check.mjs",
     "test:world-an02": "pnpm build && node scripts/smoke-world-an02.mjs",
+    "test:world-an04": "pnpm build && node scripts/smoke-world-an04.mjs",
     "test:world-im04": "pnpm build && node scripts/smoke-world-im04.mjs",
     "test:artifact-providers-book": "pnpm build && node scripts/smoke-artifact-providers.mjs",
     "test:dsh-collaboration": "node scripts/dsh-collaboration-check.mjs",

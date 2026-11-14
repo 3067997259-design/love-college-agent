@@ -121,6 +121,11 @@ authority 合同预留 `local-rule`、`external-observation`、`work-receipt`、
 
 命令与工具接受已注册规范编号及旧名；未知地点的新提议返回 invalid-command。历史中的未知地点仍能加载。包缺失不删除出行、物品、照片或存档；新版本新增的日志字段不保证旧二进制可读取。
 
+## 地点动画清单与静态回退
+
+- **可选清单入口**：地点包可在 `manifest.json` 的 `content.animations` 字段指向可选的 `animations.json`（目前 `lca.place.bookstore`、`lca.place.swing`、`lca.place.coast` 已启用），同时在 `assets.json` 中声明 `animationLayers`（相对 `away/layers/` 解析的分层图像或透明 WebM），并继续以现有静态资产作为默认底图。
+- **静态回退契约**：每个动画定义必须绑定已存在的 `staticFallbackAssetId`。当用户开启系统减弱动态、窗口隐藏/进入 `static-fallback` 遮挡策略、系统熄灯（主动中止外出并回房），或运行期任一动画层文件缺失/解码失败时，主界面立即释放对应 `<canvas>` / `<video>` 并回退到静态底图或仅保留已就绪的外景层，确保包内文本、角色交互与背景底图始终可用。
+
 ## 开发验证
 
 ```text
@@ -135,6 +140,8 @@ pnpm probe:backup
 node scripts/smoke-world-0a.mjs
 node scripts/smoke-world-0b.mjs
 pnpm test:world-wb12
+pnpm test:world-animations
+pnpm test:world-an04
 ```
 
-浏览器演示使用从主进程生成的 `dev/world-preview.ts`，单测核对它与当前注册表一致；更新包后需重新生成。截图脚本 `scripts/capture-world-0a.mjs <输出目录> [旧截图目录]` 验证海岸、秋千夜景、窗台、未知内容、迷你窗与动态切换。所有上述验收使用隔离合成数据，不构成实际安装升级或真实服务验收。
+浏览器演示使用从主进程生成的 `dev/world-preview.ts`，单测核对它与当前注册表一致；更新包后需重新生成。截图脚本 `scripts/capture-world-0a.mjs <输出目录> [旧截图目录]` 验证海岸、秋千夜景、窗台、未知内容、迷你窗与动态切换。`pnpm test:world-animations` 与 `pnpm test:world-an04` 分别覆盖动画契约/播放单测与 Electron 生产包分层合成、缺失层降级及静态回退。所有上述验收使用隔离合成数据，不构成实际安装升级或真实服务验收。

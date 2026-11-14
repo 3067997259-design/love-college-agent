@@ -114,5 +114,15 @@
       "width": 1024,
       "height": 1024
     }
+  ],
+  "animationLayers": [
+    {
+      "id": "bookstore-day-head-loop",
+      "builtin": "bookstore-day-head-loop",
+      "mime": "video/webm",
+      "sha256": "0808a7537b1dabc459571306e09bbf909f7daa2efc153fe30897a0646ec8643a",
+      "width": 288,
+      "height": 240
+    }
   ]
 }
