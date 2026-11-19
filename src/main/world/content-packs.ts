@@ -13,7 +13,7 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs'
-import { dirname, join, resolve, sep } from 'node:path'
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { z } from 'zod'
 import {
   CONTENT_PACK_HOST_API,
@@ -195,17 +195,29 @@ function ownerHash(owner: ContentPackHistoryOwner): string {
   return sha256(JSON.stringify([owner.userId, owner.characterId]))
 }
 
+function safeDirectoryExists(path: string): boolean {
+  const stat = lstatSync(path, { throwIfNoEntry: false })
+  if (!stat) return false
+  if (stat.isSymbolicLink() || !stat.isDirectory()) throw new Error('CONTENT_PACK_PATH_ESCAPE')
+  return true
+}
+
 function assertSafeDir(root: string, target: string): string {
   const base = resolve(root)
   const dir = resolve(target)
-  mkdirSync(dir, { recursive: true })
-  const stat = lstatSync(dir)
-  if (stat.isSymbolicLink() || !stat.isDirectory() || canonicalPath(realpathSync(dir)) !== canonicalPath(dir)) {
+  const rel = relative(base, dir)
+  if (rel === '..' || rel.startsWith('..' + sep) || isAbsolute(rel)) {
     throw new Error('CONTENT_PACK_PATH_ESCAPE')
   }
-  const baseCanonical = canonicalPath(base)
-  const dirCanonical = canonicalPath(dir)
-  if (dirCanonical !== baseCanonical && !dirCanonical.startsWith(baseCanonical + sep)) {
+  if (!safeDirectoryExists(base) || canonicalPath(realpathSync(base)) !== canonicalPath(base)) {
+    throw new Error('CONTENT_PACK_PATH_ESCAPE')
+  }
+  let current = base
+  for (const segment of rel ? rel.split(sep) : []) {
+    current = join(current, segment)
+    if (!safeDirectoryExists(current)) mkdirSync(current)
+  }
+  if (canonicalPath(realpathSync(dir)) !== canonicalPath(dir)) {
     throw new Error('CONTENT_PACK_PATH_ESCAPE')
   }
   return dir
@@ -509,8 +521,8 @@ function extractMediaMaps(
 }
 
 function writeDirectoryPayload(targetRoot: string, buffers: ReadonlyMap<string, Buffer>): void {
-  if (existsSync(targetRoot)) rmSync(targetRoot, { recursive: true, force: true })
-  mkdirSync(targetRoot, { recursive: true })
+  if (safeDirectoryExists(targetRoot)) rmSync(targetRoot, { recursive: true, force: true })
+  mkdirSync(targetRoot)
   for (const [relPath, bytes] of buffers) {
     const dest = resolve(targetRoot, ...relPath.split('/'))
     inside(targetRoot, dest)
@@ -860,7 +872,10 @@ export function createContentPacks(options: ContentPackServiceOptions) {
     let changed = true
     while (changed) {
       changed = false
-      const activeVersionMap = new Map(verifiedRecords.map((item) => [item.pack.id, item.cached.version]))
+      const activeVersionMap = new Map([
+        ...builtinSummaries().map((pack) => [pack.packId, pack.version] as const),
+        ...verifiedRecords.map((item) => [item.pack.id, item.cached.version] as const),
+      ])
       const seenPlaces = new Set<string>(options.builtinRegistry.allPlaces().map((p) => p.id))
       const seenSouvenirs = new Set<string>(options.builtinRegistry.allPlaces().flatMap((p) => p.souvenirs.map((s) => s.id)))
       for (let i = verifiedRecords.length - 1; i >= 0; i--) {
@@ -1091,11 +1106,16 @@ export function createContentPacks(options: ContentPackServiceOptions) {
     }
 
     const destVersionDir = packVersionDir(proposal.packId, proposal.version)
+    let targetSafeToClean = false
     try {
       assertSafeDir(packagesRoot, dirname(destVersionDir))
+      safeDirectoryExists(destVersionDir)
+      targetSafeToClean = true
       writeDirectoryPayload(destVersionDir, recollected.buffers)
     } catch (err) {
-      if (existsSync(destVersionDir)) rmSync(destVersionDir, { recursive: true, force: true })
+      if (targetSafeToClean && lstatSync(destVersionDir, { throwIfNoEntry: false })?.isDirectory()) {
+        rmSync(destVersionDir, { recursive: true, force: true })
+      }
       const errCode = fsErrorCode(err, 'unavailable')
       lastReceipt = { action, packId: proposal.packId, status: 'rejected', error: errCode, atMs: options.clock.nowMs() }
       return errCode

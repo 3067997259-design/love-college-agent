@@ -617,9 +617,9 @@ void app.whenReady().then(async () => {
         focusRunning: projection.pomodoro.phase === 'focus' && projection.pomodoro.status === 'running' }
     } })
     controller.attachAttention(attention)
-    const deskWorkAvailable = () => {
+    const deskWorkAvailable = (caller?: 'lifeWork' | 'worldReading') => {
       const projection = store!.projection(); const timer = projection.pomodoro
-      return attention?.lifeAllowed() === true && !backup?.isBusy() && !minecraft?.active() && !worldReading?.busy() && campus?.view().status !== 'scanning' && !documents?.view().jobs.some((job) => job.status === 'processing') && diary?.view().status !== 'writing' && !['extracting', 'compacting'].includes(memory?.view().status ?? '')
+      return attention?.lifeAllowed() === true && !backup?.isBusy() && !minecraft?.active() && (caller === 'worldReading' || !worldReading?.busy()) && campus?.view().status !== 'scanning' && !documents?.view().jobs.some((job) => job.status === 'processing') && diary?.view().status !== 'writing' && !['extracting', 'compacting'].includes(memory?.view().status ?? '')
         && controller?.getSnapshot().onboarding?.status === 'completed' && life?.view().locationId === 'room'
         && (timer.phase === 'focus' && timer.status === 'running' || !['short-break', 'long-break'].includes(timer.phase) && (life?.view().userSchedule === 'work' || projection.mode !== 'rest'))
     }
@@ -806,7 +806,7 @@ void app.whenReady().then(async () => {
         const state = store!.projection()
         return state.lightsOut || state.sleeping || herBusy() || !!lifeWork?.active() || !!backup?.isBusy() || !!modelSettings?.isBusy() || !!memorySettings?.isBusy() || !!minecraft?.active() || life?.view().locationId !== 'room'
       },
-      availableForBackground: () => deskWorkAvailable() && !herBusy() && !lifeWork?.active(),
+      availableForBackground: () => deskWorkAvailable('worldReading') && !herBusy() && !lifeWork?.active(),
       facts: () => life!.facts(),
       chooseFile: async () => {
         const options = {

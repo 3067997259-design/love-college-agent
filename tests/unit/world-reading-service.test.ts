@@ -12,7 +12,9 @@ import {
   type ReadingMaterial,
 } from '../../src/shared/world-reading'
 import { createManualClock } from '../../src/main/clock'
+import { privateRoots } from '../../src/main/dsh/private-roots'
 import { createDesk } from '../../src/main/legacy-flow/desk'
+import { calendarDay } from '../../src/main/life/service'
 import { builtinWorldPacks, createBuiltinWorldRegistry } from '../../src/main/world/builtin'
 import { createWorldRegistry, type WorldRegistry } from '../../src/main/world/registry'
 import {
@@ -123,6 +125,26 @@ const cmd = (body: Record<string, unknown>): AppCommand =>
   ({ ...body, protocolVersion: 1, epoch: 'test-epoch', requestId: randomUUID() }) as AppCommand
 
 describe('WB12 main-process world reading service', () => {
+  it('guards all world data and history directories under each private root', () => {
+    const dataRoot = makeTempDir('lca-world-private-')
+    const dataDir = join(dataRoot, 'profile')
+    const guardedRoots = privateRoots(dataRoot, dataDir)
+    const worldDirectories = [
+      'world-reading', 'world-reading-history', 'world-scenes', 'world-scenes-history',
+      'content-packs', 'content-pack-history',
+    ]
+    expect(guardedRoots).toEqual(expect.arrayContaining(
+      [dataRoot, dataDir].flatMap(root => worldDirectories.map(name => join(root, name))),
+    ))
+  })
+
+  it('wires autonomous reading to its own desk availability check while life work checks reading activity', () => {
+    const main = readFileSync(new URL('../../src/main/index.ts', import.meta.url), 'utf8')
+    expect(main).toMatch(/\(caller === 'worldReading' \|\| !worldReading\?\.busy\(\)\)/)
+    expect(main).toMatch(/availableForBackground: \(\) => deskWorkAvailable\('worldReading'\) && !herBusy\(\) && !lifeWork\?\.active\(\)/)
+    expect(main).toMatch(/createLifeWork\([\s\S]*?available: deskWorkAvailable,/)
+  })
+
   it('verifies local UTF-8 text files and rejects guarded roots, hardlinks, binaries, invalid UTF-8 and oversized inputs', () => {
     const dir = makeTempDir('lca-reading-src-')
     const guarded = join(dir, 'guarded-secrets')
@@ -244,9 +266,12 @@ describe('WB12 main-process world reading service', () => {
     let selectedFile: string | null = bookFile
     const openedNotes: { view: DeliveryView; text: string }[] = []
     const observedRoutes: string[] = []
+    const readingBusyAtBackgroundChecks: boolean[] = []
     let pauseNext = false
 
     const runner: ReadingStepRunner = async (input) => {
+      // DSH reaches autonomous admission after the service marks the run active.
+      if (input.bucket === 'autonomous') await Promise.resolve()
       observedRoutes.push(input.route)
       const sessionId = 'dsh-session-' + randomUUID()
       input.bindSession(sessionId)
@@ -283,7 +308,10 @@ describe('WB12 main-process world reading service', () => {
       revision: () => 'rev-1',
       admitBudget: (): PublicErrorCode | null => null,
       blocked: () => false,
-      availableForBackground: () => true,
+      availableForBackground: () => {
+        readingBusyAtBackgroundChecks.push(service.busy())
+        return true
+      },
       facts: () => facts,
       chooseFile: async () => selectedFile,
       openNote: (view, text) => { openedNotes.push({ view, text }) },
@@ -400,8 +428,11 @@ describe('WB12 main-process world reading service', () => {
     await service.close()
     service = makeService()
     expect(service.view()[0].state).toBe('ready')
-    expect(service.dispatch(cmd({ type: 'world.reading.read', bindingId: fullBindingId }))).toBeUndefined()
+    clock.advanceBy(24 * 3600_000)
+    expect(service.view()[0].bindingId).toBe(fullBindingId)
+    expect(service.ensureDailyRead(calendarDay(clock, clock.nowMs()))).toBe(true)
     await service.idle()
+    expect(readingBusyAtBackgroundChecks).toEqual([false, true])
     expect(service.view()[0].progress).toEqual({
       state: 'permitted-range-complete',
       completedChars: fullText.length,

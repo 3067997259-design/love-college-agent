@@ -155,7 +155,8 @@ export function compileVisitSceneBrief(input: {
   const sourceLabel = `${place.name.zh} · ${DAYPART_LABEL[daypart]}`.slice(0, 120)
 
   const sceneInfo = registry.sceneLayoutForPlace(outing.place, outing.worldId)
-  if (sceneInfo) {
+  if (sceneInfo && sceneInfo.layout.location.packId === outing.source.packId &&
+    sceneInfo.layout.location.packVersion === outing.source.packVersion) {
     const bg = sceneInfo.layout.backgrounds.find(b => b.daypart === daypart) ?? sceneInfo.layout.backgrounds[0]
     const variants: Array<{ slotId: string; variantId: string; factId: string }> = []
     for (const slot of sceneInfo.layout.detailSlots) {
@@ -628,6 +629,7 @@ export function createWorldScenes(options: {
       if (!outing.visit || !['away', 'returned', 'cut_short'].includes(outing.status)) continue
       const vKey = vignetteKey(owner, outing.id)
       if (historicalVignettes.has(vKey) || vignettes.has(vKey) || inFlight.has(outing.id)) continue
+      if (!compileVisitSceneBrief({ outing, items: facts.items, registry, clock, nowMs: clock.nowMs() })) continue
       void runForVisit(outing.id, { regenerate: false })
       break
     }

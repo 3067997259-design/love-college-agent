@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { deflateSync } from 'node:zlib'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { openArtifactBudget } from '../../src/main/artifacts/budget'
@@ -601,6 +601,43 @@ describe('PK02 content pack media validation, lifecycle, retirement, and save re
     expect(h.packs.view().items).toHaveLength(0)
   })
 
+  it.each(['pack root', 'versions directory', 'version destination'] as const)('rejects a junction at the %s without modifying it or its target', (location) => {
+    const h = createHarness()
+    const sourceDir = tempDir('lca-junction-source-')
+    const { packId, version } = writeExternalPackDir(sourceDir)
+    const staged = h.packs.stageFromDirectory(sourceDir)
+    if (!staged.ok) throw new Error(staged.error)
+
+    const packRoot = join(h.dataDir, contentPacksRuntimePath(owner), 'packages', packId)
+    const versionsDir = join(packRoot, 'versions')
+    const destination = join(versionsDir, version)
+    const junction = {
+      'pack root': packRoot,
+      'versions directory': versionsDir,
+      'version destination': destination,
+    }[location]
+    const externalRoot = tempDir('lca-junction-target-')
+    const sentinel = join(location === 'versions directory' ? join(externalRoot, version) : externalRoot, 'keep.txt')
+    mkdirSync(dirname(sentinel), { recursive: true })
+    writeFileSync(sentinel, 'unchanged')
+    mkdirSync(dirname(junction), { recursive: true })
+    symlinkSync(externalRoot, junction, 'junction')
+    try {
+      expect(h.packs.dispatch({
+        type: 'content.pack.approve',
+        stageId: staged.proposal.stageId,
+        archiveDigest: staged.proposal.archiveDigest,
+      })).toBe('unavailable')
+      expect(h.packs.view().lastReceipt).toMatchObject({ status: 'rejected', error: 'unavailable' })
+      expect(h.packs.activePackIds()).not.toContain(packId)
+      expect(readFileSync(sentinel, 'utf8')).toBe('unchanged')
+      expect(lstatSync(junction).isSymbolicLink()).toBe(true)
+      if (location === 'pack root') expect(existsSync(join(externalRoot, 'versions'))).toBe(false)
+    } finally {
+      if (lstatSync(junction, { throwIfNoEntry: false })?.isSymbolicLink()) unlinkSync(junction)
+    }
+  })
+
   it('4. blocks hardlinks/symlinks, JS code files, GIFs, audio WebMs, and reserved lca.* pack IDs', () => {
     const h = createHarness()
 
@@ -764,6 +801,31 @@ describe('PK02 content pack media validation, lifecycle, retirement, and save re
     // Disable child first -> now base can be disabled cleanly
     expect(h.packs.dispatch({ type: 'content.pack.disable', packId: 'ext.place.child' })).toBeUndefined()
     expect(h.packs.dispatch({ type: 'content.pack.disable', packId: 'ext.place.base' })).toBeUndefined()
+  })
+
+  it('keeps an external pack active after restart when it depends on the built-in bookstore', () => {
+    const h = createHarness()
+    const sourceDir = tempDir('lca-builtin-dependency-')
+    const { packId, placeId, version } = writeExternalPackDir(sourceDir, {
+      dependencies: [{ id: 'lca.place.bookstore', version: '^1.2.0' }],
+    })
+    const staged = h.packs.stageFromDirectory(sourceDir)
+    if (!staged.ok) throw new Error(staged.error)
+    expect(h.packs.dispatch({
+      type: 'content.pack.approve',
+      stageId: staged.proposal.stageId,
+      archiveDigest: staged.proposal.archiveDigest,
+    })).toBeUndefined()
+    expect(h.packs.activePackIds()).toContain(packId)
+    h.close()
+
+    const reopened = createHarness({ dataDir: h.dataDir })
+    expect(reopened.packs.view().items.find((pack) => pack.id === packId)).toMatchObject({
+      status: 'active',
+      activeVersion: version,
+      lastError: null,
+    })
+    expect(reopened.worldRegistry.getPlace(placeId)?.source.packId).toBe(packId)
   })
 
   it('7. rejects mutations while pack is busy and settles outings, scenes, and life_outing schema upon retirement', async () => {

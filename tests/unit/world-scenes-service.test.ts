@@ -229,6 +229,69 @@ describe('world scenes service (IM03)', () => {
     h.scenes.close()
   })
 
+  it('skips a visit to a removed place until the place is available again', async () => {
+    const h = setupHarness()
+    const fetchSpy = vi.fn(async () => new Response('upstream error', { status: 500 }))
+    vi.stubGlobal('fetch', fetchSpy)
+    try {
+      await h.scenes.syncImageProvider()
+      const { outing, items } = makeBookstoreOuting()
+      h.setLifeFacts([outing], items)
+      expect(h.scenes.view('book:1').items[0].status).toBe('static-fallback')
+
+      const removedPlace = vi.spyOn(h.registry, 'getPlace').mockReturnValue(undefined)
+      expect(h.scenes.command({
+        type: 'world.scenes.configure',
+        expectedRevision: 0,
+        enabled: true,
+        target: { kind: 'service' },
+        limit: { mode: 'count', dailyCalls: 5 },
+      }, 'book:1')).toBeUndefined()
+      // Check before awaiting idle so the regression cannot spin forever.
+      expect(h.scenes.busy()).toBe(false)
+      expect(h.scenes.view('book:1').items).toEqual([])
+      expect(fetchSpy).not.toHaveBeenCalled()
+
+      removedPlace.mockRestore()
+      h.scenes.reconcile()
+      await h.scenes.idle()
+      expect(fetchSpy).toHaveBeenCalledTimes(1)
+      expect(h.scenes.view('book:1').items[0]).toMatchObject({
+        visitId: outing.id,
+        status: 'static-fallback',
+        error: 'unavailable',
+      })
+    } finally {
+      h.scenes.close()
+    }
+  })
+
+  it.each([
+    { packId: 'lca.place.bookstore', packVersion: '1.1.0' },
+    { packId: 'ext.place.previous-bookstore', packVersion: '1.2.0' },
+  ])('projects a fallback for a visit from $packId@$packVersion when the layout source differs', (source) => {
+    const h = setupHarness()
+    try {
+      const { outing, items } = makeBookstoreOuting()
+      outing.source = { ...outing.source, ...source }
+      expect(h.registry.sceneLayoutForPlace(outing.place, outing.worldId)?.layout.location).toMatchObject({
+        packId: 'lca.place.bookstore',
+        packVersion: '1.2.0',
+      })
+      h.setLifeFacts([outing], items)
+
+      expect(compileVisitSceneBrief({ outing, items, registry: h.registry, clock: h.clock, nowMs: h.clock.nowMs() })?.brief.location)
+        .toMatchObject({ ...source, layoutId: 'lca.place.bookstore.fallback' })
+      expect(h.scenes.view('book:1').items[0]).toMatchObject({
+        visitId: outing.id,
+        status: 'static-fallback',
+        fallbackAssetKey: 'bookstore-window-day',
+      })
+    } finally {
+      h.scenes.close()
+    }
+  })
+
   it('enforces zero leakage, depictsCharacter=false, and observation safety gate in executor', async () => {
     const h = setupHarness()
     const { outing, items } = makeBookstoreOuting()
