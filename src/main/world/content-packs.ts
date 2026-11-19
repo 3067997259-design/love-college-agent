@@ -2,22 +2,27 @@ import { createHash, randomUUID } from 'node:crypto'
 import {
   closeSync,
   existsSync,
+  fstatSync,
   fsyncSync,
   lstatSync,
   mkdirSync,
+  opendirSync,
   openSync,
   readdirSync,
   readFileSync,
+  readSync,
   realpathSync,
   renameSync,
   rmSync,
   writeFileSync,
+  type BigIntStats,
 } from 'node:fs'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { z } from 'zod'
 import {
   CONTENT_PACK_HOST_API,
   CONTENT_PACK_MAX_FILES,
+  CONTENT_PACK_MAX_RASTER_BYTES,
   CONTENT_PACK_MAX_TOTAL_BYTES,
   comparePackSemver,
   mimeForPackAssetPath,
@@ -47,10 +52,13 @@ import { worldAssetsSchema, worldContentManifestSchema, worldPlaceDefinitionSche
 import type { Clock } from '../clock'
 import { inside, regular } from '../backup/paths'
 import {
+  contentPackHistoryBlobPath,
+  contentPackHistoryPath,
   readContentPackHistory,
   readContentPackHistoryMedia,
   writeContentPackHistoryEntry,
   exportContentPackHistory,
+  type ContentPackHistory,
   type ContentPackHistoryEntry,
   type ContentPackHistoryOwner,
   type RetainedAssetMeta,
@@ -62,6 +70,12 @@ import {
   type WorldPackInput,
   type WorldRegistry,
 } from './registry'
+
+const MAX_CATALOG_BYTES = 4 * 1024 * 1024
+const MAX_DIRECTORY_ENTRIES = 1024
+const MAX_DIRECTORY_DEPTH = 12
+const MAX_MEDIA_CACHE_BYTES = 32 * 1024 * 1024
+const MAX_MEDIA_CACHE_ENTRIES = 32
 
 const packIdSchema = z.string().regex(/^[a-z][a-z0-9.-]{0,63}$/)
 const semverSchema = z.string().regex(/^\d+\.\d+\.\d+$/)
@@ -156,6 +170,11 @@ interface ActiveMediaEntry {
   bytes: number
 }
 
+interface VerifiedMedia {
+  bytes: Buffer
+  mime: ContentPackAssetMime
+}
+
 interface ActiveLoadedPack {
   packId: string
   version: string
@@ -232,19 +251,46 @@ function atomicWriteFile(root: string, targetPath: string, bytes: Buffer): void 
     }
   }
   const tmp = join(dirname(targetPath), `.${randomUUID()}.tmp`)
-  const fd = openSync(tmp, 'wx', 0o600)
   try {
-    writeFileSync(fd, bytes)
-    fsyncSync(fd)
-  } finally {
-    closeSync(fd)
+    const fd = openSync(tmp, 'wx', 0o600)
+    try {
+      writeFileSync(fd, bytes)
+      fsyncSync(fd)
+    } finally {
+      closeSync(fd)
+    }
+    renameSync(tmp, targetPath)
+  } catch (error) {
+    removeTransientPath(tmp)
+    throw error
   }
-  renameSync(tmp, targetPath)
+}
+
+function removeTransientPath(path: string, recursive = false): void {
+  try {
+    rmSync(path, { recursive, force: true })
+  } catch {
+    console.warn('Could not remove a temporary content pack path')
+  }
 }
 
 function computeArchiveDigest(files: readonly { path: string; sha256: string; bytes: number }[]): string {
   const sorted = [...files].sort((a, b) => a.path.localeCompare(b.path))
   return sha256(JSON.stringify(sorted.map((f) => [f.path, f.sha256, f.bytes])))
+}
+
+function readFixedSizeFile(fd: number, size: number): Buffer | null {
+  const bytes = Buffer.allocUnsafe(size)
+  for (let offset = 0; offset < size;) {
+    const count = readSync(fd, bytes, offset, size - offset, null)
+    if (count === 0) return null
+    offset += count
+  }
+  return readSync(fd, Buffer.alloc(1), 0, 1, null) === 0 ? bytes : null
+}
+
+function fileStatKey(stat: BigIntStats): string {
+  return `${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeNs}:${stat.ctimeNs}`
 }
 
 interface CollectedDirectory {
@@ -309,19 +355,28 @@ function collectDirectoryCandidate(sourceDir: string): CollectedDirectory {
   }
 
   let totalBytes = 0
-  const walk = (absDir: string, relPrefix: string): { code: ContentPackErrorCode; reason: string } | undefined => {
-    let dirents
+  let visitedEntries = 0
+  const walk = (absDir: string, relPrefix: string, depth: number): { code: ContentPackErrorCode; reason: string } | undefined => {
+    const names: string[] = []
     try {
-      dirents = readdirSync(absDir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))
+      const dir = opendirSync(absDir)
+      try {
+        for (let entry = dir.readSync(); entry; entry = dir.readSync()) {
+          if (++visitedEntries > MAX_DIRECTORY_ENTRIES) return { code: 'pack-too-large', reason: 'too-many-files' }
+          names.push(entry.name)
+        }
+      } finally {
+        dir.closeSync()
+      }
     } catch (err) {
       return { code: fsErrorCode(err, 'missing-pack-file'), reason: relPrefix || '.' }
     }
-    for (const dirent of dirents) {
-      const relPath = relPrefix ? `${relPrefix}/${dirent.name}` : dirent.name
-      const fullPath = join(absDir, dirent.name)
+    for (const name of names.sort((a, b) => a.localeCompare(b))) {
+      const relPath = relPrefix ? `${relPrefix}/${name}` : name
+      const fullPath = join(absDir, name)
       let st
       try {
-        st = lstatSync(fullPath)
+        st = lstatSync(fullPath, { bigint: true })
       } catch {
         return { code: 'invalid-file-path', reason: relPath }
       }
@@ -352,7 +407,8 @@ function collectDirectoryCandidate(sourceDir: string): CollectedDirectory {
         continue
       }
       if (st.isDirectory()) {
-        const subError = walk(fullPath, relPath)
+        if (depth >= MAX_DIRECTORY_DEPTH) return { code: 'pack-too-large', reason: 'too-many-files' }
+        const subError = walk(fullPath, relPath, depth + 1)
         if (subError) return subError
         continue
       }
@@ -366,12 +422,12 @@ function collectDirectoryCandidate(sourceDir: string): CollectedDirectory {
         })
         continue
       }
-      if (st.nlink !== 1) {
+      if (st.nlink !== 1n) {
         candidateFiles.push({
           path: relPath,
           kind: 'hardlink',
           outsideRoot: true,
-          bytes: st.size,
+          bytes: Number(st.size),
           sha256: '0'.repeat(64),
         })
         continue
@@ -379,16 +435,30 @@ function collectDirectoryCandidate(sourceDir: string): CollectedDirectory {
       if (candidateFiles.length >= CONTENT_PACK_MAX_FILES) {
         return { code: 'pack-too-large', reason: 'too-many-files' }
       }
-      totalBytes += st.size
-      if (totalBytes > CONTENT_PACK_MAX_TOTAL_BYTES) {
-        return { code: 'pack-too-large', reason: 'pack-byte-limit-exceeded' }
-      }
       let bytes: Buffer
       try {
-        bytes = readFileSync(fullPath)
+        const fd = openSync(fullPath, 'r')
+        try {
+          const opened = fstatSync(fd, { bigint: true })
+          if (!opened.isFile() || opened.nlink !== 1n || opened.dev !== st.dev || opened.ino !== st.ino
+            || canonicalPath(realpathSync(fullPath)) !== canonicalPath(fullPath)) {
+            return { code: 'symlink-or-link-escape', reason: relPath }
+          }
+          if (opened.size > BigInt(CONTENT_PACK_MAX_TOTAL_BYTES - totalBytes)) {
+            return { code: 'pack-too-large', reason: 'pack-byte-limit-exceeded' }
+          }
+          const raw = readFixedSizeFile(fd, Number(opened.size))
+          if (!raw || fileStatKey(fstatSync(fd, { bigint: true })) !== fileStatKey(opened)) {
+            return { code: 'artifact-integrity-mismatch', reason: relPath }
+          }
+          bytes = raw
+        } finally {
+          closeSync(fd)
+        }
       } catch (err) {
         return { code: fsErrorCode(err, 'missing-pack-file'), reason: relPath }
       }
+      totalBytes += bytes.length
       const digest = sha256(bytes)
       buffers.set(relPath, bytes)
       const mime = mimeForPackAssetPath(relPath)
@@ -419,7 +489,7 @@ function collectDirectoryCandidate(sourceDir: string): CollectedDirectory {
     return undefined
   }
 
-  const walkError = walk(realRoot, '')
+  const walkError = walk(realRoot, '', 0)
   if (walkError) {
     return {
       candidateFiles,
@@ -521,7 +591,6 @@ function extractMediaMaps(
 }
 
 function writeDirectoryPayload(targetRoot: string, buffers: ReadonlyMap<string, Buffer>): void {
-  if (safeDirectoryExists(targetRoot)) rmSync(targetRoot, { recursive: true, force: true })
   mkdirSync(targetRoot)
   for (const [relPath, bytes] of buffers) {
     const dest = resolve(targetRoot, ...relPath.split('/'))
@@ -535,6 +604,63 @@ function writeDirectoryPayload(targetRoot: string, buffers: ReadonlyMap<string, 
       closeSync(fd)
     }
   }
+}
+
+function syncDirectoryPayload(dir: string): void {
+  // Windows does not expose directory fsync through Node. File contents are flushed on every platform.
+  if (process.platform === 'win32') return
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (entry.isDirectory()) syncDirectoryPayload(join(dir, entry.name))
+  }
+  const fd = openSync(dir, 'r')
+  try {
+    fsyncSync(fd)
+  } finally {
+    closeSync(fd)
+  }
+}
+
+function matchesPayload(dir: string, expected: CollectedDirectory): boolean {
+  const actual = collectDirectoryCandidate(dir)
+  return !actual.earlyError && actual.archiveDigest === expected.archiveDigest
+    && actual.candidateFiles.length === expected.candidateFiles.length
+    && actual.buffers.size === expected.buffers.size
+    && [...expected.buffers].every(([path, bytes]) => actual.buffers.get(path)?.equals(bytes))
+}
+
+function publishDirectoryPayload(dest: string, payload: CollectedDirectory, beforePublish: () => void, commit: () => void): void {
+  const hadPrevious = safeDirectoryExists(dest)
+  if (hadPrevious && matchesPayload(dest, payload)) {
+    beforePublish()
+    commit()
+    return
+  }
+
+  const swap = join(dirname(dest), `.staging-swap-${randomUUID()}`)
+  const previous = `${swap}-previous`
+  let movedPrevious = false
+  let movedPayload = false
+  try {
+    writeDirectoryPayload(swap, payload.buffers)
+    if (!matchesPayload(swap, payload)) throw new Error('CONTENT_PACK_PAYLOAD_MISMATCH')
+    syncDirectoryPayload(swap)
+    beforePublish()
+    if (hadPrevious) {
+      safeDirectoryExists(dest)
+      renameSync(dest, previous)
+      movedPrevious = true
+    }
+    renameSync(swap, dest)
+    movedPayload = true
+    commit()
+  } catch (error) {
+    if (movedPayload) renameSync(dest, swap)
+    if (movedPrevious) renameSync(previous, dest)
+    throw error
+  } finally {
+    removeTransientPath(swap, true)
+  }
+  if (movedPrevious) removeTransientPath(previous, true)
 }
 
 export function createContentPacks(options: ContentPackServiceOptions) {
@@ -578,7 +704,7 @@ export function createContentPacks(options: ContentPackServiceOptions) {
       return { version: 1, owner: options.owner, nextGeneration: 1, packs: [] }
     }
     try {
-      const bytes = readFileSync(regular(options.dataDir, catalogPath, 4 * 1024 * 1024))
+      const bytes = readFileSync(regular(options.dataDir, catalogPath, MAX_CATALOG_BYTES))
       const parsed = persistedCatalogSchema.parse(JSON.parse(bytes.toString('utf8')))
       if (parsed.owner.userId !== options.owner.userId || parsed.owner.characterId !== options.owner.characterId) {
         throw new Error('CONTENT_PACK_OWNER_MISMATCH')
@@ -591,12 +717,16 @@ export function createContentPacks(options: ContentPackServiceOptions) {
     }
   }
 
-  const writeCatalog = (next: PersistedCatalog): void => {
-    const checked = persistedCatalogSchema.parse(next)
-    atomicWriteFile(options.dataDir, catalogPath, Buffer.from(JSON.stringify(checked, null, 2), 'utf8'))
+  const serializeCatalog = (next: PersistedCatalog): Buffer => {
+    const bytes = Buffer.from(JSON.stringify(persistedCatalogSchema.parse(next)), 'utf8')
+    if (bytes.length > MAX_CATALOG_BYTES) throw new Error('CONTENT_PACK_CATALOG_LIMIT')
+    return bytes
   }
 
-  const catalog = readCatalog()
+  const writeCatalog = (next: PersistedCatalog, serialized = serializeCatalog(next)): void =>
+    atomicWriteFile(options.dataDir, catalogPath, serialized)
+
+  let catalog = readCatalog()
   let activeLoaded = new Map<string, ActiveLoadedPack>()
   let pendingProposal: StagedCandidate | null = null
   let lastReceipt: ContentPackReceiptView | null = initialLoadError
@@ -605,6 +735,52 @@ export function createContentPacks(options: ContentPackServiceOptions) {
   let busyFlag = false
   let pendingPick: Promise<void> | undefined
   let closed = false
+  let mediaCacheBytes = 0
+  const mediaCache = new Map<string, { path: string; statKey: string; media: VerifiedMedia }>()
+  const retainedAvailability = new Map<string, { statKey: string | null; verified: boolean }>()
+  const historyPath = join(options.dataDir, contentPackHistoryPath(options.owner))
+  let historyCache: { statKey: string | null; history: ContentPackHistory | null; assets: Map<string, RetainedAssetMeta> } | undefined
+
+  const clearMediaCaches = (): void => {
+    mediaCache.clear()
+    mediaCacheBytes = 0
+    retainedAvailability.clear()
+    historyCache = undefined
+  }
+
+  const safeFileStat = (path: string, maxBytes: number): BigIntStats | null => {
+    try {
+      const stat = lstatSync(inside(options.dataDir, path), { bigint: true, throwIfNoEntry: false })
+      return stat?.isFile() && stat.nlink === 1n && stat.size <= BigInt(maxBytes)
+        && canonicalPath(realpathSync(path)) === canonicalPath(path) ? stat : null
+    } catch {
+      return null
+    }
+  }
+
+  const scopedHistory = () => {
+    const stat = safeFileStat(historyPath, 16 * 1024 * 1024)
+    const statKey = stat && fileStatKey(stat)
+    if (historyCache?.statKey === statKey) return historyCache
+    let history: ContentPackHistory | null = null
+    if (stat) {
+      try {
+        history = readContentPackHistory(options.dataDir, options.owner)
+      } catch {
+        history = null
+      }
+    }
+    const assets = new Map<string, RetainedAssetMeta>()
+    for (const pack of history?.packs ?? []) {
+      if (pack.retention.historicalAssets !== 'retain-verified-media') continue
+      for (const [sha, meta] of Object.entries(pack.retainedAssets)) {
+        if (!assets.has(sha)) assets.set(sha, meta)
+      }
+    }
+    retainedAvailability.clear()
+    historyCache = { statKey, history, assets }
+    return historyCache
+  }
 
   const packVersionDir = (packId: string, version: string) =>
     join(packagesRoot, packId, 'versions', version)
@@ -628,6 +804,7 @@ export function createContentPacks(options: ContentPackServiceOptions) {
           version: place.source.packVersion,
           placeIds: [],
           souvenirIds: [],
+          assetIds: options.builtinRegistry.builtinAssetIdsForPack(place.source.packId),
         }
         acc.push(existing)
       }
@@ -781,11 +958,16 @@ export function createContentPacks(options: ContentPackServiceOptions) {
     }
   }
 
-  const persistPackHistorySnapshot = (pack: PersistedPackRecord, version: PersistedCachedVersion): void => {
+  const persistPackHistorySnapshot = (
+    pack: PersistedPackRecord,
+    version: PersistedCachedVersion,
+    items = options.getLifeItems(),
+  ): void => {
     const dir = packVersionDir(pack.id, version.version)
     if (!existsSync(dir)) return
-    const { entry, blobs } = buildInstalledHistoryEntry(pack, version, dir, options.getLifeItems())
+    const { entry, blobs } = buildInstalledHistoryEntry(pack, version, dir, items)
     writeContentPackHistoryEntry(options.dataDir, options.owner, entry, blobs)
+    clearMediaCaches()
   }
 
   const validateVersionDirectory = (
@@ -843,6 +1025,7 @@ export function createContentPacks(options: ContentPackServiceOptions) {
   }
 
   const syncRegistry = (): void => {
+    clearMediaCaches()
     options.worldRegistry.replaceExternalPacks([...activeLoaded.values()].map((item) => item.input))
   }
 
@@ -983,7 +1166,7 @@ export function createContentPacks(options: ContentPackServiceOptions) {
     const stageId = randomUUID()
     const stageRoot = join(stagingRoot, stageId)
     try {
-      assertSafeDir(root, stageRoot)
+      assertSafeDir(root, stagingRoot)
       writeDirectoryPayload(stageRoot, collected.buffers)
     } catch (err) {
       if (existsSync(stageRoot)) rmSync(stageRoot, { recursive: true, force: true })
@@ -1098,7 +1281,6 @@ export function createContentPacks(options: ContentPackServiceOptions) {
       return 'invalid-manifest'
     }
 
-    // Retire removed places/souvenirs while the old version is still registered so tombstones & retained media capture cleanly.
     const prevCached = existing?.status === 'active' && existing.activeVersion
       ? versionOf(existing, existing.activeVersion)
       : undefined
@@ -1109,31 +1291,9 @@ export function createContentPacks(options: ContentPackServiceOptions) {
       ? prevCached.souvenirIds.filter((sid) => !rePreflight.souvenirIds.includes(sid))
       : []
     const hadRemovedScope = removedPlaceIds.length > 0 || removedSouvenirIds.length > 0
-    if (existing && prevCached) {
-      if (hadRemovedScope) {
-        options.onBeforeRetirePack?.(proposal.packId, { removedPlaceIds, removedSouvenirIds })
-      }
-      persistPackHistorySnapshot(existing, prevCached)
-    }
-
-    const destVersionDir = packVersionDir(proposal.packId, proposal.version)
-    let targetSafeToClean = false
-    try {
-      assertSafeDir(packagesRoot, dirname(destVersionDir))
-      safeDirectoryExists(destVersionDir)
-      targetSafeToClean = true
-      writeDirectoryPayload(destVersionDir, recollected.buffers)
-    } catch (err) {
-      if (targetSafeToClean && lstatSync(destVersionDir, { throwIfNoEntry: false })?.isDirectory()) {
-        rmSync(destVersionDir, { recursive: true, force: true })
-      }
-      const errCode = fsErrorCode(err, 'unavailable')
-      lastReceipt = { action, packId: proposal.packId, status: 'rejected', error: errCode, atMs: options.clock.nowMs() }
-      return errCode
-    }
-
     const now = options.clock.nowMs()
-    const generation = catalog.nextGeneration++
+    const candidateCatalog = structuredClone(catalog)
+    const generation = candidateCatalog.nextGeneration++
     const cachedVersion: PersistedCachedVersion = {
       version: proposal.version,
       instanceId: randomUUID(),
@@ -1153,8 +1313,9 @@ export function createContentPacks(options: ContentPackServiceOptions) {
       files: recollected.candidateFiles.map((f) => ({ path: f.path, sha256: f.sha256, bytes: f.bytes })),
     }
 
-    if (!existing) {
-      catalog.packs.push({
+    const candidatePack = candidateCatalog.packs.find((pack) => pack.id === proposal.packId)
+    if (!candidatePack) {
+      candidateCatalog.packs.push({
         id: proposal.packId,
         status: 'active',
         activeVersion: proposal.version,
@@ -1166,36 +1327,69 @@ export function createContentPacks(options: ContentPackServiceOptions) {
         cachedVersions: [cachedVersion],
       })
     } else {
-      const nextCached = existing.cachedVersions.filter((v) => v.version !== proposal.version)
+      const nextCached = candidatePack.cachedVersions.filter((v) => v.version !== proposal.version)
       nextCached.push(cachedVersion)
-      existing.status = 'active'
-      existing.activeVersion = proposal.version
-      existing.selectedVersion = proposal.version
-      if (comparePackSemver(proposal.version, existing.highestApprovedVersion) > 0) {
-        existing.highestApprovedVersion = proposal.version
+      candidatePack.status = 'active'
+      candidatePack.activeVersion = proposal.version
+      candidatePack.selectedVersion = proposal.version
+      if (comparePackSemver(proposal.version, candidatePack.highestApprovedVersion) > 0) {
+        candidatePack.highestApprovedVersion = proposal.version
       }
-      existing.enabledIntent = true
-      existing.lastError = null
-      existing.updatedAtMs = now
-      existing.cachedVersions = nextCached
+      candidatePack.enabledIntent = true
+      candidatePack.lastError = null
+      candidatePack.updatedAtMs = now
+      candidatePack.cachedVersions = nextCached
     }
 
-    writeCatalog(catalog)
-    activeLoaded.set(proposal.packId, {
-      packId: proposal.packId,
-      version: proposal.version,
-      input,
-      ...maps,
-      dependencies: rePreflight.dependencies,
-    })
-    syncRegistry()
-    if (hadRemovedScope) {
-      options.onRetirePack?.(proposal.packId)
+    let serialized: Buffer
+    try {
+      serialized = serializeCatalog(candidateCatalog)
+    } catch {
+      lastReceipt = { action, packId: proposal.packId, status: 'rejected', error: 'pack-too-large', atMs: now }
+      return 'pack-too-large'
     }
 
-    rmSync(proposal.stageRoot, { recursive: true, force: true })
-    pendingProposal = null
-    lastReceipt = { action, packId: proposal.packId, status: 'ok', error: null, atMs: now }
+    const destVersionDir = packVersionDir(proposal.packId, proposal.version)
+    let historyItems: readonly WorldItemRecord[] = []
+    try {
+      assertSafeDir(packagesRoot, dirname(destVersionDir))
+      publishDirectoryPayload(destVersionDir, recollected, () => {
+        if (existing && prevCached) {
+          historyItems = options.getLifeItems()
+          persistPackHistorySnapshot(existing, prevCached, historyItems)
+        }
+      }, () => writeCatalog(candidateCatalog, serialized))
+    } catch (err) {
+      const code = fsErrorCode(err, 'unavailable')
+      lastReceipt = { action, packId: proposal.packId, status: 'rejected', error: code, atMs: now }
+      return code
+    }
+
+    try {
+      if (hadRemovedScope && existing && prevCached && options.onBeforeRetirePack) {
+        options.onBeforeRetirePack(proposal.packId, { removedPlaceIds, removedSouvenirIds })
+        // Settling an outing can award a souvenir. Its old version is still cached.
+        const items = options.getLifeItems()
+        const previousIds = new Set(historyItems.map((item) => item.id))
+        if (items.some((item) => item.source.packId === existing.id && !previousIds.has(item.id))) {
+          persistPackHistorySnapshot(existing, prevCached, items)
+        }
+      }
+    } finally {
+      catalog = candidateCatalog
+      activeLoaded.set(proposal.packId, {
+        packId: proposal.packId,
+        version: proposal.version,
+        input,
+        ...maps,
+        dependencies: rePreflight.dependencies,
+      })
+      syncRegistry()
+      removeTransientPath(proposal.stageRoot, true)
+      pendingProposal = null
+      lastReceipt = { action, packId: proposal.packId, status: 'ok', error: null, atMs: now }
+      if (hadRemovedScope) options.onRetirePack?.(proposal.packId)
+    }
     return undefined
   }
 
@@ -1235,13 +1429,13 @@ export function createContentPacks(options: ContentPackServiceOptions) {
       allowCachedRollback: true,
     })
     if (!verified.ok) {
-      existing.status = 'failed'
-      existing.activeVersion = null
-      existing.lastError = verified.code
-      existing.updatedAtMs = options.clock.nowMs()
-      writeCatalog(catalog)
-      activeLoaded.delete(packId)
-      syncRegistry()
+      if (existing.status !== 'active') {
+        existing.status = 'failed'
+        existing.activeVersion = null
+        existing.lastError = verified.code
+        existing.updatedAtMs = options.clock.nowMs()
+        writeCatalog(catalog)
+      }
       lastReceipt = { action: 'enable', packId, status: 'rejected', error: verified.code, atMs: options.clock.nowMs() }
       return verified.code
     }
@@ -1371,29 +1565,96 @@ export function createContentPacks(options: ContentPackServiceOptions) {
     return undefined
   }
 
-  const readMedia = (sha256Hex: string): { bytes: Buffer; mime: ContentPackAssetMime } | null => {
-    if (!/^[a-f0-9]{64}$/.test(sha256Hex)) return null
+  const verifyMedia = (path: string, stat: BigIntStats, sha: string, mime: ContentPackAssetMime): VerifiedMedia | null => {
+    try {
+      const fd = openSync(path, 'r')
+      let bytes: Buffer | null
+      try {
+        const key = fileStatKey(stat)
+        const opened = fstatSync(fd, { bigint: true })
+        if (!opened.isFile() || opened.nlink !== 1n || fileStatKey(opened) !== key) return null
+        bytes = readFixedSizeFile(fd, Number(stat.size))
+        if (fileStatKey(fstatSync(fd, { bigint: true })) !== key) return null
+      } finally {
+        closeSync(fd)
+      }
+      if (!bytes || sha256(bytes) !== sha) return null
+      const inspected = inspectPackMediaBytes(bytes, mime)
+      return inspected.ok && !inspected.hasAudio ? { bytes, mime } : null
+    } catch {
+      return null
+    }
+  }
+
+  const removeCachedMedia = (sha: string): void => {
+    const cached = mediaCache.get(sha)
+    if (!cached) return
+    mediaCacheBytes -= cached.media.bytes.length
+    mediaCache.delete(sha)
+  }
+
+  const readAuthorizedMedia = (path: string, sha: string, expected: { mime: ContentPackAssetMime; bytes: number }): VerifiedMedia | null => {
+    const stat = safeFileStat(path, expected.bytes)
+    if (!stat || stat.size !== BigInt(expected.bytes)) return null
+    const statKey = fileStatKey(stat)
+    const cached = mediaCache.get(sha)
+    if (cached?.path === path && cached.statKey === statKey && cached.media.mime === expected.mime) {
+      mediaCache.delete(sha)
+      mediaCache.set(sha, cached)
+      return { bytes: Buffer.from(cached.media.bytes), mime: cached.media.mime }
+    }
+
+    removeCachedMedia(sha)
+    const media = verifyMedia(path, stat, sha, expected.mime)
+    if (media && media.bytes.length <= MAX_MEDIA_CACHE_BYTES) {
+      while (mediaCache.size >= MAX_MEDIA_CACHE_ENTRIES || mediaCacheBytes + media.bytes.length > MAX_MEDIA_CACHE_BYTES) {
+        removeCachedMedia(mediaCache.keys().next().value!)
+      }
+      mediaCache.set(sha, { path, statKey, media: { bytes: Buffer.from(media.bytes), mime: media.mime } })
+      mediaCacheBytes += media.bytes.length
+    }
+    return media
+  }
+
+  const readMedia = (sha256Hex: string): VerifiedMedia | null => {
+    if (closed || !/^[a-f0-9]{64}$/.test(sha256Hex)) return null
     for (const active of activeLoaded.values()) {
       const entry = active.mediaBySha.get(sha256Hex)
       if (!entry) continue
       const fullPath = resolve(packVersionDir(active.packId, active.version), ...entry.filePath.split('/'))
-      if (!existsSync(fullPath)) continue
-      try {
-        const bytes = readFileSync(regular(options.dataDir, fullPath, CONTENT_PACK_MAX_TOTAL_BYTES))
-        if (bytes.length !== entry.bytes || sha256(bytes) !== entry.sha256) continue
-        const inspected = inspectPackMediaBytes(bytes, entry.mime)
-        if (!inspected.ok) continue
-        if (entry.mime === 'video/webm' && inspected.hasAudio) continue
-        return { bytes, mime: entry.mime }
-      } catch {
-        continue
-      }
+      const media = readAuthorizedMedia(fullPath, sha256Hex, entry)
+      if (media) return media
     }
-    return readContentPackHistoryMedia(options.dataDir, options.owner, sha256Hex)
+    const meta = scopedHistory().assets.get(sha256Hex)
+    const retained = meta && readAuthorizedMedia(join(options.dataDir, contentPackHistoryBlobPath(sha256Hex)), sha256Hex, meta)
+    if (retained) return retained
+    removeCachedMedia(sha256Hex)
+    return null
+  }
+
+  const retainedMediaLookup = (assets: ReadonlyMap<string, RetainedAssetMeta>) => {
+    const checked = new Map<string, boolean>()
+    return (sha: string): boolean => {
+      const existing = checked.get(sha)
+      if (existing !== undefined) return existing
+      const meta = assets.get(sha)
+      if (!meta) return false
+      const path = join(options.dataDir, contentPackHistoryBlobPath(sha))
+      const stat = safeFileStat(path, CONTENT_PACK_MAX_RASTER_BYTES)
+      const statKey = stat && fileStatKey(stat)
+      const cached = retainedAvailability.get(sha)
+      const verified = cached?.statKey === statKey ? cached.verified
+        : !!stat && stat.size === BigInt(meta.bytes) && !!verifyMedia(path, stat, sha, meta.mime)
+      retainedAvailability.set(sha, { statKey, verified })
+      checked.set(sha, verified)
+      return verified
+    }
   }
 
   const retainedSouvenirMedia = (items: readonly WorldItemRecord[]): Record<string, string> | undefined => {
-    const history = readContentPackHistory(options.dataDir, options.owner)
+    const { history, assets } = scopedHistory()
+    if (!history) return undefined
+    const hasRetainedMedia = retainedMediaLookup(assets)
     const activeSouvenirIds = new Set<string>()
     for (const active of activeLoaded.values()) {
       for (const souvenirId of active.souvenirAssetById.keys()) activeSouvenirIds.add(souvenirId)
@@ -1408,7 +1669,7 @@ export function createContentPacks(options: ContentPackServiceOptions) {
       const matchedAsset = Object.entries(entry.retainedAssets).find(([, meta]) => meta.souvenirIds.includes(item.kind))
       if (!matchedAsset) continue
       const [sha] = matchedAsset
-      if (!readContentPackHistoryMedia(options.dataDir, options.owner, sha)) continue
+      if (!hasRetainedMedia(sha)) continue
       const mediaUrl = toContentMediaUrl(sha)
       result[item.id] = mediaUrl
       result[item.kind] = mediaUrl
@@ -1419,9 +1680,11 @@ export function createContentPacks(options: ContentPackServiceOptions) {
   const buildMissingPacks = (lifeView?: WorldLifeView): MissingContentPackView[] => {
     const outings = lifeView?.outings ?? options.getLifeOutings()
     const items = lifeView?.items ?? options.getLifeItems()
-    const history = readContentPackHistory(options.dataDir, options.owner)
+    const { history, assets } = scopedHistory()
+    const historyPacks = history?.packs ?? []
+    const hasRetainedMedia = retainedMediaLookup(assets)
     const installedIds = new Set(catalog.packs.map((p) => p.id))
-    const historyByPackId = new Map(history.packs.map((p) => [p.packId, p]))
+    const historyByPackId = new Map(historyPacks.map((p) => [p.packId, p]))
 
     const grouped = new Map<string, {
       lastKnownVersion: string
@@ -1451,7 +1714,7 @@ export function createContentPacks(options: ContentPackServiceOptions) {
       if (outing.worldId !== 'local' || outing.place.startsWith('lca.')) continue
       const sourcePack = !outing.source.packId.startsWith('lca.') ? outing.source.packId : undefined
       const inferredPack = sourcePack
-        ?? history.packs.find((h) => h.placeIds.includes(outing.place))?.packId
+        ?? historyPacks.find((h) => h.placeIds.includes(outing.place))?.packId
       if (!inferredPack || installedIds.has(inferredPack)) continue
       const group = ensureGroup(inferredPack, outing.source.packVersion)
       group.outingCount++
@@ -1462,7 +1725,7 @@ export function createContentPacks(options: ContentPackServiceOptions) {
       if (item.worldId !== 'local' || (item.kind.startsWith('lca.') && item.place.startsWith('lca.'))) continue
       const sourcePack = !item.source.packId.startsWith('lca.') ? item.source.packId : undefined
       const inferredPack = sourcePack
-        ?? history.packs.find((h) => h.souvenirIds.includes(item.kind) || h.placeIds.includes(item.place))?.packId
+        ?? historyPacks.find((h) => h.souvenirIds.includes(item.kind) || h.placeIds.includes(item.place))?.packId
       if (!inferredPack || installedIds.has(inferredPack)) continue
       const group = ensureGroup(inferredPack, item.source.packVersion)
       group.souvenirCount++
@@ -1470,7 +1733,7 @@ export function createContentPacks(options: ContentPackServiceOptions) {
       const hist = historyByPackId.get(inferredPack)
       if (hist?.retention.historicalAssets === 'retain-verified-media') {
         const matched = Object.entries(hist.retainedAssets).find(([, meta]) => meta.souvenirIds.includes(item.kind))
-        if (matched && readContentPackHistoryMedia(options.dataDir, options.owner, matched[0])) {
+        if (matched && hasRetainedMedia(matched[0])) {
           let seen = countedRetainedHashes.get(inferredPack)
           if (!seen) {
             seen = new Set<string>()
@@ -1636,6 +1899,7 @@ export function createContentPacks(options: ContentPackServiceOptions) {
     },
     close: () => {
       closed = true
+      clearMediaCaches()
       if (existsSync(stagingRoot)) rmSync(stagingRoot, { recursive: true, force: true })
     },
   }

@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { deflateSync } from 'node:zlib'
@@ -26,14 +26,21 @@ import { createContentPacks } from '../../src/main/world/content-packs'
 import { extensionPortsRuntimePath, managedArtifactsRuntimePath } from '../../src/main/extensions/history'
 import { worldReadingRuntimePath } from '../../src/main/world/reading-history'
 import { worldScenesRuntimePath } from '../../src/main/world/scenes-history'
-import { contentPackHistoryBlobPath, contentPacksRuntimePath } from '../../src/main/world/content-pack-history'
+import { contentPackHistoryBlobPath, contentPackHistoryPath, contentPacksRuntimePath, writeContentPackHistoryEntry } from '../../src/main/world/content-pack-history'
 import { inspectPackMediaBytes, validateRetainedRasterBytes } from '../../src/main/world/content-pack-media'
 import { createMutableWorldRegistry } from '../../src/main/world/registry'
 import { createWorldScenes } from '../../src/main/world/scenes'
-import { CONTENT_PACK_MAX_DIMENSION, CONTENT_PACK_MAX_RASTER_BYTES, CONTENT_PACK_MAX_VIDEO_BYTES, toContentMediaUrl } from '../../src/shared/content-packs'
+import { CONTENT_PACK_MAX_DIMENSION, CONTENT_PACK_MAX_FILES, CONTENT_PACK_MAX_RASTER_BYTES, CONTENT_PACK_MAX_VIDEO_BYTES, toContentMediaUrl } from '../../src/shared/content-packs'
+import type { WorldItemRecord } from '../../src/shared/world'
+
+vi.mock('node:fs', async (importOriginal) => {
+  const fs = await importOriginal<typeof import('node:fs')>()
+  return { ...fs, openSync: vi.fn(fs.openSync), readSync: vi.fn(fs.readSync), renameSync: vi.fn(fs.renameSync), readFileSync: vi.fn(fs.readFileSync) }
+})
 
 const cleanups: (() => void)[] = []
 afterEach(() => {
+  vi.resetAllMocks()
   cleanups.splice(0).reverse().forEach((fn) => fn())
 })
 
@@ -66,20 +73,25 @@ function pngChunk(type: string, data: Uint8Array): Buffer {
   return Buffer.concat([len, typeBytes, data, crc])
 }
 
-function makePng(width = 2, height = 2, fillByte = 0x80): Buffer {
+function pngWithScanlines(width: number, height: number, raw: Buffer, interlace = 0): Buffer {
   const sig = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])
   const ihdr = Buffer.alloc(13)
   ihdr.writeUInt32BE(width, 0)
   ihdr.writeUInt32BE(height, 4)
   ihdr[8] = 8
   ihdr[9] = 6
+  ihdr[12] = interlace
+  return Buffer.concat([sig, pngChunk('IHDR', ihdr), pngChunk('IDAT', deflateSync(raw)), pngChunk('IEND', Buffer.alloc(0))])
+}
+
+function makePng(width = 2, height = 2, fillByte = 0x80): Buffer {
   const stride = 1 + width * 4
   const raw = Buffer.alloc(stride * height)
   for (let y = 0; y < height; y++) {
     raw[y * stride] = 0
     for (let x = 1; x < stride; x++) raw[y * stride + x] = fillByte
   }
-  return Buffer.concat([sig, pngChunk('IHDR', ihdr), pngChunk('IDAT', deflateSync(raw)), pngChunk('IEND', Buffer.alloc(0))])
+  return pngWithScanlines(width, height, raw)
 }
 
 function makeVp8lPayload(width = 4, height = 3): Buffer {
@@ -151,24 +163,25 @@ function ebmlEl(idBytes: number[], payload: Buffer): Buffer {
   return Buffer.concat([Buffer.from(idBytes), sizeBuf, payload])
 }
 
-function makeWebm(options: { width: number; height: number; includeAudio?: boolean }): Buffer {
+function makeWebm(options: { width: number; height: number; includeAudio?: boolean; secondVideo?: { width: number; height: number } }): Buffer {
   const header = ebmlEl([0x1a, 0x45, 0xdf, 0xa3], ebmlEl([0x42, 0x82], Buffer.from('webm', 'ascii')))
   const uint16 = (val: number) => {
     const buf = Buffer.alloc(2)
     buf.writeUInt16BE(val, 0)
     return buf
   }
-  const videoTrack = ebmlEl([0xae], Buffer.concat([
+  const videoTrack = ({ width, height }: { width: number; height: number }) => ebmlEl([0xae], Buffer.concat([
     ebmlEl([0x83], Buffer.from([1])),
     ebmlEl([0xe0], Buffer.concat([
-      ebmlEl([0xb0], uint16(options.width)),
-      ebmlEl([0xba], uint16(options.height)),
+      ebmlEl([0xb0], uint16(width)),
+      ebmlEl([0xba], uint16(height)),
     ])),
   ]))
   const audioTrack = options.includeAudio
     ? ebmlEl([0xae], ebmlEl([0x83], Buffer.from([2])))
     : Buffer.alloc(0)
-  const segment = ebmlEl([0x18, 0x53, 0x80, 0x67], ebmlEl([0x16, 0x54, 0xae, 0x6b], Buffer.concat([videoTrack, audioTrack])))
+  const videos = options.secondVideo ? [videoTrack(options), videoTrack(options.secondVideo)] : [videoTrack(options)]
+  const segment = ebmlEl([0x18, 0x53, 0x80, 0x67], ebmlEl([0x16, 0x54, 0xae, 0x6b], Buffer.concat([...videos, audioTrack])))
   return Buffer.concat([header, segment])
 }
 
@@ -350,6 +363,9 @@ function createHarness(options?: {
   isPackBusy?: (packId: string) => boolean
   withLifeAndScenes?: boolean
   withBackupStores?: boolean
+  getLifeItems?: () => readonly WorldItemRecord[]
+  onBeforeRetirePack?: (packId: string) => void
+  onRetirePack?: (packId: string) => void
 }) {
   const dataDir = options?.dataDir ?? tempDir('lca-pk02-')
   const harnessOwner = options?.owner ?? owner
@@ -447,13 +463,15 @@ function createHarness(options?: {
     builtinRegistry,
     worldRegistry,
     chooseDirectory: () => chosenDir(),
-    getLifeItems: () => life.view().items,
+    getLifeItems: options?.getLifeItems ?? (() => life.view().items),
     getLifeOutings: () => life.view().outings,
     isPackBusy: options?.isPackBusy,
     onBeforeRetirePack: (packId, scope) => {
+      options?.onBeforeRetirePack?.(packId)
       life.retirePack(packId, scope)
     },
     onRetirePack: (packId) => {
+      options?.onRetirePack?.(packId)
       worldScenes?.retirePack(packId)
     },
   })
@@ -484,6 +502,337 @@ function createHarness(options?: {
     },
   }
 }
+
+function stageApproval(h: ReturnType<typeof createHarness>, dir: string) {
+  const staged = h.packs.stageFromDirectory(dir)
+  if (!staged.ok) throw new Error(`Unexpected staging failure: ${staged.error}`)
+  return { type: 'content.pack.approve' as const, stageId: staged.proposal.stageId, archiveDigest: staged.proposal.archiveDigest }
+}
+
+const packRoot = (h: ReturnType<typeof createHarness>) => join(h.dataDir, contentPacksRuntimePath(owner))
+const versionPath = (h: ReturnType<typeof createHarness>, pack: { packId: string; version: string }) =>
+  join(packRoot(h), 'packages', pack.packId, 'versions', pack.version)
+
+describe('P2 content pack publishing and media regressions', () => {
+  it('rejects invalid dimensions on each WebM video track and rejects multiple valid video tracks', () => {
+    const valid = { width: 8, height: 8 }
+    for (const invalid of [{ width: 0, height: 8 }, { width: 8, height: CONTENT_PACK_MAX_DIMENSION + 1 }]) {
+      expect(inspectPackMediaBytes(makeWebm({ ...invalid, secondVideo: valid }), 'video/webm'))
+        .toEqual({ ok: false, code: 'asset-dimension-invalid' })
+      expect(inspectPackMediaBytes(makeWebm({ ...valid, secondVideo: invalid }), 'video/webm'))
+        .toEqual({ ok: false, code: 'asset-dimension-invalid' })
+    }
+    expect(inspectPackMediaBytes(makeWebm({ ...valid, secondVideo: valid }), 'video/webm'))
+      .toEqual({ ok: false, code: 'unsupported-asset-mime' })
+  })
+
+  it('checks Adam7 pass lengths and filter bytes in both PNG layouts', () => {
+    // An 8×8 RGBA image exercises all seven passes. The final pass has four 33-byte rows.
+    const adam7 = Buffer.alloc(5 + 5 + 9 + 18 + 34 + 68 + 132)
+    expect(inspectPackMediaBytes(pngWithScanlines(8, 8, adam7, 1), 'image/png').ok).toBe(true)
+    expect(inspectPackMediaBytes(pngWithScanlines(1, 1, Buffer.alloc(5), 1), 'image/png').ok).toBe(true)
+    const badFilter = Buffer.from(adam7)
+    badFilter[badFilter.length - 33] = 5
+    for (const png of [
+      pngWithScanlines(8, 8, adam7.subarray(1), 1),
+      pngWithScanlines(8, 8, Buffer.concat([adam7, Buffer.alloc(1)]), 1),
+      pngWithScanlines(8, 8, badFilter, 1),
+      pngWithScanlines(1, 1, Buffer.from([5, 0, 0, 0, 0])),
+    ]) expect(inspectPackMediaBytes(png, 'image/png')).toEqual({ ok: false, code: 'unsupported-asset-mime' })
+  })
+
+  it('rejects truncated or invalid VP8 and VP8L frames in either WebP container', () => {
+    const vp8 = makeReal1x1Webp().subarray(20)
+    const vp8l = makeVp8lPayload()
+    for (const [tag, frame, width, height] of [
+      ['VP8 ', vp8.subarray(0, 10), 1, 1],
+      ['VP8 ', Buffer.concat([Buffer.from([vp8[0] | 1]), vp8.subarray(1)]), 1, 1],
+      ['VP8 ', Buffer.concat([Buffer.alloc(3), vp8.subarray(3)]), 1, 1],
+      ['VP8L', vp8l.subarray(0, 5), 4, 3],
+      ['VP8L', Buffer.concat([vp8l.subarray(0, 4), Buffer.from([0x20, 0])]), 4, 3],
+    ] as const) {
+      const chunk = webpChunk(tag, frame)
+      const plain = Buffer.concat([makeReal1x1Webp().subarray(0, 12), chunk])
+      plain.writeUInt32LE(plain.length - 8, 4)
+      for (const input of [plain, makeVp8xWebp({ width, height, chunks: [chunk] })]) {
+        expect(inspectPackMediaBytes(input, 'image/webp')).toEqual({ ok: false, code: 'unsupported-asset-mime' })
+      }
+    }
+  })
+
+  it('rejects a built-in asset ID collision during external pack preflight', () => {
+    const h = createHarness()
+    const dir = tempDir('lca-p2-collision-')
+    writeExternalPackDir(dir)
+    const id = h.builtinRegistry.builtinAssetIdsForPack('lca.place.coast')[0]
+    const assetsPath = join(dir, 'assets.json')
+    const assets = JSON.parse(readFileSync(assetsPath, 'utf8'))
+    assets.assets[0].id = id
+    writeFileSync(assetsPath, JSON.stringify(assets))
+    const placePath = join(dir, 'place.json')
+    const place = JSON.parse(readFileSync(placePath, 'utf8'))
+    place.art.day = id
+    writeFileSync(placePath, JSON.stringify(place))
+    expect(h.packs.stageFromDirectory(dir)).toEqual({ ok: false, error: 'duplicate-asset' })
+  })
+
+  it('bounds wide and deep trees even when they contain only empty directories', () => {
+    const h = createHarness()
+    const wide = tempDir('lca-p2-wide-')
+    for (let i = 0; i <= 1024; i++) mkdirSync(join(wide, `empty-${i}`))
+    const deep = tempDir('lca-p2-deep-')
+    mkdirSync(join(deep, ...Array<string>(13).fill('d')), { recursive: true })
+    for (const dir of [wide, deep]) expect(h.packs.stageFromDirectory(dir)).toEqual({ ok: false, error: 'pack-too-large' })
+  })
+
+  it('rejects a replaced file handle and detects growth past the opened size', async () => {
+    const h = createHarness()
+    const dir = tempDir('lca-p2-pinned-')
+    writeExternalPackDir(dir)
+    const dayPath = join(dir, 'assets', 'day.png')
+    const fs = await vi.importActual<typeof import('node:fs')>('node:fs')
+    vi.mocked(openSync).mockImplementationOnce(() => fs.openSync(join(dir, 'assets', 'evening.png'), 'r'))
+    expect(h.packs.stageFromDirectory(dir)).toEqual({ ok: false, error: 'symlink-or-link-escape' })
+
+    vi.mocked(readSync).mockImplementationOnce((...args) => {
+      appendFileSync(dayPath, Buffer.from([0xff]))
+      return fs.readSync(...args)
+    })
+    expect(h.packs.stageFromDirectory(dir)).toEqual({ ok: false, error: 'artifact-integrity-mismatch' })
+  })
+
+  it('keeps the healthy active version when an older cached version fails verification', () => {
+    const h = createHarness()
+    const v1Dir = tempDir('lca-p2-switch-v1-')
+    const v2Dir = tempDir('lca-p2-switch-v2-')
+    const v1 = writeExternalPackDir(v1Dir, { dayFill: 20 })
+    const v2 = writeExternalPackDir(v2Dir, { version: '2.0.0', dayFill: 50 })
+    for (const dir of [v1Dir, v2Dir]) expect(h.packs.dispatch(stageApproval(h, dir))).toBeUndefined()
+    unlinkSync(join(versionPath(h, v1), 'assets', 'day.png'))
+    const catalog = join(packRoot(h), 'catalog.json')
+    const old = readFileSync(catalog)
+    expect(h.packs.dispatch({ type: 'content.pack.enable', packId: v1.packId, version: v1.version })).toBe('artifact-integrity-mismatch')
+    expect(h.packs.view().lastReceipt).toMatchObject({ action: 'enable', status: 'rejected', error: 'artifact-integrity-mismatch' })
+    expect(h.packs.view().items[0]).toMatchObject({ status: 'active', activeVersion: v2.version })
+    expect(h.worldRegistry.getPlace(v2.placeId)?.source.packVersion).toBe(v2.version)
+    expect(h.packs.readMedia(v2.daySha)?.bytes).toEqual(v2.dayPng)
+    expect(readFileSync(catalog)).toEqual(old)
+  })
+
+  it('reuses an identical version and restores the old directory if a repair rename fails', async () => {
+    const h = createHarness()
+    const dir = tempDir('lca-p2-reuse-')
+    const built = writeExternalPackDir(dir)
+    expect(h.packs.dispatch(stageApproval(h, dir))).toBeUndefined()
+    const installed = versionPath(h, built)
+    const day = join(installed, 'assets', 'day.png')
+    const original = lstatSync(day, { bigint: true })
+    expect(h.packs.dispatch(stageApproval(h, dir))).toBeUndefined()
+    expect(lstatSync(day, { bigint: true }).ino).toBe(original.ino)
+
+    const repair = stageApproval(h, dir)
+    writeFileSync(day, 'damaged')
+    const fs = await vi.importActual<typeof import('node:fs')>('node:fs')
+    vi.mocked(renameSync).mockImplementation((from, to) => {
+      if (to === installed && !String(from).endsWith('-previous')) throw Object.assign(new Error('swap failed'), { code: 'EACCES' })
+      fs.renameSync(from, to)
+    })
+    expect(h.packs.dispatch(repair)).toBe('permission-denied')
+    expect(readFileSync(day, 'utf8')).toBe('damaged')
+    expect(readdirSync(dirname(installed))).toEqual([built.version])
+    vi.mocked(renameSync).mockReset()
+    expect(h.packs.dispatch(repair)).toBeUndefined()
+    expect(readFileSync(day)).toEqual(built.dayPng)
+  })
+
+  it('retires removed places only after the replacement payload and catalog commit', async () => {
+    const onBeforeRetirePack = vi.fn()
+    const onRetirePack = vi.fn()
+    const items: WorldItemRecord[] = []
+    const h = createHarness({ onBeforeRetirePack, onRetirePack, getLifeItems: () => [...items] })
+    const v1Dir = tempDir('lca-p2-retire-v1-')
+    const v2Dir = tempDir('lca-p2-retire-v2-')
+    const v1 = writeExternalPackDir(v1Dir)
+    const v2 = writeExternalPackDir(v2Dir, { version: '2.0.0', placeId: `${v1.packId}.new`, souvenirFill: 80 })
+    expect(h.packs.dispatch(stageApproval(h, v1Dir))).toBeUndefined()
+    const approve = stageApproval(h, v2Dir)
+    const catalog = join(packRoot(h), 'catalog.json')
+    const fs = await vi.importActual<typeof import('node:fs')>('node:fs')
+    vi.mocked(renameSync).mockImplementation((from, to) => {
+      if (to === catalog) throw Object.assign(new Error('catalog write failed'), { code: 'EACCES' })
+      fs.renameSync(from, to)
+    })
+    expect(h.packs.dispatch(approve)).toBe('permission-denied')
+    expect(onBeforeRetirePack).not.toHaveBeenCalled()
+    expect(onRetirePack).not.toHaveBeenCalled()
+    expect(existsSync(versionPath(h, v2))).toBe(false)
+    expect(h.worldRegistry.getPlace(v1.placeId)).toBeDefined()
+    vi.mocked(renameSync).mockReset()
+    onBeforeRetirePack.mockImplementation(() => {
+      expect(readFileSync(join(versionPath(h, v2), 'assets', 'day.png'))).toEqual(v2.dayPng)
+      expect(JSON.parse(readFileSync(catalog, 'utf8')).packs[0].activeVersion).toBe(v2.version)
+      expect(h.worldRegistry.getPlace(v1.placeId)).toBeDefined()
+      items.push({
+        id: 'retired-item', outingId: 'retired-outing', dayKey: '2026-11-14', place: v1.placeId, kind: v1.souvenirId,
+        acquiredAtMs: h.clock.nowMs(), display: 'desk', worldId: 'local', authority: 'local-rule',
+        source: { kind: 'pack', packId: v1.packId, packVersion: v1.version },
+      })
+    })
+    expect(h.packs.dispatch(approve)).toBeUndefined()
+    expect(onBeforeRetirePack).toHaveBeenCalledOnce()
+    expect(onRetirePack).toHaveBeenCalledOnce()
+    expect(h.worldRegistry.getPlace(v1.placeId)).toBeUndefined()
+    expect(h.packs.retainedSouvenirMedia(items)?.['retired-item']).toBe(toContentMediaUrl(v1.souvenirSha))
+  })
+
+  it.each(['pack count', 'version count', 'serialized size'] as const)('rejects prospective catalogs exceeding the %s limit', (limit) => {
+    const seed = createHarness()
+    const seedDir = tempDir('lca-p2-cap-seed-')
+    const built = writeExternalPackDir(seedDir)
+    expect(seed.packs.dispatch(stageApproval(seed, seedDir))).toBeUndefined()
+    seed.close()
+    const catalogPath = join(packRoot(seed), 'catalog.json')
+    const catalog = JSON.parse(readFileSync(catalogPath, 'utf8'))
+    const record = catalog.packs[0]
+    const cached = record.cachedVersions[0]
+    const disabled = { ...record, activeVersion: null, status: 'installed-disabled', enabledIntent: false }
+    if (limit === 'pack count') {
+      for (let i = 0; i < 63; i++) catalog.packs.push({ ...disabled, id: `fixture.pack${i}` })
+    } else if (limit === 'version count') {
+      for (let i = 0; i < 31; i++) record.cachedVersions.push({ ...cached, version: `0.0.${i}` })
+    } else {
+      const files = Array.from({ length: CONTENT_PACK_MAX_FILES }, () => ({ ...cached.files[0], path: 'a'.repeat(160) }))
+      const fullVersion = { ...cached, files }
+      const largePack = { ...disabled, id: 'fixture.large', cachedVersions: Array(32).fill(fullVersion) }
+      const filler = { ...cached, placeLabels: {} as Record<string, string> }
+      const remainder = { ...disabled, id: 'fixture.remainder', cachedVersions: [filler] }
+      catalog.packs.push(largePack, remainder)
+      const ceiling = 4 * 1024 * 1024
+      const versionBytes = Buffer.byteLength(JSON.stringify(fullVersion)) + 1
+      let usedBytes = Buffer.byteLength(JSON.stringify(catalog))
+      while (usedBytes + versionBytes < ceiling - 32 && remainder.cachedVersions.length < 32) {
+        remainder.cachedVersions.push(fullVersion)
+        usedBytes += versionBytes
+      }
+      for (let i = 0; usedBytes < ceiling - 32; i++) {
+        const key = `filler${i}`
+        const overhead = key.length + 5 + Number(i > 0)
+        const length = Math.min(160, ceiling - usedBytes - overhead)
+        filler.placeLabels[key] = 'x'.repeat(length)
+        usedBytes += overhead + length
+      }
+      expect(Buffer.byteLength(JSON.stringify(catalog))).toBeGreaterThan(ceiling - 33)
+    }
+    const original = Buffer.from(JSON.stringify(catalog))
+    writeFileSync(catalogPath, original)
+    const h = createHarness({ dataDir: seed.dataDir })
+    const proposalDir = tempDir('lca-p2-cap-proposal-')
+    const next = writeExternalPackDir(proposalDir, { packId: limit === 'version count' ? built.packId : 'fixture.next', version: '2.0.0' })
+    const command = stageApproval(h, proposalDir)
+    const previousItems = h.packs.view().items
+    expect(h.packs.dispatch(command)).toBe('pack-too-large')
+    expect(h.packs.view().items).toEqual(previousItems)
+    expect(h.packs.view().lastReceipt).toMatchObject({ status: 'rejected', error: 'pack-too-large' })
+    expect(h.worldRegistry.getPlace(built.placeId)?.source.packVersion).toBe(built.version)
+    expect(existsSync(versionPath(h, next))).toBe(false)
+    expect(readFileSync(catalogPath).equals(original)).toBe(true)
+  })
+
+  it('caches verified active media and rechecks file identity and active authorization', () => {
+    const h = createHarness()
+    const dir = tempDir('lca-p2-active-cache-')
+    const built = writeExternalPackDir(dir)
+    expect(h.packs.dispatch(stageApproval(h, dir))).toBeUndefined()
+    const path = join(versionPath(h, built), 'assets', 'day.png')
+    const opens = () => vi.mocked(openSync).mock.calls.filter(([file]) => file === path).length
+    vi.mocked(openSync).mockClear()
+    const first = h.packs.readMedia(built.daySha)!
+    first.bytes.fill(0xff)
+    expect(h.packs.readMedia(built.daySha)?.bytes).toEqual(built.dayPng)
+    expect(opens()).toBe(1)
+
+    writeFileSync(path, Buffer.alloc(built.dayPng.length))
+    expect(h.packs.readMedia(built.daySha)).toBeNull()
+    expect(opens()).toBe(2)
+    writeFileSync(path, built.dayPng)
+    expect(h.packs.readMedia(built.daySha)?.bytes).toEqual(built.dayPng)
+    expect(h.packs.dispatch({ type: 'content.pack.disable', packId: built.packId })).toBeUndefined()
+    expect(h.packs.readMedia(built.daySha)).toBeNull()
+    expect(h.packs.dispatch({ type: 'content.pack.enable', packId: built.packId })).toBeUndefined()
+    vi.mocked(openSync).mockClear()
+    expect(h.packs.readMedia(built.daySha)?.bytes).toEqual(built.dayPng)
+    expect(opens()).toBe(1)
+    h.close()
+    expect(h.packs.readMedia(built.daySha)).toBeNull()
+  })
+
+  it('evicts the least recently accessed media when the cache exceeds 32 entries', () => {
+    const h = createHarness()
+    const entries: { sha: string; path: string }[] = []
+    for (let i = 0; i < 11; i++) {
+      const dir = tempDir('lca-p2-media-lru-')
+      const built = writeExternalPackDir(dir, { packId: `fixture.lru${i}`, dayFill: 2 * i, souvenirFill: 180 + i })
+      expect(h.packs.dispatch(stageApproval(h, dir))).toBeUndefined()
+      const root = join(versionPath(h, built), 'assets')
+      entries.push({ sha: built.daySha, path: join(root, 'day.png') },
+        { sha: built.eveningSha, path: join(root, 'evening.png') },
+        { sha: built.souvenirSha, path: join(root, 'souvenir.png') })
+    }
+    for (const { sha } of entries.slice(0, 32)) expect(h.packs.readMedia(sha)).not.toBeNull()
+    expect(h.packs.readMedia(entries[0].sha)).not.toBeNull()
+    expect(h.packs.readMedia(entries[32].sha)).not.toBeNull()
+    vi.mocked(openSync).mockClear()
+    expect(h.packs.readMedia(entries[0].sha)).not.toBeNull()
+    expect(h.packs.readMedia(entries[1].sha)).not.toBeNull()
+    expect(vi.mocked(openSync).mock.calls.map(([path]) => path)).toEqual([entries[1].path])
+  })
+
+  it('shares retained availability across snapshots and rechecks changed history and blobs', () => {
+    const h = createHarness()
+    const dir = tempDir('lca-p2-retained-cache-')
+    const built = writeExternalPackDir(dir)
+    const history = join(h.dataDir, contentPackHistoryPath(owner))
+    const blob = join(h.dataDir, contentPackHistoryBlobPath(built.souvenirSha))
+    writeContentPackHistoryEntry(h.dataDir, owner, {
+      packId: built.packId, lastKnownVersion: built.version, placeIds: [built.placeId], placeLabels: {},
+      souvenirIds: [built.souvenirId], retention: { historicalAssets: 'retain-verified-media', allowSaveExport: true, license: 'CC-BY-4.0' },
+      retainedAssets: { [built.souvenirSha]: { mime: 'image/png', bytes: built.souvenirPng.length, souvenirIds: [built.souvenirId] } },
+      updatedAtMs: h.clock.nowMs(),
+    }, new Map([[built.souvenirSha, built.souvenirPng]]))
+    const item: WorldItemRecord = {
+      id: 'item-one', outingId: 'outing-one', dayKey: '2026-11-14', place: built.placeId, kind: built.souvenirId,
+      acquiredAtMs: h.clock.nowMs(), display: 'desk', worldId: 'local', authority: 'local-rule',
+      source: { kind: 'pack', packId: built.packId, packVersion: built.version },
+    }
+    vi.mocked(readFileSync).mockClear()
+    vi.mocked(openSync).mockClear()
+    const lifeView = { ...h.life.view(), items: [item, { ...item, id: 'item-two' }] }
+    const missingPack = () => h.packs.view(lifeView).missingPacks[0]
+    for (let i = 0; i < 3; i++) {
+      expect(h.packs.retainedSouvenirMedia(lifeView.items)?.[item.id]).toBe(toContentMediaUrl(built.souvenirSha))
+      expect(missingPack()).toMatchObject({ retainedMediaCount: 1, souvenirCount: 2 })
+    }
+    expect(vi.mocked(readFileSync).mock.calls.filter(([path]) => path === history)).toHaveLength(1)
+    const blobOpens = () => vi.mocked(openSync).mock.calls.filter(([path]) => path === blob)
+    expect(blobOpens()).toHaveLength(1)
+    expect(h.packs.readMedia(built.souvenirSha)?.bytes).toEqual(built.souvenirPng)
+    expect(h.packs.readMedia(built.souvenirSha)?.bytes).toEqual(built.souvenirPng)
+    expect(blobOpens()).toHaveLength(2)
+
+    writeFileSync(blob, Buffer.alloc(built.souvenirPng.length))
+    expect(missingPack()).toMatchObject({ retainedMediaCount: 0 })
+    expect(h.packs.retainedSouvenirMedia(lifeView.items)).toBeUndefined()
+    expect(h.packs.readMedia(built.souvenirSha)).toBeNull()
+    writeFileSync(blob, built.souvenirPng)
+    expect(missingPack()).toMatchObject({ retainedMediaCount: 1 })
+    expect(h.packs.readMedia(built.souvenirSha)?.bytes).toEqual(built.souvenirPng)
+
+    writeFileSync(history, JSON.stringify({ version: 1, owner, packs: [] }))
+    expect(h.packs.readMedia(built.souvenirSha)).toBeNull()
+    expect(h.packs.retainedSouvenirMedia(lifeView.items)).toBeUndefined()
+    expect(missingPack()).toMatchObject({ retainedMediaCount: 0 })
+  })
+})
 
 describe('PK02 content pack media validation, lifecycle, retirement, and save recovery', () => {
   it('1. inspects valid/invalid PNG, WebP, silent/audio WebM, GIF, bounds, and retained raster integrity', () => {

@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import baseline from '../fixtures/world-0a/baseline.json'
 import { builtinWorldPacks, createBuiltinWorldRegistry } from '../../src/main/world/builtin'
-import { createWorldRegistry, parseWorldPack, WorldPackError } from '../../src/main/world/registry'
+import { createMutableWorldRegistry, createWorldRegistry, parseWorldPack, WorldPackError } from '../../src/main/world/registry'
 import type { WorldPackInput } from '../../src/main/world/registry'
 import { worldAssetsSchema, worldContentManifestSchema, worldPlaceDefinitionSchema } from '../../src/shared/world-schema'
 
@@ -21,6 +21,20 @@ const coast = () => builtinWorldPacks().find((pack) => pack.directoryId === 'lca
 const rejected = (pack: WorldPackInput, code: WorldPackError['code']) => expect(() => parseWorldPack(pack)).toThrowError(new WorldPackError(code))
 
 describe('built-in world registry', () => {
+  it('returns independent asset ID lists for built-in packs only', () => {
+    const builtins = builtinWorldPacks()
+    const registry = createMutableWorldRegistry(builtins, [textPack()])
+    for (const input of builtins) {
+      const pack = parseWorldPack(input)
+      const expected = [...pack.assets, ...pack.souvenirs, ...(pack.animationLayers ?? [])].map(({ id }) => id)
+      const ids = registry.builtinAssetIdsForPack(input.directoryId)
+      expect(ids).toEqual(expected)
+      ids.push('caller-change')
+      expect(registry.builtinAssetIdsForPack(input.directoryId)).toEqual(expected)
+    }
+    expect(registry.builtinAssetIdsForPack('acme.place.pier')).toEqual([])
+  })
+
   it('loads six walk destinations with original labels and three adopted backgrounds', () => {
     const registry = createBuiltinWorldRegistry()
     expect(builtinWorldPacks()).toHaveLength(6)
@@ -110,6 +124,10 @@ describe('built-in world registry', () => {
 })
 
 describe('strict content parsing and atomic registration', () => {
+  it.each(['lca', 'lca.test'])('rejects the reserved external pack ID %s', (id) => {
+    rejected(textPack(id), 'reserved-pack-namespace')
+  })
+
   it.each(['entry', 'dsh', 'service'])('rejects the code/service manifest field %s', (field) => {
     const pack = textPack()
     rejected(modify(pack, 'manifest.json', { ...worldContentManifestSchema.parse(pack.files['manifest.json']), [field]: 'run.cjs' }), 'invalid-manifest')

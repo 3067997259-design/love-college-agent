@@ -174,7 +174,7 @@ export function parseWorldPack(input: WorldPackInput): ParsedWorldPack {
     if (!Object.hasOwn(input.files, souvenirAsset.file)) throw new WorldPackError('missing-file')
     declaredFiles.add(souvenirAsset.file)
   }
-  if (!input.builtin && manifest.id.startsWith('lca.')) throw new WorldPackError('reserved-pack-namespace')
+  if (!input.builtin && (manifest.id === 'lca' || manifest.id.startsWith('lca.'))) throw new WorldPackError('reserved-pack-namespace')
   if (input.builtin) {
     if (Object.keys(input.files).some((path) => !path.endsWith('.json'))) throw new WorldPackError('unsupported-content-file')
   } else {
@@ -314,6 +314,10 @@ export function createWorldRegistry(inputs: readonly WorldPackInput[], options: 
   }
   return {
     allPlaces: () => structuredClone(allPlaces()),
+    builtinAssetIdsForPack: (packId: string): string[] => {
+      const pack = builtinPackIds.has(packId) ? packs.get(packId) : undefined
+      return pack ? [...pack.assets, ...pack.souvenirs, ...(pack.animationLayers ?? [])].map((asset) => asset.id) : []
+    },
     getPlace,
     packForPlace: (placeId: string, worldId: string = LOCAL_WORLD_ID): { id: string; version: string; builtin: boolean } | undefined => {
       if (worldId !== LOCAL_WORLD_ID) return undefined
@@ -496,6 +500,7 @@ export function createMutableWorldRegistry(
   let current = createWorldRegistry([...builtinPacks, ...initialExternal])
   return {
     allPlaces: () => current.allPlaces(),
+    builtinAssetIdsForPack: (packId) => current.builtinAssetIdsForPack(packId),
     getPlace: (id, worldId) => current.getPlace(id, worldId),
     packForPlace: (placeId, worldId) => current.packForPlace(placeId, worldId),
     mediaUrlForAssetKey: (assetKey, worldId) => current.mediaUrlForAssetKey(assetKey, worldId),

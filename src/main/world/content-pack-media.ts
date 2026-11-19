@@ -126,21 +126,30 @@ function inspectPng(bytes: Buffer): MediaInspectResult {
   }
 
   const samplesPerPixel = colorType === 0 || colorType === 3 ? 1 : colorType === 4 ? 2 : colorType === 2 ? 3 : 4
-  const rowBits = width * samplesPerPixel * bitDepth
-  const maxRawBytes = Math.min(68 * 1024 * 1024, (Math.ceil(rowBits / 8) + 1) * height * (interlace === 1 ? 2 : 1) + 64)
+  const passes = interlace === 0 ? [[0, 0, 1, 1]] : [
+    [0, 0, 8, 8], [0, 4, 8, 8], [4, 0, 8, 4], [0, 2, 4, 4],
+    [2, 0, 4, 2], [0, 1, 2, 2], [1, 0, 2, 1],
+  ]
+  const scanlines = passes.map(([row, col, rowStep, colStep]) => {
+    const passWidth = Math.ceil((width - col) / colStep)
+    const passHeight = Math.ceil((height - row) / rowStep)
+    return { rows: passWidth > 0 ? passHeight : 0, stride: Math.ceil(passWidth * samplesPerPixel * bitDepth / 8) + 1 }
+  })
+  const expectedBytes = scanlines.reduce((sum, { rows, stride }) => sum + rows * stride, 0)
+  const maxRawBytes = Math.min(68 * 1024 * 1024, expectedBytes)
   try {
     const compressed = Buffer.concat(idatChunks)
     const result = inflateSync(compressed, { maxOutputLength: maxRawBytes, info: true }) as unknown as {
       buffer: Buffer
       engine: { bytesWritten: number }
     }
-    if (result.engine.bytesWritten !== compressed.length) {
+    if (result.engine.bytesWritten !== compressed.length || result.buffer.length !== expectedBytes) {
       return { ok: false, code: 'unsupported-asset-mime' }
     }
-    if (interlace === 0) {
-      const expectedStride = Math.ceil(rowBits / 8) + 1
-      if (result.buffer.length !== expectedStride * height) {
-        return { ok: false, code: 'unsupported-asset-mime' }
+    let scanline = 0
+    for (const { rows, stride } of scanlines) {
+      for (let row = 0; row < rows; row++, scanline += stride) {
+        if (result.buffer[scanline] > 4) return { ok: false, code: 'unsupported-asset-mime' }
       }
     }
   } catch {
@@ -151,9 +160,11 @@ function inspectPng(bytes: Buffer): MediaInspectResult {
 }
 
 function parseVp8Dimensions(chunk: Buffer): { width: number; height: number } | null {
-  if (chunk.length < 10 || chunk[3] !== 0x9d || chunk[4] !== 0x01 || chunk[5] !== 0x2a) {
+  if (chunk.length < 10 || (chunk[0] & 1) !== 0 || chunk[3] !== 0x9d || chunk[4] !== 0x01 || chunk[5] !== 0x2a) {
     return null
   }
+  const firstPartitionSize = (chunk[0] | (chunk[1] << 8) | (chunk[2] << 16)) >>> 5
+  if (firstPartitionSize === 0 || chunk.length < 10 + firstPartitionSize) return null
   return {
     width: chunk.readUInt16LE(6) & 0x3fff,
     height: chunk.readUInt16LE(8) & 0x3fff,
@@ -161,8 +172,9 @@ function parseVp8Dimensions(chunk: Buffer): { width: number; height: number } | 
 }
 
 function parseVp8lDimensions(chunk: Buffer): { width: number; height: number } | null {
-  if (chunk.length < 5 || chunk[0] !== 0x2f) return null
+  if (chunk.length < 6 || chunk[0] !== 0x2f) return null
   const bits = chunk.readUInt32LE(1)
+  if ((bits >>> 29) !== 0) return null
   return {
     width: 1 + (bits & 0x3fff),
     height: 1 + ((bits >>> 14) & 0x3fff),
@@ -352,7 +364,7 @@ function inspectWebm(bytes: Buffer): MediaInspectResult {
     return { ok: false, code: 'unsupported-asset-mime' }
   }
 
-  let hasVideo = false
+  let videoTrackCount = 0
   let hasAudio = false
   let width = 0
   let height = 0
@@ -390,7 +402,10 @@ function inspectWebm(bytes: Buffer): MediaInspectResult {
               }
               if (trackType === 2) hasAudio = true
               if (trackType === 1) {
-                hasVideo = true
+                if (trackW < 1 || trackH < 1 || trackW > CONTENT_PACK_MAX_DIMENSION || trackH > CONTENT_PACK_MAX_DIMENSION) {
+                  return { ok: false, code: 'asset-dimension-invalid' }
+                }
+                if (++videoTrackCount > 1) return { ok: false, code: 'unsupported-asset-mime' }
                 width = trackW
                 height = trackH
               }
@@ -404,11 +419,8 @@ function inspectWebm(bytes: Buffer): MediaInspectResult {
     topPos = top.payloadEnd
   }
 
-  if (!hasVideo) {
+  if (videoTrackCount === 0) {
     return { ok: false, code: 'unsupported-asset-mime' }
-  }
-  if (width < 1 || height < 1 || width > CONTENT_PACK_MAX_DIMENSION || height > CONTENT_PACK_MAX_DIMENSION) {
-    return { ok: false, code: 'asset-dimension-invalid' }
   }
   return { ok: true, mime: 'video/webm', width, height, hasAudio }
 }
