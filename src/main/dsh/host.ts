@@ -21,7 +21,7 @@ import type { ResolvedModelCapabilities } from '../../shared/model-capabilities'
 import { prepareV2Boot, quarantineV2Instance } from './extension-catalog'
 import { IMPLEMENTED_EXTENSION_CAPABILITIES } from './extension-package'
 import { EXTENSION_ERRORS, extensionLifecycleSchema } from '../../shared/extension-contract'
-import type { ExtensionCapability, ExtensionLifecycle } from '../../shared/extension-contract'
+import type { ExtensionCapability, ExtensionLifecycle, ExtensionScope } from '../../shared/extension-contract'
 import { extensionPortReplySchema, extensionPortRequestSchema } from '../../shared/extension-ports'
 import type { ExtensionPortReply, ExtensionPortRequest } from '../../shared/extension-ports'
 import { extensionRuntimeControlSchema, extensionRuntimeReplySchema } from '../../shared/extension-runtime'
@@ -90,6 +90,12 @@ export interface DshHostOptions {
 const INHERITED = ['SystemRoot', 'SYSTEMDRIVE', 'WINDIR', 'ComSpec', 'PATHEXT', 'Path', 'PATH', 'TEMP', 'TMP', 'USERPROFILE', 'HOMEDRIVE', 'HOMEPATH',
   'APPDATA', 'LOCALAPPDATA', 'ProgramData', 'ProgramFiles', 'ProgramFiles(x86)', 'NUMBER_OF_PROCESSORS', 'PROCESSOR_ARCHITECTURE', 'OS',
   'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'ALL_PROXY', 'http_proxy', 'https_proxy', 'no_proxy', 'all_proxy']
+
+export function matchesArtifactTaskScope(taskScope: ExtensionScope, leaseScope: ExtensionScope): boolean {
+  const leaseHash = extensionDigest(leaseScope)
+  return extensionDigest(taskScope) === leaseHash || (leaseScope.worldId === null && taskScope.worldId !== null
+    && extensionDigest({ ...taskScope, worldId: null }) === leaseHash)
+}
 
 export function startDshHost(options: DshHostOptions) {
   const boot = prepareV2Boot({ dataDir: options.dataDir, dshRoot: options.dshRoot, owner: options.extensionOwner, clock: options.clock })
@@ -476,7 +482,7 @@ export function startDshHost(options: DshHostOptions) {
           } else if (input.method === 'provider.start') {
             const { requestHash: _hash, ...task } = input.payload.request; void _hash
             const { inputGrantId: _inputGrant, ...semanticInput } = input.payload.input; void _inputGrant
-            if (extensionDigest(task.scope) !== extensionDigest(grant.lease.scope) || extensionDigest(semanticInput) !== task.inputHash) return reject('integrity-mismatch')
+            if (!matchesArtifactTaskScope(task.scope, grant.lease.scope) || extensionDigest(semanticInput) !== task.inputHash) return reject('integrity-mismatch')
             payload = task
           }
           if (input.requestHash !== extensionDigest({ protocolVersion: 1, pluginId: input.instance.pluginId, bindingId: input.bindingId, method: input.method, conversation: input.conversation, payload })) return reject('integrity-mismatch')

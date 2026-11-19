@@ -683,14 +683,18 @@ export function createContentPacks(options: ContentPackServiceOptions) {
       if (existingHistory?.retention.historicalAssets === 'retain-verified-media') {
         for (const [sha, meta] of Object.entries(existingHistory.retainedAssets)) {
           if (readContentPackHistoryMedia(options.dataDir, options.owner, sha)) {
-            retainedAssets[sha] = { ...meta, souvenirIds: [...meta.souvenirIds] }
+            retainedAssets[sha] = {
+              ...meta,
+              souvenirIds: [...meta.souvenirIds],
+              allowSaveExport: meta.allowSaveExport ?? existingHistory.retention.allowSaveExport,
+            }
           }
         }
       }
       const relevantItems = items.filter((item) =>
         item.source.packId === pack.id || version.souvenirIds.includes(item.kind),
       )
-      if (relevantItems.length > 0 && existsSync(versionDir)) {
+      if ((relevantItems.length > 0 || Object.keys(retainedAssets).length > 0) && existsSync(versionDir)) {
         try {
           const dirStat = lstatSync(versionDir)
           const realVersionDir = realpathSync(versionDir)
@@ -724,11 +728,19 @@ export function createContentPacks(options: ContentPackServiceOptions) {
                     // Ignore individually corrupted place definitions while retaining other intact souvenirs.
                   }
                 }
+                const acquiredByAsset = new Map<string, Set<string>>()
                 for (const item of relevantItems) {
                   const place = parsedPlaces.find((p) => p.souvenirs.some((s) => s.id === item.kind))
                   const souvenirDef = place?.souvenirs.find((s) => s.id === item.kind)
-                  const asset = souvenirDef?.art ? parsedAssets.souvenirs?.find((s) => s.id === souvenirDef.art) : undefined
-                  if (!asset) continue
+                  if (!souvenirDef?.art) continue
+                  const ids = acquiredByAsset.get(souvenirDef.art) ?? new Set<string>()
+                  ids.add(item.kind)
+                  acquiredByAsset.set(souvenirDef.art, ids)
+                }
+                for (const asset of parsedAssets.souvenirs ?? []) {
+                  const existingMeta = retainedAssets[asset.sha256]
+                  const acquiredIds = acquiredByAsset.get(asset.id)
+                  if (!existingMeta && !acquiredIds) continue
                   const pinnedSouvenir = pinnedByPath.get(asset.file)
                   if (!pinnedSouvenir || pinnedSouvenir.sha256 !== asset.sha256) continue
                   const raw = readPinnedFile(asset.file)
@@ -738,12 +750,11 @@ export function createContentPacks(options: ContentPackServiceOptions) {
                   } catch {
                     continue
                   }
-                  const existingMeta = retainedAssets[pinnedSouvenir.sha256]
-                  const nextIds = existingMeta ? [...new Set([...existingMeta.souvenirIds, item.kind])] : [item.kind]
                   retainedAssets[pinnedSouvenir.sha256] = {
                     mime: asset.mime,
                     bytes: raw.length,
-                    souvenirIds: nextIds,
+                    souvenirIds: [...new Set([...(existingMeta?.souvenirIds ?? []), ...(acquiredIds ?? [])])],
+                    allowSaveExport: version.retention.allowSaveExport,
                   }
                   blobs.set(pinnedSouvenir.sha256, raw)
                 }

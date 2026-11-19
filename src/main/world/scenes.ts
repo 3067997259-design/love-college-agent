@@ -44,10 +44,16 @@ import { extensionDigest } from '../../../dsh/lca-bridge/v2-files.js'
 
 const dayKeySchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
 const artDaypartSchema = z.enum(['day', 'evening', 'night'])
+const sceneOwnerSchema = z.strictObject({
+  userId: z.string().min(1).max(128),
+  characterId: z.string().min(1).max(128),
+})
 
 export const worldSceneFactSchema = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('settings'),
+    owner: sceneOwnerSchema.optional(),
+    worldId: worldIdSchema.optional(),
     revision: z.number().int().nonnegative(),
     enabled: z.boolean(),
     target: worldSceneImageTargetSchema.nullable(),
@@ -56,10 +62,7 @@ export const worldSceneFactSchema = z.discriminatedUnion('kind', [
   }),
   z.strictObject({
     kind: z.literal('vignette'),
-    owner: z.strictObject({
-      userId: z.string().min(1).max(128),
-      characterId: z.string().min(1).max(128),
-    }).optional(),
+    owner: sceneOwnerSchema.optional(),
     visitId: extensionIdSchema,
     worldId: worldIdSchema,
     placeId: worldPlaceIdSchema,
@@ -226,8 +229,8 @@ export function compileVisitSceneBrief(input: {
   return { brief, placeName: place.name.zh, detailLabels, itemLabels, fallbackAssetKey, daypart, dayKey, sourceLabel }
 }
 
-const toBudgetPolicy = (enabled: boolean, limit: WorldSceneLimitConfig | null): ArtifactBudgetPolicy => {
-  if (!enabled || !limit) return { dailyCalls: 0, dailyMaximum: null }
+const toBudgetPolicy = (limit: WorldSceneLimitConfig | null): ArtifactBudgetPolicy => {
+  if (!limit) return { dailyCalls: 0, dailyMaximum: null }
   if (limit.mode === 'count') return { dailyCalls: limit.dailyCalls, dailyMaximum: null }
   if (limit.mode === 'cost') return { dailyCalls: 4096, dailyMaximum: limit.dailyMaximum }
   return { dailyCalls: 0, dailyMaximum: null, unlimited: true }
@@ -278,17 +281,12 @@ export function createWorldScenes(options: {
   }
 
   let closed = !settingsLedger || !vignetteLedger
-  let settings: {
+  const scopedSettings = new Map<string, {
     revision: number
     enabled: boolean
     target: WorldSceneImageTarget | null
-    limit: WorldSceneLimitConfig | null
-  } = {
-    revision: 0,
-    enabled: false,
-    target: null,
-    limit: null,
-  }
+  }>()
+  let sharedLimit: WorldSceneLimitConfig | null = null
   const vignettes = new Map<string, Extract<WorldSceneFact, { kind: 'vignette' }>>()
   const historicalVignettes = new Map<string, WorldScenesHistoricalVignette>()
   const inFlight = new Map<string, Promise<ExtensionError | undefined>>()
@@ -298,18 +296,27 @@ export function createWorldScenes(options: {
 
   const ownerKey = (owner?: { userId: string; characterId: string } | null) =>
     owner ? `${owner.userId}\u0000${owner.characterId}` : ''
-  const activeOwner = () => {
-    const scope = options.worldScope(LOCAL_WORLD_ID)
+  const activeOwner = (worldId: string = LOCAL_WORLD_ID) => {
+    const scope = options.worldScope(worldId)
     return scope ? { userId: scope.owner.userId, characterId: scope.owner.characterId } : null
   }
   const vignetteKey = (owner: { userId: string; characterId: string } | null | undefined, visitId: string) =>
     `${ownerKey(owner)}::${visitId}`
+  const applySettings = (row: Extract<WorldSceneFact, { kind: 'settings' }>) => {
+    if (row.owner) {
+      const key = `${ownerKey(row.owner)}::${row.worldId ?? LOCAL_WORLD_ID}`
+      scopedSettings.set(key, { revision: row.revision, enabled: row.enabled, target: row.target })
+    }
+    if (row.limit !== null) sharedLimit = row.limit
+  }
+  const currentSettings = (worldId: string = LOCAL_WORLD_ID, owner = activeOwner()) => {
+    const settings = owner ? scopedSettings.get(`${ownerKey(owner)}::${worldId}`) : undefined
+    return { ...(settings ?? { revision: 0, enabled: false, target: null }), limit: sharedLimit }
+  }
 
   if (settingsLedger && vignetteLedger) {
     for (const row of settingsLedger.records()) {
-      if (row.kind === 'settings') {
-        settings = { revision: row.revision, enabled: row.enabled, target: row.target, limit: row.limit }
-      }
+      if (row.kind === 'settings') applySettings(row)
     }
     const fallbackOwner = activeOwner()
     for (const row of vignetteLedger.records()) {
@@ -318,7 +325,7 @@ export function createWorldScenes(options: {
       }
     }
     try {
-      budget.configure(toBudgetPolicy(settings.enabled, settings.limit))
+      budget.configure(toBudgetPolicy(sharedLimit))
     } catch {
       /* Preserve prior budget state if ledger was locked or degraded. */
     }
@@ -385,7 +392,7 @@ export function createWorldScenes(options: {
       atomic(() => {
         settingsLedger!.append(fact)
       })
-      settings = { revision: fact.revision, enabled: fact.enabled, target: fact.target, limit: fact.limit }
+      applySettings(fact)
       return
     }
     const owner = fact.owner ?? activeOwner() ?? undefined
@@ -410,6 +417,7 @@ export function createWorldScenes(options: {
     })
     if (!compiled) return 'invalid'
 
+    const settings = currentSettings(outing.worldId)
     const binding = resolveBindingForTarget(settings.target)
     const scope = options.worldScope(outing.worldId)
     if (!settings.enabled || !settings.limit || !binding || !scope) return 'inactive'
@@ -451,7 +459,8 @@ export function createWorldScenes(options: {
         text: JSON.stringify(payload),
         sources: [],
         usage: 'illustration',
-        valid: () => !closed && !runState.aborted && settings.enabled && !!options.worldScope(outing.worldId) && outingStillActive(visitId),
+        valid: () => !closed && !runState.aborted && currentSettings(outing.worldId).enabled
+          && ownerKey(activeOwner(outing.worldId)) === ownerKey(owner) && outingStillActive(visitId),
       })
       const authorizedBriefHash = extensionDigest(compiled.brief)
       const cacheKey = sceneCacheKeyForBrief(compiled.brief, {
@@ -621,14 +630,17 @@ export function createWorldScenes(options: {
   }
 
   const reconcile = () => {
-    if (closed || !settings.enabled) return
-    if (!resolveBindingForTarget(settings.target)) return
+    if (closed) return
     const owner = activeOwner()
+    if (!owner) return
     const facts = options.life.facts()
     for (const outing of facts.outings) {
       if (!outing.visit || !['away', 'returned', 'cut_short'].includes(outing.status)) continue
+      const settings = currentSettings(outing.worldId, owner)
+      if (!settings.enabled || !settings.limit) continue
       const vKey = vignetteKey(owner, outing.id)
       if (historicalVignettes.has(vKey) || vignettes.has(vKey) || inFlight.has(outing.id)) continue
+      if (!options.worldScope(outing.worldId) || !resolveBindingForTarget(settings.target)) continue
       if (!compileVisitSceneBrief({ outing, items: facts.items, registry, clock, nowMs: clock.nowMs() })) continue
       void runForVisit(outing.id, { regenerate: false })
       break
@@ -720,6 +732,9 @@ export function createWorldScenes(options: {
         continue
       }
       const fallbackMediaUrl = fallbackMediaFor(compiled.fallbackAssetKey, outing.worldId)
+      const settings = currentSettings(outing.worldId, currentOwner)
+      const canRegenerate = settings.enabled && !!settings.limit && !inFlight.has(outing.id)
+        && !!options.worldScope(outing.worldId) && !!resolveBindingForTarget(settings.target)
       if (existing) {
         const info = existing.artifact ? hub.artifactInfo(existing.artifact.id) : null
         const missingReadyBlob = existing.status === 'ready' && !info?.available
@@ -742,7 +757,7 @@ export function createWorldScenes(options: {
           fallbackAssetKey: compiled.fallbackAssetKey,
           ...(fallbackMediaUrl ? { fallbackMediaUrl } : {}),
           sourceLabel: compiled.sourceLabel,
-          canRegenerate: settings.enabled && !inFlight.has(outing.id) && !!resolveBindingForTarget(settings.target),
+          canRegenerate,
           error: missingReadyBlob && !existing.error ? 'unavailable' : existing.error,
         })
       } else {
@@ -761,7 +776,7 @@ export function createWorldScenes(options: {
           fallbackAssetKey: compiled.fallbackAssetKey,
           ...(fallbackMediaUrl ? { fallbackMediaUrl } : {}),
           sourceLabel: compiled.sourceLabel,
-          canRegenerate: settings.enabled && !inFlight.has(outing.id) && !!resolveBindingForTarget(settings.target),
+          canRegenerate,
           error: null,
         })
       }
@@ -769,10 +784,7 @@ export function createWorldScenes(options: {
 
     return worldScenesViewSchema.parse({
       settings: {
-        enabled: settings.enabled,
-        revision: settings.revision,
-        target: settings.target,
-        limit: settings.limit,
+        ...currentSettings(LOCAL_WORLD_ID, currentOwner),
         availableTargets: availableTargets(),
         usageToday: summary,
       },
@@ -844,6 +856,9 @@ export function createWorldScenes(options: {
       if (!parsed.success) return 'invalid'
       const cmd = parsed.data
       if (cmd.type === 'world.scenes.configure') {
+        const owner = activeOwner()
+        if (!owner) return 'inactive'
+        const settings = currentSettings(LOCAL_WORLD_ID, owner)
         if (cmd.expectedRevision !== settings.revision) return 'stale-version'
         if (cmd.enabled) {
           if (!cmd.target || !cmd.limit || !resolveBindingForTarget(cmd.target)) return 'inactive'
@@ -851,23 +866,27 @@ export function createWorldScenes(options: {
         const nextRevision = settings.revision + 1
         appendFact({
           kind: 'settings',
+          owner,
+          worldId: LOCAL_WORLD_ID,
           revision: nextRevision,
           enabled: cmd.enabled,
           target: cmd.target,
           limit: cmd.limit,
           atMs: clock.nowMs(),
         })
-        budget.configure(toBudgetPolicy(cmd.enabled, cmd.limit))
+        budget.configure(toBudgetPolicy(sharedLimit))
         options.changed()
         reconcile()
         return undefined
       }
       if (historicalVignettes.has(vignetteKey(activeOwner(), cmd.visitId))) return 'permission-denied'
-      if (!settings.enabled || !settings.limit || !resolveBindingForTarget(settings.target)) return 'inactive'
-      if (inFlight.has(cmd.visitId)) return 'busy'
       const facts = options.life.facts()
       const outing = facts.outings.find(row => row.id === cmd.visitId)
+      const settings = currentSettings(outing?.worldId)
+      if (!settings.enabled || !settings.limit || !resolveBindingForTarget(settings.target)) return 'inactive'
+      if (inFlight.has(cmd.visitId)) return 'busy'
       if (!outing || !outing.visit) return 'not-found'
+      if (!options.worldScope(outing.worldId)) return 'inactive'
       const compiled = compileVisitSceneBrief({
         outing,
         items: facts.items,

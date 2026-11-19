@@ -8,6 +8,7 @@ import { createArtifactHub } from '../../src/main/artifacts/hub'
 import { openArtifactBudget } from '../../src/main/artifacts/budget'
 import { openArtifactFacts } from '../../src/main/artifacts/facts'
 import { artifactFactSchema } from '../../src/main/artifacts/ledger'
+import { matchesArtifactTaskScope } from '../../src/main/dsh/host'
 import { artifactPortRequestSchema, type ArtifactHostRequest, type ArtifactHostReply, type ArtifactOffer, type ArtifactPortRequest, type ArtifactProviderDeclaration, type ArtifactTaskLocator } from '../../src/shared/artifact-providers'
 import type { ExtensionLease, ExtensionScope } from '../../src/shared/extension-contract'
 import { extensionDigest } from '../../dsh/lca-bridge/v2-files.js'
@@ -46,6 +47,21 @@ function setup(previous?: { root: string; resourceRoot: string }, generation = 1
 }
 
 describe('main-owned artifact provider tasks', () => {
+  it('accepts exact task scopes and parent-to-world delegation only within the same owner and project', () => {
+    const parent: ExtensionScope = {
+      owner: { userId: 'user', characterId: 'taozi', profileId: 'profile', dataRootId: 'data' },
+      worldId: null,
+      projectId: 'project',
+    }
+    const world: ExtensionScope = { ...parent, worldId: 'local' }
+    expect(matchesArtifactTaskScope(world, world)).toBe(true)
+    expect(matchesArtifactTaskScope(world, parent)).toBe(true)
+    expect(matchesArtifactTaskScope({ ...world, owner: { ...world.owner, characterId: 'other' } }, parent)).toBe(false)
+    expect(matchesArtifactTaskScope({ ...world, projectId: 'other' }, parent)).toBe(false)
+    expect(matchesArtifactTaskScope({ ...world, worldId: 'other' }, world)).toBe(false)
+    expect(matchesArtifactTaskScope(parent, world)).toBe(false)
+  })
+
   it('rejects new imports and generation from expired sources while keeping a verified file readable', async () => {
     const f = setup()
     let expired = false

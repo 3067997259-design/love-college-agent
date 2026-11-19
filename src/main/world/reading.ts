@@ -1,4 +1,4 @@
-import { closeSync, existsSync, fstatSync, fsyncSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs'
+import { closeSync, existsSync, fstatSync, fsyncSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmdirSync, unlinkSync, writeFileSync, type BigIntStats } from 'node:fs'
 import { createHash, randomUUID } from 'node:crypto'
 import { extname, isAbsolute, join, relative, resolve } from 'node:path'
 import { z } from 'zod'
@@ -151,9 +151,9 @@ export interface VerifiedLocalText {
 export function readVerifiedLocalText(filePath: string, guardedRoots: readonly string[]): VerifiedLocalText {
   if (typeof filePath !== 'string' || !filePath.trim() || !isAbsolute(filePath)) throw new ReadingFailure('file-unreadable')
   const resolved = resolve(filePath)
-  let stat: ReturnType<typeof lstatSync>
-  try { stat = lstatSync(resolved) } catch { throw new ReadingFailure('file-unreadable') }
-  if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1) throw new ReadingFailure('file-unreadable')
+  let stat: BigIntStats
+  try { stat = lstatSync(resolved, { bigint: true }) } catch { throw new ReadingFailure('file-unreadable') }
+  if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1n) throw new ReadingFailure('file-unreadable')
   let realPath: string
   try { realPath = realpathSync(resolved) } catch { throw new ReadingFailure('file-unreadable') }
   const samePath = process.platform === 'win32' ? realPath.toLowerCase() === resolved.toLowerCase() : realPath === resolved
@@ -162,16 +162,18 @@ export function readVerifiedLocalText(filePath: string, guardedRoots: readonly s
   const ext = extname(realPath).toLowerCase()
   const mediaType = ext === '.txt' ? 'text/plain' : ext === '.md' || ext === '.markdown' ? 'text/markdown' : null
   if (!mediaType) throw new ReadingFailure('unsupported-file')
-  if (stat.size < 1) throw new ReadingFailure('file-unreadable')
-  if (stat.size > MAX_SOURCE_BYTES) throw new ReadingFailure('file-too-large')
+  if (stat.size < 1n) throw new ReadingFailure('file-unreadable')
+  if (stat.size > BigInt(MAX_SOURCE_BYTES)) throw new ReadingFailure('file-too-large')
   let bytes: Buffer
   const fd = openSync(realPath, 'r')
   try {
-    const opened = fstatSync(fd)
-    if (!opened.isFile() || opened.size < 1) throw new ReadingFailure('file-unreadable')
-    if (opened.size > MAX_SOURCE_BYTES) throw new ReadingFailure('file-too-large')
+    const opened = fstatSync(fd, { bigint: true })
+    if (!opened.isFile() || opened.nlink !== 1n || opened.dev !== stat.dev || opened.ino !== stat.ino || opened.size < 1n) {
+      throw new ReadingFailure('file-unreadable')
+    }
+    if (opened.size > BigInt(MAX_SOURCE_BYTES)) throw new ReadingFailure('file-too-large')
     bytes = readFileSync(fd)
-    if (bytes.length !== opened.size) throw new ReadingFailure('file-unreadable')
+    if (BigInt(bytes.length) !== opened.size) throw new ReadingFailure('file-unreadable')
   } finally {
     closeSync(fd)
   }

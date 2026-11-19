@@ -23,7 +23,7 @@ import { createScheduler } from '../../src/main/scheduler'
 import type { SessionStore } from '../../src/main/store/session'
 import { builtinWorldPacks, createBuiltinWorldRegistry } from '../../src/main/world/builtin'
 import { createContentPacks } from '../../src/main/world/content-packs'
-import { contentPacksRuntimePath } from '../../src/main/world/content-pack-history'
+import { contentPackHistoryBlobPath, contentPacksRuntimePath } from '../../src/main/world/content-pack-history'
 import { inspectPackMediaBytes, validateRetainedRasterBytes } from '../../src/main/world/content-pack-media'
 import { createMutableWorldRegistry } from '../../src/main/world/registry'
 import { createWorldScenes } from '../../src/main/world/scenes'
@@ -1130,6 +1130,63 @@ describe('PK02 content pack media validation, lifecycle, retirement, and save re
     ).toBeUndefined()
     expect(hRestored.packs.view(hRestored.life.view()).missingPacks.map((m) => m.packId)).toEqual([keep.packId])
     expect(hRestored.packs.readMedia(textOnly.souvenirSha)?.bytes.equals(textOnly.souvenirPng)).toBe(true)
+  })
+
+  it.each([
+    { originalExport: false, currentExport: true, sameHash: false },
+    { originalExport: true, currentExport: false, sameHash: false },
+    { originalExport: false, currentExport: true, sameHash: true },
+    { originalExport: true, currentExport: false, sameHash: true },
+  ])('applies souvenir export permissions across upgrades ($originalExport → $currentExport, same hash $sameHash)', async ({
+    originalExport, currentExport, sameHash,
+  }) => {
+    const h = createHarness({ clockMs: Date.parse('2026-11-14T09:00:00+08:00'), withBackupStores: true })
+    const v1Dir = tempDir('lca-ret-export-v1-')
+    const v2Dir = tempDir('lca-ret-export-v2-')
+    const v1 = writeExternalPackDir(v1Dir, {
+      version: '1.0.0', retention: 'retain-verified-media', allowSaveExport: originalExport, souvenirFill: 0x55,
+    })
+    const v2 = writeExternalPackDir(v2Dir, {
+      version: '1.1.0', retention: 'retain-verified-media', allowSaveExport: currentExport,
+      souvenirId: `${v1.placeId}.replacement`, souvenirFill: sameHash ? 0x55 : 0x66,
+    })
+    const install = (dir: string) => {
+      const staged = h.packs.stageFromDirectory(dir)
+      if (!staged.ok) throw new Error(staged.error)
+      expect(h.packs.dispatch({
+        type: 'content.pack.approve', stageId: staged.proposal.stageId, archiveDigest: staged.proposal.archiveDigest,
+      })).toBeUndefined()
+    }
+    const outingTool = lifeTools(h.life).find((tool) => tool.templateId === 'life.outing')!
+    const ctx = { clock: h.clock, store: h.store, turnId: 'turn-ret-export', signal: new AbortController().signal }
+    const acquire = async (place: string, souvenir: string) => {
+      expect((await outingTool.run({ action: 'propose', place }, ctx)).ok).toBe(true)
+      expect((await outingTool.run({ action: 'depart' }, ctx)).ok).toBe(true)
+      h.clock.advanceBy(65 * 60000)
+      h.life.reconcile()
+      const item = h.life.view().items.find((row) => row.kind === souvenir)
+      if (!item) throw new Error('Expected acquired souvenir')
+      return item
+    }
+
+    install(v1Dir)
+    const oldItem = await acquire(v1.placeId, v1.souvenirId)
+    install(v2Dir)
+    const oldBlob = contentPackHistoryBlobPath(v1.souvenirSha)
+    const currentBlob = contentPackHistoryBlobPath(v2.souvenirSha)
+    expect(h.packs.retainedSouvenirMedia(h.life.view().items)?.[oldItem.id]).toBe(toContentMediaUrl(v1.souvenirSha))
+    expect(h.packs.readMedia(v1.souvenirSha)?.bytes.equals(v1.souvenirPng)).toBe(true)
+    expect(h.packs.exportHistory().has(oldBlob)).toBe(sameHash ? currentExport : originalExport)
+
+    h.clock.advanceBy(24 * 3600000)
+    await acquire(v2.placeId, v2.souvenirId)
+    const exported = await exportPrivateSave({
+      root: h.dataDir, store: h.store, clock: h.clock, source: 'fake', fileFilteringEnabled: false,
+      contentPackHistory: () => h.packs.exportHistory(),
+    })
+    const validated = await validatePrivateSave(exported.bytes, owner, 'fake')
+    expect(validated.files.has(oldBlob)).toBe(sameHash ? currentExport : originalExport)
+    expect(validated.files.has(currentBlob)).toBe(currentExport)
   })
 
   it('10. resolveRendererAnimationPlayback matches resolveWorldAnimationPlayback across all 9 playback reasons', () => {

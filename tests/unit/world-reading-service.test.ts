@@ -1,8 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { existsSync, linkSync, mkdtempSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, fstatSync, linkSync, lstatSync, mkdtempSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AppCommand, DeliveryView, PublicErrorCode, WorldItemRecord, WorldOutingRecord } from '../../src/shared'
 import {
   READING_MAX_CHARS,
@@ -32,6 +32,11 @@ import { openSessionStore } from '../../src/main/store/session'
 import { openMemoryRepository } from '../../src/main/memory/repository'
 import { openEvidenceVault } from '../../src/main/mail/evidence-vault'
 import { openDocumentVault } from '../../src/main/documents/vault'
+
+vi.mock('node:fs', async (importOriginal) => {
+  const fs = await importOriginal<typeof import('node:fs')>()
+  return { ...fs, fstatSync: vi.fn(fs.fstatSync) }
+})
 
 const sha256 = (value: string | Uint8Array) => createHash('sha256').update(value).digest('hex')
 const tempDirs: string[] = []
@@ -183,6 +188,17 @@ describe('WB12 main-process world reading service', () => {
     const hugeChars = join(dir, 'huge.txt')
     writeFileSync(hugeChars, 'a'.repeat(READING_MAX_CHARS + 1), 'utf8')
     expect(() => readVerifiedLocalText(hugeChars, [guarded])).toThrow(/file-too-large/)
+  })
+
+  it('reads a matching file handle and rejects a handle with a different inode', () => {
+    const path = join(makeTempDir('lca-reading-identity-'), 'notes.txt')
+    writeFileSync(path, 'verified text', 'utf8')
+    expect(readVerifiedLocalText(path, []).text).toBe('verified text')
+
+    const opened = lstatSync(path, { bigint: true })
+    opened.ino += 1n
+    vi.mocked(fstatSync).mockReturnValueOnce(opened)
+    expect(() => readVerifiedLocalText(path, [])).toThrow(/file-unreadable/)
   })
 
   it('enforces surrogate-safe UTF-16 and 12 KB UTF-8 chunk boundaries across fragmented ranges', () => {

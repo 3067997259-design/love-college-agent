@@ -48,6 +48,7 @@ export const retainedAssetMetaSchema = z.strictObject({
   mime: contentPackRasterMimeSchema,
   bytes: z.number().int().positive().max(CONTENT_PACK_MAX_RASTER_BYTES),
   souvenirIds: z.array(souvenirIdSchema).min(1).max(64),
+  allowSaveExport: z.boolean().optional(),
 })
 export type RetainedAssetMeta = z.infer<typeof retainedAssetMetaSchema>
 
@@ -62,6 +63,9 @@ export const contentPackHistoryEntrySchema = z.strictObject({
   updatedAtMs: timeSchema,
 })
 export type ContentPackHistoryEntry = z.infer<typeof contentPackHistoryEntrySchema>
+
+const canExportAsset = (entry: ContentPackHistoryEntry, meta: RetainedAssetMeta) =>
+  entry.retention.historicalAssets === 'retain-verified-media' && (meta.allowSaveExport ?? entry.retention.allowSaveExport)
 
 /** Scoped read-only content pack tombstone & retained souvenir raster history. */
 export const contentPackHistorySchema = z.strictObject({
@@ -232,17 +236,9 @@ export function exportContentPackHistory(
   const exportedPacks: ContentPackHistoryEntry[] = []
 
   for (const { entry, blobs } of byPack.values()) {
-    const canExportMedia = entry.retention.allowSaveExport && entry.retention.historicalAssets === 'retain-verified-media'
-    if (!canExportMedia) {
-      exportedPacks.push({
-        ...entry,
-        retainedAssets: {},
-      })
-      continue
-    }
-
     const keptAssets: Record<string, RetainedAssetMeta> = {}
     for (const [sha, meta] of Object.entries(entry.retainedAssets)) {
+      if (!canExportAsset(entry, meta)) continue
       let bytes = blobs?.get(sha)
       if (!bytes) {
         const diskPath = join(root, contentPackHistoryBlobPath(sha))
@@ -282,13 +278,8 @@ export function inspectContentPackHistory(files: Map<string, Buffer>, owner: Con
   const expected = new Set<string>(bytes ? [contentPackHistoryPath(owner)] : [])
 
   for (const pack of value.packs) {
-    if (pack.retention.historicalAssets !== 'retain-verified-media' || !pack.retention.allowSaveExport) {
-      if (Object.keys(pack.retainedAssets).length > 0) {
-        throw new Error('CONTENT_PACK_HISTORY_POLICY_VIOLATION')
-      }
-      continue
-    }
-    for (const sha of Object.keys(pack.retainedAssets)) {
+    for (const [sha, meta] of Object.entries(pack.retainedAssets)) {
+      if (!canExportAsset(pack, meta)) throw new Error('CONTENT_PACK_HISTORY_POLICY_VIOLATION')
       expected.add(contentPackHistoryBlobPath(sha))
     }
   }

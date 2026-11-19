@@ -157,8 +157,9 @@ export function createFlareImageExecutor(options: {
       return { kind: 'failed', error: 'invalid', effect: 'none' }
     }
 
+    const remainingMs = deadlineAtMs - options.clock.nowMs()
+    if (remainingMs <= 0) return { kind: 'failed', error: 'timeout', effect: 'none' }
     const abort = new AbortController()
-    const remainingMs = Math.max(50, deadlineAtMs - options.clock.nowMs())
     let timedOut = false
     const stop = options.clock.after(remainingMs, () => {
       timedOut = true
@@ -183,14 +184,16 @@ export function createFlareImageExecutor(options: {
         signal: abort.signal,
         redirect: 'error',
       })
-      dispatched = false
       if (!response.ok) {
         if (response.status === 401 || response.status === 403) return { kind: 'failed', error: 'permission-denied', effect: 'none' }
         if (response.status === 429) return { kind: 'failed', error: 'quota-exhausted', effect: 'none' }
         if (response.status >= 400 && response.status < 500) return { kind: 'failed', error: 'invalid', effect: 'none' }
+        if (response.status === 502 || response.status === 504) return { kind: 'failed', error: 'unavailable', effect: 'possible' }
         return { kind: 'failed', error: 'unavailable', effect: 'none' }
       }
-      const parsed = responseSchema.safeParse(await response.json())
+      const body: unknown = await response.json()
+      dispatched = false
+      const parsed = responseSchema.safeParse(body)
       if (!parsed.success) return { kind: 'failed', error: 'invalid', effect: 'none' }
       const item = parsed.data.data[0]
       if (item.observation) {
@@ -206,8 +209,8 @@ export function createFlareImageExecutor(options: {
         bytes: clean,
       }
     } catch (error) {
-      if (error instanceof ArtifactFailure) return { kind: 'failed', error: error.code, effect: 'none' }
       if (timedOut || dispatched) return { kind: 'failed', error: timedOut ? 'timeout' : 'unavailable', effect: 'possible' }
+      if (error instanceof ArtifactFailure) return { kind: 'failed', error: error.code, effect: 'none' }
       return { kind: 'failed', error: 'unavailable', effect: 'none' }
     } finally {
       stop()

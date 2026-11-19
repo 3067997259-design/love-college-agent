@@ -5,13 +5,14 @@ import { join } from 'node:path'
 import { deflateSync } from 'node:zlib'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { openArtifactBudget } from '../../src/main/artifacts/budget'
-import { createArtifactHub } from '../../src/main/artifacts/hub'
+import { openArtifactFacts } from '../../src/main/artifacts/facts'
+import { createArtifactHub, type ArtifactHostExecutor } from '../../src/main/artifacts/hub'
 import { validatePng } from '../../src/main/artifacts/managed-store'
 import { createManualClock } from '../../src/main/clock'
 import type { ImageServiceConfig } from '../../src/main/config/providers'
 import { createBuiltinWorldRegistry } from '../../src/main/world/builtin'
 import { createFlareImageExecutor, sanitizePngChunks } from '../../src/main/world/flare-image-provider'
-import { compileVisitSceneBrief, createWorldScenes } from '../../src/main/world/scenes'
+import { compileVisitSceneBrief, createWorldScenes, worldSceneFactSchema } from '../../src/main/world/scenes'
 import type { ExtensionScope } from '../../src/shared/extension-contract'
 import { LOCAL_WORLD_ID, type WorldItemRecord, type WorldOutingRecord } from '../../src/shared/world'
 
@@ -59,8 +60,8 @@ const microtasks = async () => {
   for (let i = 0; i < 20; i++) await Promise.resolve()
 }
 
-const baseScope = (worldId: string | null = null): ExtensionScope => ({
-  owner: { userId: 'user-1', characterId: 'taozi', profileId: 'profile-1', dataRootId: 'data-1' },
+const baseScope = (worldId: string | null = null, characterId = 'taozi'): ExtensionScope => ({
+  owner: { userId: 'user-1', characterId, profileId: 'profile-1', dataRootId: 'data-1' },
   worldId,
   projectId: null,
 })
@@ -141,16 +142,25 @@ function makeBookstoreOuting(overrides?: { id?: string; departedAtMs?: number; s
   return { outing, items }
 }
 
-function setupHarness(initialImageConfig: ImageServiceConfig | null = {
+const imageServiceConfig: ImageServiceConfig = {
   baseUrl: 'https://flare.example.test/v1',
   model: 'gemini-image-flash',
   apiKey: 'secret-test-key',
-}) {
-  const dataDir = mkdtempSync(join(tmpdir(), 'lca-world-scenes-data-'))
-  const resourceRoot = mkdtempSync(join(tmpdir(), 'lca-world-scenes-budget-'))
+}
+
+function setupHarness(initialImageConfig: ImageServiceConfig | null = imageServiceConfig, options: {
+  dataDir?: string
+  resourceRoot?: string
+  characterId?: string | null
+  readImageService?: () => Promise<ImageServiceConfig | null>
+} = {}) {
+  const dataDir = options.dataDir ?? mkdtempSync(join(tmpdir(), 'lca-world-scenes-data-'))
+  const resourceRoot = options.resourceRoot ?? mkdtempSync(join(tmpdir(), 'lca-world-scenes-budget-'))
   const clock = createManualClock(1_700_000_700_000)
   const budget = openArtifactBudget({ root: resourceRoot, clock, atomic: fn => fn() })
   const registry = createBuiltinWorldRegistry()
+  const { characterId = 'taozi' } = options
+  const scope = (worldId: string | null) => characterId === null ? null : baseScope(worldId, characterId)
   let imageConfig = initialImageConfig
   let outings: WorldOutingRecord[] = []
   let items: WorldItemRecord[] = []
@@ -158,8 +168,8 @@ function setupHarness(initialImageConfig: ImageServiceConfig | null = {
     dataDir,
     clock,
     budget,
-    historyOwner: () => ({ userId: 'user-1', characterId: 'taozi' }),
-    scope: () => baseScope(null),
+    historyOwner: () => ({ userId: 'user-1', characterId: characterId ?? 'taozi' }),
+    scope: () => scope(null),
     conversation: () => ({ sessionId: 'session-1', revision: 'rev-1', turnId: 'turn-1' }),
     blocked: () => false,
     quiet: () => false,
@@ -168,7 +178,7 @@ function setupHarness(initialImageConfig: ImageServiceConfig | null = {
     sourceAllowed: () => true,
     fallbackAllowed: assetId => registry.hasAdoptedAsset(assetId),
     worldAllowed: worldId => registry.hasWorld(worldId),
-    worldScope: worldId => baseScope(worldId),
+    worldScope: scope,
     request: vi.fn(async () => ({ kind: 'error' as const, error: 'unsupported-capability' as const })),
   })
   const changed = vi.fn()
@@ -180,12 +190,13 @@ function setupHarness(initialImageConfig: ImageServiceConfig | null = {
     hub,
     life: { facts: () => ({ outings, items }) },
     registry,
-    worldScope: worldId => baseScope(worldId),
-    readImageService: async () => imageConfig,
+    worldScope: scope,
+    readImageService: options.readImageService ?? (async () => imageConfig),
     changed,
   })
   return {
     dataDir,
+    resourceRoot,
     clock,
     budget,
     hub,
@@ -198,6 +209,22 @@ function setupHarness(initialImageConfig: ImageServiceConfig | null = {
       items = nextItems
     },
   }
+}
+
+function observeImageExecutor(h: ReturnType<typeof setupHarness>) {
+  const register = h.hub.registerHostProvider
+  const execute = vi.fn<ArtifactHostExecutor>()
+  vi.spyOn(h.hub, 'registerHostProvider').mockImplementation((declaration, executor) =>
+    register(declaration, execute.mockImplementation(executor)))
+  return execute
+}
+
+const enableImageService = {
+  type: 'world.scenes.configure',
+  expectedRevision: 0,
+  enabled: true,
+  target: { kind: 'service' },
+  limit: { mode: 'count', dailyCalls: 5 },
 }
 
 describe('world scenes service (IM03)', () => {
@@ -226,6 +253,73 @@ describe('world scenes service (IM03)', () => {
     expect(view.items[0].status).toBe('static-fallback')
     expect(view.items[0].fallbackAssetKey).toBe('bookstore-window-day')
     expect(view.items[0].artifact).toBeNull()
+    h.scenes.close()
+  })
+
+  it('replays generation settings only for the configured character and shares the root usage and ceiling', async () => {
+    const first = setupHarness()
+    const fetchSpy = vi.fn(async () => new Response('rate limit', { status: 429 }))
+    vi.stubGlobal('fetch', fetchSpy)
+    const a = makeBookstoreOuting({ id: 'outing-character-a' })
+    first.setLifeFacts([a.outing], a.items)
+    await first.scenes.syncImageProvider()
+    expect(first.scenes.command(enableImageService, 'book:1')).toBeUndefined()
+    await first.scenes.idle()
+    const firstSettings = first.scenes.view().settings
+    expect(firstSettings).toMatchObject({ enabled: true, revision: 1, usageToday: { reservedCalls: 1 } })
+    first.scenes.close()
+
+    const { dataDir, resourceRoot } = first
+    const second = setupHarness(imageServiceConfig, { dataDir, resourceRoot, characterId: 'character-b' })
+    const b = makeBookstoreOuting({ id: 'outing-character-b' })
+    second.setLifeFacts([b.outing], b.items)
+    await second.scenes.syncImageProvider()
+    second.scenes.reconcile()
+    await second.scenes.idle()
+    const secondView = second.scenes.view()
+    expect(secondView.settings).toMatchObject({
+      enabled: false, revision: 0, target: null, limit: firstSettings.limit, usageToday: firstSettings.usageToday,
+    })
+    expect(second.budget.policy()).toEqual({ dailyCalls: 5, dailyMaximum: null })
+    expect(secondView.items).toEqual([expect.objectContaining({ visitId: b.outing.id, taskId: null, canRegenerate: false })])
+    expect(fetchSpy).toHaveBeenCalledTimes(1)
+    second.scenes.close()
+
+    const reopened = setupHarness(imageServiceConfig, { dataDir, resourceRoot })
+    expect(reopened.scenes.view().settings).toMatchObject({ enabled: true, revision: 1, target: { kind: 'service' } })
+    reopened.scenes.close()
+  })
+
+  it.each([
+    { source: 'a legacy ownerless record', scope: {} },
+    { source: 'another world', scope: { owner: { userId: 'user-1', characterId: 'taozi' }, worldId: 'other' } },
+  ])('replays the limit from $source without enabling local generation', async ({ scope }) => {
+    const dataDir = mkdtempSync(join(tmpdir(), 'lca-world-scenes-legacy-'))
+    const settingsRoot = join(dataDir, 'runtime-resources', 'world-scenes-settings')
+    openArtifactFacts(settingsRoot, 'settings', worldSceneFactSchema).append({
+      kind: 'settings', revision: 7, enabled: true, target: { kind: 'service' },
+      limit: { mode: 'count', dailyCalls: 4 }, atMs: 1_700_000_000_000,
+      ...scope,
+    })
+    const h = setupHarness(imageServiceConfig, { dataDir })
+    const fetchSpy = vi.fn(async () => new Response('rate limit', { status: 429 }))
+    vi.stubGlobal('fetch', fetchSpy)
+    const { outing, items } = makeBookstoreOuting()
+    h.setLifeFacts([outing], items)
+    await h.scenes.syncImageProvider()
+    h.scenes.reconcile()
+    await h.scenes.idle()
+    expect(h.scenes.view().settings).toMatchObject({
+      enabled: false, revision: 0, target: null, limit: { mode: 'count', dailyCalls: 4 },
+    })
+    expect(fetchSpy).not.toHaveBeenCalled()
+    h.scenes.close()
+  })
+
+  it('rejects configuring scene generation without an active owner', async () => {
+    const h = setupHarness(imageServiceConfig, { characterId: null })
+    await h.scenes.syncImageProvider()
+    expect(h.scenes.command(enableImageService, 'book:1')).toBe('inactive')
     h.scenes.close()
   })
 
@@ -630,6 +724,68 @@ describe('world scenes service (IM03)', () => {
     expect(secondItem.status).toBe('static-fallback')
     expect(secondItem.error).toBe('quota-exhausted')
     expect(JSON.stringify({ outings: [v500.outing], items: v500.items })).toBe(snapshotBefore)
+    h.scenes.close()
+  })
+
+  it.each([502, 504])('records an unknown outcome for HTTP %i without retrying', async (status) => {
+    const h = setupHarness()
+    const execute = observeImageExecutor(h)
+    const fetchSpy = vi.fn(async () => new Response('gateway error', { status }))
+    vi.stubGlobal('fetch', fetchSpy)
+    const { outing, items } = makeBookstoreOuting()
+    h.setLifeFacts([outing], items)
+    await h.scenes.syncImageProvider()
+    expect(h.scenes.command(enableImageService, 'book:1')).toBeUndefined()
+    await h.scenes.idle()
+
+    expect(execute).toHaveBeenCalledTimes(1)
+    await expect(execute.mock.results[0].value).resolves.toEqual({ kind: 'failed', error: 'unavailable', effect: 'possible' })
+    expect(h.scenes.view().items[0]).toMatchObject({ status: 'outcome_unknown', error: 'outcome-unknown' })
+    expect(fetchSpy).toHaveBeenCalledTimes(1)
+    h.scenes.close()
+  })
+
+  it('keeps the effect uncertain when a successful response loses its body stream', async () => {
+    const h = setupHarness()
+    const execute = observeImageExecutor(h)
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(new ReadableStream({
+      start(controller) {
+        controller.error(new TypeError('connection closed during body read'))
+      },
+    }), { status: 200 })))
+    const { outing, items } = makeBookstoreOuting()
+    h.setLifeFacts([outing], items)
+    await h.scenes.syncImageProvider()
+    expect(h.scenes.command(enableImageService, 'book:1')).toBeUndefined()
+    await h.scenes.idle()
+
+    expect(execute).toHaveBeenCalledTimes(1)
+    await expect(execute.mock.results[0].value).resolves.toEqual({ kind: 'failed', error: 'unavailable', effect: 'possible' })
+    expect(h.scenes.view().items[0]).toMatchObject({ status: 'outcome_unknown', error: 'outcome-unknown' })
+    h.scenes.close()
+  })
+
+  it('does not dispatch when the image configuration arrives after the deadline', async () => {
+    let resolveConfig!: (value: ImageServiceConfig) => void
+    const lateConfig = new Promise<ImageServiceConfig>(resolve => { resolveConfig = resolve })
+    const readImageService = vi.fn()
+      .mockResolvedValueOnce(imageServiceConfig)
+      .mockReturnValueOnce(lateConfig)
+    const h = setupHarness(imageServiceConfig, { readImageService })
+    const execute = observeImageExecutor(h)
+    const fetchSpy = vi.fn(async () => new Response('unexpected dispatch', { status: 500 }))
+    vi.stubGlobal('fetch', fetchSpy)
+    const { outing, items } = makeBookstoreOuting()
+    h.setLifeFacts([outing], items)
+    await h.scenes.syncImageProvider()
+    expect(h.scenes.command(enableImageService, 'book:1')).toBeUndefined()
+    expect(execute).toHaveBeenCalledTimes(1)
+    h.clock.advanceBy(execute.mock.calls[0][0].deadlineAtMs - h.clock.nowMs() + 1)
+    resolveConfig(imageServiceConfig)
+
+    await expect(execute.mock.results[0].value).resolves.toEqual({ kind: 'failed', error: 'timeout', effect: 'none' })
+    await h.scenes.idle()
+    expect(fetchSpy).not.toHaveBeenCalled()
     h.scenes.close()
   })
 
