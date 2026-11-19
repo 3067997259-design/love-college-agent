@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { extensionPortsRuntimePath } from '../../src/main/extensions/history'
+import { dependentInstancesForFault } from '../../src/main/dsh/host'
+import type { ExtensionRuntimeBinding } from '../../src/shared/extension-runtime'
 import { createManualClock } from '../../src/main/clock'
 import { createExtensionPorts, type ExtensionCallContext, type ExtensionExtractionModel, type ExtensionPorts } from '../../src/main/extensions/ports'
 import { extensionTools } from '../../src/main/extensions/tools'
@@ -187,7 +189,9 @@ describe('private originals and input eligibility', () => {
     const f = setup(); await f.publish('originals.offer', f.original)
     const token = f.service.view('book:1').originals[0].viewToken!
     expect(await f.service.readUser(token, 'book:2')).toEqual({ ok: false, error: 'permission-denied' })
-    expect(await f.service.readUser(token, 'book:1')).toEqual({ ok: true, title: '资料', text: f.body, truncated: false })
+    const read = f.service.readUser(token, 'book:1')
+    f.service.activate({ ...f.auth, lease: structuredClone(f.auth.lease) })
+    expect(await read).toEqual({ ok: true, title: '资料', text: f.body, truncated: false })
     expect(f.extract).not.toHaveBeenCalled(); expect(f.service.records().some(row => row.type === 'original-input')).toBe(false)
     expect(JSON.stringify(f.service.view())).not.toContain(f.body)
     expect(readFileSync(join(f.root, extensionPortsRuntimePath(f.auth.lease.scope.owner), 'events.jsonl'), 'utf8')).not.toContain(f.body)
@@ -303,4 +307,14 @@ it('admits only exact main-issued input or separately authenticated family messa
   const mixed = [{ ...message, id: 'unreceipted' }, gate.authorize('root', structuredClone(message))]
   expect(gate.filter('root', mixed, () => false)).toBe(true)
   expect(mixed).toEqual([message]); expect(gate.accepts('root', [message], () => false)).toBe(false)
+})
+
+it('revokes transitive dependents regardless of grant order', () => {
+  const binding = (id: string, ...dependencies: string[]) => ({
+    manifest: { id, dependencies: dependencies.map(id => ({ id })) },
+  } as ExtensionRuntimeBinding)
+  const child = binding('child', 'failed'), leaf = binding('leaf', 'child')
+  const grants = new Map([leaf, binding('independent'), child, binding('failed')].map(b => [b.manifest.id, b]))
+  expect(dependentInstancesForFault(grants, 'failed')).toEqual([child, leaf])
+  expect(grants.size).toBe(4)
 })

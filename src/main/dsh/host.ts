@@ -97,6 +97,19 @@ export function matchesArtifactTaskScope(taskScope: ExtensionScope, leaseScope: 
     && extensionDigest({ ...taskScope, worldId: null }) === leaseHash)
 }
 
+export function dependentInstancesForFault(grants: ReadonlyMap<string, ExtensionRuntimeBinding>, failedPluginId: string): ExtensionRuntimeBinding[] {
+  const affected = new Set([failedPluginId]), dependents = new Set<ExtensionRuntimeBinding>()
+  for (const pluginId of affected) {
+    for (const binding of grants.values()) {
+      if (binding.manifest.id !== failedPluginId && binding.manifest.dependencies.some(dep => dep.id === pluginId)) {
+        dependents.add(binding)
+        affected.add(binding.manifest.id)
+      }
+    }
+  }
+  return [...dependents]
+}
+
 export function startDshHost(options: DshHostOptions) {
   const boot = prepareV2Boot({ dataDir: options.dataDir, dshRoot: options.dshRoot, owner: options.extensionOwner, clock: options.clock })
   const { home, cli } = prepareDshProfile({ ...options, managedBundles: { all: boot.packages.map((item) => item.manifest.dsh.package), enabled: boot.bindings.map((item) => item.manifest.dsh.package) } })
@@ -362,20 +375,27 @@ export function startDshHost(options: DshHostOptions) {
             launch: readServiceLaunch(options.dataDir, initial.manifest, initial.config[initial.manifest.service.connectionKey]),
             fault: error => {
               const active = extensionGrants.has(id)
-              withdrawExtensionGrant(id)
-              if (!active) return
-              serviceFailures.set(id, error)
+              const affected = [initial, ...dependentInstancesForFault(extensionGrants, initial.manifest.id)]
+              if (!active) { withdrawExtensionGrant(id); return }
               quarantine(initial, 'unavailable')
-              const state = extensionStates.get(id)
-              if (state) { extensionStates.set(id, { ...state, revision: state.revision + 1, admitsCalls: false, phase: 'failed', error }); options.onExtensionChanged?.(structuredClone([...extensionStates.values()])) }
-              void request({ t: 'extensions', input: { action: 'bridge', input: { action: 'revoke', instance: initial.instance, reason: 'disconnect' } } }, 6000).catch(() => child.kill())
+              for (const binding of affected) {
+                const instanceId = binding.instance.instanceId
+                const reason = binding === initial ? error : 'unavailable'
+                succeeded.delete(binding.manifest.id)
+                withdrawExtensionGrant(instanceId)
+                serviceFailures.set(instanceId, reason)
+                const state = extensionStates.get(instanceId)
+                if (state) extensionStates.set(instanceId, { ...state, revision: state.revision + 1, admitsCalls: false, phase: 'failed', error: reason })
+                void request({ t: 'extensions', input: { action: 'bridge', input: { action: 'revoke', instance: binding.instance, reason: 'disconnect' } } }, 6000).catch(() => child.kill())
+              }
+              options.onExtensionChanged?.(structuredClone([...extensionStates.values()]))
             } })
           const service: { transport: typeof transport; description?: Extract<ExtensionServiceReply, { kind: 'description' }>['description'] } = { transport }
           services.set(id, service); service.description = await transport.open()
         }
         const prepared = await request({ t: 'extensions', input: { action: 'bridge', input: { action: 'prepare', binding: initial } } }, Math.min(5000, deadline - options.clock.nowMs()))
         const result = extensionRuntimeReplySchema.parse((prepared.value as DshExtensionReply).bridge)
-        if (result.error || !result.handshake) throw new Error('EXTENSION_PREPARE_FAILED')
+        if (initial.manifest.dependencies.some(dep => !succeeded.has(dep.id)) || result.error || !result.handshake) throw new Error('EXTENSION_PREPARE_FAILED')
         const supported = initial.manifest.capabilities.required.concat(initial.manifest.capabilities.optional).filter((capability) => IMPLEMENTED_EXTENSION_CAPABILITIES.includes(capability) && result.handshake!.supportedCapabilities.includes(capability))
         const binding: ExtensionRuntimeBinding = { ...initial, lease: { ...initial.lease, id: randomUUID(), phase: 'active', capabilities: supported,
           authorities: supported.includes('events.publish') ? ['external-observation'] : [] } }
@@ -383,7 +403,7 @@ export function startDshHost(options: DshHostOptions) {
         extensionGrants.set(binding.instance.instanceId, binding)
         const activated = await request({ t: 'extensions', input: { action: 'bridge', input: { action: 'activate', binding } } }, Math.max(1, Math.min(5000, deadline - options.clock.nowMs())))
         const settled = extensionRuntimeReplySchema.parse((activated.value as DshExtensionReply).bridge)
-        if (settled.error || !settled.states.some((state) => state.instance.instanceId === binding.instance.instanceId && state.phase === 'active')) throw new Error('EXTENSION_ACTIVATE_FAILED')
+        if (!extensionGrants.has(binding.instance.instanceId) || settled.error || !settled.states.some((state) => state.instance.instanceId === binding.instance.instanceId && state.phase === 'active')) throw new Error('EXTENSION_ACTIVATE_FAILED')
         extensionGrants.set(binding.instance.instanceId, binding); succeeded.add(binding.manifest.id)
         for (const state of settled.states) {
           const matched = boot.bindings.find((item) => item.instance.instanceId === state.instance.instanceId)

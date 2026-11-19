@@ -178,7 +178,7 @@ function createCommandFixture() {
   running.push(ports)
   ports.activate(auth, pkg)
 
-  return { root, pkgRoot, pngBytes, pngSha, manifest, clock, ports, request, setLive: (next: boolean) => { live = next } }
+  return { auth, pkg, root, pkgRoot, pngBytes, pngSha, manifest, clock, ports, request, setLive: (next: boolean) => { live = next } }
 }
 
 describe('modloader v2 commands, pack assets, and keepsake tombstones', () => {
@@ -200,6 +200,7 @@ describe('modloader v2 commands, pack assets, and keepsake tombstones', () => {
     expect(f.request).not.toHaveBeenCalled()
 
     expect(f.ports.commandInvoke(refresh.viewToken, { limit: 20 }, 'book:1')).toBeUndefined()
+    f.ports.activate({ ...f.auth, lease: structuredClone(f.auth.lease) }, f.pkg)
     await drain()
     expect(f.request).toHaveBeenCalledTimes(1)
     expect(f.request.mock.calls[0][0]).toMatchObject({

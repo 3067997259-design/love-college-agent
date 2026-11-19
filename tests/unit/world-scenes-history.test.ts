@@ -333,3 +333,15 @@ describe('world scenes .lca-save history (IM04)', () => {
     expect(readWorldScenesHistoryArtifact(root, f.descriptor).equals(f.pngBytes)).toBe(true)
   })
 })
+
+it('exports more than 256 visits and descriptors within an exact byte budget', () => {
+  const f = makeFixture()
+  const artifacts = Array.from({ length: 257 }, (_, i) => ({ descriptor: { ...f.descriptor, ref: { ...f.descriptor.ref, id: 'id-' + i } }, hidden: false }))
+  const visits = artifacts.map(({ descriptor }) => ({ ...f.vignette, visitId: 'visit-' + descriptor.ref.id, artifact: descriptor.ref }))
+  const save = (limit?: number) => exportWorldScenesHistory(f.root, f.owner, visits, artifacts, limit)
+  const files = save()
+  expect(inspectWorldScenesHistory(files, f.owner).vignettes).toHaveLength(257)
+  const size = [...files.values()].reduce((sum, file) => sum + file.length, 0)
+  expect(() => save(size - 1)).toThrowError(expect.objectContaining({ code: 'file-too-large' }))
+  expect(save(size).size).toBe(2)
+})

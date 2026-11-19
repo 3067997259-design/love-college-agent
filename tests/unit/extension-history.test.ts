@@ -116,3 +116,14 @@ describe('limited private-save extension history', () => {
     expect(readExtensionHistory(mkdtempSync(join(tmpdir(), 'lca-no-history-')), f.owner).collections).toEqual([])
   })
 })
+
+it('exports 513 descriptors sharing one blob and checks the remaining bytes', () => {
+  const f = fixture()
+  const artifacts = Array.from({ length: 513 }, (_, i) => ({ descriptor: { ...f.descriptor, ref: { ...f.descriptor.ref, id: 'id-' + i } }, hidden: false }))
+  const save = (limit?: number) => exportExtensionHistory(f.root, f.owner, f.view, artifacts, limit)
+  const files = save()
+  expect(inspectExtensionHistory(files, f.owner).artifacts).toHaveLength(513)
+  const size = [...files.values()].reduce((sum, file) => sum + file.length, 0)
+  expect(() => save(size - 1)).toThrowError(expect.objectContaining({ code: 'file-too-large' }))
+  expect(save(size).size).toBe(2)
+})

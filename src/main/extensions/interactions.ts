@@ -4,7 +4,7 @@ import type { ExtensionConversation, ExtensionError, ExtensionOperationReceipt, 
 import type { ExtensionDecision, ExtensionFocusLink, ExtensionFollowup, ExtensionHostReply, ExtensionHostRequest, ExtensionPortRequest, ExtensionPortsView, ExtensionPresentation, ExtensionScheduleItem, ExtensionScheduleSnapshot } from '../../shared/extension-ports'
 import { extensionHostReplySchema } from '../../shared/extension-ports'
 import { extensionDigest } from '../../../dsh/lca-bridge/v2-files.js'
-import type { ExtensionCallContext } from './ports'
+import { sameCallContext, type ExtensionCallContext } from './ports'
 import type { ExtensionFact, ExtensionFactBinding, ExtensionPublication } from './ledger'
 
 const same = (a: unknown, b: unknown) => extensionDigest(a) === extensionDigest(b)
@@ -173,13 +173,13 @@ export function createExtensionInteractions(options: {
       const id = key(entry.binding, operationId); running.add(id); options.changed()
       void (async () => {
         try {
-          if (options.context(entry.binding) !== auth || !same(conversation, options.conversation()) || options.blocked() || !available(entry) || decisions.get(found.key) !== entry) {
+          if (!sameCallContext(options.context(entry.binding), auth) || !same(conversation, options.conversation()) || options.blocked() || !available(entry) || decisions.get(found.key) !== entry) {
             saveReceipt(choice, { ...choice.receipt, outcome: 'cancelled', effect: 'none', error: 'cancelled', atMs: clock.nowMs() }); return
           }
           const reply = await options.request({ protocolVersion: 1, instance: auth.lease.instance, bindingId: auth.lease.bindingId, capabilityLease: auth.lease.id, operationId, requestHash, conversation,
             method: 'decisions.resolve', payload: { decision: entry.decision, proof } })
           // A late response is not a new authorization. Retain uncertainty until an explicit read.
-          const current = () => options.context(entry.binding) === auth && same(conversation, options.conversation()) && !options.blocked()
+          const current = () => sameCallContext(options.context(entry.binding), auth) && same(conversation, options.conversation()) && !options.blocked()
           if (current() && available(entry) && decisions.get(found.key) === entry) {
             const publications = acceptReply(choice, reply)
             // A refreshed decision/source may invalidate the old card. Persist
@@ -202,7 +202,7 @@ export function createExtensionInteractions(options: {
       running.add(id); options.changed()
       void options.request({ protocolVersion: 1, instance: auth.lease.instance, bindingId: auth.lease.bindingId, capabilityLease: auth.lease.id, operationId: randomUUID(), requestHash, conversation, method: 'operations.reconcile', payload })
         .then(async reply => {
-          const current = () => options.context(choice.binding, true) === auth && same(conversation, options.conversation()) && !options.blocked()
+          const current = () => sameCallContext(options.context(choice.binding, true), auth) && same(conversation, options.conversation()) && !options.blocked()
           if (current()) { const publications = acceptReply(choice, reply); if (publications?.length) await options.updates?.(publications, operationId, auth, current) }
         })
         .catch(() => {}).finally(() => { running.delete(id); options.changed() })

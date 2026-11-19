@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { mkdtempSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
@@ -16,11 +16,11 @@ import { extensionDigest } from '../../dsh/lca-bridge/v2-files.js'
 
 const sha = (bytes: Uint8Array | string) => createHash('sha256').update(bytes).digest('hex')
 const microtasks = async () => { for (let index = 0; index < 15; index++) await Promise.resolve() }
-function setup(previous?: { root: string; resourceRoot: string }, generation = 1) {
+function setup(previous?: { root: string; resourceRoot: string }, generation = 1, worldId: string | null = 'lca.local') {
   const root = previous?.root ?? mkdtempSync(join(tmpdir(), 'lca-artifact-hub-')), resourceRoot = previous?.resourceRoot ?? mkdtempSync(join(tmpdir(), 'lca-artifact-usage-'))
   const clock = createManualClock(1000), budget = openArtifactBudget({ root: resourceRoot, clock, atomic: body => body() })
   if (!previous) budget.configure({ dailyCalls: 20, dailyMaximum: null })
-  let scope: ExtensionScope = { owner: { userId: 'user', characterId: 'taozi', profileId: 'profile', dataRootId: 'data' }, worldId: 'lca.local', projectId: null }
+  let scope: ExtensionScope = { owner: { userId: 'user', characterId: 'taozi', profileId: 'profile', dataRootId: 'data' }, worldId, projectId: null }
   let live = true, sourceValid = true, blocked = false, quiet = false, valid = true
   const conversation = { sessionId: 'session', revision: 'revision', turnId: 'turn' }, bytes = Buffer.from('本地生成的文件\n'), source = { bindingId: 'binding', id: 'source', version: 1, sha256: sha('authorized-source') }
   const lease: ExtensionLease = { id: 'lease-' + generation, bindingId: 'binding', instance: { pluginId: 'acme.artifacts', instanceId: 'instance', generation }, scope, phase: 'active', capabilities: ['artifacts.publish', 'providers.register'], authorities: [], issuedAtMs: 0, expiresAtMs: 1000000 }
@@ -48,6 +48,43 @@ function setup(previous?: { root: string; resourceRoot: string }, generation = 1
 }
 
 describe('main-owned artifact provider tasks', () => {
+  it('projects a submitting task as unknown when settlement fails and preserves both ledgers', async () => {
+    const f = setup()
+    await f.register(); await f.select()
+    let finish!: (reply: ArtifactHostReply) => void
+    f.request.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+    const start = f.hub.start(f.input(), f.settings)
+    const before = f.hub.view(), task = before.tasks[0]
+    expect(task.status).toBe('submitting')
+    const facts = structuredClone(f.hub.records())
+    vi.spyOn(f.budget, 'uncertain').mockImplementation(() => { throw new Error('settlement unavailable') })
+    f.block()
+    const closed = f.hub.view()
+    expect(closed.revision).toBe(before.revision + 1)
+    expect(closed.tasks[0]).toEqual({ ...task, status: 'outcome_unknown', waitEnded: 'disabled', error: 'outcome-unknown',
+      reservation: { ...task.reservation, state: 'uncertain' } })
+    finish({ kind: 'error', error: 'unavailable' })
+    await start
+    expect(f.hub.view()).toEqual(closed)
+    expect(f.hub.records()).toEqual(facts)
+    expect(f.budget.get(task.reservation.id)).toEqual(task.reservation)
+  })
+
+  it('projects a reserved task as failed if charging and releasing both fail', async () => {
+    const f = setup()
+    await f.register(); await f.select()
+    vi.spyOn(f.budget, 'charge').mockImplementation(() => { throw new Error('charge unavailable') })
+    vi.spyOn(f.budget, 'release').mockImplementation(() => { throw new Error('release unavailable') })
+    await f.hub.start(f.input(), f.settings)
+    const fact = f.hub.records().at(-1)
+    if (fact?.kind !== 'task') throw new Error('missing task reservation')
+    expect(fact.state.status).toBe('reserved')
+    expect(f.hub.view().tasks[0]).toEqual({ ...fact.state, status: 'failed', waitEnded: 'disabled', error: 'unavailable',
+      reservation: { ...fact.state.reservation, state: 'released' } })
+    expect(f.budget.get(fact.state.reservation.id)?.state).toBe('reserved')
+    expect(f.request).not.toHaveBeenCalled()
+  })
+
   it('accepts exact task scopes and parent-to-world delegation only within the same owner and project', () => {
     const parent: ExtensionScope = {
       owner: { userId: 'user', characterId: 'taozi', profileId: 'profile', dataRootId: 'data' },
@@ -123,6 +160,7 @@ describe('main-owned artifact provider tasks', () => {
     const token = f.hub.view('book:1').artifacts[0].viewToken!
     expect(f.hub.readUser({ viewToken: token, offset: 0 }, 'book:2').ok).toBe(false)
     f.setLive(false); f.hub.disconnected()
+    expect(f.hub.archiveWorldArtifacts()).toHaveLength(1)
     const read = f.hub.readUser({ viewToken: token, offset: 0 }, 'book:1'); expect(read.ok && Buffer.from(read.base64, 'base64').equals(f.bytes)).toBe(true)
     expect(await f.hub.command({ type: 'artifact.hide', viewToken: token }, 'book:1')).toBeUndefined()
     expect(f.hub.readUser({ viewToken: token, offset: 0 }, 'book:1').ok).toBe(false)
@@ -130,6 +168,7 @@ describe('main-owned artifact provider tasks', () => {
     expect(await f.hub.command({ type: 'artifact.show', viewToken: hidden.viewToken! }, 'book:1')).toBeUndefined()
     const shown = f.hub.view('book:1').artifacts[0].viewToken!
     f.retire(); expect(f.hub.readUser({ viewToken: shown, offset: 0 }, 'book:1').ok).toBe(false)
+    expect(f.hub.archiveWorldArtifacts()).toEqual([])
     expect(f.hub.view().artifacts[0].available).toBe(false)
     f.setScope({ ...f.auth.lease.scope, owner: { ...f.auth.lease.scope.owner, characterId: 'other' } }); expect(f.hub.view().artifacts).toHaveLength(0)
   })
@@ -195,6 +234,8 @@ describe('main-owned artifact provider tasks', () => {
     if (action === 'disable') { f.setLive(false); f.hub.disconnected() }
     if (action === 'switch') await f.hub.command({ type: 'provider.select', kind: 'file', provider: null, expectedRevision: 1 }, 'book:1')
     const state = f.hub.view().tasks[0]; expect(state.status).toBe('outcome_unknown')
+    const replay = setup(f, 2)
+    expect(replay.hub.view().tasks[0]).toEqual(state)
     finish({ kind: 'error', error: 'unavailable' }); await pending
     expect(f.request).toHaveBeenCalledTimes(1); expect(f.hub.view().artifacts).toHaveLength(0)
     expect(f.hub.view().tasks[0].reservation.state).toBe('uncertain')
@@ -372,4 +413,59 @@ describe('main-owned artifact provider tasks', () => {
     })
     expect(badPublish).toEqual({ ok: false, error: 'scope-mismatch' })
   })
+})
+
+it.each([false, true])('reconciles a world override without a saved selection (restart=%s)', async restart => {
+  const f = setup()
+  await f.register()
+  f.request.mockImplementationOnce(async input => {
+    if (input.method !== 'provider.start') throw new Error('unexpected method')
+    const { id, generationId, operationId, requestHash } = input.payload.request
+    return { kind: 'provider', result: { kind: 'pending', task: { taskId: id, generationId, operationId, requestHash, upstreamTaskId: 'upstream' } } }
+  })
+  await f.hub.start(f.input(), { ...f.settings, providerOverride: f.hub.view().providers[0].binding })
+  expect(f.hub.view().tasks[0].status).toBe('pending')
+  const current = restart ? setup(f, 2) : f
+  if (restart) await current.register()
+  const task = current.hub.view().tasks[0]
+  expect(current.hub.command({ type: 'provider.task.reconcile', taskId: task.id, expectedRevision: task.revision }, 'book:1')).toBeUndefined()
+  await microtasks()
+  expect(current.hub.view().tasks[0].status).toBe('ready')
+})
+
+it('releases only the orphan named in the owner reserve intent', () => {
+  const f = setup()
+  const first = f.budget.reserve('interrupted'), other = f.budget.reserve('other-owner')
+  const intent = join(f.root, managedArtifactsRuntimePath(f.auth.lease.scope.owner), 'pending-reserve.json')
+  writeFileSync(intent, JSON.stringify({ taskId: first.taskId }))
+  setup(f)
+  expect(existsSync(intent)).toBe(false)
+  expect(f.budget.get(first.id)?.state).toBe('released')
+  expect(f.budget.get(other.id)?.state).toBe('reserved')
+})
+
+it('finishes a publication-only import once across replay and concurrent retry', async () => {
+  const f = setup()
+  const { capabilityLease, ...request } = f.envelope('artifacts.offer', f.offer, 'interrupted')
+  expect(capabilityLease).toBe(f.auth.lease.id)
+  openArtifactFacts(join(f.root, managedArtifactsRuntimePath(f.auth.lease.scope.owner)), 'facts', artifactFactSchema)
+    .append({ kind: 'publication', scope: f.auth.lease.scope, request, atMs: f.clock.nowMs() })
+  const g = setup(f)
+  const publish = () => g.publish('artifacts.offer', g.offer, 'interrupted')
+  const first = publish()
+  expect(await publish()).toMatchObject({ ok: false, error: 'busy' })
+  expect((await first).ok).toBe(true)
+  expect((await publish()).ok).toBe(true)
+  expect(g.hub.view().artifacts).toHaveLength(1)
+  expect(g.request).toHaveBeenCalledTimes(1)
+  expect(g.hub.records().filter(row => row.kind === 'publication')).toHaveLength(1)
+})
+
+it('archives offline book artifacts until their source is retired', async () => {
+  const f = setup(undefined, 1, null)
+  expect((await f.publish('artifacts.offer', f.offer)).ok).toBe(true)
+  f.hub.disconnected()
+  expect(f.hub.archiveArtifacts()).toHaveLength(1)
+  f.retire()
+  expect(f.hub.archiveArtifacts()).toEqual([])
 })

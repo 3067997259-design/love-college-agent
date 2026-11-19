@@ -46,6 +46,10 @@ export function openArtifactBudget(options: { root: string; clock: Clock; atomic
     /** Main-owned configuration only; no plugin, tool, restore, or renderer budget field is accepted. */
     configure: (raw: ArtifactBudgetPolicy) => atomic(() => { const policy = artifactBudgetPolicySchema.parse(raw); state(); ledger.append({ kind: 'policy', policy, atMs: clock.nowMs() }) }),
     get: (id: string) => atomic(() => state().reservations.get(id)),
+    getByTaskId: (taskId: string) => atomic(() => {
+      const current = state(), id = current.tasks.get(taskId)
+      return id ? current.reservations.get(id) : undefined
+    }),
     reserve: (taskId: string, maximum: ArtifactReservation['maximum'] = null): ArtifactReservation => atomic(() => {
       const now = clock.nowMs(), dayKey = clock.iso(now + 8 * 3600000).slice(0, 10), current = state()
       if (current.tasks.has(taskId)) throw new ArtifactFailure('idempotency-conflict')

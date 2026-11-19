@@ -30,6 +30,8 @@ describe('artifact budget outside book restore', () => {
     const sent = budget.reserve('sent', { currency: 'CNY', micros: 250 }); budget.charge(sent.id); budget.uncertain(sent.id)
     const restarted = openArtifactBudget(options)
     expect(restarted.id).toBe(budget.id); expect(restarted.get(sent.id)?.state).toBe('uncertain')
+    expect(restarted.getByTaskId('sent')).toEqual(restarted.get(sent.id))
+    expect(restarted.getByTaskId('missing')).toBeUndefined()
     expect(() => restarted.release(sent.id)).toThrow()
     expect(() => restarted.reserve('new', { currency: 'CNY', micros: 151 })).toThrow()
     expect(() => restarted.reserve('unknown-price')).toThrow()

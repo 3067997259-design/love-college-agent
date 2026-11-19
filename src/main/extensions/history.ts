@@ -6,9 +6,13 @@ import { artifactDescriptorSchema, type ArtifactDescriptor } from '../../shared/
 import { extensionIdSchema, extensionTimeSchema } from '../../shared/extension-contract'
 import { extensionRecordSchema, type ExtensionRecordsView } from '../../shared/extension-records'
 import type { ExtensionPortsView } from '../../shared/extension-ports'
+import { AsyncLocalStorage } from 'node:async_hooks'
+import { BackupFailure, MAX_UNPACKED_BYTES } from '../backup/schema'
 import { regular } from '../backup/paths'
 import { managedArtifactsRuntimePath, offerForStoredArtifact, validateArtifactBytes } from '../artifacts/managed-store'
 
+// Existing main-process callbacks wrap the exporters without forwarding arguments.
+export const historyExportBudget = new AsyncLocalStorage<number>()
 export interface HistoryOwner { userId: string; characterId: string }
 const ownerSchema = z.strictObject({ userId: z.string().min(1).max(128), characterId: z.string().min(1).max(128) })
 const digest = (value: string | Uint8Array) => createHash('sha256').update(value).digest('hex')
@@ -30,7 +34,7 @@ const collectionSchema = z.strictObject({
 export const extensionHistorySchema = z.strictObject({
   version: z.literal(1), owner: ownerSchema,
   collections: z.array(collectionSchema).max(64).refine(rows => distinct(rows.map(row => row.id))),
-  artifacts: z.array(z.strictObject({ descriptor: artifactDescriptorSchema, hidden: z.boolean() })).max(512)
+  artifacts: z.array(z.strictObject({ descriptor: artifactDescriptorSchema, hidden: z.boolean() })).max(4096)
     .refine(rows => distinct(rows.map(row => row.descriptor.ref.id))),
 })
 export type ExtensionHistory = z.infer<typeof extensionHistorySchema>
@@ -59,7 +63,7 @@ export function readHistoryArtifact(root: string, descriptor: ArtifactDescriptor
 /** Capture only current safe views plus immutable owned files. The backend and
  * service mappings are not opened, copied, initialized or downgraded here. */
 export function exportExtensionHistory(root: string, owner: HistoryOwner, ports: ExtensionPortsView | undefined,
-  artifacts: ExtensionHistory['artifacts']): Map<string, Buffer> {
+  artifacts: ExtensionHistory['artifacts'], maxBytes = historyExportBudget.getStore() ?? MAX_UNPACKED_BYTES): Map<string, Buffer> {
   const collections = new Map<string, ExtensionHistory['collections'][number]>()
   for (const entry of ports?.records ?? []) {
     const id = entry.bindingId === 'archive' ? entry.snapshot.id : digest(JSON.stringify(['records', entry.bindingId, entry.snapshot.id]))
@@ -78,13 +82,18 @@ export function exportExtensionHistory(root: string, owner: HistoryOwner, ports:
   }
   const value = extensionHistorySchema.parse({ version: 1, owner, collections: [...collections.values()], artifacts })
   const bytes = Buffer.from(JSON.stringify(value)); checked(bytes, owner)
+  let remaining = maxBytes - bytes.length
+  if (remaining < 0) throw new BackupFailure('file-too-large')
   const files = new Map<string, Buffer>([[historyPath(owner), bytes]])
   for (const { descriptor } of value.artifacts) {
     const name = blobPath(descriptor.ref.sha256)
     if (files.has(name)) continue
+    if (descriptor.bytes > remaining) throw new BackupFailure('file-too-large')
+    remaining -= descriptor.bytes
     const scoped = join(root, managedArtifactsRuntimePath(owner), 'blobs', descriptor.ref.sha256 + '.blob')
     const path = existsSync(scoped) ? scoped : join(root, 'managed-artifacts', 'blobs', descriptor.ref.sha256 + '.blob')
-    const content = existsSync(path) ? readFileSync(regular(root, path, 64 * 1024 * 1024)) : readHistoryArtifact(root, descriptor)
+    const source = existsSync(path) ? path : join(root, name)
+    const content = readFileSync(regular(root, source, Math.min(descriptor.bytes, 64 * 1024 * 1024)))
     validateBytes(descriptor, content); files.set(name, content)
   }
   return files

@@ -15,7 +15,7 @@ import {
   type ExtensionCommandView, type ExtensionSheetView,
 } from '../../shared/extension-views'
 import { extensionDigest } from '../../../dsh/lca-bridge/v2-files.js'
-import type { ExtensionCallContext } from './ports'
+import { sameCallContext, type ExtensionCallContext } from './ports'
 import type { ExtensionFact, ExtensionFactBinding } from './ledger'
 
 export interface ExtensionInstalledPackage {
@@ -199,7 +199,7 @@ export function createExtensionCommands(options: {
 
     void (async () => {
       try {
-        if (options.context(binding) !== auth || !same(conversation, options.conversation()) || options.blocked()) {
+        if (!sameCallContext(options.context(binding), auth) || !same(conversation, options.conversation()) || options.blocked()) {
           saveReceipt(inv, { ...inv.receipt, outcome: 'cancelled', effect: 'none', error: 'cancelled', atMs: clock.nowMs() })
           return
         }
@@ -214,7 +214,7 @@ export function createExtensionCommands(options: {
           method: 'commands.invoke',
           payload: { commandId: command.id, effect: command.effect, args, proof },
         })
-        const current = () => options.context(binding) === auth && same(conversation, options.conversation()) && !options.blocked()
+        const current = () => sameCallContext(options.context(binding), auth) && same(conversation, options.conversation()) && !options.blocked()
         if (current()) {
           const publications = acceptReply(inv, reply)
           if (publications?.length) await options.updates?.(publications, operationId, auth, current)
@@ -380,7 +380,7 @@ export function createExtensionCommands(options: {
         method: 'operations.reconcile',
         payload,
       }).then(async reply => {
-        const current = () => options.context(inv.binding, true) === auth && same(conversation, options.conversation()) && !options.blocked()
+        const current = () => sameCallContext(options.context(inv.binding, true), auth) && same(conversation, options.conversation()) && !options.blocked()
         if (current()) {
           const publications = acceptReply(inv, reply)
           if (publications?.length) await options.updates?.(publications, operationId, auth, current)

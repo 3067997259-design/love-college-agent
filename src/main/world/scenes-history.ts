@@ -5,7 +5,8 @@ import { z } from 'zod'
 import { artifactDescriptorSchema, artifactRefSchema, type ArtifactDescriptor } from '../../shared/artifact-providers'
 import { EXTENSION_ERRORS, extensionIdSchema, extensionLabelSchema, extensionTimeSchema } from '../../shared/extension-contract'
 import { worldIdSchema, worldPlaceIdSchema } from '../../shared/world-schema'
-import { managedArtifactsRuntimePath } from '../extensions/history'
+import { historyExportBudget, managedArtifactsRuntimePath } from '../extensions/history'
+import { BackupFailure, MAX_UNPACKED_BYTES } from '../backup/schema'
 import { regular } from '../backup/paths'
 import { offerForStoredArtifact, validateArtifactBytes, validatePng } from '../artifacts/managed-store'
 import type { WorldScenesHistoricalVignette } from './scenes'
@@ -60,8 +61,8 @@ const historicalArtifactSchema = z.strictObject({
 export const worldScenesHistorySchema = z.strictObject({
   version: z.literal(1),
   owner: ownerSchema,
-  vignettes: z.array(historicalVignetteSchema).max(256).refine(rows => distinct(rows.map(row => row.visitId))),
-  artifacts: z.array(historicalArtifactSchema).max(256).refine(rows => distinct(rows.map(row => row.descriptor.ref.id))),
+  vignettes: z.array(historicalVignetteSchema).max(4096).refine(rows => distinct(rows.map(row => row.visitId))),
+  artifacts: z.array(historicalArtifactSchema).max(4096).refine(rows => distinct(rows.map(row => row.descriptor.ref.id))),
 })
 
 export type WorldScenesHistory = z.infer<typeof worldScenesHistorySchema>
@@ -102,9 +103,10 @@ export function exportWorldScenesHistory(
   owner: ScenesHistoryOwner,
   vignettes: readonly WorldScenesHistoricalVignette[],
   artifacts: readonly { descriptor: ArtifactDescriptor; hidden: boolean }[],
+  maxBytes = historyExportBudget.getStore() ?? MAX_UNPACKED_BYTES,
 ): Map<string, Buffer> {
   const keptArtifacts: { descriptor: ArtifactDescriptor; hidden: boolean }[] = []
-  const blobs = new Map<string, Buffer>()
+  const blobs = new Map<string, { source: string; bytes: number }>()
   const keptArtifactIds = new Set<string>()
 
   for (const item of artifacts) {
@@ -115,10 +117,8 @@ export function exportWorldScenesHistory(
     const archivedBlob = join(root, scenesHistoryBlobPath(item.descriptor.ref.sha256))
     const blobSource = existsSync(liveBlob) ? liveBlob : existsSync(archivedBlob) ? archivedBlob : null
     if (!blobSource) continue
-    const content = readFileSync(regular(root, blobSource, 16 * 1024 * 1024))
-    validateBytes(item.descriptor, content)
     const archivePath = scenesHistoryBlobPath(item.descriptor.ref.sha256)
-    blobs.set(archivePath, content)
+    blobs.set(archivePath, { source: blobSource, bytes: item.descriptor.bytes })
     keptArtifacts.push({ descriptor: structuredClone(item.descriptor), hidden: item.hidden })
     keptArtifactIds.add(item.descriptor.ref.id)
   }
@@ -158,7 +158,13 @@ export function exportWorldScenesHistory(
   const metadataBytes = Buffer.from(JSON.stringify(value), 'utf8')
   checked(metadataBytes, owner)
   const files = new Map<string, Buffer>([[scenesHistoryPath(owner), metadataBytes]])
-  for (const [path, bytes] of blobs) files.set(path, bytes)
+  let remaining = maxBytes - metadataBytes.length
+  if (remaining < 0) throw new BackupFailure('file-too-large')
+  for (const [path, blob] of blobs) {
+    if (blob.bytes > remaining) throw new BackupFailure('file-too-large')
+    files.set(path, readFileSync(regular(root, blob.source, Math.min(blob.bytes, 16 * 1024 * 1024))))
+    remaining -= blob.bytes
+  }
   inspectWorldScenesHistory(files, owner)
   return files
 }

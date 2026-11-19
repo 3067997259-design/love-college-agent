@@ -44,7 +44,9 @@ describe('main-owned versioned decisions', () => {
       { method: 'decisions.withdraw', payload: { id: f.decision().id, version: f.decision().version } },
       { method: 'originals.retire', payload: { sources: [f.source] } },
     ] } as ExtensionHostReply))
-    f.ports.decisionChoose(f.presented(), 'book:1', 'yes'); await drain()
+    f.ports.decisionChoose(f.presented(), 'book:1', 'yes')
+    f.ports.activate({ lease: structuredClone(f.lease), current: () => true })
+    await drain()
     expect(f.ports.view().decisions[0]).toMatchObject({ state: 'settled', operation: { outcome: 'committed' } })
     expect(f.ports.records().some(row => row.type === 'publication' && row.publication.kind === 'decision-withdraw')).toBe(true)
     expect(f.ports.records().some(row => row.type === 'publication' && row.publication.kind === 'retire')).toBe(true)
@@ -165,4 +167,13 @@ describe('lossless schedule windows and local focus links', () => {
     await f.publish('schedules.publish', f.schedule({ items }))
     expect(f.ports.view('book:1').schedules[0]).toMatchObject({ snapshot: { items }, focusTokens: {} })
   })
+})
+
+it('expires new use of a decision-only source while retaining stored reads', async () => {
+  const f = fixture()
+  expect((await f.publish('decisions.publish', f.decision())).ok).toBe(true)
+  expect(f.ports.sourceCurrent(f.lease.scope, f.source)).toBe(true)
+  f.clock.advanceBy(f.decision().expiresAtMs - f.clock.nowMs())
+  expect(f.ports.sourceCurrent(f.lease.scope, f.source)).toBe(false)
+  expect(f.ports.sourceCurrent(f.lease.scope, f.source, false)).toBe(true)
 })

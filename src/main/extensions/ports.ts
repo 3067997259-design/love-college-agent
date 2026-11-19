@@ -20,6 +20,10 @@ import { extensionPortsRuntimePath, retiredLegacyRuntimePath, sameHistoryOwner, 
 
 type Conversation = { sessionId: string; revision: string; turnId: string }
 /** Main-private authority obtained from the validated transport; never accepted from a tool or renderer. */
+export function sameCallContext(a: ExtensionCallContext | undefined, b: ExtensionCallContext | undefined): boolean {
+  return !!a && !!b && a.lease.id === b.lease.id && a.lease.bindingId === b.lease.bindingId
+    && extensionDigest(a.lease.instance) === extensionDigest(b.lease.instance) && extensionDigest(a.lease.scope) === extensionDigest(b.lease.scope)
+}
 export interface ExtensionCallContext { lease: ExtensionLease; current(): boolean }
 export interface ExtensionExtractionModel { extract(input: { title: string; text: string; truncated: boolean }, signal: AbortSignal): Promise<unknown> }
 export const extensionExtractionSchema = z.strictObject({ summary: z.string().min(1).max(1200), facts: z.array(z.string().min(1).max(240)).max(8) })
@@ -101,7 +105,7 @@ export function createExtensionPorts(options: {
       const sources = value.kind === 'original' ? [value.original.source] : value.kind === 'event' ? value.event.sources : value.kind === 'retire' ? value.sources
         : value.kind === 'decision' ? [value.decision.source] : value.kind === 'schedule' || value.kind === 'records' ? value.snapshot.items.map(item => item.source) : []
       for (const source of sources) { sourceHashes.set(key(row.binding, sourceKey(source)), source.sha256); sourceOwners.set(extensionDigest([row.binding.scope, source.bindingId]), row.binding) }
-      const expiry = value.kind === 'original' ? value.original.expiresAtMs : value.kind === 'event' ? value.event.expiresAtMs : null
+      const expiry = value.kind === 'original' ? value.original.expiresAtMs : value.kind === 'event' ? value.event.expiresAtMs : value.kind === 'decision' ? value.decision.expiresAtMs : null
       if (expiry !== null) for (const source of sources) { const id = key(row.binding, sourceKey(source)); sourceExpiries.set(id, Math.max(sourceExpiries.get(id) ?? 0, expiry)) }
       if (value.kind === 'event') { const id = key(row.binding, value.event.id), old = events.get(id)
         dedupe.set(key(row.binding, value.event.dedupeKey), extensionDigest(value.event))
@@ -281,7 +285,7 @@ export function createExtensionPorts(options: {
     const grant = extensionOriginalGrantSchema.parse({ id: randomUUID(), original: entry.original, instance: entry.binding.instance, scope: entry.binding.scope,
       route, purpose: route === 'user' ? 'view' : 'extract', conversation, sourceLeaseId: route === 'user' ? null : randomUUID(), maxChars: 24000, expiresAtMs: Math.min(entry.original.expiresAtMs, clock.nowMs() + 60_000) })
     const abort = new AbortController(), signal = parent ? AbortSignal.any([abort.signal, parent]) : abort.signal
-    const current = () => !signal.aborted && context(entry.binding) === auth && originals.get(key(entry.binding, entry.original.id)) === entry && !entry.retired && !isRetired(entry.binding, [entry.original.source]) && clock.nowMs() < grant.expiresAtMs && !options.blocked()
+    const current = () => !signal.aborted && sameCallContext(context(entry.binding), auth) && originals.get(key(entry.binding, entry.original.id)) === entry && !entry.retired && !isRetired(entry.binding, [entry.original.source]) && clock.nowMs() < grant.expiresAtMs && !options.blocked()
       && (!conversation || same(conversation, options.conversation()))
     reads.set(grant.id, { abort, binding: entry.binding, source: entry.original.source, conversation })
     const stop = clock.after(Math.max(0, grant.expiresAtMs - clock.nowMs()), () => abort.abort())

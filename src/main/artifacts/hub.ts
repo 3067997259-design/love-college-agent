@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { existsSync, mkdtempSync, readFileSync, renameSync, rmdirSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, renameSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import type { z } from 'zod'
 import { directory, regular } from '../backup/paths'
@@ -82,6 +82,7 @@ export function createArtifactHub(options: {
     return scope && runtimeOwner && !sameHistoryOwner(scope.owner, runtimeOwner) ? null : scope
   }
   const path = runtimeOwner ? managedArtifactsRuntimePath(runtimeOwner) : 'managed-artifacts'
+  const reserveIntent = join(options.dataDir, path, 'pending-reserve.json')
   const legacy = runtimeOwner && !existsSync(join(options.dataDir, retiredLegacyRuntimePath(runtimeOwner))) ? join(options.dataDir, 'managed-artifacts') : null
   try {
     const ownerStore = createManagedArtifactStore(options.dataDir, undefined, runtimeOwner)
@@ -101,6 +102,7 @@ export function createArtifactHub(options: {
   } catch { /* Preserve failed storage and expose no new authority. */ }
   const providers = new Map<string, Provider>(), selections = new Map<string, ArtifactProviderSelection>(), tasks = new Map<string, Task>(), artifacts = new Map<string, Stored>()
   const publications = new Map<string, Extract<ArtifactFact, { kind: 'publication' }>>(), offers = new Map<string, ArtifactOffer>(), active = new Map<string, ExtensionCallContext>()
+  const importing = new Set<string>()
   const importFailures = new Map<string, ExtensionError>()
   const tokens = new Map<string, { client: string; id: string; scope: ExtensionScope; expires: number; hidden: boolean }>()
   const permits = new WeakMap<ArtifactInputPermit, Permit>(), running = new Set<string>(), timers = new Map<string, () => void>()
@@ -141,13 +143,17 @@ export function createArtifactHub(options: {
       if (row.state.id !== row.request.id || row.state.generationId !== row.request.generationId || !same(row.state.provider, row.request.selection.provider)
         || row.locator.taskId !== row.request.id || row.locator.generationId !== row.request.generationId || row.locator.operationId !== row.request.operationId || row.locator.requestHash !== row.request.requestHash
         || old && (!same(old.request, row.request) || row.state.revision !== old.state.revision + 1) || !old && row.state.revision !== 1) throw new ArtifactFailure('integrity-mismatch')
+      if (terminal(row.state) || row.state.waitEnded === 'superseded') overriddenTasks.delete(row.state.id)
       tasks.set(row.state.id, row)
     }
     if (row.kind === 'artifact') { if (artifacts.has(row.descriptor.ref.id)) throw new ArtifactFailure('idempotency-conflict'); artifacts.set(row.descriptor.ref.id, { descriptor: row.descriptor, hidden: false }) }
     if (row.kind === 'visibility') { const entry = artifacts.get(row.id); if (!entry || !same(entry.descriptor.scope, row.scope)) throw new ArtifactFailure('scope-mismatch'); entry.hidden = row.hidden }
     if (row.kind === 'import-failure') importFailures.set(publicationKey(row.scope, row), row.error)
   }
-  const failClosed = () => { closed = true; tokens.clear(); readSnapshots.clear(); for (const stop of timers.values()) stop(); timers.clear(); validity.clear() }
+  const failClosed = () => {
+    if (!closed) revision++
+    closed = true; tokens.clear(); readSnapshots.clear(); for (const stop of timers.values()) stop(); timers.clear(); validity.clear()
+  }
   const append = (row: ArtifactFact) => { try { if (closed || !ledger) throw new ArtifactFailure('unavailable'); ledger.append(row); apply(row) } catch (error) { failClosed(); throw error } }
   try { for (const row of ledger?.records() ?? []) apply(row) } catch { failClosed() }
   try { const owner = options.historyOwner?.(); if (owner) for (const row of readExtensionHistory(options.dataDir, owner).artifacts) {
@@ -213,10 +219,23 @@ export function createArtifactHub(options: {
   }
   // Restart never replays a start. Even a crash between budget charge and task fsync is unknown.
   if (!closed) try {
+    if (existsSync(reserveIntent)) {
+      const { taskId } = JSON.parse(readFileSync(regular(options.dataDir, reserveIntent, 1024), 'utf8'))
+      if (typeof taskId !== 'string') throw new ArtifactFailure('unavailable')
+      if (!tasks.has(taskId)) {
+        const reservation = budget.getByTaskId(taskId)
+        if (reservation?.ledgerId === budget.id && reservation.state === 'reserved') budget.release(reservation.id)
+      }
+      unlinkSync(reserveIntent)
+    }
     for (const entry of tasks.values()) {
       const reservation = budget.get(entry.state.reservation.id)
       if (!reservation || reservation.ledgerId !== entry.state.reservation.ledgerId || terminal(entry.state) && !same(reservation, entry.state.reservation)) throw new ArtifactFailure('unavailable')
-      if (!terminal(entry.state)) endWait(entry.state.status === 'outcome_unknown' ? { ...entry, state: { ...entry.state, status: 'pending' } } : entry, 'disabled')
+      if (terminal(entry.state)) continue
+      if (entry.request.scope.worldId !== null && !selectionFor(entry.request.scope, entry.request.selection.kind)
+        && !['superseded', 'source-retired'].includes(entry.state.waitEnded)) overriddenTasks.add(entry.state.id)
+      if (entry.state.status !== 'outcome_unknown') endWait(entry, 'disabled')
+      else if (reservation.state !== 'uncertain') updateTask(entry, { reservation: budget.uncertain(reservation.id) })
     }
   } catch { failClosed() }
   const timedRequest = async (input: ArtifactHostRequest, expires: number) => {
@@ -263,13 +282,17 @@ export function createArtifactHub(options: {
     if (input.requestHash !== envelope(auth, input.method, input.payload, input.conversation).requestHash) return { ok: false, error: 'integrity-mismatch' }
     if (options.safeText(JSON.stringify(input.payload)) !== JSON.stringify(input.payload)) return { ok: false, error: 'invalid' }
     active.set(input.bindingId, auth)
-    const prior = publications.get(publicationKey(scope, input)), status = input.method === 'providers.register' ? 'registered' : input.method === 'providers.withdraw' ? 'withdrawn' : 'offered'
+    const pubKey = publicationKey(scope, input), prior = publications.get(pubKey), status = input.method === 'providers.register' ? 'registered' : input.method === 'providers.withdraw' ? 'withdrawn' : 'offered'
     if (prior) {
       if (prior.request.requestHash !== input.requestHash) return { ok: false, error: 'idempotency-conflict' }
-      const failure = importFailures.get(publicationKey(scope, input))
-      return failure ? { ok: false, error: failure } : { ok: true, operationId: input.operationId, requestHash: input.requestHash, status }
+      const failure = importFailures.get(pubKey)
+      if (failure) return { ok: false, error: failure }
+      if (importing.has(pubKey)) return { ok: false, error: 'busy' }
+      const imported = input.method !== 'artifacts.offer' || [...artifacts.values()].some(({ descriptor }) => same(scope, descriptor.scope)
+        && descriptor.origin.kind === 'import' && descriptor.origin.bindingId === input.bindingId && descriptor.origin.operationId === input.operationId)
+      if (imported) return { ok: true, operationId: input.operationId, requestHash: input.requestHash, status }
     }
-    if (publications.size >= 8192) return { ok: false, error: 'quota-exhausted' }
+    if (!prior && publications.size >= 8192) return { ok: false, error: 'quota-exhausted' }
     const id = providerKey(scope, { id: input.payload.id, bindingId: input.bindingId })
     if (input.method === 'artifacts.offer') {
       if (imports + running.size >= 2 || artifacts.size >= 4096) return { ok: false, error: 'busy' }
@@ -286,13 +309,14 @@ export function createArtifactHub(options: {
     }
     try {
       const { capabilityLease: _lease, ...request } = input; void _lease
-      append({ kind: 'publication', scope, request, atMs: clock.nowMs() })
+      if (!prior) append({ kind: 'publication', scope, request, atMs: clock.nowMs() })
       if (input.method === 'providers.register') {
         const provider = providers.get(id)!
         for (const kind of provider.declaration.kinds) { const selection = selectionFor(scope, kind)
           if (selection?.provider && same(stable(selection.provider), stable(provider.binding)) && !same(selection.provider.instance, provider.binding.instance)) append({ kind: 'selection', scope, selection: { ...selection, revision: selection.revision + 1, provider: provider.binding }, atMs: clock.nowMs() })
         }
       }
+      if (input.method === 'artifacts.offer') importing.add(pubKey)
       invalidate(); options.changed()
       if (input.method === 'artifacts.offer') {
         imports++
@@ -301,7 +325,7 @@ export function createArtifactHub(options: {
           await fetchOffer(input.payload, auth, current)
           if (!current()) throw new ArtifactFailure('lease-revoked')
           persistArtifact(input.payload, scope, { kind: 'import', bindingId: input.bindingId, instance: input.instance, operationId: input.operationId })
-        } catch (error) { append({ kind: 'import-failure', scope, bindingId: input.bindingId, operationId: input.operationId, error: errorCode(error), atMs: clock.nowMs() }); return { ok: false, error: errorCode(error) } } finally { imports--; options.changed() }
+        } catch (error) { append({ kind: 'import-failure', scope, bindingId: input.bindingId, operationId: input.operationId, error: errorCode(error), atMs: clock.nowMs() }); return { ok: false, error: errorCode(error) } } finally { importing.delete(pubKey); imports--; options.changed() }
       }
       return { ok: true, operationId: input.operationId, requestHash: input.requestHash, status }
     } catch (error) { return { ok: false, error: errorCode(error) } }
@@ -381,14 +405,18 @@ export function createArtifactHub(options: {
       const previewAt = clock.nowMs()
       makeRequest({ id: randomUUID(), ledgerId: budget.id, taskId: id, dayKey: clock.iso(previewAt + 8 * 3600000).slice(0, 10), calls: 1,
         maximum: settings.maximumCost ?? null, state: 'reserved', atMs: previewAt })
-      const reservation = budget.reserve(id, settings.maximumCost ?? null)
+      directory(options.dataDir, dirname(reserveIntent))
+      const tempIntent = reserveIntent + '.' + id
+      writeFileSync(tempIntent, JSON.stringify({ taskId: id }), { flag: 'wx', flush: true })
+      renameSync(tempIntent, reserveIntent)
       let entry: Task | undefined
       try {
+        const reservation = budget.reserve(id, settings.maximumCost ?? null)
         const request = makeRequest(reservation), now = request.createdAtMs, requestHash = request.requestHash
         const locator = { taskId: id, generationId: request.generationId, operationId: request.operationId, requestHash, upstreamTaskId: null }
         if (override && !host) overriddenTasks.add(id)
         const pending: Task = { kind: 'task', request, locator, state: artifactTaskStateSchema.parse({ id, generationId: request.generationId, revision: 1, provider: binding, status: 'reserved', attemptedAtMs: null, createdAtMs: now, updatedAtMs: now, reservation, output: null, waitEnded: 'none', error: null, fallback: settings.fallback }) }
-        append(pending); entry = pending; validity.set(id, input.valid)
+        append(pending); entry = pending; unlinkSync(reserveIntent); validity.set(id, input.valid)
         if (taskReason(entry)) { endWait(entry, taskReason(entry)!); return { taskId: id, artifact: null, cached: false } }
         const charged = budget.charge(reservation.id)
         entry = updateTask(entry, { status: 'submitting', attemptedAtMs: clock.nowMs(), reservation: charged })
@@ -445,8 +473,16 @@ export function createArtifactHub(options: {
         }
       } catch (error) {
         if (entry && !closed) { try { endWait(tasks.get(id)!, errorCode(error) === 'timeout' ? 'timeout' : 'disabled') } catch { failClosed() } }
-        else if (!entry) { if (budget.get(reservation.id)?.state === 'reserved') budget.release(reservation.id); throw error }
-      } finally { running.delete(id); overriddenTasks.delete(id); options.changed() }
+        else if (!entry) {
+          try {
+            const reservation = budget.getByTaskId(id)
+            if (reservation?.state === 'reserved') budget.release(reservation.id)
+            unlinkSync(reserveIntent)
+          } catch (cleanupError) { failClosed(); throw cleanupError }
+          overriddenTasks.delete(id)
+          throw error
+        }
+      } finally { running.delete(id); options.changed() }
       const output = tasks.get(id)?.state.output
       return { taskId: id, artifact: output ? artifacts.get(output.id)?.descriptor ?? null : null, cached: false }
     },
@@ -565,8 +601,13 @@ export function createArtifactHub(options: {
         }
         return { descriptor: entry.descriptor, available, hidden: entry.hidden, viewToken, ...(entry.historical ? { historical: true } : {}) }
       })
+      const taskViews = [...tasks.values()].filter(entry => scoped(entry.request.scope)).slice(-64).reverse().map(({ state }): ArtifactTaskState => {
+        if (!closed || terminal(state) || state.status === 'outcome_unknown') return state
+        if (state.attemptedAtMs !== null) return { ...state, status: 'outcome_unknown', waitEnded: 'disabled', error: 'outcome-unknown', reservation: { ...state.reservation, state: 'uncertain' } }
+        return { ...state, status: 'failed', waitEnded: 'disabled', error: 'unavailable', reservation: { ...state.reservation, state: 'released' } }
+      })
       return artifactProvidersViewSchema.parse({ revision, policy, providers: [...providers.values()].filter(entry => scoped(entry.scope)).slice(-128).map(entry => ({ declaration: entry.declaration, binding: entry.binding, available: available(entry) })),
-        selections: scope ? [...selections.entries()].filter(([id, value]) => id === selectedKey(scope, value.kind)).map(([, value]) => value) : [], tasks: [...tasks.values()].filter(entry => scoped(entry.request.scope)).slice(-64).reverse().map(entry => entry.state), artifacts: rows })
+        selections: scope ? [...selections.entries()].filter(([id, value]) => id === selectedKey(scope, value.kind)).map(([, value]) => value) : [], tasks: taskViews, artifacts: rows })
       } finally { viewScope = previousScope }
     },
     readUser(raw: unknown, client: string): ArtifactUserRead {
@@ -595,8 +636,8 @@ export function createArtifactHub(options: {
     retireConversation() { for (const id of validity.keys()) validity.set(id, () => false); tokens.clear(); readSnapshots.clear(); invalidate() },
     releaseClient(client: string) { for (const [id, value] of tokens) if (value.client === client) { tokens.delete(id); readSnapshots.delete(id) } },
     records: () => ledger?.records() ?? [],
-    archiveArtifacts: () => [...artifacts.values()].filter(entry => belongs(entry) && entry.descriptor.scope.worldId === null).map(({ descriptor, hidden }) => ({ descriptor, hidden })),
-    archiveWorldArtifacts: () => [...artifacts.values()].filter(entry => belongs(entry) && entry.descriptor.scope.worldId !== null).map(({ descriptor, hidden }) => ({ descriptor, hidden })),
+    archiveArtifacts: () => [...artifacts.values()].filter(entry => readable(entry) && entry.descriptor.scope.worldId === null).map(({ descriptor, hidden }) => ({ descriptor, hidden })),
+    archiveWorldArtifacts: () => [...artifacts.values()].filter(entry => readable(entry) && entry.descriptor.scope.worldId !== null).map(({ descriptor, hidden }) => ({ descriptor, hidden })),
     busy: () => imports > 0 || running.size > 0,
     close() { active.clear(); invalidate(); failClosed() },
   }

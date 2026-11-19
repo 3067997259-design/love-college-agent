@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -12,8 +12,10 @@ import { scenesHistoryPath, worldScenesRuntimePath } from '../../src/main/world/
 import { contentPackHistoryPath, contentPacksRuntimePath } from '../../src/main/world/content-pack-history'
 import JSZip from 'jszip'
 import { randomUUID } from 'node:crypto'
-import { validatePrivateSave, sha256 } from '../../src/main/backup/archive'
-import { DATABASES } from '../../src/main/backup/schema'
+import { exportPrivateSave, validatePrivateSave, sha256 } from '../../src/main/backup/archive'
+import type { SessionStore } from '../../src/main/store/session'
+import { journalLocation } from '../../src/main/journal/file'
+import { DATABASES, MAX_UNPACKED_BYTES } from '../../src/main/backup/schema'
 import { idleTimer } from '../../src/main/pomodoro/schema'
 import type { JournalInput } from '../../src/main/journal/schema'
 
@@ -138,4 +140,25 @@ describe('untrusted private-save validation before touching current data', () =>
     bytes.writeUInt32LE(0x7fffffff, central + 24)
     await expect(validatePrivateSave(bytes, owner, 'fake')).rejects.toMatchObject({ code: 'backup-invalid' })
   })
+})
+
+it('stops at the first over-budget section before calling later history readers', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'lca-save-limit-')), clock = createManualClock(1000)
+  const { folder, dayKey } = journalLocation(root, owner, clock)
+  mkdirSync(folder, { recursive: true })
+  const scope = { ...owner, sessionId: 'session' }
+  const header = { ...scope, type: 'session/header' as const, version: 1 as const, atMs: 1000, seq: 1 }
+  const journal = Buffer.from(JSON.stringify(header) + '\n')
+  writeFileSync(join(folder, dayKey + '.jsonl'), journal)
+  const store: SessionStore = { scope, records: () => [header], close: () => {},
+    projection: () => { throw new Error('unexpected projection') }, append: () => { throw new Error('unexpected append') } }
+  // Distinct archive paths can share a buffer in this synthetic section.
+  const block = Buffer.alloc(8 * 1024 * 1024)
+  const extensionHistory = vi.fn(() => new Map(Array.from({ length: 65 }, (_, i) =>
+    ['extension-history/blobs/' + i.toString(16).padStart(64, '0') + '.blob', block] as const)))
+  const readingHistory = vi.fn()
+  await expect(exportPrivateSave({ root, clock, store, source: 'fake', fileFilteringEnabled: true, extensionHistory, readingHistory }))
+    .rejects.toMatchObject({ code: 'file-too-large' })
+  expect(extensionHistory).toHaveBeenCalledWith(MAX_UNPACKED_BYTES - journal.length)
+  expect(readingHistory).not.toHaveBeenCalled()
 })
