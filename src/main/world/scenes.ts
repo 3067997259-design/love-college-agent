@@ -1,3 +1,4 @@
+import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { z } from 'zod'
 import {
@@ -36,7 +37,10 @@ import type { Clock } from '../clock'
 import type { ImageServiceConfig } from '../config/providers'
 import type { ArtifactBudget } from '../artifacts/budget'
 import { openArtifactFacts } from '../artifacts/facts'
-import type { ArtifactHub } from '../artifacts/hub'
+import { regular } from '../backup/paths'
+import { retiredLegacyRuntimePath, sameHistoryOwner } from '../extensions/history'
+import { worldScenesRuntimePath } from './scenes-history'
+import { openRuntimeFacts, type ArtifactHub } from '../artifacts/hub'
 import { ArtifactFailure } from '../artifacts/managed-store'
 import { createFlareImageExecutor, FLARE_IMAGE_DECLARATION, type SceneExecutorPayload } from './flare-image-provider'
 import type { WorldRegistry } from './registry'
@@ -269,12 +273,34 @@ export function createWorldScenes(options: {
 }) {
   const { clock, atomic, budget, hub, registry } = options
   const settingsRoot = options.settingsRoot ?? join(options.dataDir, 'runtime-resources', 'world-scenes-settings')
-  const vignettesRoot = join(options.dataDir, 'world-scenes')
+  const activeOwner = (worldId: string = LOCAL_WORLD_ID) => {
+    const scope = options.worldScope(worldId)
+    return scope ? { userId: scope.owner.userId, characterId: scope.owner.characterId } : null
+  }
+  const runtimeOwner = activeOwner()
+  const path = runtimeOwner ? worldScenesRuntimePath(runtimeOwner) : 'world-scenes'
+  const legacy = runtimeOwner && !existsSync(join(options.dataDir, retiredLegacyRuntimePath(runtimeOwner))) ? join(options.dataDir, 'world-scenes') : null
   let settingsLedger: ReturnType<typeof openArtifactFacts<WorldSceneFact>> | null = null
   let vignetteLedger: ReturnType<typeof openArtifactFacts<WorldSceneFact>> | null = null
   try {
     settingsLedger = openArtifactFacts(settingsRoot, 'settings', worldSceneFactSchema as z.ZodType<WorldSceneFact>)
-    vignetteLedger = openArtifactFacts(vignettesRoot, 'facts', worldSceneFactSchema as z.ZodType<WorldSceneFact>)
+    vignetteLedger = openRuntimeFacts(options.dataDir, path, worldSceneFactSchema, legacy, rows => {
+      let adoptOwnerless = false
+      if (rows.some(row => row.kind === 'vignette' && !row.owner)) {
+        // Remember the first adoption even after restore retires that owner's scoped ledger.
+        const claim = join(legacy!, 'legacy-vignette-owner.json')
+        if (!existsSync(claim) && !readdirSync(legacy!).some(name => /^[a-f0-9]{64}$/.test(name) && existsSync(join(legacy!, name, 'facts.jsonl')))) {
+          try { writeFileSync(claim, JSON.stringify(runtimeOwner), { flag: 'wx', mode: 0o600, flush: true }) }
+          catch (error) { if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error }
+        }
+        if (existsSync(claim)) {
+          const claimed = sceneOwnerSchema.parse(JSON.parse(readFileSync(regular(options.dataDir, claim, 2048), 'utf8')))
+          adoptOwnerless = sameHistoryOwner(claimed, runtimeOwner!)
+        }
+      }
+      return rows.filter(row => row.kind === 'vignette' && (row.owner ? sameHistoryOwner(row.owner, runtimeOwner!) : adoptOwnerless))
+        .map(row => ({ ...row, owner: row.owner ?? runtimeOwner! }))
+    })
   } catch {
     settingsLedger = null
     vignetteLedger = null
@@ -296,10 +322,6 @@ export function createWorldScenes(options: {
 
   const ownerKey = (owner?: { userId: string; characterId: string } | null) =>
     owner ? `${owner.userId}\u0000${owner.characterId}` : ''
-  const activeOwner = (worldId: string = LOCAL_WORLD_ID) => {
-    const scope = options.worldScope(worldId)
-    return scope ? { userId: scope.owner.userId, characterId: scope.owner.characterId } : null
-  }
   const vignetteKey = (owner: { userId: string; characterId: string } | null | undefined, visitId: string) =>
     `${ownerKey(owner)}::${visitId}`
   const applySettings = (row: Extract<WorldSceneFact, { kind: 'settings' }>) => {
@@ -423,6 +445,7 @@ export function createWorldScenes(options: {
     if (!settings.enabled || !settings.limit || !binding || !scope) return 'inactive'
 
     const owner = { userId: scope.owner.userId, characterId: scope.owner.characterId }
+    if (runtimeOwner && !sameHistoryOwner(owner, runtimeOwner)) return 'inactive'
     const vKey = vignetteKey(owner, visitId)
     const prior = vignettes.get(vKey)
     appendFact({

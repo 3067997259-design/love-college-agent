@@ -2,8 +2,10 @@ import { createHash, randomUUID } from 'node:crypto'
 import { closeSync, existsSync, fstatSync, fsyncSync, linkSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, realpathSync, unlinkSync, writeSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { inflateSync } from 'node:zlib'
-import { ARTIFACT_MAX_BYTES, artifactOfferSchema, artifactRefSchema, type ArtifactOffer } from '../../shared/artifact-providers'
+import { ARTIFACT_MAX_BYTES, artifactOfferSchema, artifactRefSchema, type ArtifactDescriptor, type ArtifactOffer } from '../../shared/artifact-providers'
 import type { ExtensionError } from '../../shared/extension-contract'
+
+import type { HistoryOwner } from '../extensions/history'
 
 /** This first host validates UTF-8 documents and bounded non-interlaced 8-bit PNGs. */
 export const MANAGED_ARTIFACT_MIME = ['text/plain', 'text/markdown', 'text/calendar', 'application/json', 'image/png'] as const
@@ -73,16 +75,27 @@ export function validateArtifactBytes(offer: ArtifactOffer, bytes: Buffer) {
   if (offer.mime === 'text/calendar' && !/^BEGIN:VCALENDAR\r?\n[\s\S]*\r?\nEND:VCALENDAR\r?\n?$/.test(text)) throw new ArtifactFailure('integrity-mismatch')
 }
 
+export const managedArtifactsRuntimePath = (owner: HistoryOwner) =>
+  'managed-artifacts/' + createHash('sha256').update(JSON.stringify([owner.userId, owner.characterId])).digest('hex')
+
+export const offerForStoredArtifact = (descriptor: ArtifactDescriptor): ArtifactOffer => ({
+  id: descriptor.ref.id, version: 1, title: descriptor.title, mime: descriptor.mime, bytes: descriptor.bytes,
+  sha256: descriptor.ref.sha256, sources: descriptor.sources, usage: descriptor.usage, worldEffect: 'none',
+  createdAtMs: descriptor.createdAtMs, expiresAtMs: descriptor.createdAtMs + 1,
+})
+
 /** Immutable content-addressed bytes. IDs and user paths never participate in file resolution. */
-export function createManagedArtifactStore(dataDir: string, maximumStoredBytes = 1024 * 1024 * 1024) {
+export function createManagedArtifactStore(dataDir: string, maximumStoredBytes = 1024 * 1024 * 1024, owner?: HistoryOwner) {
   if (!Number.isSafeInteger(maximumStoredBytes) || maximumStoredBytes < 0) throw new ArtifactFailure('invalid')
-  const base = resolve(dataDir), root = join(base, 'managed-artifacts'), blobs = join(root, 'blobs')
-  for (const folder of [base, root, blobs]) {
+  const base = resolve(dataDir), parent = join(base, 'managed-artifacts')
+  const root = owner ? join(base, managedArtifactsRuntimePath(owner)) : parent, blobs = join(root, 'blobs')
+  const folders = owner ? [base, parent, root, blobs] : [base, root, blobs]
+  for (const folder of folders) {
     if (!existsSync(folder)) mkdirSync(folder, { recursive: true })
     const stat = lstatSync(folder)
     if (stat.isSymbolicLink() || !stat.isDirectory() || canonicalPath(realpathSync(folder)) !== canonicalPath(folder)) throw new ArtifactFailure('unavailable')
   }
-  const identities = [base, root, blobs].map(path => ({ path, stat: lstatSync(path) }))
+  const identities = folders.map(path => ({ path, stat: lstatSync(path) }))
   const checkRoot = () => { for (const { path, stat } of identities) { const current = lstatSync(path); if (current.isSymbolicLink() || !current.isDirectory() || current.ino !== stat.ino || current.dev !== stat.dev || canonicalPath(realpathSync(path)) !== canonicalPath(path)) throw new ArtifactFailure('unavailable') } }
   const file = (sha256: string) => { artifactRefSchema.parse({ id: 'verified', sha256 }); return join(blobs, sha256 + '.blob') }
   // Only our uncommitted UUID temp files are disposable. A crash after link()

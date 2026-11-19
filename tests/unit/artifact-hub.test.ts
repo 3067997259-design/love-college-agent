@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
+import { managedArtifactsRuntimePath } from '../../src/main/extensions/history'
 import { createManualClock } from '../../src/main/clock'
 import { createArtifactHub } from '../../src/main/artifacts/hub'
 import { openArtifactBudget } from '../../src/main/artifacts/budget'
@@ -92,7 +93,7 @@ describe('main-owned artifact provider tasks', () => {
     expect(f.hub.readUser({ viewToken: token, offset: 0 }, 'book:1').ok).toBe(true)
     // This read is an immutable, already verified snapshot. A new preview must
     // revalidate the file, while the current one cannot mix two file versions.
-    writeFileSync(join(f.root, 'managed-artifacts', 'blobs', offered.sha256 + '.blob'), Buffer.alloc(bytes.length, 66))
+    writeFileSync(join(f.root, managedArtifactsRuntimePath(f.auth.lease.scope.owner), 'blobs', offered.sha256 + '.blob'), Buffer.alloc(bytes.length, 66))
     const tail = f.hub.readUser({ viewToken: token, offset: 1048576 }, 'book:1')
     expect(tail.ok && Buffer.from(tail.base64, 'base64')).toEqual(bytes.subarray(1048576))
     expect(f.hub.readUser({ viewToken: token, offset: 0 }, 'book:1').ok).toBe(false)
@@ -113,7 +114,7 @@ describe('main-owned artifact provider tasks', () => {
     const permit = f.input(), output = await f.hub.start(permit, f.settings)
     expect(output.artifact?.ref.sha256).toBe(sha(f.bytes)); expect(f.hub.view().tasks[0].status).toBe('ready')
     await expect(f.hub.start(permit, f.settings)).rejects.toThrow()
-    const facts = readFileSync(join(f.root, 'managed-artifacts', 'facts.jsonl'), 'utf8')
+    const facts = readFileSync(join(f.root, managedArtifactsRuntimePath(f.auth.lease.scope.owner), 'facts.jsonl'), 'utf8')
     expect(facts).not.toContain('PRIVATE GENERATION INPUT'); expect(facts).not.toContain('inputGrantId'); expect(facts).not.toContain('base64'); expect(facts).not.toContain('capabilityLease')
     expect(JSON.stringify(f.hub.view())).not.toContain('PRIVATE GENERATION INPUT')
   })
@@ -220,7 +221,7 @@ describe('main-owned artifact provider tasks', () => {
       const budget = openArtifactBudget({ root: resourceRoot, clock: f.clock, atomic: body => body() }); budget.configure({ dailyCalls: 1, dailyMaximum: null })
       const reservation = budget.reserve(original.request.id), base = { ...original.request, reservation }, { requestHash: _hash, ...semantic } = base; void _hash
       const request = { ...base, requestHash: extensionDigest({ protocolVersion: 1, pluginId: base.selection.provider!.instance.pluginId, bindingId: base.selection.provider!.bindingId, method: 'provider.start', conversation: base.conversation, payload: semantic }) }
-      const ledger = openArtifactFacts(join(root, 'managed-artifacts'), 'facts', artifactFactSchema)
+      const ledger = openArtifactFacts(join(root, managedArtifactsRuntimePath(request.scope.owner)), 'facts', artifactFactSchema)
       ledger.append({ ...original, request, state: { ...original.state, reservation }, locator: { ...original.locator, requestHash: request.requestHash } })
       if (settled === 'charged') budget.charge(reservation.id)
       if (settled === 'released') budget.release(reservation.id)
@@ -239,7 +240,7 @@ describe('main-owned artifact provider tasks', () => {
     let reservationId = ''
     spy.mockImplementation((id, cost) => {
       const reservation = reserve(id, cost); reservationId = reservation.id
-      renameSync(join(f.root, 'managed-artifacts', 'facts.jsonl'), join(f.root, 'managed-artifacts', 'facts-preserved.jsonl'))
+      renameSync(join(f.root, managedArtifactsRuntimePath(f.auth.lease.scope.owner), 'facts.jsonl'), join(f.root, managedArtifactsRuntimePath(f.auth.lease.scope.owner), 'facts-preserved.jsonl'))
       return reservation
     })
     await expect(f.hub.start(f.input(), f.settings)).rejects.toThrow()

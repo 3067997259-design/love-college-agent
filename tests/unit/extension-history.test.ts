@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
@@ -10,7 +10,7 @@ import { createManagedArtifactStore } from '../../src/main/artifacts/managed-sto
 import { openArtifactFacts } from '../../src/main/artifacts/facts'
 import { artifactFactSchema } from '../../src/main/artifacts/ledger'
 import { createExtensionPorts } from '../../src/main/extensions/ports'
-import { exportExtensionHistory, historyPath, inspectExtensionHistory, readExtensionHistory, type HistoryOwner } from '../../src/main/extensions/history'
+import { managedArtifactsRuntimePath, exportExtensionHistory, historyPath, inspectExtensionHistory, readExtensionHistory, type HistoryOwner } from '../../src/main/extensions/history'
 import type { ArtifactDescriptor, ArtifactOffer } from '../../src/shared/artifact-providers'
 import type { ExtensionPortsView } from '../../src/shared/extension-ports'
 
@@ -36,6 +36,32 @@ function restore(files: Map<string, Buffer>) {
 }
 
 describe('limited private-save extension history', () => {
+  it('migrates only verified blobs and facts for this character and leaves the shared store intact', () => {
+    const f = fixture(), legacy = join(f.root, 'managed-artifacts'), facts = openArtifactFacts(legacy, 'facts', artifactFactSchema)
+    const other = { ...f.descriptor, scope: { ...f.descriptor.scope, owner: { ...f.descriptor.scope.owner, characterId: 'sibling' } } }
+    facts.append({ kind: 'artifact', descriptor: f.descriptor })
+    facts.append({ kind: 'artifact', descriptor: other })
+    facts.append({ kind: 'visibility', scope: other.scope, id: other.ref.id, hidden: true, atMs: 1000 })
+    const original = readFileSync(join(legacy, 'facts.jsonl'))
+    const clock = createManualClock(1500)
+    const budget = openArtifactBudget({ root: join(f.root, 'budget'), clock, atomic: body => body() })
+    const options = { dataDir: f.root, clock, budget, scope: () => f.descriptor.scope, conversation: () => ({ sessionId: 's', revision: 'r', turnId: 't' }),
+      quiet: () => true, blocked: () => false, changed: () => {}, safeText: (s: string) => s, sourceAllowed: () => true,
+      fallbackAllowed: () => false, request: vi.fn() }
+    for (let restart = 0; restart < 2; restart++) {
+      const hub = createArtifactHub(options)
+      expect(hub.records()).toEqual([{ kind: 'artifact', descriptor: f.descriptor }])
+      expect(readFileSync(join(f.root, managedArtifactsRuntimePath(f.owner), 'blobs', f.descriptor.ref.sha256 + '.blob'))).toEqual(f.bytes)
+      expect(readFileSync(join(legacy, 'facts.jsonl'))).toEqual(original)
+      hub.close()
+    }
+    writeFileSync(join(legacy, 'facts.jsonl'), 'torn')
+    const sibling = createArtifactHub({ ...options, scope: () => other.scope })
+    expect(sibling.records()).toEqual([])
+    expect(existsSync(join(f.root, managedArtifactsRuntimePath(other.scope.owner), 'facts.jsonl'))).toBe(false)
+    expect(readFileSync(join(legacy, 'facts.jsonl'), 'utf8')).toBe('torn')
+    sibling.close()
+  })
   it('keeps a collection called schedule distinct from the schedule snapshot on export', () => {
     const f = fixture()
     f.view.records![0].snapshot.id = 'schedule'

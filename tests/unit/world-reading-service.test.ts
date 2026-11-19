@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { existsSync, fstatSync, linkSync, lstatSync, mkdtempSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
+import { copyFileSync, readdirSync, existsSync, fstatSync, linkSync, lstatSync, mkdtempSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -25,7 +25,7 @@ import {
   removeRunTreeWithoutFollowingLinks,
   type ReadingStepRunner,
 } from '../../src/main/world/reading'
-import { exportWorldReadingHistory } from '../../src/main/world/reading-history'
+import { worldReadingRuntimePath, exportWorldReadingHistory } from '../../src/main/world/reading-history'
 import { exportPrivateSave, stagePrivateSave, validatePrivateSave } from '../../src/main/backup/archive'
 import { applyPendingRestore, queueRestore } from '../../src/main/backup/restore'
 import { openSessionStore } from '../../src/main/store/session'
@@ -264,6 +264,61 @@ describe('WB12 main-process world reading service', () => {
     })
     // 4,000 three-byte CJK chars = exactly 12,000 UTF-8 bytes (READING_MAX_CHUNK_BYTES)
     expect(second).toEqual({ start: 0, end: 4_000 })
+  })
+
+  it('migrates only the selected reading entries, private file references and verified notes', async () => {
+    const root = makeTempDir('lca-mixed-reading-'), external = makeTempDir('lca-reading-source-')
+    const facts = makeAcquiredBookFacts(), clock = createManualClock(10_000)
+    const service = (dataDir: string, characterId: string) => createWorldReading({
+      dataDir, clock, world: builtinBookstoreRegistry(), desk: createDesk(join(dataDir, 'desk')), guardedRoots: [root],
+      owner: () => ({ userId: 'user', characterId, dataRootId: 'root' }), route: () => 'follow-main', routeReady: () => true,
+      revision: () => 'initial', admitBudget: () => null, blocked: () => false, availableForBackground: () => true,
+      facts: () => facts, chooseFile: async () => join(external, characterId + '.md'), openNote: () => {}, changed: () => {},
+      runner: async input => {
+        input.bindSession('s')
+        if (!input.admitStep('s', 1)) throw new Error('unexpected denial')
+        return { sessionId: 's', inputAtMs: clock.nowMs(), completedAtMs: clock.nowMs(), successfulInputReceiptId: 'receipt',
+          inputSha256: sha256(input.chunk.text), noteMarkdown: 'Note for ' + characterId }
+      },
+    })
+    const legacy = join(root, 'world-reading')
+    mkdirSync(join(legacy, 'notes'), { recursive: true })
+    const seeds = []
+    for (const characterId of ['first', 'second']) {
+      const dataDir = makeTempDir('lca-reading-seed-')
+      writeFileSync(join(external, characterId + '.md'), 'Source for ' + characterId)
+      const path = join(dataDir, worldReadingRuntimePath({ userId: 'user', characterId }))
+      mkdirSync(path, { recursive: true })
+      writeFileSync(join(path, 'ledger.json'), JSON.stringify({ version: 1, profileId: 'shared-profile', entries: [] }))
+      const s = service(dataDir, characterId)
+      expect(s.dispatch(cmd({ type: 'world.reading.bind', itemId: facts.items[0].id, coverage: 'complete-work', rightsBasis: 'user-authored' }))).toBeUndefined()
+      await s.idle()
+      expect(s.dispatch(cmd({ type: 'world.reading.read', bindingId: s.view()[0].bindingId }))).toBeUndefined()
+      await s.idle()
+      await s.close()
+      const ledger = JSON.parse(readFileSync(join(path, 'ledger.json'), 'utf8'))
+      const sources = JSON.parse(readFileSync(join(path, 'private-sources.json'), 'utf8'))
+      const notes = readdirSync(join(path, 'notes'))
+      expect(notes).toHaveLength(1)
+      copyFileSync(join(path, 'notes', notes[0]), join(legacy, 'notes', notes[0]))
+      seeds.push({ ledger, sources, notes, characterId })
+    }
+    const ledgerText = JSON.stringify({ ...seeds[0].ledger, entries: seeds.flatMap(seed => seed.ledger.entries) })
+    const sourceText = JSON.stringify({ version: 1, files: Object.assign({}, ...seeds.map(seed => seed.sources.files)) })
+    writeFileSync(join(legacy, 'ledger.json'), ledgerText)
+    writeFileSync(join(legacy, 'private-sources.json'), sourceText)
+    for (const { ledger, sources, notes, characterId } of seeds) {
+      const s = service(root, characterId)
+      expect(s.view()[0]).toMatchObject({ state: 'ready', bindingId: ledger.entries[0].binding.id })
+      const path = join(root, worldReadingRuntimePath({ userId: 'user', characterId }))
+      expect(JSON.parse(readFileSync(join(path, 'ledger.json'), 'utf8')).entries).toEqual(ledger.entries)
+      expect(JSON.parse(readFileSync(join(path, 'private-sources.json'), 'utf8'))).toEqual(sources)
+      expect(readdirSync(join(path, 'notes'))).toEqual(notes)
+      expect(readFileSync(join(path, 'notes', notes[0]))).toEqual(readFileSync(join(legacy, 'notes', notes[0])))
+      await s.close()
+    }
+    expect(readFileSync(join(legacy, 'ledger.json'), 'utf8')).toBe(ledgerText)
+    expect(readFileSync(join(legacy, 'private-sources.json'), 'utf8')).toBe(sourceText)
   })
 
   it('distinguishes excerpt vs complete-work coverage, checks provenance, detects source edits, isolates privacy routes and retires grants', async () => {
@@ -606,8 +661,11 @@ describe('WB12 main-process world reading service', () => {
       }
 
       staged = await stagePrivateSave(root, saved.bytes, owner, 'fake')
-      // Mutate post-save world-reading state to prove restore rolls it back
-      writeFileSync(join(root, 'world-reading', 'post-save-canary.txt'), 'POST_SAVE_LIVE_STATE', 'utf8')
+      // Keep a pre-migration copy in the same profile. A successful rewind must not seed it again on restart.
+      for (const name of ['ledger.json', 'private-sources.json']) {
+        copyFileSync(join(root, worldReadingRuntimePath(owner), name), join(root, 'world-reading', name))
+      }
+      writeFileSync(join(root, worldReadingRuntimePath(owner), 'post-save-canary.txt'), 'POST_SAVE_LIVE_STATE', 'utf8')
       const safety = await exportPrivateSave({ root, store, clock, source: 'fake', fileFilteringEnabled: false })
       safetyArchiveId = safety.manifest.archiveId
     } finally {
@@ -622,7 +680,7 @@ describe('WB12 main-process world reading service', () => {
     clock.advanceBy(3_600_000)
     const receipt = await applyPendingRestore(root, owner, 'fake', clock)
     expect(receipt?.status).toBe('restored')
-    expect(existsSync(join(root, 'world-reading', 'post-save-canary.txt'))).toBe(false)
+    expect(existsSync(join(root, worldReadingRuntimePath(owner), 'post-save-canary.txt'))).toBe(false)
 
     const openedAfterRestore: string[] = []
     const restoredDesk = createDesk(join(root, 'restored-desk'))
@@ -645,6 +703,8 @@ describe('WB12 main-process world reading service', () => {
       runner: async () => { throw new Error('MUST_NOT_RUN_ON_RESTORED_ARCHIVE_ENTRY') },
       changed: () => {},
     })
+    expect(JSON.parse(readFileSync(join(root, worldReadingRuntimePath(owner), 'ledger.json'), 'utf8')).entries).toEqual([])
+    expect(JSON.parse(readFileSync(join(root, 'world-reading', 'ledger.json'), 'utf8')).entries).toHaveLength(1)
     restoredReading.rebuild()
     const restoredView = restoredReading.view()
     expect(restoredView).toHaveLength(1)

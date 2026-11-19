@@ -28,6 +28,12 @@ describe('immutable managed artifact bytes', () => {
     expect(createManagedArtifactStore(data).read(metadata.sha256)).toEqual(bytes)
     expect(readdirSync(blobs).sort()).toEqual([metadata.sha256 + '.blob', 'unknown.tmp', 'a'.repeat(36) + '.tmp'].sort())
   })
+  it('checks the shared parent before creating an owner store through a junction', () => {
+    const data = root(), target = root()
+    symlinkSync(target, join(data, 'managed-artifacts'), 'junction')
+    expect(() => createManagedArtifactStore(data, undefined, { userId: 'u', characterId: 'c' })).toThrow('ARTIFACT_UNAVAILABLE')
+    expect(readdirSync(target)).toEqual([])
+  })
   it('writes once by verified hash and checks bytes again on every read', () => {
     const data = root(), store = createManagedArtifactStore(data), bytes = Buffer.from('受控的合成文件'), metadata = offer(bytes)
     store.write(metadata, bytes); store.write(metadata, bytes); expect(store.read(metadata.sha256)).toEqual(bytes)

@@ -7,9 +7,9 @@ import { checkDatabase, mergeOtherOwners, sha256 } from './archive'
 import { directory, inside, regular } from './paths'
 import { continuityIdentityName, continuityIdentitySchema, ensureContinuityIdentity } from '../continuity/identity'
 import { continuityTargets, prepareContinuityRestore, type OpenRestoreDatabase } from './continuity'
-import { historyPath, validExtensionHistoryPath } from '../extensions/history'
-import { readingHistoryPath, validReadingHistoryPath } from '../world/reading-history'
-import { scenesHistoryPath, validScenesHistoryPath } from '../world/scenes-history'
+import { extensionPortsRuntimePath, managedArtifactsRuntimePath, retiredLegacyRuntimePath, historyPath, validExtensionHistoryPath } from '../extensions/history'
+import { worldReadingRuntimePath, readingHistoryPath, validReadingHistoryPath } from '../world/reading-history'
+import { worldScenesRuntimePath, scenesHistoryPath, validScenesHistoryPath } from '../world/scenes-history'
 import { contentPackHistoryPath, contentPacksRuntimePath, validContentPackHistoryPath } from '../world/content-pack-history'
 
 const pendingSchema = z.strictObject({ restoreId: z.string().uuid(), manifestHash: z.string().regex(/^[a-f0-9]{64}$/), safetyBackupId: z.string().uuid() })
@@ -36,7 +36,9 @@ async function applyPendingRestoreUnchecked(root: string, owner: SaveManifest['o
   const manifest = manifestSchema.parse(JSON.parse(bytes.toString('utf8')))
   if (manifest.owner.userId !== owner.userId || manifest.owner.characterId !== owner.characterId || manifest.source !== source) throw new BackupFailure('backup-scope-mismatch')
   const key = sha256(JSON.stringify([owner.userId, owner.characterId]))
-  const legacyTargets = ['journals/' + key, ...DATABASES, ...DATABASES.flatMap((name) => [name + '-wal', name + '-shm']), ...manifest.files.filter((file) => file.path.startsWith('artifacts/')).map((file) => file.path)]
+  const journals = 'journals/' + key
+  const manifestPaths = new Set(manifest.files.map(file => file.path))
+  const legacyTargets = [journals, ...DATABASES, ...DATABASES.flatMap((name) => [name + '-wal', name + '-shm']), ...manifest.files.filter((file) => file.path.startsWith('artifacts/')).map((file) => file.path)]
   // Retiring the session index belongs to the same reversible transaction as the book. Otherwise a failed
   // best-effort rename could reconnect restored journals to members and originals from after the save.
   const oldSessionTargets = [...legacyTargets, 'dsh-sessions.json']
@@ -53,7 +55,9 @@ async function applyPendingRestoreUnchecked(root: string, owner: SaveManifest['o
   const preReadingRuntimeTargets = ['extension-ports', 'managed-artifacts']
   const preScenesRuntimeTargets = [...preReadingRuntimeTargets, 'world-reading']
   const preContentPacksRuntimeTargets = [...preScenesRuntimeTargets, 'world-scenes']
-  const runtimeTargets = [...preContentPacksRuntimeTargets, contentPacksRuntimePath(owner)]
+  const runtimeTargets = [extensionPortsRuntimePath(owner), managedArtifactsRuntimePath(owner), worldReadingRuntimePath(owner),
+    worldScenesRuntimePath(owner), contentPacksRuntimePath(owner)]
+  const retireOnlyTargets = new Set(['dsh-sessions.json', ...runtimeTargets, ...preContentPacksRuntimeTargets, 'content-packs'])
   // If the identity was already moved when the process died, derive paths from
   // that preserved identity. Rehashing a moved profile's folder would select a
   // different work log and prevent rollback of the original transaction.
@@ -61,28 +65,65 @@ async function applyPendingRestoreUnchecked(root: string, owner: SaveManifest['o
   const restoreOwner = existsSync(savedIdentity)
     ? { ...owner, dataRootId: continuityIdentitySchema.parse(JSON.parse(readFileSync(regular(root, savedIdentity, 256_000), 'utf8'))).dataRootId }
     : ensureContinuityIdentity(root, owner).owner
-  const preReadingOldTargets = [...preReadingSessionTargets, ...continuityTargets(restoreOwner)]
+  const continuity = continuityTargets(restoreOwner)
+  const preReadingOldTargets = [...preReadingSessionTargets, ...continuity]
   const preReadingTargets = [...preReadingOldTargets, ...preReadingRuntimeTargets]
-  const preScenesOldTargets = [...preScenesSessionTargets, ...continuityTargets(restoreOwner)]
+  const preScenesOldTargets = [...preScenesSessionTargets, ...continuity]
   const preScenesTargets = [...preScenesOldTargets, ...preScenesRuntimeTargets]
-  const preContentPacksOldTargets = [...preContentPacksSessionTargets, ...continuityTargets(restoreOwner)]
+  const preContentPacksOldTargets = [...preContentPacksSessionTargets, ...continuity]
   const preContentPacksTargets = [...preContentPacksOldTargets, ...preContentPacksRuntimeTargets]
-  const oldTargets = [...sessionTargets, ...continuityTargets(restoreOwner)]
+  const oldTargets = [...sessionTargets, ...continuity]
   const legacySharedContentPacksTargets = [...oldTargets, ...preContentPacksRuntimeTargets, 'content-packs']
+  const legacyScopedContentPacksTargets = [...oldTargets, ...preContentPacksRuntimeTargets, contentPacksRuntimePath(owner)]
   const targets = [...oldTargets, ...runtimeTargets]
   const ledgerPath = join(stage, 'transaction.json')
   let transaction: z.infer<typeof transactionSchema> | undefined
   if (existsSync(ledgerPath)) {
     transaction = transactionSchema.parse(JSON.parse(readFileSync(regular(root, ledgerPath, 1024 * 1024), 'utf8')))
-    if (![targets, legacySharedContentPacksTargets, oldTargets, sessionTargets, preContentPacksTargets, preContentPacksOldTargets, preContentPacksSessionTargets, preScenesTargets, preScenesOldTargets, preScenesSessionTargets, preReadingTargets, preReadingOldTargets, preReadingSessionTargets, legacyTargets, oldSessionTargets, [...oldSessionTargets, ...continuityTargets(restoreOwner)]].some((expected) => JSON.stringify(transaction!.targets) === JSON.stringify(expected)) || new Set(transaction.previous).size !== transaction.previous.length || transaction.previous.some(name => !transaction!.targets.includes(name))) throw new BackupFailure('backup-invalid')
+    const bases = [targets, legacyScopedContentPacksTargets, legacySharedContentPacksTargets, oldTargets, sessionTargets,
+      preContentPacksTargets, preContentPacksOldTargets, preContentPacksSessionTargets, preScenesTargets, preScenesOldTargets,
+      preScenesSessionTargets, preReadingTargets, preReadingOldTargets, preReadingSessionTargets, legacyTargets, oldSessionTargets,
+      [...oldSessionTargets, ...continuity]]
+    const { targets: recorded, previous } = transaction
+    const members = new Set(recorded)
+    const valid = bases.some(base => recorded.length >= base.length && base.every((name, i) => recorded[i] === name)
+      && recorded.slice(base.length).every(name => targets.includes(name)))
+    if (!valid || members.size !== recorded.length || new Set(previous).size !== previous.length || previous.some(name => !members.has(name))) throw new BackupFailure('backup-invalid')
   }
-  const move = (from: string, to: string) => { inside(root, from); inside(root, to); directory(root, dirname(to)); renameSync(from, to) }
+  const move = (from: string, to: string) => { inside(root, from); inside(root, to); directory(root, dirname(from)); directory(root, dirname(to)); renameSync(from, to) }
+  let preparedPaths: readonly string[] = []
+  const install = (names: readonly string[], recheck: boolean) => {
+    const installFile = (name: string) => {
+      const path = join(payload, name)
+      if (recheck) {
+        const file = manifest.files.find(file => file.path === name)!
+        const data = readFileSync(regular(root, path, file.bytes))
+        if (data.length !== file.bytes || sha256(data) !== file.sha256) throw new BackupFailure('backup-invalid')
+      }
+      move(path, join(root, name))
+    }
+    for (const name of names) {
+      if (retireOnlyTargets.has(name)) continue
+      if (name === journals) {
+        for (const file of manifestPaths) if (file.startsWith(journals + '/')) installFile(file)
+      } else if (manifestPaths.has(name)) installFile(name)
+      else if (preparedPaths.includes(name) && existsSync(join(payload, name))) move(join(payload, name), join(root, name))
+    }
+  }
+  // A historical shared target can already own the entire rollback subtree.
+  // Keep later scoped preimages separate so its original contents stay intact.
+  const parentTarget = (name: string) => runtimeTargets.includes(name) && transaction?.targets.includes(name.split('/')[0])
+    ? name.split('/')[0] : null
+  const preimage = (name: string) => join(parentTarget(name) ? join(stage, 'rollback-scoped') : rollback, name)
   const recover = () => {
     if (!transaction) return
     for (const name of transaction.targets.slice().reverse()) {
-      const current = join(root, name); const old = join(rollback, name)
-      if (existsSync(old)) { if (existsSync(current)) move(current, join(failed, name)); move(old, current) }
-      else if (!transaction.previous.includes(name) && existsSync(current) && !existsSync(join(payload, name))) move(current, join(failed, name))
+      const parent = parentTarget(name)
+      if (!transaction.previous.includes(name) && transaction.previous.some(child => parentTarget(child) === name)) continue
+      if (parent && transaction.previous.includes(parent)) continue // Restoring its preimage also restores this child.
+      const current = join(root, name); const old = preimage(name)
+      if (transaction.previous.includes(name) && existsSync(old)) { if (existsSync(current)) move(current, join(failed, name)); move(old, current) }
+      else if (!transaction.previous.includes(name) && existsSync(current) && (name === journals || !existsSync(join(payload, name)))) move(current, join(failed, name))
     }
     transaction.phase = 'rolled-back'; writeJson(ledgerPath, transaction)
   }
@@ -95,45 +136,36 @@ async function applyPendingRestoreUnchecked(root: string, owner: SaveManifest['o
         const data = readFileSync(regular(root, join(payload, file.path), file.bytes))
         if (data.length !== file.bytes || sha256(data) !== file.sha256) throw new BackupFailure('backup-invalid')
       }
-      for (const name of DATABASES) if (existsSync(join(payload, name))) {
+      for (const name of DATABASES) if (manifestPaths.has(name)) {
         checkDatabase(join(payload, name), name, owner)
         if (existsSync(join(root, name))) mergeOtherOwners(join(payload, name), regular(root, join(root, name), 128 * 1024 * 1024), name, owner)
       }
-      await prepareContinuityRestore({ root, stage, payload, manifest, clock, restoreId: pending.restoreId, openDatabase })
+      preparedPaths = await prepareContinuityRestore({ root, stage, payload, manifest, clock, restoreId: pending.restoreId, openDatabase })
       const previous = targets.filter((name) => existsSync(join(root, name)))
       for (const name of previous) if (lstatSync(join(root, name)).isSymbolicLink()) throw new BackupFailure('backup-invalid')
       if (previous.includes('dsh-sessions.json')) regular(root, join(root, 'dsh-sessions.json'), 1024 * 1024)
       transaction = { phase: 'applying', targets, previous }; writeJson(ledgerPath, transaction)
-      for (const name of previous) move(join(root, name), join(rollback, name))
-      for (const name of targets) if (existsSync(join(payload, name))) move(join(payload, name), join(root, name))
+      for (const name of previous) move(join(root, name), preimage(name))
+      install(targets, false)
       transaction.phase = 'committed'; writeJson(ledgerPath, transaction); success = true
     }
-    if (success && transaction && !transaction.targets.includes(continuityIdentityName)) {
-      // Finish a transaction committed by an older application. Extend its
-      // rollback ledger before retiring post-save memory/work and approvals.
-      if (manifest.formatVersion !== 1) throw new BackupFailure('backup-invalid')
-      await prepareContinuityRestore({ root, stage, payload, manifest, clock, restoreId: pending.restoreId, openDatabase })
+    if (success && transaction && targets.some(name => !transaction!.targets.includes(name))) {
       const added = targets.filter(name => !transaction!.targets.includes(name))
-      const previous = added.filter(name => existsSync(join(root, name)))
-      for (const name of previous) if (lstatSync(join(root, name)).isSymbolicLink()) throw new BackupFailure('backup-invalid')
-      if (previous.includes('dsh-sessions.json')) regular(root, join(root, 'dsh-sessions.json'), 1024 * 1024)
-      transaction = { phase: 'applying', targets, previous: [...transaction.previous, ...previous] }; writeJson(ledgerPath, transaction)
-      for (const name of previous) move(join(root, name), join(rollback, name))
-      for (const name of added) if (existsSync(join(payload, name))) move(join(payload, name), join(root, name))
-      transaction.phase = 'committed'; writeJson(ledgerPath, transaction)
-    }
-    if (success && transaction && (!transaction.targets.includes(historyPath(owner)) || !transaction.targets.includes(readingHistoryPath(owner)) || !transaction.targets.includes(scenesHistoryPath(owner)) || !transaction.targets.includes(contentPackHistoryPath(owner)) || runtimeTargets.some(name => !transaction!.targets.includes(name)))) {
-      // Complete an older committed restore without retaining later archive
-      // projections. External service data/configuration are never targets.
-      const added = [...historyTargets, ...runtimeTargets].filter(name => !transaction!.targets.includes(name))
+      if (added.some(name => continuity.includes(name))) {
+        if (manifest.formatVersion !== 1) throw new BackupFailure('backup-invalid')
+        preparedPaths = await prepareContinuityRestore({ root, stage, payload, manifest, clock, restoreId: pending.restoreId, openDatabase })
+      }
       const previous = added.filter(name => existsSync(join(root, name)))
       for (const name of previous) {
-        if (runtimeTargets.includes(name)) { if (!lstatSync(join(root, name)).isDirectory() || lstatSync(join(root, name)).isSymbolicLink()) throw new BackupFailure('backup-invalid') }
-        else regular(root, join(root, name), 64 * 1024 * 1024)
+        const path = join(root, name), stat = lstatSync(path)
+        if (stat.isSymbolicLink() || runtimeTargets.includes(name) && !stat.isDirectory()) throw new BackupFailure('backup-invalid')
+        if (name === 'dsh-sessions.json') regular(root, path, 1024 * 1024)
+        if (historyTargets.includes(name)) regular(root, path, 64 * 1024 * 1024)
       }
-      transaction = { phase: 'applying', targets, previous: [...transaction.previous, ...previous] }; writeJson(ledgerPath, transaction)
-      for (const name of previous) move(join(root, name), join(rollback, name))
-      for (const name of added) if (existsSync(join(payload, name))) move(join(payload, name), join(root, name))
+      const nextTargets = [...transaction.targets, ...added]
+      transaction = { phase: 'applying', targets: nextTargets, previous: [...transaction.previous, ...previous] }; writeJson(ledgerPath, transaction)
+      for (const name of previous) move(join(root, name), preimage(name))
+      install(added, true)
       transaction.phase = 'committed'; writeJson(ledgerPath, transaction)
     }
   } catch { if (transaction?.phase === 'applying') { recover(); success = false } else if (success) throw new BackupFailure('restore-failed') }
@@ -141,6 +173,7 @@ async function applyPendingRestoreUnchecked(root: string, owner: SaveManifest['o
   // old members to the restored book; the pending receipt allows a later retry without repeating the restore.
   const sessions = join(root, 'dsh-sessions.json')
   if (success && existsSync(sessions)) { regular(root, sessions, 1024 * 1024); move(sessions, join(rollback, 'dsh-sessions.json')) }
+  if (success) directory(root, join(root, retiredLegacyRuntimePath(owner)))
   const receipt: RestoreReceipt = { status: success ? 'restored' : 'failed', restoreId: pending.restoreId, safetyBackupId: pending.safetyBackupId, restoredAtMs: clock.nowMs(), manifest }
   writeJson(join(root, '.restore-receipt.json'), receipt); regular(root, pendingPath, 2048); unlinkSync(pendingPath)
   return receipt

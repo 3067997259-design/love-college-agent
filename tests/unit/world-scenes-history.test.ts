@@ -24,6 +24,7 @@ import {
   readWorldScenesHistoryArtifact,
   scenesHistoryBlobPath,
   scenesHistoryPath,
+  worldScenesRuntimePath,
   type ScenesHistoryOwner,
 } from '../../src/main/world/scenes-history'
 import type { ArtifactDescriptor, ArtifactOffer } from '../../src/shared/artifact-providers'
@@ -310,8 +311,8 @@ describe('world scenes .lca-save history (IM04)', () => {
       expect(inspectWorldScenesHistory(validated.files, owner).vignettes).toHaveLength(1)
 
       staged = await stagePrivateSave(root, saved.bytes, owner, 'fake')
-      mkdirSync(join(root, 'world-scenes'), { recursive: true })
-      writeFileSync(join(root, 'world-scenes', 'post-save-canary.txt'), 'POST_SAVE_SCENES', 'utf8')
+      mkdirSync(join(root, worldScenesRuntimePath(owner)), { recursive: true })
+      writeFileSync(join(root, worldScenesRuntimePath(owner), 'post-save-canary.txt'), 'POST_SAVE_SCENES', 'utf8')
       const safety = await exportPrivateSave({ root, store, clock, source: 'fake', fileFilteringEnabled: false })
       safetyId = safety.manifest.archiveId
     } finally {
@@ -325,8 +326,8 @@ describe('world scenes .lca-save history (IM04)', () => {
     clock.advanceBy(60_000)
     const receipt = await applyPendingRestore(root, owner, 'fake', clock)
     expect(receipt?.status).toBe('restored')
-    expect(existsSync(join(root, 'world-scenes', 'post-save-canary.txt'))).toBe(false)
-    expect(existsSync(join(staged!.stage, 'rollback', 'world-scenes', 'post-save-canary.txt'))).toBe(true)
+    expect(existsSync(join(root, worldScenesRuntimePath(owner), 'post-save-canary.txt'))).toBe(false)
+    expect(existsSync(join(staged!.stage, 'rollback', worldScenesRuntimePath(owner), 'post-save-canary.txt'))).toBe(true)
     const restoredHistory = readWorldScenesHistory(root, owner)
     expect(restoredHistory.vignettes).toHaveLength(1)
     expect(readWorldScenesHistoryArtifact(root, f.descriptor).equals(f.pngBytes)).toBe(true)

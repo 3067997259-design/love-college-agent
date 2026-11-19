@@ -23,6 +23,9 @@ import { createScheduler } from '../../src/main/scheduler'
 import type { SessionStore } from '../../src/main/store/session'
 import { builtinWorldPacks, createBuiltinWorldRegistry } from '../../src/main/world/builtin'
 import { createContentPacks } from '../../src/main/world/content-packs'
+import { extensionPortsRuntimePath, managedArtifactsRuntimePath } from '../../src/main/extensions/history'
+import { worldReadingRuntimePath } from '../../src/main/world/reading-history'
+import { worldScenesRuntimePath } from '../../src/main/world/scenes-history'
 import { contentPackHistoryBlobPath, contentPacksRuntimePath } from '../../src/main/world/content-pack-history'
 import { inspectPackMediaBytes, validateRetainedRasterBytes } from '../../src/main/world/content-pack-media'
 import { createMutableWorldRegistry } from '../../src/main/world/registry'
@@ -1295,7 +1298,7 @@ describe('PK02 content pack media validation, lifecycle, retirement, and save re
 
     // 2) Multi-owner cold .lca-save restore keeps Owner B's contentPacksRuntimePath intact while restoring Owner A
     const ownerA = { userId: 'owner-a', characterId: 'char-a' }
-    const ownerB = { userId: 'owner-b', characterId: 'char-b' }
+    const ownerB = { ...ownerA, characterId: 'char-b' }
 
     const sourceRootA = tempDir('lca-owner-a-src-')
     const hA = createHarness({ dataDir: sourceRootA, owner: ownerA, withBackupStores: true })
@@ -1353,10 +1356,35 @@ describe('PK02 content pack media validation, lifecycle, retirement, and save re
 
     const restoreClock = createManualClock(hA.clock.nowMs() + 1000)
     const stagedA = await stagePrivateSave(sharedRestoreRoot, exportedA.bytes, ownerA, 'fake')
+    const runtimePaths = [extensionPortsRuntimePath, managedArtifactsRuntimePath, worldReadingRuntimePath, worldScenesRuntimePath, contentPacksRuntimePath]
+    for (const path of runtimePaths) {
+      for (const owner of [ownerA, ownerB]) {
+        mkdirSync(join(sharedRestoreRoot, path(owner)), { recursive: true })
+        writeFileSync(join(sharedRestoreRoot, path(owner), 'before'), owner.characterId)
+      }
+      const extra = join(stagedA.stage, 'payload', path(ownerA))
+      mkdirSync(extra, { recursive: true })
+      writeFileSync(join(extra, 'unlisted'), 'staging-only')
+    }
+    for (const name of ['dsh-sessions.json', 'documents.sqlite-wal']) writeFileSync(join(stagedA.stage, 'payload', name), 'staging-only')
+    const journalPath = stagedA.manifest.files.find(file => file.path.startsWith('journals/'))!.path
+    writeFileSync(join(stagedA.stage, 'payload', dirname(journalPath), 'unlisted'), 'staging-only')
     queueRestore(sharedRestoreRoot, stagedA.restoreId, randomUUID())
     const receipt = await applyPendingRestore(sharedRestoreRoot, ownerA, 'fake', restoreClock)
     expect(receipt?.status).toBe('restored')
 
+    for (const name of ['dsh-sessions.json', 'documents.sqlite-wal']) {
+      expect(existsSync(join(sharedRestoreRoot, name))).toBe(false)
+      expect(readFileSync(join(stagedA.stage, 'payload', name), 'utf8')).toBe('staging-only')
+    }
+    expect(existsSync(join(sharedRestoreRoot, journalPath))).toBe(true)
+    expect(existsSync(join(sharedRestoreRoot, dirname(journalPath), 'unlisted'))).toBe(false)
+    for (const path of runtimePaths) {
+      expect(existsSync(join(sharedRestoreRoot, path(ownerA)))).toBe(false)
+      expect(readFileSync(join(stagedA.stage, 'rollback', path(ownerA), 'before'), 'utf8')).toBe(ownerA.characterId)
+      expect(readFileSync(join(sharedRestoreRoot, path(ownerB), 'before'), 'utf8')).toBe(ownerB.characterId)
+      expect(existsSync(join(stagedA.stage, 'payload', path(ownerA), 'unlisted'))).toBe(true)
+    }
     // Owner A's own runtime pack dir was replaced/cleaned while Owner B's remains intact
     expect(existsSync(join(ownerAPackDir, 'stale.txt'))).toBe(false)
     expect(existsSync(join(ownerBPackDir, 'catalog.json'))).toBe(true)

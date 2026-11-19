@@ -26,6 +26,8 @@ import {
   type ReadingProgressReceipt,
   type ReadingRange,
 } from '../../shared/world-reading'
+import { directory, regular } from '../backup/paths'
+import { retiredLegacyRuntimePath, sameHistoryOwner } from '../extensions/history'
 import type { Clock } from '../clock'
 import { calendarDay } from '../life/service'
 import type { createDesk } from '../legacy-flow/desk'
@@ -36,6 +38,7 @@ import { startDshHost } from '../dsh/host'
 import { dshRoutes } from '../dsh/routes'
 import type { WorldRegistry, RegisteredWorldPlace } from './registry'
 import {
+  worldReadingRuntimePath,
   readArchivedReadingNote,
   readWorldReadingHistory,
   readingNoteRecordSchema,
@@ -235,6 +238,7 @@ const sanitizeTitle = (raw: string) => {
 }
 
 export interface ReadingStepRunnerInput {
+  owner: ReadingHistoryOwner
   workId: string
   route: 'follow-main' | 'isolated'
   bucket: 'work' | 'autonomous'
@@ -299,7 +303,7 @@ export function createDshReadingRunner(options: {
   return async (input) => {
     const provider = options.providerForRoute(input.route)
     if (!provider) throw new ReadingFailure(input.route === 'isolated' ? 'privacy-unavailable' : 'not-configured')
-    const runDir = join(options.dataDir, 'world-reading', 'dsh-runs', digest(input.workId).slice(0, 24))
+    const runDir = join(options.dataDir, worldReadingRuntimePath(input.owner), 'dsh-runs', digest(input.workId).slice(0, 24))
     mkdirSync(runDir, { recursive: true })
     mkdirSync(options.deskRoot, { recursive: true })
     let sessionId = ''
@@ -452,12 +456,13 @@ export function createWorldReading(options: {
   changed(): void
   reconcileLife?(): void
 }) {
-  const runtimeDir = join(options.dataDir, 'world-reading')
-  const notesDir = join(runtimeDir, 'notes')
+  const initialOwner = options.owner()
+  const runtimeOwner = { userId: initialOwner.userId, characterId: initialOwner.characterId }
+  const legacy = directory(options.dataDir, join(options.dataDir, 'world-reading'))
+  const runtimeDir = directory(options.dataDir, join(options.dataDir, worldReadingRuntimePath(runtimeOwner)))
+  const notesDir = directory(options.dataDir, join(runtimeDir, 'notes'))
   const ledgerPath = join(runtimeDir, 'ledger.json')
   const privateSourcesPath = join(runtimeDir, 'private-sources.json')
-  mkdirSync(notesDir, { recursive: true })
-
   const activationId = 'activation:' + randomUUID()
   let conversationGeneration = 0
   let closed = false
@@ -465,6 +470,26 @@ export function createWorldReading(options: {
   let activeRun: { bindingId: string; bucket: 'work' | 'autonomous'; abort: AbortController; promise: Promise<void> } | null = null
   const activeGrants = new Map<string, ReadingGrant>()
 
+  const legacyLedger = join(legacy, 'ledger.json')
+  if (!existsSync(ledgerPath) && !existsSync(join(options.dataDir, retiredLegacyRuntimePath(runtimeOwner))) && existsSync(legacyLedger)) {
+    const old = ledgerSchema.parse(JSON.parse(readFileSync(regular(options.dataDir, legacyLedger, 128 * 1024 * 1024), 'utf8')))
+    const matches = (owner: ReadingHistoryOwner) => sameHistoryOwner(owner, runtimeOwner)
+    const entries = old.entries.filter(entry => matches(entry.binding.owner) && matches(entry.material.owner) && entry.receipts.every(r => matches(r.owner)))
+    const sourcePath = join(legacy, 'private-sources.json')
+    const sources = existsSync(sourcePath) ? privateSourcesSchema.parse(JSON.parse(readFileSync(regular(options.dataDir, sourcePath, 16 * 1024 * 1024), 'utf8'))).files : {}
+    const referenced = new Set(entries.map(entry => entry.material.source.fileId))
+    for (const entry of entries) for (const note of entry.notes) {
+      const name = note.sha256 + '.md', source = join(legacy, 'notes', name)
+      if (!existsSync(source)) continue
+      const bytes = readFileSync(regular(options.dataDir, source, note.bytes))
+      if (bytes.length !== note.bytes || digest(bytes) !== note.sha256) throw new ReadingFailure('file-unreadable')
+      const temp = join(notesDir, randomUUID() + '.tmp')
+      writeFileSync(temp, bytes, { flag: 'wx', mode: 0o600 })
+      renameSync(temp, join(notesDir, name))
+    }
+    writePrivateJson(privateSourcesPath, { version: 1, files: Object.fromEntries(Object.entries(sources).filter(([id]) => referenced.has(id))) })
+    writePrivateJson(ledgerPath, { ...old, entries })
+  }
   const ledger: ReadingLedger = existsSync(ledgerPath)
     ? ledgerSchema.parse(JSON.parse(readFileSync(ledgerPath, 'utf8')))
     : { version: 1, profileId: 'profile:' + randomUUID(), entries: [] }
@@ -628,7 +653,7 @@ export function createWorldReading(options: {
     for (const entry of allEntriesForOwner()) {
       for (const note of entry.notes) {
         try {
-          const text = readArchivedReadingNote(options.dataDir, note)
+          const text = readArchivedReadingNote(options.dataDir, note, runtimeOwner)
           writeDeskNote(note.deskPath, text)
         } catch {
           /* Missing or corrupt optional note never deletes journal or crashes room rebuild */
@@ -682,6 +707,7 @@ export function createWorldReading(options: {
     const promise = (async () => {
       try {
         const result = await options.runner({
+          owner: entry.binding.owner,
           workId,
           route,
           bucket,
@@ -872,6 +898,7 @@ export function createWorldReading(options: {
 
   const dispatch = (command: AppCommand): PublicErrorCode | undefined => {
     if (!command.type.startsWith('world.reading.')) return 'invalid-command'
+    if (!sameHistoryOwner(options.owner(), runtimeOwner)) return 'unavailable'
     const parsed = worldReadingCommandSchema.safeParse({
       type: command.type,
       ...('itemId' in command ? { itemId: command.itemId } : {}),
@@ -888,7 +915,7 @@ export function createWorldReading(options: {
       if (!found || !found.entry.notes.length) return 'unavailable'
       const latestNote = found.entry.notes.at(-1)!
       try {
-        const text = readArchivedReadingNote(options.dataDir, latestNote)
+        const text = readArchivedReadingNote(options.dataDir, latestNote, runtimeOwner)
         options.openNote({
           id: found.entry.binding.id,
           artifactId: found.entry.binding.id,
@@ -943,7 +970,7 @@ export function createWorldReading(options: {
     const bindTask = (async () => {
       try {
         const selectedPath = await options.chooseFile()
-        if (!selectedPath || closed) return
+        if (!selectedPath || closed || !sameHistoryOwner(options.owner(), runtimeOwner)) return
         const verified = readVerifiedLocalText(selectedPath, options.guardedRoots)
         const permittedRanges = input.ranges ?? [{ start: 0, end: verified.totalChars }]
         assertCodePointRangeBoundaries(verified.text, permittedRanges)

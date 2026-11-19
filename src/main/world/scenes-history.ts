@@ -5,8 +5,9 @@ import { z } from 'zod'
 import { artifactDescriptorSchema, artifactRefSchema, type ArtifactDescriptor } from '../../shared/artifact-providers'
 import { EXTENSION_ERRORS, extensionIdSchema, extensionLabelSchema, extensionTimeSchema } from '../../shared/extension-contract'
 import { worldIdSchema, worldPlaceIdSchema } from '../../shared/world-schema'
+import { managedArtifactsRuntimePath } from '../extensions/history'
 import { regular } from '../backup/paths'
-import { validateArtifactBytes, validatePng } from '../artifacts/managed-store'
+import { offerForStoredArtifact, validateArtifactBytes, validatePng } from '../artifacts/managed-store'
 import type { WorldScenesHistoricalVignette } from './scenes'
 
 export interface ScenesHistoryOwner { userId: string; characterId: string }
@@ -16,6 +17,7 @@ const digest = (value: string | Uint8Array) => createHash('sha256').update(value
 const distinct = (values: readonly string[]) => new Set(values).size === values.length
 const sameOwner = (a: ScenesHistoryOwner, b: ScenesHistoryOwner) => a.userId === b.userId && a.characterId === b.characterId
 
+export const worldScenesRuntimePath = (owner: ScenesHistoryOwner) => 'world-scenes/' + digest(JSON.stringify([owner.userId, owner.characterId]))
 export const scenesHistoryPath = (owner: ScenesHistoryOwner) =>
   'world-scenes-history/' + digest(JSON.stringify([owner.userId, owner.characterId])) + '.json'
 
@@ -77,19 +79,7 @@ const checked = (bytes: Buffer, owner: ScenesHistoryOwner): WorldScenesHistory =
 
 const validateBytes = (descriptor: ArtifactDescriptor, bytes: Buffer) => {
   validatePng(bytes)
-  validateArtifactBytes({
-    id: descriptor.ref.id,
-    version: 1,
-    title: descriptor.title,
-    mime: descriptor.mime,
-    bytes: descriptor.bytes,
-    sha256: descriptor.ref.sha256,
-    sources: descriptor.sources,
-    usage: descriptor.usage,
-    worldEffect: 'none',
-    createdAtMs: descriptor.createdAtMs,
-    expiresAtMs: descriptor.createdAtMs + 1,
-  }, bytes)
+  validateArtifactBytes(offerForStoredArtifact(descriptor), bytes)
 }
 
 export function hasWorldScenesHistoryArtifact(root: string, descriptor: ArtifactDescriptor): boolean {
@@ -120,7 +110,8 @@ export function exportWorldScenesHistory(
   for (const item of artifacts) {
     if (!sameOwner(item.descriptor.scope.owner, owner)) continue
     if (item.descriptor.mime !== 'image/png' || item.descriptor.usage !== 'illustration' || item.descriptor.scope.worldId === null) continue
-    const liveBlob = join(root, 'managed-artifacts', 'blobs', item.descriptor.ref.sha256 + '.blob')
+    const scoped = join(root, managedArtifactsRuntimePath(owner), 'blobs', item.descriptor.ref.sha256 + '.blob')
+    const liveBlob = existsSync(scoped) ? scoped : join(root, 'managed-artifacts', 'blobs', item.descriptor.ref.sha256 + '.blob')
     const archivedBlob = join(root, scenesHistoryBlobPath(item.descriptor.ref.sha256))
     const blobSource = existsSync(liveBlob) ? liveBlob : existsSync(archivedBlob) ? archivedBlob : null
     if (!blobSource) continue

@@ -3,6 +3,7 @@ import { appendFileSync, mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { extensionPortsRuntimePath } from '../../src/main/extensions/history'
 import { createManualClock } from '../../src/main/clock'
 import { createExtensionPorts, type ExtensionCallContext, type ExtensionPorts } from '../../src/main/extensions/ports'
 import { extensionDigest } from '../../dsh/lca-bridge/v2-files.js'
@@ -71,7 +72,7 @@ describe('main-owned versioned decisions', () => {
     expect(f.ports.decisionChoose(second, 'book:2', 'no')).toBe('not-presented')
     expect(f.ports.decisionChoose(first, 'book:1', 'yes')).toBe('not-presented')
     await drain(); expect(f.request).toHaveBeenCalledTimes(1); expect(f.ports.view().decisions[0]).toMatchObject({ state: 'settled', operation: { outcome: 'committed' } })
-    expect(readFileSync(join(f.root, 'extension-ports/events.jsonl'), 'utf8')).not.toContain('viewToken')
+    expect(readFileSync(join(f.root, extensionPortsRuntimePath(f.lease.scope.owner), 'events.jsonl'), 'utf8')).not.toContain('viewToken')
   })
   it('rejects forged hashes, stale options, withdrawal, expiry, disabled bindings and recontinue tokens', async () => {
     const f = fixture()
@@ -118,7 +119,7 @@ describe('main-owned versioned decisions', () => {
     f.request.mockImplementationOnce(async input => { const reply = f.reply(input); if (reply.kind === 'operation') reply.operation.requestHash = 'b'.repeat(64); return reply })
     f.ports.decisionChoose(value, 'book:1', 'yes'); await drain(); expect(f.ports.view().decisions[0].operation?.outcome).toBe('outcome_unknown')
     const broken = fixture(); await broken.publish('decisions.publish', broken.decision()); const shown = broken.presented()
-    appendFileSync(join(broken.root, 'extension-ports/events.jsonl'), 'unexpected write')
+    appendFileSync(join(broken.root, extensionPortsRuntimePath(broken.lease.scope.owner), 'events.jsonl'), 'unexpected write')
     expect(broken.ports.decisionChoose(shown, 'book:1', 'yes')).toBe('unavailable'); expect(broken.request).not.toHaveBeenCalled()
   })
 })

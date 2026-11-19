@@ -11,6 +11,7 @@ import { regular } from '../backup/paths'
 export interface ReadingHistoryOwner { userId: string; characterId: string }
 const ownerSchema = z.strictObject({ userId: z.string().min(1).max(128), characterId: z.string().min(1).max(128) })
 const digest = (value: string | Uint8Array) => createHash('sha256').update(value).digest('hex')
+export const worldReadingRuntimePath = (owner: ReadingHistoryOwner) => 'world-reading/' + digest(JSON.stringify([owner.userId, owner.characterId]))
 export const readingHistoryPath = (owner: ReadingHistoryOwner) => 'world-reading-history/' + digest(JSON.stringify([owner.userId, owner.characterId])) + '.json'
 export const readingHistoryNotePath = (sha256: string) => 'world-reading-history/notes/' + sha256 + '.md'
 export const validReadingHistoryPath = (path: string, owner: ReadingHistoryOwner) => path === readingHistoryPath(owner) || /^world-reading-history\/notes\/[a-f0-9]{64}\.md$/.test(path)
@@ -88,8 +89,9 @@ export function readWorldReadingHistory(root: string, owner: ReadingHistoryOwner
   return existsSync(path) ? checked(readFileSync(regular(root, path, 16 * 1024 * 1024)), owner) : empty(owner)
 }
 
-export function readArchivedReadingNote(root: string, note: ReadingNoteRecord): string {
-  const livePath = join(root, 'world-reading', 'notes', note.sha256 + '.md')
+export function readArchivedReadingNote(root: string, note: ReadingNoteRecord, owner: ReadingHistoryOwner): string {
+  const scoped = join(root, worldReadingRuntimePath(owner), 'notes', note.sha256 + '.md')
+  const livePath = existsSync(scoped) ? scoped : join(root, 'world-reading', 'notes', note.sha256 + '.md')
   const archivedPath = join(root, readingHistoryNotePath(note.sha256))
   const target = existsSync(livePath) ? livePath : archivedPath
   const bytes = readFileSync(regular(root, target, 512 * 1024))
@@ -123,7 +125,7 @@ export function exportWorldReadingHistory(root: string, owner: ReadingHistoryOwn
     for (const note of entry.notes) {
       const name = readingHistoryNotePath(note.sha256)
       if (files.has(name)) continue
-      const text = readArchivedReadingNote(root, note)
+      const text = readArchivedReadingNote(root, note, owner)
       const content = Buffer.from(text, 'utf8')
       if (content.length !== note.bytes || digest(content) !== note.sha256) throw new Error('READING_NOTE_CORRUPT')
       files.set(name, content)

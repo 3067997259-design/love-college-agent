@@ -390,7 +390,8 @@ try {
     assert.ok(!call.prompt.includes('PRIVATE_CHAT_SECRET_IM04_8822'), 'Image prompt leaked private chat text')
     assert.ok(call.prompt.includes('zero people') && call.prompt.includes('depictsCharacter is strictly false'), 'Image prompt must enforce scenery-only zero-people rule')
   }
-  const blobFiles = await listFilesRecursive(join(consumerDir, 'managed-artifacts', 'blobs'))
+  const blobDir = join(consumerDir, 'managed-artifacts', sha256(JSON.stringify([header.userId, header.characterId])), 'blobs')
+  const blobFiles = await listFilesRecursive(blobDir)
   assert.ok(blobFiles.length >= 2)
   for (const bf of blobFiles) {
     const rawBlob = await readFile(bf)
@@ -444,7 +445,7 @@ try {
     return v?.status === 'ready' && v.artifact?.sha256 && v.artifact.sha256 !== firstTodaySha
   }, 'VIGNETTE_REGENERATED', 30_000)
   const savedTodaySha = regenSnap.worldScenes.items.find((i) => i.visitId === 'outing-im04-today').artifact.sha256
-  assert.ok(existsSync(join(consumerDir, 'managed-artifacts', 'blobs', `${firstTodaySha}.blob`)), 'Regenerate must preserve previous blob')
+  assert.ok(existsSync(join(blobDir, `${firstTodaySha}.blob`)), 'Regenerate must preserve previous blob')
   await todayCard.locator('img[data-vignette-source="generated"]').waitFor({ state: 'visible' })
   await page.waitForTimeout(200)
   const shot06 = join(shotDir, '06-schedule-regenerated.png')

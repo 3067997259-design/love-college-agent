@@ -1,6 +1,6 @@
 // Actual book/preload/main/Cordis; only local synthetic files, no production generation budget.
 import assert from 'node:assert/strict'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { appendFileSync, existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -61,7 +61,9 @@ try {
   await until(s => s.artifactProviders.providers.find(row => row.binding.instance.pluginId === names[1])?.available === false, 'disabled provider still available')
   await imageCard.getByRole('button', { name: '收起预览', exact: true }).click(); await imageCard.getByRole('button', { name: '查看文件', exact: true }).click(); await imageCard.locator('img').waitFor()
   await imageCard.screenshot({ path: join(pictures, 'disabled-provider-file.png') }); record('provider-disable-preserves-user-file-preview')
-  const facts = await readFile(join(profile, 'managed-artifacts/facts.jsonl'), 'utf8'); assert.ok(!facts.includes('base64')); assert.ok(!facts.includes('inputGrantId'))
+  const { userId, characterId } = doc.descriptor.scope.owner
+  const ownerHash = createHash('sha256').update(JSON.stringify([userId, characterId])).digest('hex')
+  const facts = await readFile(join(profile, 'managed-artifacts', ownerHash, 'facts.jsonl'), 'utf8'); assert.ok(!facts.includes('base64')); assert.ok(!facts.includes('inputGrantId'))
   await writeFile(join(pictures, 'evidence.json'), JSON.stringify({ checks, data, profile, generationTasks: 0, realModelRequests: 0, externalServiceRequests: 0 }, null, 2))
   console.log(JSON.stringify({ checks: checks.length, evidence: join(pictures, 'evidence.json') }))
 } catch (error) {

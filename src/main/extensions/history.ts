@@ -7,12 +7,17 @@ import { extensionIdSchema, extensionTimeSchema } from '../../shared/extension-c
 import { extensionRecordSchema, type ExtensionRecordsView } from '../../shared/extension-records'
 import type { ExtensionPortsView } from '../../shared/extension-ports'
 import { regular } from '../backup/paths'
-import { validateArtifactBytes } from '../artifacts/managed-store'
+import { managedArtifactsRuntimePath, offerForStoredArtifact, validateArtifactBytes } from '../artifacts/managed-store'
 
 export interface HistoryOwner { userId: string; characterId: string }
 const ownerSchema = z.strictObject({ userId: z.string().min(1).max(128), characterId: z.string().min(1).max(128) })
 const digest = (value: string | Uint8Array) => createHash('sha256').update(value).digest('hex')
-export const historyPath = (owner: HistoryOwner) => 'extension-history/' + digest(JSON.stringify([owner.userId, owner.characterId])) + '.json'
+const ownerHash = (owner: HistoryOwner) => digest(JSON.stringify([owner.userId, owner.characterId]))
+export const extensionPortsRuntimePath = (owner: HistoryOwner) => 'extension-ports/' + ownerHash(owner)
+export { managedArtifactsRuntimePath }
+// Survives removal of the live directories so a restart cannot re-import pre-restore authority.
+export const retiredLegacyRuntimePath = (owner: HistoryOwner) => 'runtime-resources/retired-legacy/' + ownerHash(owner)
+export const historyPath = (owner: HistoryOwner) => 'extension-history/' + ownerHash(owner) + '.json'
 const blobPath = (hash: string) => 'extension-history/blobs/' + hash + '.blob'
 export const validExtensionHistoryPath = (path: string, owner: HistoryOwner) => path === historyPath(owner) || /^extension-history\/blobs\/[a-f0-9]{64}\.blob$/.test(path)
 const distinct = (values: string[]) => new Set(values).size === values.length
@@ -30,11 +35,11 @@ export const extensionHistorySchema = z.strictObject({
 })
 export type ExtensionHistory = z.infer<typeof extensionHistorySchema>
 const empty = (owner: HistoryOwner): ExtensionHistory => ({ version: 1, owner, collections: [], artifacts: [] })
-const sameOwner = (a: HistoryOwner, b: HistoryOwner) => a.userId === b.userId && a.characterId === b.characterId
+export const sameHistoryOwner = (a: HistoryOwner, b: HistoryOwner) => a.userId === b.userId && a.characterId === b.characterId
 const checked = (bytes: Buffer, owner: HistoryOwner) => {
   if (bytes.length > 16 * 1024 * 1024) throw new Error('EXTENSION_HISTORY_LIMIT')
   const value = extensionHistorySchema.parse(JSON.parse(bytes.toString('utf8')))
-  if (!sameOwner(value.owner, owner) || value.artifacts.some(row => !sameOwner(row.descriptor.scope.owner, owner))) throw new Error('EXTENSION_HISTORY_SCOPE')
+  if (!sameHistoryOwner(value.owner, owner) || value.artifacts.some(row => !sameHistoryOwner(row.descriptor.scope.owner, owner))) throw new Error('EXTENSION_HISTORY_SCOPE')
   return value
 }
 export function readExtensionHistory(root: string, owner: HistoryOwner): ExtensionHistory {
@@ -45,9 +50,7 @@ export function historyCollections(history: ExtensionHistory): ExtensionRecordsV
   return history.collections.map(collection => ({ bindingId: 'archive', available: false, snapshot: { ...collection,
     cursor: 'archive.' + collection.id, previousCursor: null, health: 'stale', tombstones: [] } }))
 }
-const validateBytes = (descriptor: ArtifactDescriptor, bytes: Buffer) => validateArtifactBytes({ id: descriptor.ref.id, version: 1, title: descriptor.title,
-  mime: descriptor.mime, bytes: descriptor.bytes, sha256: descriptor.ref.sha256, sources: descriptor.sources, usage: descriptor.usage,
-  worldEffect: 'none', createdAtMs: descriptor.createdAtMs, expiresAtMs: descriptor.createdAtMs + 1 }, bytes)
+const validateBytes = (descriptor: ArtifactDescriptor, bytes: Buffer) => validateArtifactBytes(offerForStoredArtifact(descriptor), bytes)
 export function readHistoryArtifact(root: string, descriptor: ArtifactDescriptor): Buffer {
   const bytes = readFileSync(regular(root, join(root, blobPath(descriptor.ref.sha256)), 64 * 1024 * 1024))
   validateBytes(descriptor, bytes); return bytes
@@ -79,7 +82,8 @@ export function exportExtensionHistory(root: string, owner: HistoryOwner, ports:
   for (const { descriptor } of value.artifacts) {
     const name = blobPath(descriptor.ref.sha256)
     if (files.has(name)) continue
-    const path = join(root, 'managed-artifacts', 'blobs', descriptor.ref.sha256 + '.blob')
+    const scoped = join(root, managedArtifactsRuntimePath(owner), 'blobs', descriptor.ref.sha256 + '.blob')
+    const path = existsSync(scoped) ? scoped : join(root, 'managed-artifacts', 'blobs', descriptor.ref.sha256 + '.blob')
     const content = existsSync(path) ? readFileSync(regular(root, path, 64 * 1024 * 1024)) : readHistoryArtifact(root, descriptor)
     validateBytes(descriptor, content); files.set(name, content)
   }

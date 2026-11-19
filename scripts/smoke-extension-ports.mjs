@@ -1,6 +1,6 @@
 // Actual book/preload/main/DSH with two local packages; no external services or real providers.
 import assert from 'node:assert/strict'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { appendFileSync, existsSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -63,7 +63,8 @@ try {
   const original = page.getByRole('region', { name: '资料原文', exact: true }); await original.waitFor()
   assert.ok((await original.textContent()).includes('SYNTHETIC PRIVATE ORIGINAL'))
   assert.ok(!JSON.stringify(await snapshot()).includes('SYNTHETIC PRIVATE ORIGINAL'))
-  const ledger = await readFile(join(profile, 'extension-ports/events.jsonl'), 'utf8')
+  const ownerHash = createHash('sha256').update(JSON.stringify(['local-user', 'default-character'])).digest('hex')
+  const ledger = await readFile(join(profile, 'extension-ports', ownerHash, 'events.jsonl'), 'utf8')
   assert.ok(!ledger.includes('original-input')); assert.ok(!ledger.includes('SYNTHETIC PRIVATE ORIGINAL'))
   await original.screenshot({ path: join(pictures, 'original.png') }); record('user-opens-original-without-model-input-or-snapshot-leak')
   await original.getByRole('button', { name: '收起原文', exact: true }).click()

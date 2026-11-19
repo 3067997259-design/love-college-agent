@@ -3,6 +3,7 @@ import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } f
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { extensionPortsRuntimePath } from '../../src/main/extensions/history'
 import { createManualClock } from '../../src/main/clock'
 import { createExtensionPorts, type ExtensionCallContext, type ExtensionExtractionModel, type ExtensionPorts } from '../../src/main/extensions/ports'
 import { extensionTools } from '../../src/main/extensions/tools'
@@ -148,6 +149,23 @@ describe('durable extension events', () => {
     expect(f.service.view().events[0]).toMatchObject({ event: { version: 2 }, modelStatus: 'queued' })
     f.clock.advanceBy(1000); await microtasks(); expect(f.deliver).toHaveBeenCalledTimes(2)
   })
+  it('seeds only this character from a shared ledger and preserves the original rows', async () => {
+    const f = setup()
+    await f.publish('events.publish', f.event)
+    const published = readFileSync(join(f.root, extensionPortsRuntimePath(f.auth.lease.scope.owner), 'events.jsonl'), 'utf8')
+    const root = mkdtempSync(join(tmpdir(), 'lca-mixed-ports-'))
+    mkdirSync(join(root, 'extension-ports'))
+    const legacy = join(root, 'extension-ports', 'events.jsonl')
+    const otherRows = published.replaceAll('"characterId":"c"', '"characterId":"sibling"')
+    writeFileSync(legacy, published + otherRows)
+    const migrated = setup(root)
+    expect(migrated.service.view().events.map(row => row.event.id)).toEqual([f.event.id])
+    const scoped = join(root, extensionPortsRuntimePath(f.auth.lease.scope.owner), 'events.jsonl')
+    expect(readFileSync(scoped, 'utf8')).toBe(published)
+    expect(readFileSync(legacy, 'utf8')).toBe(published + otherRows)
+    setup(root)
+    expect(readFileSync(scoped, 'utf8')).toBe(published)
+  })
   it('preserves a torn log and disables ports without preventing application startup', async () => {
     const root = mkdtempSync(join(tmpdir(), 'lca-extension-ports-')); mkdirSync(join(root, 'extension-ports'))
     const path = join(root, 'extension-ports/events.jsonl'); writeFileSync(path, '{torn')
@@ -157,10 +175,10 @@ describe('durable extension events', () => {
   })
   it('stops reads and writes after the live log changes unexpectedly', async () => {
     const f = setup(); await f.publish('originals.offer', f.original)
-    appendFileSync(join(f.root, 'extension-ports/events.jsonl'), '{torn')
+    appendFileSync(join(f.root, extensionPortsRuntimePath(f.auth.lease.scope.owner), 'events.jsonl'), '{torn')
     expect(await f.publish('events.publish', f.event)).toEqual({ ok: false, error: 'unavailable' })
     expect(f.service.view('book:1').originals[0].available).toBe(false)
-    expect(f.retireSources).toHaveBeenCalled(); expect(readFileSync(join(f.root, 'extension-ports/events.jsonl'), 'utf8')).toContain('{torn')
+    expect(f.retireSources).toHaveBeenCalled(); expect(readFileSync(join(f.root, extensionPortsRuntimePath(f.auth.lease.scope.owner), 'events.jsonl'), 'utf8')).toContain('{torn')
   })
 })
 
@@ -172,7 +190,7 @@ describe('private originals and input eligibility', () => {
     expect(await f.service.readUser(token, 'book:1')).toEqual({ ok: true, title: '资料', text: f.body, truncated: false })
     expect(f.extract).not.toHaveBeenCalled(); expect(f.service.records().some(row => row.type === 'original-input')).toBe(false)
     expect(JSON.stringify(f.service.view())).not.toContain(f.body)
-    expect(readFileSync(join(f.root, 'extension-ports/events.jsonl'), 'utf8')).not.toContain(f.body)
+    expect(readFileSync(join(f.root, extensionPortsRuntimePath(f.auth.lease.scope.owner), 'events.jsonl'), 'utf8')).not.toContain(f.body)
     const tool = extensionTools(f.service, f.getConversation)[1]
     const fakeContext = { turnId: 'turn', clock: f.clock, signal: new AbortController().signal, store: {} as never }
     expect((await tool.run({ bindingId: 'binding', originalId: 'original' }, fakeContext)).ok).toBe(false)

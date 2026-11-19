@@ -9,7 +9,7 @@ import { createCampusService } from '../campus/service'
 import { createScheduler } from '../scheduler'
 import { openDocumentVault } from '../documents/vault'
 import { createManagedArtifactStore } from '../artifacts/managed-store'
-import { exportExtensionHistory, historyPath, readExtensionHistory, readHistoryArtifact } from '../extensions/history'
+import { extensionPortsRuntimePath, managedArtifactsRuntimePath, exportExtensionHistory, historyPath, readExtensionHistory, readHistoryArtifact } from '../extensions/history'
 import { exportPrivateSave, stagePrivateSave, validatePrivateSave } from '../backup/archive'
 import { applyPendingRestore, queueRestore } from '../backup/restore'
 import type { ArtifactDescriptor, ArtifactOffer } from '../../shared/artifact-providers'
@@ -35,7 +35,7 @@ export async function probeExtensionHistoryBackup(root: string) {
     const bytes = Buffer.from('BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:history-original-uid\r\nSEQUENCE:9\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n')
     const sha256 = createHash('sha256').update(bytes).digest('hex')
     const offer: ArtifactOffer = { id: 'history-ics', version: 1, title: '历史校园文件', mime: 'text/calendar', bytes: bytes.length, sha256, sources: [], usage: 'deliverable', worldEffect: 'none', createdAtMs: clock.nowMs(), expiresAtMs: clock.nowMs() + 1000 }
-    createManagedArtifactStore(source).write(offer, bytes)
+    createManagedArtifactStore(source, undefined, owner).write(offer, bytes)
     const descriptor: ArtifactDescriptor = { ref: { id: 'original-artifact-id', sha256 }, title: offer.title, mime: offer.mime, bytes: offer.bytes, sources: [], usage: 'deliverable', worldEffect: 'none', createdAtMs: clock.nowMs(),
       scope: { owner: { ...owner, profileId: 'old-profile', dataRootId: 'old-data-root' }, worldId: null, projectId: null },
       origin: { kind: 'import', bindingId: 'old-binding', instance: { pluginId: 'synthetic', instanceId: 'instance', generation: 1 }, operationId: 'old-export' } }
@@ -67,13 +67,13 @@ export async function probeExtensionHistoryBackup(root: string) {
     } finally { await campus.close(); scheduler.dispose(); restoredEvidence.close(); restored.close() }
     // Rewind the SAME profile after it has accumulated later live state.
     const future = Buffer.from('SYNTHETIC_T2_LIVE_AUTHORITY')
-    for (const name of ['extension-ports', 'managed-artifacts']) {
+    for (const name of [extensionPortsRuntimePath(owner), managedArtifactsRuntimePath(owner)]) {
       mkdirSync(join(target, name), { recursive: true }); writeFileSync(join(target, name, 'future.fixture'), future)
     }
     const sameDirectory = await stagePrivateSave(target, saved.bytes, owner, 'fake')
     queueRestore(target, sameDirectory.restoreId, randomUUID())
     if ((await applyPendingRestore(target, owner, 'fake', clock))?.status !== 'restored') throw new Error('SAME_DIRECTORY_RESTORE_FAILED')
-    for (const name of ['extension-ports', 'managed-artifacts']) {
+    for (const name of [extensionPortsRuntimePath(owner), managedArtifactsRuntimePath(owner)]) {
       if (existsSync(join(target, name)) || !readFileSync(join(sameDirectory.stage, 'rollback', name, 'future.fixture')).equals(future)) throw new Error('FUTURE_RUNTIME_NOT_RETIRED')
     }
     if (!readHistoryArtifact(target, descriptor).equals(bytes) || readExtensionHistory(target, owner).collections[0]?.items[0]?.title !== '无日期任务') throw new Error('SAME_DIRECTORY_HISTORY_LOST')

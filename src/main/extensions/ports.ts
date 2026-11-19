@@ -1,4 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
+import { existsSync, renameSync } from 'node:fs'
+import { directory } from '../backup/paths'
 import { join } from 'node:path'
 import { z } from 'zod'
 import type { Clock } from '../clock'
@@ -14,7 +16,7 @@ import { createExtensionAssetReader } from './assets'
 import { createExtensionCommands, type ExtensionInstalledPackage } from './commands'
 import { createExtensionInteractions } from './interactions'
 import { createExtensionRecords } from './records'
-import { historyCollections, readExtensionHistory, type HistoryOwner } from './history'
+import { extensionPortsRuntimePath, retiredLegacyRuntimePath, sameHistoryOwner, historyCollections, readExtensionHistory, type HistoryOwner } from './history'
 
 type Conversation = { sessionId: string; revision: string; turnId: string }
 /** Main-private authority obtained from the validated transport; never accepted from a tool or renderer. */
@@ -47,7 +49,31 @@ export function createExtensionPorts(options: {
   const history = (() => { const owner = options.historyOwner?.(); if (!owner) return null
     try { return readExtensionHistory(options.dataDir, owner) } catch { return null } })()
   let ledger: ReturnType<typeof openExtensionLedger> | undefined
-  try { ledger = openExtensionLedger(join(options.dataDir, 'extension-ports', 'events.jsonl')) } catch { /* Preserve unreadable facts and disable these ports, not the whole application. */ }
+  const initialOwner = options.historyOwner?.() ?? options.scope()?.owner
+  const runtimeOwner = initialOwner && { userId: initialOwner.userId, characterId: initialOwner.characterId }
+  const currentScope = () => {
+    const scope = options.scope()
+    return scope && runtimeOwner && !sameHistoryOwner(scope.owner, runtimeOwner) ? null : scope
+  }
+  try {
+    const parent = directory(options.dataDir, join(options.dataDir, 'extension-ports'))
+    const root = runtimeOwner ? directory(options.dataDir, join(options.dataDir, extensionPortsRuntimePath(runtimeOwner))) : parent
+    const path = join(root, 'events.jsonl')
+    const legacy = join(options.dataDir, 'extension-ports', 'events.jsonl')
+    if (runtimeOwner && !existsSync(path) && !existsSync(join(options.dataDir, retiredLegacyRuntimePath(runtimeOwner))) && existsSync(legacy)) {
+      const rows = openExtensionLedger(legacy).records().filter(row => {
+        const { owner } = row.type === 'input-retired' ? row.scope : row.binding.scope
+        return sameHistoryOwner(owner, runtimeOwner)
+      })
+      if (rows.length) {
+        const temp = join(root, randomUUID() + '.tmp')
+        const seed = openExtensionLedger(temp)
+        for (const row of rows) seed.append(row)
+        renameSync(temp, path)
+      }
+    }
+    ledger = openExtensionLedger(path)
+  } catch { /* Preserve unreadable facts and disable these ports, not the whole application. */ }
   const events = new Map<string, EventEntry>(), originals = new Map<string, OriginalEntry>(), retired = new Set<string>()
   const operations = new Map<string, Extract<ExtensionFact, { type: 'publication' }>['receipt']>()
   const dedupe = new Map<string, string>()
@@ -98,7 +124,7 @@ export function createExtensionPorts(options: {
     options.retireSources(); batches.clear()
   }
   const append = (row: ExtensionFact) => { try { if (!ledger || closed) throw new Error('EXTENSION_PORTS_UNAVAILABLE'); ledger.append(row); apply(row) } catch (error) { failClosed(); throw error } }
-  const scoped = (binding: ExtensionFactBinding) => same(binding.scope, options.scope())
+  const scoped = (binding: ExtensionFactBinding) => same(binding.scope, currentScope())
   const context = (binding: ExtensionFactBinding, allowNewGeneration = false) => {
     const current = active.get(binding.bindingId)
     return !closed && scoped(binding) && current?.current() && same(current.lease.scope, binding.scope)
@@ -121,11 +147,11 @@ export function createExtensionPorts(options: {
       if (!reply?.ok) return // Keep the terminal choice receipt; do not retry updates or writes.
     }
   }
-  const records = createExtensionRecords({ clock, scope: options.scope, context, retired: isRetired })
-  const interactions = createExtensionInteractions({ clock, scope: options.scope, conversation: options.conversation, blocked: () => closed || options.blocked(),
+  const records = createExtensionRecords({ clock, scope: currentScope, context, retired: isRetired })
+  const interactions = createExtensionInteractions({ clock, scope: currentScope, conversation: options.conversation, blocked: () => closed || options.blocked(),
     context, retired: isRetired, append, request: options.request, changed: options.changed, safeText: options.safeText, focus: options.focus, retireFocus: options.retireFocus,
     updates: applyFollowups })
-  const commands = createExtensionCommands({ clock, scope: options.scope, conversation: options.conversation, blocked: () => closed || options.blocked(),
+  const commands = createExtensionCommands({ clock, scope: currentScope, conversation: options.conversation, blocked: () => closed || options.blocked(),
     context, append, request: options.request, changed: options.changed, safeText: options.safeText, updates: applyFollowups })
   const assets = createExtensionAssetReader({ clock, blocked: () => closed || options.blocked(),
     sources: () => effectivePackages().flatMap(pkg => pkg.root && pkg.manifest.assets?.length && pkg.enabledIntent !== false
@@ -356,7 +382,7 @@ export function createExtensionPorts(options: {
     retireConversation() {
       interactions.retireConversation()
       commands.retireConversation()
-      const conversation = options.conversation(), scope = options.scope()
+      const conversation = options.conversation(), scope = currentScope()
       if (scope && !closed) try { append({ type: 'input-retired', scope, sessionId: conversation.sessionId, revision: conversation.revision, atMs: clock.nowMs() }) } catch { /* The unavailable ledger remains preserved. */ }
       tokens.clear(); inputs.clear(); for (const read of reads.values()) read.abort.abort(); reads.clear()
       for (const id of batches.keys()) options.cancelDelivery(id); batches.clear()

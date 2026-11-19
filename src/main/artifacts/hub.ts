@@ -1,7 +1,9 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { existsSync } from 'node:fs'
-import { join } from 'node:path'
-import { readExtensionHistory, readHistoryArtifact, type HistoryOwner } from '../extensions/history'
+import { existsSync, mkdtempSync, readFileSync, renameSync, rmdirSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import type { z } from 'zod'
+import { directory, regular } from '../backup/paths'
+import { managedArtifactsRuntimePath, retiredLegacyRuntimePath, sameHistoryOwner, readExtensionHistory, readHistoryArtifact, type HistoryOwner } from '../extensions/history'
 import { ARTIFACT_CHUNK_BYTES, artifactDescriptorSchema, artifactHostReplySchema, artifactHostRequestSchema, artifactOfferSchema, artifactPortRequestSchema, artifactProviderCommandSchema, artifactProviderInputSchema, artifactProvidersViewSchema, artifactTaskRequestSchema, artifactTaskStateSchema, artifactUserReadRequestSchema,
   type ArtifactCacheKey, type ArtifactDescriptor, type ArtifactFallback, type ArtifactHostRequest, type ArtifactHostReply, type ArtifactOffer, type ArtifactPortReply, type ArtifactPortRequest, type ArtifactProviderBinding, type ArtifactProviderCommand, type ArtifactProviderDeclaration, type ArtifactProviderInput, type ArtifactProviderSelection, type ArtifactProvidersView, type ArtifactReservation, type ArtifactTaskRequest, type ArtifactTaskState, type ArtifactUserRead } from '../../shared/artifact-providers'
 import type { ExtensionConversation, ExtensionError, ExtensionLifecycle, ExtensionScope, ExtensionSource } from '../../shared/extension-contract'
@@ -11,7 +13,7 @@ import { extensionDigest } from '../../../dsh/lca-bridge/v2-files.js'
 import type { ArtifactBudget } from './budget'
 import { openArtifactFacts } from './facts'
 import { artifactFactSchema, type ArtifactFact } from './ledger'
-import { ArtifactFailure, createManagedArtifactStore, MANAGED_ARTIFACT_MIME } from './managed-store'
+import { ArtifactFailure, createManagedArtifactStore, offerForStoredArtifact, MANAGED_ARTIFACT_MIME } from './managed-store'
 
 const same = (a: unknown, b: unknown) => extensionDigest(a) === extensionDigest(b)
 const hash = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex')
@@ -33,6 +35,32 @@ type Permit = { scope: ExtensionScope; conversation: ExtensionConversation | nul
 /** Opaque in-process object identity. It is never serialized or accepted over IPC. */
 export type ArtifactInputPermit = Readonly<{ id: string }>
 
+/** Publish a complete validated fact chain. The ready directory can finish either rename after a crash. */
+export function openRuntimeFacts<T>(dataDir: string, path: string, schema: z.ZodType<T>, legacy: string | null,
+  migrate: (rows: readonly T[]) => readonly T[]) {
+  directory(dataDir, dirname(join(dataDir, path)))
+  const root = directory(dataDir, join(dataDir, path))
+  const facts = join(root, 'facts.jsonl'), identity = join(root, 'facts-identity.json')
+  const ready = join(root, '.legacy-facts-ready')
+  if (legacy && !existsSync(facts) && !existsSync(identity) && !existsSync(ready)
+    && (existsSync(join(legacy, 'facts.jsonl')) || existsSync(join(legacy, 'facts-identity.json')))) {
+    const rows = migrate(openArtifactFacts(legacy, 'facts', schema).records())
+    const temp = mkdtempSync(join(root, '.legacy-facts-'))
+    const seed = openArtifactFacts(temp, 'facts', schema)
+    for (const row of rows) seed.append(row)
+    renameSync(temp, ready)
+  }
+  if (!existsSync(facts) && existsSync(ready)) {
+    directory(dataDir, ready)
+    const stagedIdentity = join(ready, 'facts-identity.json'), stagedFacts = join(ready, 'facts.jsonl')
+    if (existsSync(stagedIdentity) && existsSync(identity)) throw new ArtifactFailure('unavailable')
+    if (existsSync(stagedIdentity)) renameSync(regular(dataDir, stagedIdentity, 1024), identity)
+    if (existsSync(stagedFacts)) renameSync(regular(dataDir, stagedFacts, 32 * 1024 * 1024), facts)
+    rmdirSync(ready)
+  }
+  return openArtifactFacts(root, 'facts', schema)
+}
+
 export function createArtifactHub(options: {
   dataDir: string; clock: Clock; budget: ArtifactBudget; scope(): ExtensionScope | null; conversation(): ExtensionConversation
   historyOwner?(): HistoryOwner
@@ -47,7 +75,30 @@ export function createArtifactHub(options: {
 }) {
   const { clock, budget } = options
   let ledger: ReturnType<typeof openArtifactFacts<ArtifactFact>> | undefined, store: ReturnType<typeof createManagedArtifactStore> | undefined
-  try { store = createManagedArtifactStore(options.dataDir); ledger = openArtifactFacts(join(options.dataDir, 'managed-artifacts'), 'facts', artifactFactSchema) } catch { /* Preserve failed storage and expose no new authority. */ }
+  const initialOwner = options.historyOwner?.() ?? options.scope()?.owner
+  const runtimeOwner = initialOwner && { userId: initialOwner.userId, characterId: initialOwner.characterId }
+  const currentScope = () => {
+    const scope = options.scope()
+    return scope && runtimeOwner && !sameHistoryOwner(scope.owner, runtimeOwner) ? null : scope
+  }
+  const path = runtimeOwner ? managedArtifactsRuntimePath(runtimeOwner) : 'managed-artifacts'
+  const legacy = runtimeOwner && !existsSync(join(options.dataDir, retiredLegacyRuntimePath(runtimeOwner))) ? join(options.dataDir, 'managed-artifacts') : null
+  try {
+    const ownerStore = createManagedArtifactStore(options.dataDir, undefined, runtimeOwner)
+    store = ownerStore
+    ledger = openRuntimeFacts(options.dataDir, path, artifactFactSchema, legacy, rows => {
+      const owned = rows.filter(row => {
+        const scope = row.kind === 'artifact' ? row.descriptor.scope : row.kind === 'task' ? row.request.scope : row.scope
+        return sameHistoryOwner(scope.owner, runtimeOwner!)
+      })
+      for (const row of owned) {
+        if (row.kind !== 'artifact') continue
+        const descriptor = row.descriptor, blob = join(legacy!, 'blobs', descriptor.ref.sha256 + '.blob')
+        if (existsSync(blob)) ownerStore.write(offerForStoredArtifact(descriptor), readFileSync(regular(options.dataDir, blob, descriptor.bytes)))
+      }
+      return owned
+    })
+  } catch { /* Preserve failed storage and expose no new authority. */ }
   const providers = new Map<string, Provider>(), selections = new Map<string, ArtifactProviderSelection>(), tasks = new Map<string, Task>(), artifacts = new Map<string, Stored>()
   const publications = new Map<string, Extract<ArtifactFact, { kind: 'publication' }>>(), offers = new Map<string, ArtifactOffer>(), active = new Map<string, ExtensionCallContext>()
   const importFailures = new Map<string, ExtensionError>()
@@ -59,8 +110,9 @@ export function createArtifactHub(options: {
   let viewScope: { value: ExtensionScope | null } | undefined
   const hostProviders = new Map<string, HostProvider>()
   const overriddenTasks = new Set<string>()
-  const baseScope = () => (viewScope ? viewScope.value : options.scope())
+  const baseScope = () => (viewScope ? viewScope.value : currentScope())
   const scoped = (scope: ExtensionScope) => {
+    if (runtimeOwner && !sameHistoryOwner(scope.owner, runtimeOwner)) return false
     const base = baseScope()
     if (base && same(scope, base)) return true
     if (scope.worldId !== null && options.worldAllowed?.(scope.worldId)) {
@@ -399,7 +451,7 @@ export function createArtifactHub(options: {
       return { taskId: id, artifact: output ? artifacts.get(output.id)?.descriptor ?? null : null, cached: false }
     },
     command(raw: ArtifactProviderCommand, client: string): ExtensionError | undefined {
-      invalidate(); const parsed = artifactProviderCommandSchema.safeParse(raw), scope = options.scope()
+      invalidate(); const parsed = artifactProviderCommandSchema.safeParse(raw), scope = currentScope()
       if (!parsed.success) return 'invalid'
       if (closed) return 'unavailable'
       if (options.blocked() || !client.startsWith('book:')) return 'permission-denied'
@@ -468,7 +520,7 @@ export function createArtifactHub(options: {
       if (!entry || !belongs(entry)) return null
       const blobPresent = entry.historical
         ? (options.hasHistoricalBytes ? options.hasHistoricalBytes(entry.descriptor) : true)
-        : existsSync(join(options.dataDir, 'managed-artifacts', 'blobs', entry.descriptor.ref.sha256 + '.blob'))
+        : existsSync(join(options.dataDir, path, 'blobs', entry.descriptor.ref.sha256 + '.blob'))
       return { descriptor: entry.descriptor, hidden: entry.hidden, historical: !!entry.historical, available: !closed && readable(entry) && blobPresent }
     },
     registerHostProvider(declaration: ArtifactProviderDeclaration, execute: ArtifactHostExecutor, bindingId = 'lca-host'): ArtifactProviderBinding {
@@ -501,7 +553,7 @@ export function createArtifactHub(options: {
       }
     },
     view(client?: string): ArtifactProvidersView {
-      const previousScope = viewScope; viewScope = { value: options.scope() }
+      const previousScope = viewScope; viewScope = { value: currentScope() }
       try {
       invalidate(); const scope = viewScope.value, policy = (() => { try { return budget.policy() } catch { return { dailyCalls: 0, dailyMaximum: null } } })()
       const rows = [...artifacts.values()].filter(belongs).slice(-64).reverse().map(entry => {

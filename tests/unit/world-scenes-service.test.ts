@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { mkdtempSync, existsSync, unlinkSync } from 'node:fs'
+import { renameSync, readFileSync, mkdtempSync, existsSync, unlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { deflateSync } from 'node:zlib'
@@ -8,10 +8,12 @@ import { openArtifactBudget } from '../../src/main/artifacts/budget'
 import { openArtifactFacts } from '../../src/main/artifacts/facts'
 import { createArtifactHub, type ArtifactHostExecutor } from '../../src/main/artifacts/hub'
 import { validatePng } from '../../src/main/artifacts/managed-store'
+import { managedArtifactsRuntimePath } from '../../src/main/extensions/history'
 import { createManualClock } from '../../src/main/clock'
 import type { ImageServiceConfig } from '../../src/main/config/providers'
 import { createBuiltinWorldRegistry } from '../../src/main/world/builtin'
 import { createFlareImageExecutor, sanitizePngChunks } from '../../src/main/world/flare-image-provider'
+import { worldScenesRuntimePath } from '../../src/main/world/scenes-history'
 import { compileVisitSceneBrief, createWorldScenes, worldSceneFactSchema } from '../../src/main/world/scenes'
 import type { ExtensionScope } from '../../src/shared/extension-contract'
 import { LOCAL_WORLD_ID, type WorldItemRecord, type WorldOutingRecord } from '../../src/shared/world'
@@ -228,6 +230,24 @@ const enableImageService = {
 }
 
 describe('world scenes service (IM03)', () => {
+  it('adopts ownerless vignettes once and isolates named owners during shared-ledger migration', () => {
+    const dataDir = mkdtempSync(join(tmpdir(), 'lca-mixed-scenes-'))
+    const legacy = join(dataDir, 'world-scenes'), ledger = openArtifactFacts(legacy, 'facts', worldSceneFactSchema)
+    const first = { userId: 'user-1', characterId: 'taozi' }, second = { ...first, characterId: 'sibling' }
+    for (const [visitId, owner] of [['legacy', undefined], ['first', first], ['second', second]] as const) {
+      ledger.append({ kind: 'vignette', ...(owner ? { owner } : {}), visitId, placeId: 'lca.place.bookstore', worldId: LOCAL_WORLD_ID,
+        dayKey: '2026-11-19', daypart: 'day', status: 'failed', generationId: null, taskId: null, artifact: null,
+        fallbackAssetKey: null, sourceLabel: 'fixture', error: 'unavailable', atMs: 1000 })
+    }
+    const original = readFileSync(join(legacy, 'facts.jsonl'))
+    for (const [owner, expected] of [[first, ['legacy', 'first']], [second, ['second']]] as const) {
+      const h = setupHarness(null, { dataDir, characterId: owner.characterId })
+      expect(h.scenes.exportHistoricalRecords().map(row => row.visitId)).toEqual(expected)
+      expect(readFileSync(join(legacy, 'facts.jsonl'))).toEqual(original)
+      h.hub.close()
+      if (owner === first) renameSync(join(dataDir, worldScenesRuntimePath(first)), join(dataDir, 'retired-scenes'))
+    }
+  })
   afterEach(() => {
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
@@ -583,7 +603,7 @@ describe('world scenes service (IM03)', () => {
     const firstToken = first.viewToken!
     const firstGenId = first.generationId
     const firstSha = first.artifact!.sha256
-    const firstBlobPath = join(h.dataDir, 'managed-artifacts', 'blobs', `${firstSha}.blob`)
+    const firstBlobPath = join(h.dataDir, managedArtifactsRuntimePath(baseScope().owner), 'blobs', `${firstSha}.blob`)
     expect(existsSync(firstBlobPath)).toBe(true)
 
     // Repeat without regenerate -> exact cache hit
@@ -617,7 +637,7 @@ describe('world scenes service (IM03)', () => {
     expect(h.hub.readUser({ viewToken: firstToken, offset: 0 }, 'book:1').ok).toBe(true)
 
     // Deleting active blob on disk degrades calmly to static fallback and revokes viewToken
-    const regenBlobPath = join(h.dataDir, 'managed-artifacts', 'blobs', `${regen.artifact!.sha256}.blob`)
+    const regenBlobPath = join(h.dataDir, managedArtifactsRuntimePath(baseScope().owner), 'blobs', `${regen.artifact!.sha256}.blob`)
     unlinkSync(regenBlobPath)
     const degraded = h.scenes.view('book:1').items.find(i => i.visitId === facts1.outing.id)!
     expect(degraded.status).toBe('static-fallback')
