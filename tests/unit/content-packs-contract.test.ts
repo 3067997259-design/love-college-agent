@@ -474,6 +474,15 @@ describe('PK01 installable content pack contracts', () => {
     expect(comparePackSemver('1.10.0', '1.2.0')).toBe(1)
     expect(satisfiesPackDependency('1.2.3', '^1.1.0')).toBe(true)
     expect(satisfiesPackDependency('2.0.0', '^1.1.0')).toBe(false)
+    expect(satisfiesPackDependency('0.1.5', '^0.1.0')).toBe(true)
+    expect(satisfiesPackDependency('0.2.0', '^0.1.0')).toBe(false)
+    expect(satisfiesPackDependency('0.0.1', '^0.0.1')).toBe(true)
+    expect(satisfiesPackDependency('0.0.2', '^0.0.1')).toBe(false)
+    const rootNamespace = buildValidExternalPack({ packId: 'lca' })
+    expect(preflightContentPackCandidate({ files: rootNamespace.files, activePacks: [] })).toMatchObject({
+      ok: false,
+      code: 'reserved-pack-namespace',
+    })
 
     const withDep = buildValidExternalPack({
       version: '1.0.0',

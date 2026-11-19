@@ -270,10 +270,13 @@ export function satisfiesPackDependency(version: string, range: string): boolean
   const [, op, target] = match
   if (!op) return comparePackSemver(version, target) === 0
   if (comparePackSemver(version, target) < 0) return false
-  const [major, minor] = parseSemverParts(version)
-  const [reqMajor, reqMinor] = parseSemverParts(target)
+  const [major, minor, patch] = parseSemverParts(version)
+  const [reqMajor, reqMinor, reqPatch] = parseSemverParts(target)
   if (op === '~') return major === reqMajor && minor === reqMinor
-  if (reqMajor === 0) return major === 0 && minor === reqMinor
+  if (reqMajor === 0) {
+    if (reqMinor === 0) return major === 0 && minor === 0 && patch === reqPatch
+    return major === 0 && minor === reqMinor
+  }
   return major === reqMajor
 }
 

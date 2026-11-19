@@ -205,7 +205,7 @@ export function preflightContentPackCandidate(input: ContentPackPreflightInput):
   if (input.directoryId && input.directoryId !== manifest.id) {
     return fail('invalid-manifest', 'directory-id-mismatch', manifest.id)
   }
-  if (manifest.id.startsWith('lca.')) {
+  if (manifest.id === 'lca' || manifest.id.startsWith('lca.')) {
     return fail('reserved-pack-namespace', manifest.id, manifest.id)
   }
 
