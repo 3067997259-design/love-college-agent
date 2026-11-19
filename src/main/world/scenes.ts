@@ -6,6 +6,7 @@ import {
   type ArtifactBudgetPolicy,
   type ArtifactProviderBinding,
   type ArtifactRef,
+  type ArtifactTaskState,
 } from '../../shared/artifact-providers'
 import {
   EXTENSION_ERRORS,
@@ -37,8 +38,9 @@ import type { Clock } from '../clock'
 import type { ImageServiceConfig } from '../config/providers'
 import type { ArtifactBudget } from '../artifacts/budget'
 import { openArtifactFacts } from '../artifacts/facts'
+import { artifactFactSchema, type ArtifactFact } from '../artifacts/ledger'
 import { regular } from '../backup/paths'
-import { retiredLegacyRuntimePath, sameHistoryOwner } from '../extensions/history'
+import { managedArtifactsRuntimePath, retiredLegacyRuntimePath, sameHistoryOwner } from '../extensions/history'
 import { worldScenesRuntimePath } from './scenes-history'
 import { openRuntimeFacts, type ArtifactHub } from '../artifacts/hub'
 import { ArtifactFailure } from '../artifacts/managed-store'
@@ -84,6 +86,7 @@ export const worldSceneFactSchema = z.discriminatedUnion('kind', [
   }),
 ])
 export type WorldSceneFact = z.infer<typeof worldSceneFactSchema>
+type VignetteFact = Extract<WorldSceneFact, { kind: 'vignette' }>
 
 export interface CompiledVisitScene {
   brief: SceneBrief
@@ -313,7 +316,8 @@ export function createWorldScenes(options: {
     target: WorldSceneImageTarget | null
   }>()
   let sharedLimit: WorldSceneLimitConfig | null = null
-  const vignettes = new Map<string, Extract<WorldSceneFact, { kind: 'vignette' }>>()
+  const vignettes = new Map<string, VignetteFact>()
+  const interruptedPriorTasks = new Map<string, string>()
   const historicalVignettes = new Map<string, WorldScenesHistoricalVignette>()
   const inFlight = new Map<string, Promise<ExtensionError | undefined>>()
   const activeRuns = new Map<string, { packId: string; aborted: boolean }>()
@@ -343,7 +347,12 @@ export function createWorldScenes(options: {
     const fallbackOwner = activeOwner()
     for (const row of vignetteLedger.records()) {
       if (row.kind === 'vignette') {
-        vignettes.set(vignetteKey(row.owner ?? fallbackOwner, row.visitId), row)
+        const key = vignetteKey(row.owner ?? fallbackOwner, row.visitId)
+        const previous = vignettes.get(key)
+        if (row.status !== 'generating') interruptedPriorTasks.delete(key)
+        else if (previous?.status !== 'generating' && previous?.taskId) interruptedPriorTasks.set(key, previous.taskId)
+        else if (row.taskId && row.taskId !== previous?.taskId) interruptedPriorTasks.delete(key)
+        vignettes.set(key, row)
       }
     }
     try {
@@ -425,6 +434,86 @@ export function createWorldScenes(options: {
     vignettes.set(vignetteKey(owner, enriched.visitId), enriched)
   }
 
+  const isActiveTask = (task?: ArtifactTaskState) =>
+    task?.status === 'reserved' || task?.status === 'submitting' || task?.status === 'pending'
+
+  const availableTaskOutput = (task?: ArtifactTaskState): ArtifactRef | undefined => {
+    if (task?.status !== 'ready' || !task.output) return undefined
+    const info = hub.artifactInfo(task.output.id)
+    return info?.available && info.descriptor.ref.sha256 === task.output.sha256 ? task.output : undefined
+  }
+
+  const withTaskOutcome = (fact: VignetteFact, task?: ArtifactTaskState, output?: ArtifactRef): VignetteFact => {
+    const artifact = output ?? fact.artifact
+    const status = output ? 'ready'
+      : isActiveTask(task) ? 'generating'
+      : artifact ? 'ready'
+      : task?.status === 'outcome_unknown' ? 'outcome_unknown'
+      : fact.fallbackAssetKey ? 'static-fallback' : 'failed'
+    return {
+      ...fact,
+      status,
+      taskId: task?.id ?? fact.taskId,
+      generationId: task?.generationId ?? fact.generationId,
+      artifact,
+      error: output || status === 'generating' ? null : task?.error ?? 'unavailable',
+      atMs: clock.nowMs(),
+    }
+  }
+
+  const readInterruptedTaskFacts = (): readonly ArtifactFact[] => {
+    const root = join(options.dataDir, runtimeOwner ? managedArtifactsRuntimePath(runtimeOwner) : 'managed-artifacts')
+    if (!existsSync(join(root, 'facts.jsonl'))) return []
+    try {
+      return openArtifactFacts(root, 'facts', artifactFactSchema).records()
+    } catch {
+      // A damaged task log cannot establish a visit/task association.
+      return []
+    }
+  }
+
+  const updateGeneratingVignettes = (recovering = false): boolean => {
+    if (closed) return false
+    const generating = [...vignettes].filter(([, fact]) => fact.status === 'generating' && !inFlight.has(fact.visitId) && !activeRuns.has(fact.visitId))
+    if (generating.length === 0) return false
+    const tasks = new Map(hub.view().tasks.map(task => [task.id, task]))
+    let interruptedTasks: readonly ArtifactFact[] | undefined
+    let updated = false
+    for (const [key, fact] of generating) {
+      const scope = options.worldScope(fact.worldId)
+      if (fact.owner && runtimeOwner && !sameHistoryOwner(fact.owner, runtimeOwner)) continue
+      const currentScope = scope && (!fact.owner || sameHistoryOwner(fact.owner, scope.owner)) ? scope : null
+      // Older generating facts copied the prior task ID before dispatching a replacement.
+      const priorTaskId = recovering ? interruptedPriorTasks.get(key) : undefined
+      const recordedTaskId = fact.taskId === priorTaskId ? null : fact.taskId
+      let task = currentScope && recordedTaskId ? tasks.get(recordedTaskId) : undefined
+      if (!task && recovering && currentScope) {
+        // A crash can occur before start() returns an ID. The public hub view omits request metadata.
+        interruptedTasks ??= readInterruptedTaskFacts()
+        const scopeHash = extensionDigest(currentScope)
+        let latestId: string | undefined
+        const matching = new Map<string, ArtifactTaskState>()
+        for (const row of interruptedTasks) {
+          if (row.kind !== 'task' || row.request.cache?.namespace !== 'world-scene'
+            || row.request.cache.visitId !== fact.visitId || row.state.id === priorTaskId
+            || extensionDigest(row.request.scope) !== scopeHash) continue
+          matching.set(row.state.id, row.state)
+          if (row.state.revision === 1 && row.state.createdAtMs >= fact.atMs) latestId = row.state.id
+        }
+        const recorded = recordedTaskId ? matching.get(recordedTaskId) : undefined
+        const candidate = recorded ?? (latestId ? matching.get(latestId) : undefined)
+        if (candidate) task = tasks.get(candidate.id) ?? (isActiveTask(candidate) ? undefined : candidate)
+      }
+      if (isActiveTask(task) && fact.taskId === task?.id && fact.generationId === task?.generationId) continue
+      appendFact(withTaskOutcome(fact, task, availableTaskOutput(task)))
+      updated = true
+    }
+    return updated
+  }
+
+  updateGeneratingVignettes(true)
+  interruptedPriorTasks.clear()
+
   const executeForVisit = async (visitId: string, opts: { regenerate: boolean }): Promise<ExtensionError | undefined> => {
     if (closed || !settingsLedger || !vignetteLedger) return 'unavailable'
     const facts = options.life.facts()
@@ -448,7 +537,7 @@ export function createWorldScenes(options: {
     if (runtimeOwner && !sameHistoryOwner(owner, runtimeOwner)) return 'inactive'
     const vKey = vignetteKey(owner, visitId)
     const prior = vignettes.get(vKey)
-    appendFact({
+    const generating: VignetteFact = {
       kind: 'vignette',
       owner,
       visitId,
@@ -457,19 +546,20 @@ export function createWorldScenes(options: {
       dayKey: compiled.dayKey,
       daypart: compiled.daypart,
       status: 'generating',
-      generationId: prior?.generationId ?? null,
-      taskId: prior?.taskId ?? null,
+      generationId: null,
+      taskId: null,
       artifact: prior?.artifact ?? null,
       fallbackAssetKey: compiled.fallbackAssetKey,
       sourceLabel: compiled.sourceLabel,
       error: null,
       atMs: clock.nowMs(),
-    })
-    options.changed()
+    }
 
     const runState = { packId: outing.source.packId, aborted: false }
     activeRuns.set(visitId, runState)
     try {
+      appendFact(generating)
+      options.changed()
       const payload: SceneExecutorPayload = {
         brief: compiled.brief,
         placeName: compiled.placeName,
@@ -548,51 +638,15 @@ export function createWorldScenes(options: {
         return 'cancelled'
       }
       const latestTask = result.taskId ? hub.view().tasks.find(t => t.id === result.taskId) : undefined
-      if (result.artifact) {
-        appendFact({
-          kind: 'vignette',
-          owner,
-          visitId,
-          worldId: outing.worldId,
-          placeId: outing.place,
-          dayKey: compiled.dayKey,
-          daypart: compiled.daypart,
-          status: 'ready',
-          generationId: latestTask?.generationId ?? prior?.generationId ?? result.artifact.ref.id,
-          taskId: result.taskId ?? prior?.taskId ?? null,
-          artifact: result.artifact.ref,
-          fallbackAssetKey: compiled.fallbackAssetKey,
-          sourceLabel: compiled.sourceLabel,
-          error: null,
-          atMs: clock.nowMs(),
-        })
-        options.changed()
-        return undefined
-      }
-
-      const taskError = latestTask?.error ?? 'unavailable'
-      const nextStatus = latestTask?.status === 'outcome_unknown'
-        ? (prior?.artifact ? 'ready' : 'outcome_unknown')
-        : (prior?.artifact ? 'ready' : (compiled.fallbackAssetKey ? 'static-fallback' : 'failed'))
-      appendFact({
-        kind: 'vignette',
-        owner,
-        visitId,
-        worldId: outing.worldId,
-        placeId: outing.place,
-        dayKey: compiled.dayKey,
-        daypart: compiled.daypart,
-        status: nextStatus,
-        generationId: latestTask?.generationId ?? prior?.generationId ?? null,
+      const output = result.artifact?.ref ?? availableTaskOutput(latestTask)
+      const next = withTaskOutcome({
+        ...generating,
         taskId: result.taskId ?? prior?.taskId ?? null,
-        artifact: prior?.artifact ?? null,
-        fallbackAssetKey: compiled.fallbackAssetKey,
-        sourceLabel: compiled.sourceLabel,
-        error: taskError,
-        atMs: clock.nowMs(),
-      })
+        generationId: prior?.generationId ?? output?.id ?? null,
+      }, latestTask, output)
+      appendFact(next)
       options.changed()
-      return taskError
+      return next.error ?? undefined
     } catch (error) {
       if (closed || runState.aborted || !outingStillActive(visitId)) {
         if (!closed) {
@@ -643,7 +697,10 @@ export function createWorldScenes(options: {
   }
 
   const runForVisit = (visitId: string, opts: { regenerate: boolean }): Promise<ExtensionError | undefined> => {
-    if (inFlight.has(visitId)) return Promise.resolve('busy')
+    updateGeneratingVignettes()
+    if (inFlight.has(visitId) || vignettes.get(vignetteKey(activeOwner(), visitId))?.status === 'generating') {
+      return Promise.resolve('busy')
+    }
     const promise = executeForVisit(visitId, opts).finally(() => {
       inFlight.delete(visitId)
       if (!closed && !opts.regenerate) reconcile()
@@ -654,6 +711,7 @@ export function createWorldScenes(options: {
 
   const reconcile = () => {
     if (closed) return
+    if (updateGeneratingVignettes()) options.changed()
     const owner = activeOwner()
     if (!owner) return
     const facts = options.life.facts()
@@ -671,6 +729,7 @@ export function createWorldScenes(options: {
   }
 
   const view = (client?: string): WorldScenesView => {
+    updateGeneratingVignettes()
     const summary = (() => {
       try {
         const s = budget.todaySummary()
@@ -756,7 +815,7 @@ export function createWorldScenes(options: {
       }
       const fallbackMediaUrl = fallbackMediaFor(compiled.fallbackAssetKey, outing.worldId)
       const settings = currentSettings(outing.worldId, currentOwner)
-      const canRegenerate = settings.enabled && !!settings.limit && !inFlight.has(outing.id)
+      const canRegenerate = settings.enabled && !!settings.limit && !inFlight.has(outing.id) && existing?.status !== 'generating'
         && !!options.worldScope(outing.worldId) && !!resolveBindingForTarget(settings.target)
       if (existing) {
         const info = existing.artifact ? hub.artifactInfo(existing.artifact.id) : null
@@ -903,11 +962,12 @@ export function createWorldScenes(options: {
         return undefined
       }
       if (historicalVignettes.has(vignetteKey(activeOwner(), cmd.visitId))) return 'permission-denied'
+      updateGeneratingVignettes()
       const facts = options.life.facts()
       const outing = facts.outings.find(row => row.id === cmd.visitId)
       const settings = currentSettings(outing?.worldId)
       if (!settings.enabled || !settings.limit || !resolveBindingForTarget(settings.target)) return 'inactive'
-      if (inFlight.has(cmd.visitId)) return 'busy'
+      if (inFlight.has(cmd.visitId) || vignettes.get(vignetteKey(activeOwner(), cmd.visitId))?.status === 'generating') return 'busy'
       if (!outing || !outing.visit) return 'not-found'
       if (!options.worldScope(outing.worldId)) return 'inactive'
       const compiled = compileVisitSceneBrief({

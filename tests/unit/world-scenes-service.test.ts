@@ -15,6 +15,7 @@ import { createBuiltinWorldRegistry } from '../../src/main/world/builtin'
 import { createFlareImageExecutor, sanitizePngChunks } from '../../src/main/world/flare-image-provider'
 import { worldScenesRuntimePath } from '../../src/main/world/scenes-history'
 import { compileVisitSceneBrief, createWorldScenes, worldSceneFactSchema } from '../../src/main/world/scenes'
+import type { ArtifactTaskState } from '../../src/shared/artifact-providers'
 import type { ExtensionScope } from '../../src/shared/extension-contract'
 import { LOCAL_WORLD_ID, type WorldItemRecord, type WorldOutingRecord } from '../../src/shared/world'
 
@@ -783,6 +784,206 @@ describe('world scenes service (IM03)', () => {
     await expect(execute.mock.results[0].value).resolves.toEqual({ kind: 'failed', error: 'unavailable', effect: 'possible' })
     expect(h.scenes.view().items[0]).toMatchObject({ status: 'outcome_unknown', error: 'outcome-unknown' })
     h.scenes.close()
+  })
+
+  it('cancels an oversized streamed image response without reading the rest of the body', async () => {
+    const h = setupHarness()
+    const execute = observeImageExecutor(h)
+    const cancel = vi.fn()
+    const bytes = new Uint8Array(8 * 1024 * 1024)
+    let chunks = 0
+    const response = new Response(new ReadableStream({
+      pull(controller) {
+        chunks++
+        if (chunks <= 4) controller.enqueue(bytes)
+        else controller.close()
+      },
+      cancel,
+    }, { highWaterMark: 0 }))
+    const json = vi.spyOn(response, 'json')
+    vi.stubGlobal('fetch', vi.fn(async () => response))
+    const { outing, items } = makeBookstoreOuting()
+    h.setLifeFacts([outing], items)
+    await h.scenes.syncImageProvider()
+    expect(h.scenes.command(enableImageService, 'book:1')).toBeUndefined()
+    await h.scenes.idle()
+
+    expect(chunks).toBe(4)
+    expect(cancel).toHaveBeenCalledTimes(1)
+    expect(json).not.toHaveBeenCalled()
+    await expect(execute.mock.results[0].value).resolves.toEqual({ kind: 'failed', error: 'invalid', effect: 'none' })
+    expect(h.scenes.view().items[0]).toMatchObject({ status: 'static-fallback', error: 'invalid' })
+    h.scenes.close()
+  })
+
+  it.each(['base64', 'items', 'bodyless'] as const)('rejects an oversized %s image response before decoding PNG bytes', async limit => {
+    const h = setupHarness()
+    const execute = observeImageExecutor(h)
+    const data = limit === 'base64' ? [{ b64_json: 'A'.repeat(23_000_001) }]
+      : Array.from({ length: 5 }, () => ({ b64_json: makeTestPng([10, 20, 30]).toString('base64') }))
+    const text = vi.fn(async () => JSON.stringify({ data: data.slice(0, 1), padding: 'é'.repeat(13 * 1024 * 1024) }))
+    const response = limit === 'bodyless'
+      ? Object.assign(new Response(null), { text })
+      : new Response(JSON.stringify({ data }))
+    vi.stubGlobal('fetch', vi.fn(async () => response))
+    const { outing, items } = makeBookstoreOuting()
+    h.setLifeFacts([outing], items)
+    await h.scenes.syncImageProvider()
+    expect(h.scenes.command(enableImageService, 'book:1')).toBeUndefined()
+    await h.scenes.idle()
+
+    await expect(execute.mock.results[0].value).resolves.toEqual({ kind: 'failed', error: 'invalid', effect: 'none' })
+    if (limit === 'bodyless') expect(text).toHaveBeenCalledTimes(1)
+    expect(h.scenes.view().items[0].artifact).toBeNull()
+    h.scenes.close()
+  })
+
+  const sceneOutcomes = [
+    { status: 'ready', scene: 'ready', error: null, useReconcile: false },
+    { status: 'failed', scene: 'static-fallback', error: 'invalid', useReconcile: true },
+    { status: 'cancelled', scene: 'static-fallback', error: 'cancelled', useReconcile: false },
+    { status: 'outcome_unknown', scene: 'outcome_unknown', error: 'outcome-unknown', useReconcile: true },
+  ] as const
+
+  it.each(sceneOutcomes)('keeps a pending visit generating until the task becomes $status', async ({ status, scene, error, useReconcile }) => {
+    const h = setupHarness()
+    const { outing, items } = makeBookstoreOuting()
+    h.setLifeFacts([outing], items)
+    const fetchSpy = vi.fn(async () => new Response(JSON.stringify({
+      data: [{ b64_json: makeTestPng([15, 20, 25]).toString('base64') }],
+    })))
+    vi.stubGlobal('fetch', fetchSpy)
+    const start = h.hub.start
+    const hubView = h.hub.view
+    let projection: ArtifactTaskState | undefined
+    let taskId: string | null = null
+    const startSpy = vi.spyOn(h.hub, 'start').mockImplementation(async (permit, settings) => {
+      const result = await start(permit, settings)
+      taskId = result.taskId
+      projection = { ...hubView().tasks.find(task => task.id === taskId)!, status: 'pending', output: null }
+      return { ...result, artifact: null }
+    })
+    vi.spyOn(h.hub, 'view').mockImplementation(client => {
+      const snapshot = hubView(client)
+      return { ...snapshot, tasks: snapshot.tasks.map(task => task.id === taskId && projection ? projection : task) }
+    })
+    await h.scenes.syncImageProvider()
+    expect(h.scenes.command(enableImageService, 'book:1')).toBeUndefined()
+    await h.scenes.idle()
+
+    const realTask = hubView().tasks[0]
+    expect(h.scenes.view('book:1').items[0]).toMatchObject({
+      status: 'generating', taskId, generationId: realTask.generationId, artifact: null, error: null, canRegenerate: false,
+    })
+    const facts = openArtifactFacts(join(h.dataDir, worldScenesRuntimePath(baseScope().owner)), 'facts', worldSceneFactSchema)
+    expect(facts.records().at(-1)).toMatchObject({ status: 'generating', taskId, generationId: realTask.generationId, error: null })
+    expect(h.scenes.command({ type: 'world.scenes.regenerate', visitId: outing.id }, 'book:1')).toBe('busy')
+
+    projection = { ...realTask, status, output: status === 'ready' ? realTask.output : null, error }
+    if (useReconcile) {
+      h.scenes.reconcile()
+      expect(facts.records().at(-1)).toMatchObject({ status: scene, taskId, error })
+    }
+    expect(h.scenes.view('book:1').items[0]).toMatchObject({
+      status: scene, taskId, generationId: realTask.generationId, error, artifact: projection.output,
+    })
+    expect(facts.records().at(-1)).toMatchObject({ status: scene, taskId, error })
+    expect(startSpy).toHaveBeenCalledTimes(1)
+    expect(fetchSpy).toHaveBeenCalledTimes(1)
+    h.scenes.close()
+    h.hub.close()
+  })
+
+  it.each([
+    { status: 'ready', recordedId: true },
+    { status: 'ready', recordedId: false },
+    { status: 'outcome_unknown', recordedId: true },
+    { status: 'static-fallback', recordedId: true },
+    { status: 'static-fallback', recordedId: false },
+  ] as const)('reconciles an interrupted vignette to $status at startup (recorded task ID: $recordedId)', async ({ status, recordedId }) => {
+    const h = setupHarness()
+    const { outing, items } = makeBookstoreOuting()
+    h.setLifeFacts([outing], items)
+    const fetchSpy = vi.fn(async () => status === 'ready'
+      ? new Response(JSON.stringify({ data: [{ b64_json: makeTestPng([15, 20, 25]).toString('base64') }] }))
+      : new Response('provider unavailable', { status: status === 'outcome_unknown' ? 504 : 500 }))
+    vi.stubGlobal('fetch', fetchSpy)
+    let settleTask!: () => void
+    const taskSettled = new Promise<void>(resolve => { settleTask = resolve })
+    let releaseStart!: () => void
+    const waitToReturn = new Promise<void>(resolve => { releaseStart = resolve })
+    const start = h.hub.start
+    const startSpy = vi.spyOn(h.hub, 'start').mockImplementation(async (permit, settings) => {
+      const result = await start(permit, settings)
+      settleTask()
+      await waitToReturn
+      return result
+    })
+    await h.scenes.syncImageProvider()
+    expect(h.scenes.command(enableImageService, 'book:1')).toBeUndefined()
+    await taskSettled
+
+    const task = h.hub.view().tasks[0]
+    const ledger = openArtifactFacts(join(h.dataDir, worldScenesRuntimePath(baseScope().owner)), 'facts', worldSceneFactSchema)
+    const latest = ledger.records().at(-1)
+    if (latest?.kind !== 'vignette') throw new Error('Missing vignette fixture')
+    h.scenes.close()
+    h.hub.close()
+    releaseStart()
+    await startSpy.mock.results[0].value
+    // Move the attempt past any known task for the missing-task case.
+    const missing = status === 'static-fallback' && !recordedId
+    ledger.append({
+      ...latest, status: 'generating', artifact: null, error: null,
+      taskId: recordedId ? task.id : null, generationId: recordedId ? task.generationId : null,
+      atMs: task.createdAtMs + (missing ? 1 : 0),
+    })
+    const reopened = setupHarness(imageServiceConfig, { dataDir: h.dataDir, resourceRoot: h.resourceRoot })
+    expect(ledger.records().at(-1)).toMatchObject({
+      status, taskId: missing ? null : task.id, generationId: missing ? null : task.generationId,
+      artifact: task.output, error: missing ? 'unavailable' : task.error,
+    })
+    reopened.setLifeFacts([outing], items)
+    await reopened.scenes.syncImageProvider()
+    reopened.scenes.reconcile()
+    await reopened.scenes.idle()
+    expect(reopened.scenes.view('book:1').items[0].status).toBe(status)
+    expect(fetchSpy).toHaveBeenCalledTimes(1)
+    reopened.scenes.close()
+    reopened.hub.close()
+  })
+
+  it('recovers the latest task for a legacy generating row that copied the previous task ID', async () => {
+    const h = setupHarness()
+    const { outing, items } = makeBookstoreOuting()
+    h.setLifeFacts([outing], items)
+    const fetchSpy = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ data: [{ b64_json: makeTestPng([15, 20, 25]).toString('base64') }] })))
+      .mockResolvedValueOnce(new Response('gateway timeout', { status: 504 }))
+    vi.stubGlobal('fetch', fetchSpy)
+    await h.scenes.syncImageProvider()
+    expect(h.scenes.command(enableImageService, 'book:1')).toBeUndefined()
+    await h.scenes.idle()
+    const ledger = openArtifactFacts(join(h.dataDir, worldScenesRuntimePath(baseScope().owner)), 'facts', worldSceneFactSchema)
+    const prior = ledger.records().at(-1)
+    if (prior?.kind !== 'vignette' || prior.status !== 'ready') throw new Error('Missing prior vignette fixture')
+    h.clock.advanceBy(1)
+    expect(h.scenes.command({ type: 'world.scenes.regenerate', visitId: outing.id }, 'book:1')).toBeUndefined()
+    await h.scenes.idle()
+    const task = h.hub.view().tasks[0]
+    expect(task).toMatchObject({ status: 'outcome_unknown' })
+    h.scenes.close()
+    h.hub.close()
+    ledger.append(prior)
+    ledger.append({ ...prior, status: 'generating', atMs: task.createdAtMs })
+
+    const reopened = setupHarness(imageServiceConfig, { dataDir: h.dataDir, resourceRoot: h.resourceRoot })
+    expect(ledger.records().at(-1)).toMatchObject({
+      taskId: task.id, generationId: task.generationId, artifact: prior.artifact, error: 'outcome-unknown',
+    })
+    expect(fetchSpy).toHaveBeenCalledTimes(2)
+    reopened.scenes.close()
+    reopened.hub.close()
   })
 
   it('does not dispatch when the image configuration arrives after the deadline', async () => {

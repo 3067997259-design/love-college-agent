@@ -117,10 +117,43 @@ export function buildScenePromptFromBrief(payload: SceneExecutorPayload): string
 
 const responseSchema = z.object({
   data: z.array(z.object({
-    b64_json: z.string().min(16),
+    b64_json: z.string().min(16).max(23_000_000),
     observation: sceneObservationSchema.optional(),
-  })).min(1),
+  })).min(1).max(4),
 })
+
+const MAX_RESPONSE_BYTES = 24 * 1024 * 1024
+
+async function readImageResponse(response: Response): Promise<string | null> {
+  const reader = response.body?.getReader()
+  if (!reader) {
+    if (Number(response.headers.get('Content-Length')) > MAX_RESPONSE_BYTES) return null
+    const text = await response.text()
+    return Buffer.byteLength(text, 'utf8') <= MAX_RESPONSE_BYTES ? text : null
+  }
+  let size = 0
+  let bytes = Buffer.alloc(0)
+  try {
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) return new TextDecoder().decode(bytes.subarray(0, size))
+      const nextSize = size + value.byteLength
+      if (nextSize > MAX_RESPONSE_BYTES) {
+        void reader.cancel().catch(() => { /* The body is already rejected. */ })
+        return null
+      }
+      if (nextSize > bytes.length) {
+        const grown = Buffer.allocUnsafe(Math.min(MAX_RESPONSE_BYTES, Math.max(nextSize, bytes.length * 2, 64 * 1024)))
+        bytes.copy(grown, 0, 0, size)
+        bytes = grown
+      }
+      bytes.set(value, size)
+      size = nextSize
+    }
+  } finally {
+    reader.releaseLock()
+  }
+}
 
 export const FLARE_IMAGE_DECLARATION = {
   id: 'lca.image.service',
@@ -191,8 +224,15 @@ export function createFlareImageExecutor(options: {
         if (response.status === 502 || response.status === 504) return { kind: 'failed', error: 'unavailable', effect: 'possible' }
         return { kind: 'failed', error: 'unavailable', effect: 'none' }
       }
-      const body: unknown = await response.json()
+      const text = await readImageResponse(response)
       dispatched = false
+      if (text === null) return { kind: 'failed', error: 'invalid', effect: 'none' }
+      let body: unknown
+      try {
+        body = JSON.parse(text)
+      } catch {
+        return { kind: 'failed', error: 'invalid', effect: 'none' }
+      }
       const parsed = responseSchema.safeParse(body)
       if (!parsed.success) return { kind: 'failed', error: 'invalid', effect: 'none' }
       const item = parsed.data.data[0]

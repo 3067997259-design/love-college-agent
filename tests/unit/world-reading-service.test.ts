@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { copyFileSync, readdirSync, existsSync, fstatSync, linkSync, lstatSync, mkdtempSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
+import { copyFileSync, readdirSync, existsSync, fstatSync, linkSync, lstatSync, mkdtempSync, mkdirSync, readFileSync, symlinkSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -12,6 +12,7 @@ import {
   type ReadingMaterial,
 } from '../../src/shared/world-reading'
 import { createManualClock } from '../../src/main/clock'
+import { startDshHost } from '../../src/main/dsh/host'
 import { privateRoots } from '../../src/main/dsh/private-roots'
 import { createDesk } from '../../src/main/legacy-flow/desk'
 import { calendarDay } from '../../src/main/life/service'
@@ -19,6 +20,7 @@ import { builtinWorldPacks, createBuiltinWorldRegistry } from '../../src/main/wo
 import { createWorldRegistry, type WorldRegistry } from '../../src/main/world/registry'
 import {
   assertCodePointRangeBoundaries,
+  createDshReadingRunner,
   createWorldReading,
   nextReadingChunkRange,
   readVerifiedLocalText,
@@ -38,6 +40,11 @@ vi.mock('node:fs', async (importOriginal) => {
   return { ...fs, fstatSync: vi.fn(fs.fstatSync) }
 })
 
+vi.mock('../../src/main/dsh/host', async (importOriginal) => {
+  const host = await importOriginal<typeof import('../../src/main/dsh/host')>()
+  return { ...host, startDshHost: vi.fn(host.startDshHost) }
+})
+
 const sha256 = (value: string | Uint8Array) => createHash('sha256').update(value).digest('hex')
 const tempDirs: string[] = []
 function makeTempDir(prefix: string): string {
@@ -47,6 +54,7 @@ function makeTempDir(prefix: string): string {
 }
 
 afterEach(() => {
+  vi.mocked(startDshHost).mockReset()
   while (tempDirs.length > 0) {
     const dir = tempDirs.pop()!
     removeRunTreeWithoutFollowingLinks(dir)
@@ -129,7 +137,226 @@ function makeAcquiredBookFacts(packVersion = '1.2.0', kind: 'book' | 'bookmark' 
 const cmd = (body: Record<string, unknown>): AppCommand =>
   ({ ...body, protocolVersion: 1, epoch: 'test-epoch', requestId: randomUUID() }) as AppCommand
 
+function setupReading(overrides: Partial<Parameters<typeof createWorldReading>[0]> = {}) {
+  const dataDir = makeTempDir('lca-reading-svc-')
+  const bookFile = join(makeTempDir('lca-reading-books-'), 'book.md')
+  const text = 'Reading fixture for a bound local book.'
+  writeFileSync(bookFile, text)
+  const facts = makeAcquiredBookFacts()
+  const owner = { userId: 'user', characterId: 'taozi', dataRootId: 'root' }
+  const context: { owner: typeof owner; route: 'follow-main' | 'isolated'; revision: string } =
+    { owner: { ...owner }, route: 'follow-main', revision: 'rev-1' }
+  const clock = createManualClock(10_000)
+  const options: Parameters<typeof createWorldReading>[0] = {
+    dataDir, clock, world: builtinBookstoreRegistry(), desk: createDesk(join(dataDir, 'desk')), guardedRoots: [dataDir],
+    owner: () => context.owner, route: () => context.route, routeReady: () => true, revision: () => context.revision,
+    admitBudget: () => null, blocked: () => false, availableForBackground: () => true, facts: () => facts,
+    chooseFile: async () => bookFile, runner: async () => { throw new Error('Unexpected reading run') },
+    openNote: vi.fn(), changed: vi.fn(),
+    ...overrides,
+  }
+  const service = createWorldReading(options)
+  const bind = cmd({ type: 'world.reading.bind', itemId: facts.items[0].id, coverage: 'complete-work', rightsBasis: 'user-authored' })
+  const runtime = join(dataDir, worldReadingRuntimePath(owner))
+  return {
+    service, options, context, bind, bookFile, text,
+    ledgerPath: join(runtime, 'ledger.json'),
+    sourcesPath: join(runtime, 'private-sources.json'),
+  }
+}
+
 describe('WB12 main-process world reading service', () => {
+  it('reuses source metadata across views and reopens changed or newly linked sources safely', async () => {
+    const h = setupReading()
+    expect(h.service.dispatch(h.bind)).toBeUndefined()
+    await h.service.idle()
+    const stat = vi.mocked(fstatSync)
+    stat.mockClear()
+    expect(h.service.view()[0].state).toBe('ready')
+    const opens = stat.mock.calls.length
+    expect(opens).toBe(1)
+    expect(h.service.view()[0].state).toBe('ready')
+    expect(h.service.view()[0].state).toBe('ready')
+    expect(stat).toHaveBeenCalledTimes(opens)
+
+    writeFileSync(h.bookFile, h.text + ' Changed.')
+    expect(h.service.view()[0].state).toBe('unavailable')
+    expect(stat).toHaveBeenCalledTimes(opens + 1)
+    expect(h.service.view()[0].state).toBe('unavailable')
+    expect(stat).toHaveBeenCalledTimes(opens + 1)
+    writeFileSync(h.bookFile, h.text)
+    expect(h.service.view()[0].state).toBe('ready')
+    const hardLink = h.bookFile + '.link'
+    linkSync(h.bookFile, hardLink)
+    expect(h.service.view()[0].state).toBe('unavailable')
+    unlinkSync(hardLink)
+    expect(h.service.view()[0].state).toBe('ready')
+    await h.service.close()
+  })
+
+  it('fully verifies grant issuance and step admission even when source metadata still matches the view cache', async () => {
+    const admissions: boolean[] = []
+    const runner = vi.fn<ReadingStepRunner>()
+    const h = setupReading({ runner })
+    expect(h.service.dispatch(h.bind)).toBeUndefined()
+    await h.service.idle()
+    // Align mtime to a whole second so Windows and POSIX can restore the same timestamp.
+    utimesSync(h.bookFile, 1_700_000_000, 1_700_000_000)
+    const bindingId = h.service.view()[0].bindingId
+    const altered = h.text.replace('Reading', 'Altered')
+    const replace = (text: string) => {
+      writeFileSync(h.bookFile, text)
+      utimesSync(h.bookFile, 1_700_000_000, 1_700_000_000)
+    }
+    runner.mockImplementationOnce(async input => {
+      replace(altered)
+      expect(h.service.view()[0].state).toBe('ready')
+      expect(() => input.bindSession('stale-source')).toThrow()
+      replace(h.text)
+      throw new Error('Test turn ended without a grant')
+    }).mockImplementationOnce(async input => {
+      input.bindSession('edited-after-grant')
+      replace(altered)
+      admissions.push(input.admitStep('edited-after-grant', 1))
+      throw new Error('Test turn ended after admission')
+    })
+    for (let step = 0; step < 2; step++) {
+      expect(h.service.dispatch(cmd({ type: 'world.reading.read', bindingId }))).toBeUndefined()
+      await h.service.idle()
+    }
+    expect(runner).toHaveBeenCalledTimes(2)
+    expect(admissions).toEqual([false])
+    expect(h.service.archiveEntries()[0].receipts).toEqual([])
+    await h.service.close()
+  })
+
+  it('persists revocation and aborts the matching reading while DSH still holds a grant', async () => {
+    const onAbort = vi.fn()
+    const runner: ReadingStepRunner = async input => {
+      input.bindSession('reading-session')
+      expect(input.admitStep('reading-session', 1)).toBe(true)
+      await new Promise<void>(resolve => input.signal.addEventListener('abort', () => {
+        onAbort(input.admitStep('reading-session', 1))
+        resolve()
+      }, { once: true }))
+      throw new Error('Cancelled reading')
+    }
+    const h = setupReading({ runner })
+    expect(h.service.dispatch(h.bind)).toBeUndefined()
+    await h.service.idle()
+    const bindingId = h.service.view()[0].bindingId
+    expect(h.service.dispatch(cmd({ type: 'world.reading.read', bindingId }))).toBeUndefined()
+    expect(h.service.activeGrantCount()).toBe(1)
+    expect(h.service.dispatch(cmd({ type: 'world.reading.revoke', bindingId }))).toBeUndefined()
+    expect(onAbort).toHaveBeenCalledExactlyOnceWith(false)
+    expect(h.service.activeGrantCount()).toBe(0)
+    await h.service.idle()
+    expect(h.service.view()[0].state).toBe('revoked')
+    expect(JSON.parse(readFileSync(h.sourcesPath, 'utf8')).files).toEqual({})
+    expect(JSON.parse(readFileSync(h.ledgerPath, 'utf8')).entries[0]).toMatchObject({
+      binding: { state: 'revoked' }, material: { state: 'revoked' }, receipts: [], notes: [],
+    })
+    await h.service.close()
+  })
+
+  it.each(['route', 'owner', 'data root', 'revision', 'retirement', 'close'] as const)(
+    'discards a picker result after %s changes its authorization', async change => {
+      let select!: (path: string) => void
+      const h = setupReading({ chooseFile: () => new Promise(resolve => { select = resolve }) })
+      const before = [h.ledgerPath, h.sourcesPath].map(path => readFileSync(path, 'utf8'))
+      expect(h.service.dispatch(h.bind)).toBeUndefined()
+      if (change === 'route') h.context.route = 'isolated'
+      if (change === 'owner') h.context.owner.characterId = 'sibling'
+      if (change === 'data root') h.context.owner.dataRootId = 'restored-root'
+      if (change === 'revision') h.context.revision = 'rev-2'
+      if (change === 'retirement') h.service.retireConversation()
+      const closing = change === 'close' ? h.service.close() : undefined
+      select(h.bookFile)
+      await h.service.idle()
+      expect([h.ledgerPath, h.sourcesPath].map(path => readFileSync(path, 'utf8'))).toEqual(before)
+      await (closing ?? h.service.close())
+    },
+  )
+
+  it.each([false, true])('enforces capacity before rebinding with prune candidates present: %s', async pruneable => {
+    const h = setupReading()
+    expect(h.service.dispatch(h.bind)).toBeUndefined()
+    await h.service.idle()
+    const original = h.service.archiveEntries()[0]
+    await h.service.close()
+    const seed = JSON.parse(readFileSync(h.ledgerPath, 'utf8'))
+    const extra = Array.from({ length: 511 }, (_, i) => ({
+      ...original,
+      binding: { ...original.binding, id: `binding-extra-${i}`, state: pruneable && i < 2 ? 'revoked' : 'bound',
+        book: { ...original.binding.book, itemId: `item-extra-${i}` } },
+      material: { ...original.material, state: pruneable && i < 2 ? 'revoked' : 'available',
+        source: { ...original.material.source, fileId: `file-extra-${i}` } },
+    }))
+    const ledger = JSON.stringify({ ...seed, entries: [...extra, original] })
+    writeFileSync(h.ledgerPath, ledger)
+    const sources = readFileSync(h.sourcesPath, 'utf8')
+    const service = createWorldReading(h.options)
+    expect(service.dispatch(h.bind)).toBeUndefined()
+    await service.idle()
+    if (pruneable) {
+      const entries = service.archiveEntries()
+      expect(entries).toHaveLength(512)
+      expect(entries[0].binding.id).toBe('binding-extra-1')
+      expect(entries.at(-2)?.binding).toMatchObject({ id: original.binding.id, state: 'revoked' })
+      expect(entries.at(-1)?.material.revision).toBe(2)
+      expect(JSON.parse(readFileSync(h.sourcesPath, 'utf8')).files).not.toHaveProperty(original.material.source.fileId)
+    } else {
+      expect(readFileSync(h.ledgerPath, 'utf8')).toBe(ledger)
+      expect(readFileSync(h.sourcesPath, 'utf8')).toBe(sources)
+    }
+    await service.close()
+    const reopened = createWorldReading(h.options)
+    const book = reopened.view().find(item => item.itemId === original.binding.book.itemId)
+    expect(book?.state).toBe('ready')
+    expect(book?.bindingId === original.binding.id).toBe(!pruneable)
+    expect(reopened.archiveEntries()).toHaveLength(512)
+    await reopened.close()
+  })
+
+  it.each(['abort', 'host-unavailable'] as const)('observes turn rejection during host.open() after %s', async reason => {
+    const h = setupReading()
+    expect(h.service.dispatch(h.bind)).toBeUndefined()
+    await h.service.idle()
+    const { binding } = h.service.archiveEntries()[0]
+    const clock = h.options.clock
+    const controller = new AbortController()
+    let rejectOpen!: (error: Error) => void
+    const open = vi.fn(() => new Promise<string>((_, reject) => { rejectOpen = reject }))
+    const close = vi.fn(async () => {})
+    const send = vi.fn()
+    vi.mocked(startDshHost).mockReturnValueOnce({ open, close, send } as unknown as ReturnType<typeof startDshHost>)
+    const runner = createDshReadingRunner({
+      clock, processClock: clock, dataDir: h.options.dataDir,
+      dshRoot: 'unused', dshBridge: 'unused', deskRoot: join(h.options.dataDir, 'desk'), guardedRoots: [],
+      persona: () => 'test',
+      providerForRoute: () => ({ base_url: 'https://reading.example.test', api_key: 'fixture', model: 'fixture' }),
+    })
+    const bindSession = vi.fn()
+    const running = runner({
+      owner: binding.owner, workId: 'work-1', route: 'follow-main', bucket: 'work',
+      bookTitle: 'Fixture', stepIndex: 1, turnId: 'turn-1', revision: 'rev-1', signal: controller.signal,
+      chunk: { grantId: 'fixture', material: binding.material, range: { start: 0, end: h.text.length }, text: h.text, sha256: sha256(h.text) },
+      bindSession, admitStep: vi.fn(),
+    })
+    const settled = expect(running).rejects.toThrow('Host open failed')
+    expect(open).toHaveBeenCalledTimes(1)
+    if (reason === 'abort') controller.abort()
+    else vi.mocked(startDshHost).mock.calls.at(-1)![0].onEvent({ t: 'host-unavailable' })
+    // Leave open pending through Node's unhandled-rejection check.
+    await new Promise<void>(resolve => setImmediate(resolve))
+    rejectOpen(new Error('Host open failed'))
+    await settled
+    expect(close).toHaveBeenCalledTimes(1)
+    expect(bindSession).not.toHaveBeenCalled()
+    expect(send).not.toHaveBeenCalled()
+    await h.service.close()
+  })
+
   it('guards all world data and history directories under each private root', () => {
     const dataRoot = makeTempDir('lca-world-private-')
     const dataDir = join(dataRoot, 'profile')

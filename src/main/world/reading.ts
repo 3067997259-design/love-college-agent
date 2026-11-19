@@ -49,6 +49,7 @@ import {
 } from './reading-history'
 
 const MAX_SOURCE_BYTES = 8 * 1024 * 1024
+const MAX_LEDGER_ENTRIES = 512
 const GRANT_TTL_MS = 10 * 60_000
 const digest = (value: string | Uint8Array) => createHash('sha256').update(value).digest('hex')
 
@@ -209,7 +210,7 @@ type LiveReadingEntry = z.infer<typeof liveEntrySchema>
 const ledgerSchema = z.strictObject({
   version: z.literal(1),
   profileId: extensionIdSchema,
-  entries: z.array(liveEntrySchema).max(512),
+  entries: z.array(liveEntrySchema).max(MAX_LEDGER_ENTRIES),
 })
 type ReadingLedger = z.infer<typeof ledgerSchema>
 
@@ -318,6 +319,8 @@ export function createDshReadingRunner(options: {
       settleTurn = resolveTurn
       failTurn = rejectTurn
     })
+    // Abort and host events can settle the turn before open() returns.
+    void turnFinished.catch(() => {})
     const host = startDshHost({
       clock: options.processClock,
       dshRoot: options.dshRoot,
@@ -392,6 +395,7 @@ export function createDshReadingRunner(options: {
         allowedTools: [],
         policy: { role: 'foreground', work: null },
       })
+      if (input.signal.aborted) throw new ReadingFailure('operation-cancelled')
       const grant = input.bindSession(sessionId)
       const cleanChunkText = options.maskSecrets ? options.maskSecrets(input.chunk.text) : input.chunk.text
       const promptPayload = [
@@ -528,18 +532,56 @@ export function createWorldReading(options: {
 
   const effectiveRevision = () => `${options.revision()}:g${conversationGeneration}`
 
-  const inspectSource = (fileId: string): { available: boolean; fileId: string; sha256: string; textSha256: string; totalChars: number; text: string | null } => {
-    const record = privateSources.files[fileId]
-    if (!record) return { available: false, fileId, sha256: '0'.repeat(64), textSha256: '0'.repeat(64), totalChars: 0, text: null }
+  type SourceAvailability = { available: boolean; sha256: string; textSha256: string; totalChars: number }
+  type SourceStamp = Pick<BigIntStats, 'dev' | 'ino' | 'size' | 'mtimeMs'>
+  const unavailableSource: SourceAvailability = { available: false, sha256: '0'.repeat(64), textSha256: '0'.repeat(64), totalChars: 0 }
+  const availabilityCache = new Map<string, PrivateSources['files'][string] & SourceStamp & { verified: SourceAvailability }>()
+  const sameStamp = (a: SourceStamp, b: SourceStamp) =>
+    a.dev === b.dev && a.ino === b.ino && a.size === b.size && a.mtimeMs === b.mtimeMs
+  const sourceStat = (path: string) => {
     try {
-      const verified = readVerifiedLocalText(record.path, options.guardedRoots)
-      if (verified.mediaType !== record.mediaType) {
-        return { available: false, fileId, sha256: '0'.repeat(64), textSha256: '0'.repeat(64), totalChars: 0, text: null }
-      }
-      return { available: true, fileId, sha256: verified.sha256, textSha256: verified.textSha256, totalChars: verified.totalChars, text: verified.text }
+      const stat = lstatSync(path, { bigint: true })
+      return stat.isFile() && !stat.isSymbolicLink() && stat.nlink === 1n ? stat : null
     } catch {
-      return { available: false, fileId, sha256: '0'.repeat(64), textSha256: '0'.repeat(64), totalChars: 0, text: null }
+      return null
     }
+  }
+
+  const inspectSource = (fileId: string): SourceAvailability & { fileId: string; text: string | null } => {
+    const record = privateSources.files[fileId]
+    if (record) {
+      try {
+        const verified = readVerifiedLocalText(record.path, options.guardedRoots)
+        if (verified.mediaType === record.mediaType) {
+          return { available: true, fileId, sha256: verified.sha256, textSha256: verified.textSha256, totalChars: verified.totalChars, text: verified.text }
+        }
+      } catch {
+        // Unreadable and rejected sources share the same availability state.
+      }
+    }
+    return { ...unavailableSource, fileId, text: null }
+  }
+
+  const projectSource = (fileId: string): SourceAvailability => {
+    const record = privateSources.files[fileId]
+    const stat = record ? sourceStat(record.path) : null
+    if (!record || !stat) {
+      availabilityCache.delete(fileId)
+      return unavailableSource
+    }
+    const cached = availabilityCache.get(fileId)
+    if (cached?.path === record.path && cached.mediaType === record.mediaType && sameStamp(cached, stat)) {
+      return cached.verified
+    }
+    availabilityCache.delete(fileId)
+    const { available, sha256, textSha256, totalChars } = inspectSource(fileId)
+    const verified = { available, sha256, textSha256, totalChars }
+    const after = sourceStat(record.path)
+    if (!closed && after && sameStamp(stat, after)) {
+      const { dev, ino, size, mtimeMs } = stat
+      availabilityCache.set(fileId, { ...record, dev, ino, size, mtimeMs, verified })
+    }
+    return verified
   }
 
   const allEntriesForOwner = (): LiveReadingEntry[] => {
@@ -567,10 +609,10 @@ export function createWorldReading(options: {
   const sameOwner = (a: ReturnType<typeof currentOwner>, b: ReturnType<typeof currentOwner>) =>
     a.userId === b.userId && a.characterId === b.characterId && a.profileId === b.profileId && a.dataRootId === b.dataRootId
 
-  const stateOfEntry = (entry: LiveReadingEntry, isLive: boolean): BookReadingView['state'] => {
+  const stateOfEntry = (entry: LiveReadingEntry, isLive: boolean, inspect: (fileId: string) => SourceAvailability): BookReadingView['state'] => {
     if (entry.binding.state === 'revoked' || entry.material.state === 'revoked') return 'revoked'
     if (!isLive || !sameOwner(entry.binding.owner, currentOwner()) || entry.material.state !== 'available') return 'unavailable'
-    const source = inspectSource(entry.material.source.fileId)
+    const source = inspect(entry.material.source.fileId)
     if (!source.available || source.sha256 !== entry.material.source.sha256
       || source.textSha256 !== entry.material.textSha256 || source.totalChars !== entry.material.source.totalChars) {
       return 'unavailable'
@@ -626,7 +668,7 @@ export function createWorldReading(options: {
         bindingId: entry.binding.id,
         itemId: item.id,
         title: entry.material.title,
-        state: stateOfEntry(entry, isLive),
+        state: stateOfEntry(entry, isLive, projectSource),
         progress,
       }))
     }
@@ -638,7 +680,7 @@ export function createWorldReading(options: {
         bindingId: entry.binding.id,
         itemId,
         title: entry.material.title,
-        state: stateOfEntry(entry, isLive),
+        state: stateOfEntry(entry, isLive, projectSource),
         progress,
       }))
     }
@@ -932,7 +974,7 @@ export function createWorldReading(options: {
       }
     }
 
-    if (closed || choosingPromise || activeRun || options.blocked()) return 'unavailable'
+    if (closed || choosingPromise || options.blocked()) return 'unavailable'
 
     if (input.type === 'world.reading.revoke') {
       const found = findEntryByBindingId(input.bindingId)
@@ -943,13 +985,21 @@ export function createWorldReading(options: {
       }
       found.entry.binding.state = 'revoked'
       found.entry.material.state = 'revoked'
-      delete privateSources.files[found.entry.material.source.fileId]
-      savePrivateSources()
-      saveLedger()
+      const fileId = found.entry.material.source.fileId
+      delete privateSources.files[fileId]
+      availabilityCache.delete(fileId)
+      try {
+        savePrivateSources()
+        saveLedger()
+      } finally {
+        if (activeRun?.bindingId === found.entry.binding.id) activeRun.abort.abort()
+      }
       options.reconcileLife?.()
       options.changed()
       return undefined
     }
+
+    if (activeRun) return 'unavailable'
 
     if (input.type === 'world.reading.read') {
       const found = findEntryByBindingId(input.bindingId)
@@ -969,8 +1019,13 @@ export function createWorldReading(options: {
 
     const bindTask = (async () => {
       try {
+        const startOwner = currentOwner()
+        const startRoute = options.route()
+        const startRevision = effectiveRevision()
+        const startGeneration = conversationGeneration
         const selectedPath = await options.chooseFile()
-        if (!selectedPath || closed || !sameHistoryOwner(options.owner(), runtimeOwner)) return
+        if (!selectedPath || closed || !sameOwner(currentOwner(), startOwner) || options.route() !== startRoute
+          || effectiveRevision() !== startRevision || conversationGeneration !== startGeneration) return
         const verified = readVerifiedLocalText(selectedPath, options.guardedRoots)
         const permittedRanges = input.ranges ?? [{ start: 0, end: verified.totalChars }]
         assertCodePointRangeBoundaries(verified.text, permittedRanges)
@@ -1045,21 +1100,29 @@ export function createWorldReading(options: {
           items: currentFacts.items,
         })
 
-        for (const old of priorSameBook) {
-          if (old.binding.state === 'bound') {
-            old.binding.state = 'revoked'
-            old.material.state = 'revoked'
-            delete privateSources.files[old.material.source.fileId]
-          }
-        }
-        privateSources.files[fileId] = { path: verified.realPath, mediaType: verified.mediaType }
-        ledger.entries.push({
+        const entry: LiveReadingEntry = {
           binding: validatedBinding,
           material,
           placeSnapshot: structuredClone(placeSnapshot),
           receipts: [],
           notes: [],
-        })
+        }
+        const superseded = new Set(priorSameBook.filter(old => old.binding.state === 'bound'))
+        const pruned = ledger.entries.length >= MAX_LEDGER_ENTRIES ? ledger.entries.find(old =>
+          old.binding.state === 'revoked' && old.receipts.length === 0 && old.notes.length === 0) : undefined
+        const entries = ledger.entries.filter(old => old !== pruned).map(old => superseded.has(old) ? {
+          ...old,
+          binding: { ...old.binding, state: 'revoked' as const },
+          material: { ...old.material, state: 'revoked' as const },
+        } : old)
+        entries.push(entry)
+        const candidate = ledgerSchema.safeParse({ ...ledger, entries })
+        if (!candidate.success) return
+
+        for (const old of superseded) delete privateSources.files[old.material.source.fileId]
+        privateSources.files[fileId] = { path: verified.realPath, mediaType: verified.mediaType }
+        ledger.entries = candidate.data.entries
+        availabilityCache.clear()
         savePrivateSources()
         saveLedger()
         options.reconcileLife?.()
@@ -1088,7 +1151,7 @@ export function createWorldReading(options: {
     const owner = currentOwner()
     for (const entry of ledger.entries) {
       if (!sameOwner(entry.binding.owner, owner)) continue
-      if (stateOfEntry(entry, true) !== 'ready') continue
+      if (stateOfEntry(entry, true, inspectSource) !== 'ready') continue
       const progress = summarizeReadingProgress(entry.binding, entry.material, entry.receipts)
       if (progress.completedChars < progress.permittedChars) return entry
     }
@@ -1130,6 +1193,7 @@ export function createWorldReading(options: {
     activeGrantCount: () => activeGrants.size,
     close: async () => {
       closed = true
+      availabilityCache.clear()
       activeGrants.clear()
       activeRun?.abort.abort()
       await Promise.all([choosingPromise, activeRun?.promise])
