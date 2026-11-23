@@ -7,7 +7,29 @@
     "zh": "去咖啡馆坐一会儿"
   },
   "walk": true,
-  "souvenirs": [],
+  "art": {
+    "day": "cafe-day",
+    "evening": "cafe-evening",
+    "night": "cafe-night"
+  },
+  "souvenirs": [
+    {
+      "id": "lca.place.cafe.coaster",
+      "name": {
+        "zh": "咖啡馆的纸杯垫"
+      },
+      "art": "lca.place.cafe.coaster",
+      "sketch": "shell"
+    },
+    {
+      "id": "lca.place.cafe.sleeve",
+      "name": {
+        "zh": "咖啡馆的纸杯套"
+      },
+      "art": "lca.place.cafe.sleeve",
+      "sketch": "leaf"
+    }
+  ],
   "content": {
     "schemaVersion": 1,
     "details": [
@@ -80,6 +102,17 @@
         "detailIds": [],
         "dayparts": [],
         "souvenirId": null
+      },
+      {
+        "id": "lca.place.cafe.event.5",
+        "text": {
+          "zh": "从自取台旁收起一枚压着小叶细纹的纸杯套留作纪念。"
+        },
+        "weight": 1,
+        "cooldownVisits": 2,
+        "detailIds": [],
+        "dayparts": [],
+        "souvenirId": "lca.place.cafe.sleeve"
       }
     ],
     "souvenirs": [
@@ -97,6 +130,23 @@
           },
           {
             "zh": "厚一点的白纸片，表面散着细小纤维。"
+          }
+        ]
+      },
+      {
+        "id": "lca.place.cafe.sleeve",
+        "name": {
+          "zh": "咖啡馆的纸杯套"
+        },
+        "appearances": [
+          {
+            "zh": "浅牛皮米白的瓦楞纸杯套，正中压着极淡的一枝小叶细纹。"
+          },
+          {
+            "zh": "叠得平平整整的厚纸杯套，摸起来有一道道细密的竖向瓦楞。"
+          },
+          {
+            "zh": "带着淡淡暖米色调的空白纸套，边角收得很利落，没有印字。"
           }
         ]
       }

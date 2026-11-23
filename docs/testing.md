@@ -79,6 +79,7 @@ GitHub `Engineering checks` 在 Windows runner 上执行锁文件安装、类型
 | `test:world-animations` | 地点分层与有限动画共享契约、受限播放器单测，以及离线分层护栏、精灵表头发轮廓带、VP9 透明通道 WebM 编解码实测（0 次外部调用） |
 | `test:world-an02` | `LCA_DEV_ANIMATION_FIXTURE=1` 隔离 Electron 冒烟：旧书店程序光影双表面播放与互斥暂停、保护区清零、历史拍照兼容、开关灯退出、减缓动效及秋千缺层静态回退（0 次真实付费调用） |
 | `test:world-im04` | 隔离 Electron + 本地合成 `/images/generations` 与聊天服务：默认关闭检查、启用配额、日程/只读日记小图展示与隐藏/重生成、跨重启保留，以及 `.lca-save` 历史恢复与缺图回退（0 次真实付费调用） |
+| `test:world-cp-cafe` | `CP-CAFE-02`：隔离 Electron + 固定 DSH；核验内置 `lca.place.cafe` `v1.2.0` 全部 14 项已采用资产与零废弃候选泄漏、三时段（含夜景 `baked-night`）与三处细节变体、外景程序化光影与保护区零侵入及 `reduced-motion` 回退、迷你窗、历史照片回放、双纪念品（纸杯垫与纸杯套）窗台/礼物架渲染，以及外部内容包夹具的安装、卸载、缺包墓碑（保留媒体 vs 文字线稿回退）与 `.lca-save` 冷恢复往返（0 次真实模型或付费调用） |
 | `test:gifts`、`test:backup`、`test:characters` | 礼物同意、存档与角色作用域 |
 | `test:package --unpacked-only` | 构建回执、包内 EXE 和独立测试数据 |
 

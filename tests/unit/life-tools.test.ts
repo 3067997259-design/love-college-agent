@@ -49,6 +49,22 @@ it('acquires an adopted bookstore souvenir onto the sill through the same tool',
   expect(f.life.view().items).toMatchObject([{ place: 'lca.place.bookstore', kind: 'lca.place.bookstore.book', display: 'desk' }])
 })
 
+it('acquires an adopted cafe souvenir onto the sill through the same tool without core enum edits', async () => {
+  const f = fixture()
+  const outing = f.tools.get('life.outing')!
+  for (let i = 0; i < 6; i++) {
+    await outing.run({ action: 'propose', place: 'cafe' }, f.context)
+    await outing.run({ action: 'depart' }, f.context)
+    expect(f.life.view().locationId).toBe('lca.place.cafe')
+    f.clock.advanceBy(60 * 60000); f.life.reconcile()
+    f.clock.advanceBy(23 * 3600000); f.life.reconcile()
+  }
+  const cafeItems = f.life.view().items.filter((item) => item.place === 'lca.place.cafe')
+  expect(cafeItems.length).toBeGreaterThan(0)
+  expect(cafeItems.every((item) => item.display === 'desk' || item.display === 'drawer')).toBe(true)
+  expect(cafeItems.some((item) => item.display === 'desk' && (item.kind === 'lca.place.cafe.coaster' || item.kind === 'lca.place.cafe.sleeve'))).toBe(true)
+})
+
 it('returns early when asked, and refuses a second outing while one is pending', async () => {
   const f = fixture()
   const outing = f.tools.get('life.outing')!

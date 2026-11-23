@@ -1,0 +1,172 @@
+{
+  "schemaVersion": 1,
+  "placeId": "lca.place.cafe",
+  "packVersion": "1.2.0",
+  "reviewerAlias": "afterrain",
+  "adoptedAtMs": 1795421423000,
+  "adoptedAtIso": "2026-11-23T16:10:23+08:00",
+  "budgetSummary": {
+    "maxCalls": 24,
+    "actualCalls": 24,
+    "succeededCalls": 24,
+    "failedCalls": 0,
+    "unknownTransportCalls": 0,
+    "maxCostUsd": 2,
+    "actualBilledUsd": 1.4354
+  },
+  "ledgers": [
+    {
+      "sourceLedger": "art/retouch/2026-11-20-cafe-cp01-gate1-r4a/ledger-gate1-r4a",
+      "d4SealedLedger": "art/retouch/2026-11-20-cafe-cp01-gate2/d4-adopted-ledgers/ledger-gate1-r4a"
+    },
+    {
+      "sourceLedger": "art/retouch/2026-11-20-cafe-cp01-gate2/boards/ledger-gate2-boards",
+      "d4SealedLedger": "art/retouch/2026-11-20-cafe-cp01-gate2/d4-adopted-ledgers/ledger-gate2-boards"
+    },
+    {
+      "sourceLedger": "art/retouch/2026-11-20-cafe-cp01-gate2/details/ledger-gate2-details",
+      "d4SealedLedger": "art/retouch/2026-11-20-cafe-cp01-gate2/d4-adopted-ledgers/ledger-gate2-details"
+    },
+    {
+      "sourceLedger": "art/retouch/2026-11-20-cafe-cp01-gate2/details-r2/ledger-gate2-details-r2",
+      "d4SealedLedger": "art/retouch/2026-11-20-cafe-cp01-gate2/d4-adopted-ledgers/ledger-gate2-details-r2"
+    },
+    {
+      "sourceLedger": "art/retouch/2026-11-20-cafe-cp01-gate2/items/ledger-gate2-items",
+      "d4SealedLedger": "art/retouch/2026-11-20-cafe-cp01-gate2/d4-adopted-ledgers/ledger-gate2-items"
+    }
+  ],
+  "runtimeAssets": {
+    "away": [
+      {
+        "runtime": "cafe-day.png",
+        "from": "art/retouch/2026-11-20-cafe-cp01-gate1-r4a/raw/board-day-r4a-offset-composite-feathered.png",
+        "sha256": "da179a96c3f0151e4c2b5610f5ee9c3f3b5824556650f4e8f719456583014b46",
+        "bytes": 2610564,
+        "width": 1536,
+        "height": 1024
+      },
+      {
+        "runtime": "cafe-evening.png",
+        "from": "art/retouch/2026-11-20-cafe-cp01-gate2/boards/raw/board-evening.png",
+        "sha256": "356863175e543e14ee4b1d707f1386bb8fcc59975da1b085432053c36e4e628b",
+        "bytes": 2386873,
+        "width": 1536,
+        "height": 1024
+      },
+      {
+        "runtime": "cafe-night.png",
+        "from": "art/retouch/2026-11-20-cafe-cp01-gate2/boards/raw/board-night.png",
+        "sha256": "f41ff598a905e3cbf54cb77e432270eaf3a134f55ae224f32d3eefee756f4aab",
+        "bytes": 2278732,
+        "width": 1536,
+        "height": 1024
+      },
+      {
+        "runtime": "cafe-vase-day.png",
+        "from": "art/retouch/2026-11-20-cafe-cp01-gate2/details-r2/qa/detail-vase-day-r2/composite.png",
+        "sha256": "29eeb9bddf0c600e2685b30cbb6a773c7505c98f12e3b79f1111f703d0691954",
+        "bytes": 2607671,
+        "width": 1536,
+        "height": 1024
+      },
+      {
+        "runtime": "cafe-vase-evening.png",
+        "from": "art/retouch/2026-11-20-cafe-cp01-gate2/details-r2/qa/detail-vase-evening-r2/composite.png",
+        "sha256": "f58f6d00e9d8eff4296384664cf00e25cfbf61cf60be070b40a1b4e93c786bb2",
+        "bytes": 2614339,
+        "width": 1536,
+        "height": 1024
+      },
+      {
+        "runtime": "cafe-vase-night.png",
+        "from": "art/retouch/2026-11-20-cafe-cp01-gate2/details-r2/qa/detail-vase-night-r2/composite.png",
+        "sha256": "e2120ae5d38e029f10f85f3dbeb579aa37799027bf24a09bf307da6ef275b7c7",
+        "bytes": 2435396,
+        "width": 1536,
+        "height": 1024
+      },
+      {
+        "runtime": "cafe-coaster-day.png",
+        "from": "art/retouch/2026-11-20-cafe-cp01-gate2/details-r2/qa/detail-coaster-day-r2/composite.png",
+        "sha256": "e6d258777f0fe2b8f3427aa691cfa84a932405e7b5c4668e3fcb8db5a9e444dc",
+        "bytes": 2609568,
+        "width": 1536,
+        "height": 1024
+      },
+      {
+        "runtime": "cafe-coaster-evening.png",
+        "from": "art/retouch/2026-11-20-cafe-cp01-gate2/details-r2/qa/detail-coaster-evening-r2/composite.png",
+        "sha256": "411591d59bc58f3e422a4c9a22a2d85a7122fab1951f775b06e295b36e4956a9",
+        "bytes": 2617960,
+        "width": 1536,
+        "height": 1024
+      },
+      {
+        "runtime": "cafe-coaster-night.png",
+        "from": "art/retouch/2026-11-20-cafe-cp01-gate2/details-r2/qa/detail-coaster-night-r2/composite.png",
+        "sha256": "35f4086d615842137a33be8554cf5e1e8998699dc02147fcc769d3c5fcca7b0a",
+        "bytes": 2440571,
+        "width": 1536,
+        "height": 1024
+      },
+      {
+        "runtime": "cafe-window-day.png",
+        "from": "art/retouch/2026-11-20-cafe-cp01-gate2/details/qa/detail-window-day/composite.png",
+        "sha256": "c707c87410e717832087ab89f41b85e100866e5d83d081039edea8743182b3fc",
+        "bytes": 2590221,
+        "width": 1536,
+        "height": 1024
+      },
+      {
+        "runtime": "cafe-window-evening.png",
+        "from": "art/retouch/2026-11-20-cafe-cp01-gate2/details/qa/detail-window-evening/composite.png",
+        "sha256": "fcebeb7477c6b52b119eb8d06f9c7a1ed1e2e2c68ee7ec1ff50a7923e86e9fba",
+        "bytes": 2592737,
+        "width": 1536,
+        "height": 1024
+      },
+      {
+        "runtime": "cafe-window-night.png",
+        "from": "art/retouch/2026-11-20-cafe-cp01-gate2/details/qa/detail-window-night/composite.png",
+        "sha256": "912a2b658d9adf0ea1f74d3752a9cb8d2f235ad3d857c46fe9b1528929c27a1a",
+        "bytes": 2425446,
+        "width": 1536,
+        "height": 1024
+      }
+    ],
+    "souvenirs": [
+      {
+        "id": "lca.place.cafe.coaster",
+        "runtime": "lca.place.cafe.coaster.png",
+        "from": "art/retouch/2026-11-20-cafe-cp01-gate2/items/qa/souvenir-coaster-norm/normalized.png",
+        "sha256": "641defb8dbec35f2af46371c120d13b88aa79352c34a871d9c34a4d2e4f80058",
+        "bytes": 589761,
+        "width": 1024,
+        "height": 1024
+      },
+      {
+        "id": "lca.place.cafe.sleeve",
+        "runtime": "lca.place.cafe.sleeve.png",
+        "from": "art/retouch/2026-11-20-cafe-cp01-gate2/items/qa/souvenir-sleeve-norm/normalized.png",
+        "sha256": "61946f3892dfc7214563a71903b9d2832ab9f90ea14d159977ed7b9fbc9b067a",
+        "bytes": 512577,
+        "width": 1024,
+        "height": 1024
+      }
+    ]
+  },
+  "proceduralAnimations": {
+    "adopted": true,
+    "source": "art/prompts/2026-11-14-cafe-cp01/animations-candidate.json",
+    "target": "packs/builtin/lca.place.cafe/animations.json",
+    "clipIds": [
+      "cafe-sunlight-day",
+      "cafe-shimmer-day",
+      "cafe-sunset-evening",
+      "cafe-shimmer-evening",
+      "cafe-lampglow-night",
+      "cafe-windowglint-night"
+    ]
+  }
+}

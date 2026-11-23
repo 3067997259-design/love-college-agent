@@ -56,6 +56,7 @@
 | PK01 | 可安装内容包共享契约、纯前置预检与历史保留策略接口完成（消费方待 PK02 接入） | [回执](PK01-receipt.md)、[合同](../../content-packs.md) |
 | PK02 | 主进程可安装内容包、版本缓存、`lca-media://content/<sha256>` 受控供图、缺包恢复与 `.lca-save` 集成 | [回执](PK02-receipt.md)、[证据](../evidence/world-pk02-20261114.json)、[合同](../../content-packs.md) |
 | CP-CAFE-01 | 咖啡馆一页纸、14 项图像候选（`r4a` 三时段 + 9 项零漂移细节合成 + 2 件标准化透明纪念品）与外景动画候选；`24/24` HTTP 200（`$1.4354`） | [回执](CP-CAFE-01-receipt.md)、[证据](../evidence/world-cp-cafe-01-20261123.json)、[提示词归档](../../../art/prompts/2026-11-14-cafe-cp01/README.md) |
-| CP-CAFE-02、CP-ROOFTOP / STORE、BL01–BL02、QA01 | 待执行 | 顺序 10–12 |
+| CP-CAFE-02 | D4 正式采用并升级内置 `lca.place.cafe` 至 `v1.2.0`（14 项资产、`scene.json`、`animations.json`、双纪念品），零修改核心枚举/选择器；含外部包卸载/缺包墓碑/`.lca-save` 冷恢复 Electron 合成验收 | [回执](CP-CAFE-02-receipt.md)、[证据](../evidence/world-cp-cafe-02-20261123.json)、[D4 采用记录](../../../art/prompts/2026-11-14-cafe-cp01/d4-adoption-receipt.json) |
+| CP-ROOFTOP-01/02、CP-STORE-01/02、BL01–BL02、QA01 | 待执行 | 顺序 10–12 |
 
 本次各阶段 review 将记录实际审查者和证据范围；执行模型自审不冒称独立审阅，不替代用户的素材采用和体验判断。真实服务与实际安装的 QA02/QA03 不在本次顺序 1–12 范围内。

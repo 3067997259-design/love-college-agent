@@ -348,7 +348,7 @@ describe('AN04 adopted builtin place animations', () => {
     occluded: false,
   }
 
-  test('projects adopted animations across bookstore variants, swing pendulum, and coast while keeping cafe/rooftop/store static', () => {
+  test('projects adopted animations across bookstore variants, swing pendulum, coast, and cafe while keeping rooftop/store static', () => {
     const registry = createBuiltinWorldRegistry()
 
     // Bookstore: morning aliases day (3 layers on book, 2 exterior layers on mini); evening/night (2 exterior layers)
@@ -391,8 +391,25 @@ describe('AN04 adopted builtin place animations', () => {
       expect(coastView?.layers.map((layer) => layer.spec.kind)).toEqual(['light-drift', 'shimmer'])
     }
 
+    // Cafe: all 3 dayparts and compatible detail keys project procedural light-drift + shimmer with character protected regions
+    for (const daypart of ['morning', 'day', 'evening', 'night'] as const) {
+      const staticDaypart = daypart === 'morning' ? 'day' : daypart
+      for (const staticKey of [
+        `cafe-${staticDaypart}`,
+        `cafe-vase-${staticDaypart}`,
+        `cafe-coaster-${staticDaypart}`,
+        `cafe-window-${staticDaypart}`,
+      ]) {
+        const cafeView = registry.animationForPlace('lca.place.cafe', daypart, 'local', staticKey)
+        expect(cafeView?.protectedRegions).toHaveLength(2)
+        expect(cafeView?.layers.map((layer) => layer.spec.kind)).toEqual(
+          staticDaypart === 'night' ? ['shimmer', 'light-drift'] : ['light-drift', 'shimmer'],
+        )
+      }
+    }
+
     // Unillustrated / un-animated places remain static
-    for (const staticPlace of ['lca.place.cafe', 'lca.place.rooftop', 'lca.place.store']) {
+    for (const staticPlace of ['lca.place.rooftop', 'lca.place.store']) {
       expect(registry.animationForPlace(staticPlace, 'day', 'local')).toBeNull()
     }
   })

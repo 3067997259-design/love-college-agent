@@ -1,7 +1,7 @@
 {
   "lca": 2,
   "id": "lca.place.cafe",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "uses": [
     "world"
   ],
@@ -9,6 +9,7 @@
     "places": [
       "place.json"
     ],
-    "assets": "assets.json"
+    "assets": "assets.json",
+    "animations": "animations.json"
   }
 }

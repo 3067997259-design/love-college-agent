@@ -35,26 +35,29 @@ describe('built-in world registry', () => {
     expect(registry.builtinAssetIdsForPack('acme.place.pier')).toEqual([])
   })
 
-  it('loads six walk destinations with original labels and three adopted backgrounds', () => {
+  it('loads six walk destinations with original labels and four adopted backgrounds', () => {
     const registry = createBuiltinWorldRegistry()
     expect(builtinWorldPacks()).toHaveLength(6)
     expect(registry.allPlaces().map((place) => place.id)).toEqual(['lca.place.bookstore', 'lca.place.cafe', 'lca.place.coast', 'lca.place.rooftop', 'lca.place.store', 'lca.place.swing'])
     expect(registry.walkPlaces().map((place) => place.id)).toEqual(['lca.place.swing', 'lca.place.store', 'lca.place.rooftop', 'lca.place.coast', 'lca.place.cafe', 'lca.place.bookstore'])
-    expect(registry.allPlaces().filter((place) => place.art)).toHaveLength(3)
+    expect(registry.allPlaces().filter((place) => place.art)).toHaveLength(4)
     expect(registry.getPlace('shore')).toMatchObject({ id: 'lca.place.coast', name: { zh: '海岸' }, note: { zh: '去海边走走' }, worldId: 'local', authority: 'local-rule', source: { kind: 'pack', packId: 'lca.place.coast', packVersion: '1.1.0' } })
     expect(registry.getPlace('bookstore')).toMatchObject({ id: 'lca.place.bookstore', name: { zh: '旧书店' }, source: { kind: 'pack', packId: 'lca.place.bookstore', packVersion: '1.2.0' } })
+    expect(registry.getPlace('cafe')).toMatchObject({ id: 'lca.place.cafe', name: { zh: '咖啡馆' }, source: { kind: 'pack', packId: 'lca.place.cafe', packVersion: '1.2.0' } })
     expect(registry.getSouvenir('shell')?.name.zh).toBe('贝壳')
     expect(registry.getSouvenir('leaf')?.name.zh).toBe('叶子')
     expect(registry.getSouvenir('lca.place.bookstore.bookmark')?.name.zh).toBe('旧书店的纸书签')
     expect(registry.getSouvenir('lca.place.bookstore.book')?.name.zh).toBe('没有书名的薄旧书')
+    expect(registry.getSouvenir('lca.place.cafe.coaster')?.name.zh).toBe('咖啡馆的纸杯垫')
+    expect(registry.getSouvenir('lca.place.cafe.sleeve')?.name.zh).toBe('咖啡馆的纸杯套')
     expect(registry.getPlace('coast', 'bloom')).toBeUndefined()
     expect(registry.getSouvenir('shell', 'bloom')).toBeUndefined()
     expect(registry.artForPlace('coast', 'day', 'bloom')).toBeNull()
   })
 
-  it('matches pre-change art parameters, bookstore v2 boards/variants, and hashes all bundled PNGs', () => {
+  it('matches pre-change art parameters, bookstore/cafe v1.2.0 boards/variants, and hashes all bundled PNGs', () => {
     const registry = createBuiltinWorldRegistry()
-    for (const entry of baseline.arts.filter((sample) => sample.place !== 'bookstore')) {
+    for (const entry of baseline.arts.filter((sample) => sample.place !== 'bookstore' && sample.place !== 'cafe')) {
       const art = entry.art && { key: entry.art.key, focus: entry.art.focus, align: entry.art.align, lighting: entry.art.lighting }
       expect(registry.artForPlace(entry.place, entry.daypart as 'day' | 'evening' | 'night')).toEqual(art)
     }
@@ -66,6 +69,15 @@ describe('built-in world registry', () => {
     expect(registry.artForPlace('bookstore', 'evening', 'local', ['lca.place.bookstore.detail.2'])?.key).toBe('bookstore-bookmark-evening')
     expect(registry.artForPlace('bookstore', 'night', 'local', ['lca.place.bookstore.detail.3'])).toEqual({
       key: 'bookstore-gap-night', focus: '62% 48%', align: 'xMaxYMid', lighting: 'baked-night',
+    })
+    expect(registry.artForPlace('cafe', 'morning')).toEqual({ key: 'cafe-day', focus: '49% 46%', align: 'xMidYMid', lighting: 'ambient' })
+    expect(registry.artForPlace('cafe', 'day')).toEqual({ key: 'cafe-day', focus: '49% 46%', align: 'xMidYMid', lighting: 'ambient' })
+    expect(registry.artForPlace('cafe', 'evening')).toEqual({ key: 'cafe-evening', focus: '49% 46%', align: 'xMidYMid', lighting: 'ambient' })
+    expect(registry.artForPlace('cafe', 'night')).toEqual({ key: 'cafe-night', focus: '49% 46%', align: 'xMidYMid', lighting: 'baked-night' })
+    expect(registry.artForPlace('cafe', 'day', 'local', ['lca.place.cafe.detail.1'])?.key).toBe('cafe-vase-day')
+    expect(registry.artForPlace('cafe', 'evening', 'local', ['lca.place.cafe.detail.2'])?.key).toBe('cafe-coaster-evening')
+    expect(registry.artForPlace('cafe', 'night', 'local', ['lca.place.cafe.detail.3'])).toEqual({
+      key: 'cafe-window-night', focus: '49% 46%', align: 'xMidYMid', lighting: 'baked-night',
     })
     expect(registry.artForPlace('coast', 'morning')).toEqual(registry.artForPlace('coast', 'day'))
     expect(registry.artForPlace('room', 'day')).toBeNull()
@@ -93,8 +105,8 @@ describe('built-in world registry', () => {
         animationLayerAssets++
       }
     }
-    expect(assets).toBe(18)
-    expect(souvenirAssets).toBe(2)
+    expect(assets).toBe(30)
+    expect(souvenirAssets).toBe(4)
     expect(animationLayerAssets).toBe(3)
   })
 

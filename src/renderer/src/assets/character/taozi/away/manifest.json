@@ -1,7 +1,7 @@
 {
-  "_说明": "外出页打包外景素材。海岸与秋千来自 art/film-frozen/2026-10-17-v1/ 与夜间差分；旧书店来自 2026-11-12 书店 v2 D4 采用批次（三时段主图与九张局部细节合成，均只复制、不缩放、不改画）；按地点、时段与已观察见闻选图，映射见 src/main/world/registry.ts 与 src/renderer/src/book/life/awayArt.ts。",
+  "_说明": "外出页打包外景素材。海岸与秋千来自 art/film-frozen/2026-10-17-v1/ 与夜间差分；旧书店来自 2026-11-12 书店 v2 D4 采用批次；咖啡馆来自 2026-11-23 CP-CAFE-02 D4 采用批次（三时段主图与九张局部细节合成，均只复制、不缩放、不改画）；按地点、时段与已观察见闻选图，映射见 src/main/world/registry.ts 与 src/renderer/src/book/life/awayArt.ts。",
   "frozenPackage": "art/film-frozen/2026-10-17-v1",
-  "source": "海岸与秋千经 2026-10-17 确认采用；旧书店 v2 经 2026-11-12 D4 人审确认采用（afterrain）。",
+  "source": "海岸与秋千经 2026-10-17 确认采用；旧书店 v2 经 2026-11-12 D4 人审确认采用（afterrain）；咖啡馆 CP-CAFE 经 2026-11-23 D4 人审确认采用（afterrain）。",
   "assets": [
     {
       "runtime": "coast-day.png",
@@ -110,7 +110,79 @@
       "from": "art/retouch/2026-11-12-bookstore-v2-gate2/r5/qa/compose-detail-gap-night/composite.png",
       "sha256": "22f6e00be39cd0ec74ec037b5119fd1ec333678a722a2955464a3f904ab4ebf8",
       "use": "旧书店：夜里局部细节变体（detail.3 最下一层书架窄空位，遮罩外零改动合成）"
+    },
+    {
+      "runtime": "cafe-day.png",
+      "from": "art/retouch/2026-11-20-cafe-cp01-gate1-r4a/raw/board-day-r4a-offset-composite-feathered.png",
+      "sha256": "da179a96c3f0151e4c2b5610f5ee9c3f3b5824556650f4e8f719456583014b46",
+      "use": "咖啡馆：上午／白天主图（r4a 并膝斜落微错位平放羽化合成，1536x1024）"
+    },
+    {
+      "runtime": "cafe-evening.png",
+      "from": "art/retouch/2026-11-20-cafe-cp01-gate2/boards/raw/board-evening.png",
+      "sha256": "356863175e543e14ee4b1d707f1386bb8fcc59975da1b085432053c36e4e628b",
+      "use": "咖啡馆：傍晚主图（同构图低角度金琥珀暮光，1536x1024）"
+    },
+    {
+      "runtime": "cafe-night.png",
+      "from": "art/retouch/2026-11-20-cafe-cp01-gate2/boards/raw/board-night.png",
+      "sha256": "f41ff598a905e3cbf54cb77e432270eaf3a134f55ae224f32d3eefee756f4aab",
+      "use": "咖啡馆：夜里主图（店内暖黄铜吊灯与冷蓝暗窗烘焙夜光，1536x1024）"
+    },
+    {
+      "runtime": "cafe-vase-day.png",
+      "from": "art/retouch/2026-11-20-cafe-cp01-gate2/details-r2/qa/detail-vase-day-r2/composite.png",
+      "sha256": "29eeb9bddf0c600e2685b30cbb6a773c7505c98f12e3b79f1111f703d0691954",
+      "use": "咖啡馆：白天局部细节变体（detail.1 窗边桌小花瓶绿叶枝梢，瓶身锁死零漂移合成）"
+    },
+    {
+      "runtime": "cafe-vase-evening.png",
+      "from": "art/retouch/2026-11-20-cafe-cp01-gate2/details-r2/qa/detail-vase-evening-r2/composite.png",
+      "sha256": "f58f6d00e9d8eff4296384664cf00e25cfbf61cf60be070b40a1b4e93c786bb2",
+      "use": "咖啡馆：傍晚局部细节变体（detail.1 窗边桌小花瓶绿叶枝梢，瓶身锁死零漂移合成）"
+    },
+    {
+      "runtime": "cafe-vase-night.png",
+      "from": "art/retouch/2026-11-20-cafe-cp01-gate2/details-r2/qa/detail-vase-night-r2/composite.png",
+      "sha256": "e2120ae5d38e029f10f85f3dbeb579aa37799027bf24a09bf307da6ef275b7c7",
+      "use": "咖啡馆：夜里局部细节变体（detail.1 窗边桌小花瓶绿叶枝梢，瓶身锁死零漂移合成）"
+    },
+    {
+      "runtime": "cafe-coaster-day.png",
+      "from": "art/retouch/2026-11-20-cafe-cp01-gate2/details-r2/qa/detail-coaster-day-r2/composite.png",
+      "sha256": "e6d258777f0fe2b8f3427aa691cfa84a932405e7b5c4668e3fcb8db5a9e444dc",
+      "use": "咖啡馆：白天局部细节变体（detail.2 吧台旁浅色纸杯垫顶片轻偏移，台面锁死零漂移合成）"
+    },
+    {
+      "runtime": "cafe-coaster-evening.png",
+      "from": "art/retouch/2026-11-20-cafe-cp01-gate2/details-r2/qa/detail-coaster-evening-r2/composite.png",
+      "sha256": "411591d59bc58f3e422a4c9a22a2d85a7122fab1951f775b06e295b36e4956a9",
+      "use": "咖啡馆：傍晚局部细节变体（detail.2 吧台旁浅色纸杯垫顶片轻偏移，台面锁死零漂移合成）"
+    },
+    {
+      "runtime": "cafe-coaster-night.png",
+      "from": "art/retouch/2026-11-20-cafe-cp01-gate2/details-r2/qa/detail-coaster-night-r2/composite.png",
+      "sha256": "35f4086d615842137a33be8554cf5e1e8998699dc02147fcc769d3c5fcca7b0a",
+      "use": "咖啡馆：夜里局部细节变体（detail.2 吧台旁浅色纸杯垫顶片轻偏移，台面锁死零漂移合成）"
+    },
+    {
+      "runtime": "cafe-window-day.png",
+      "from": "art/retouch/2026-11-20-cafe-cp01-gate2/details/qa/detail-window-day/composite.png",
+      "sha256": "c707c87410e717832087ab89f41b85e100866e5d83d081039edea8743182b3fc",
+      "use": "咖啡馆：白天局部细节变体（detail.3 玻璃窗角柔光斜影，遮罩外零改动合成）"
+    },
+    {
+      "runtime": "cafe-window-evening.png",
+      "from": "art/retouch/2026-11-20-cafe-cp01-gate2/details/qa/detail-window-evening/composite.png",
+      "sha256": "fcebeb7477c6b52b119eb8d06f9c7a1ed1e2e2c68ee7ec1ff50a7923e86e9fba",
+      "use": "咖啡馆：傍晚局部细节变体（detail.3 玻璃窗角玫金晚霞斜光，遮罩外零改动合成）"
+    },
+    {
+      "runtime": "cafe-window-night.png",
+      "from": "art/retouch/2026-11-20-cafe-cp01-gate2/details/qa/detail-window-night/composite.png",
+      "sha256": "912a2b658d9adf0ea1f74d3752a9cb8d2f235ad3d857c46fe9b1528929c27a1a",
+      "use": "咖啡馆：夜里局部细节变体（detail.3 暗窗吊灯倒影与远街微光，遮罩外零改动合成）"
     }
   ],
-  "fallback": "海岸、秋千与旧书店夜里都有整帧重光图；缺图时回退空房间＋桌上纸条。外景页不贴面部差分（那批贴片只对应 approved 的室内底图）。"
+  "fallback": "海岸、秋千、旧书店与咖啡馆夜里都有整帧重光图；缺图时回退空房间＋桌上纸条。外景页不贴面部差分（那批贴片只对应 approved 的室内底图）。"
 }

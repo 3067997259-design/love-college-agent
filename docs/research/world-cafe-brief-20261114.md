@@ -1,6 +1,6 @@
 # CP-CAFE-01 / D3 — 咖啡馆地点一页纸
 
-状态：**D3 已由用户于 2026-11-14 拍板**：采用方案 A 全规格、两步审图与 2 件纪念品扩展。**Gate 1 已于 2026-11-20 拍板采用 `r4a` 羽化合成版**；**Gate 2 全套 14 项候选（含 `details-r2` 锁框重修 `vase` × 3 与 `coaster` × 3）及外景程序化动画候选均已生产、合成并归档完毕**，待用户审图并给出 D4 采用拍板（未修改运行时资产或 `packs/builtin/lca.place.cafe/`）。
+状态：**D3 已由用户于 2026-11-14 拍板**（方案 A 全规格、两步审图与 2 件纪念品扩展）；**Gate 1 于 2026-11-20 拍板采用 `r4a` 羽化合成版**；**D4 已由用户于 2026-11-23 正式采用全部 14 项图像候选与 6 条外景程序化动画片段**，并经 `CP-CAFE-02` 接入运行时资产及 `packs/builtin/lca.place.cafe/` `v1.2.0`（完整采用记录见 [d4-adoption-receipt.json](../../art/prompts/2026-11-14-cafe-cp01/d4-adoption-receipt.json) 与 [CP-CAFE-02 回执](world-goals/CP-CAFE-02-receipt.md)）。
 
 依据：[串行执行路径](world-bubble-goal-execution-path-20261109.md)、[美术规格](../art-spec.md)、[离线制作与审图](../place-art-workflow.md)、[当前咖啡馆包](../../packs/builtin/lca.place.cafe/place.json)、[旧书店一页纸](world-bookstore-brief-20261110.md)。
 

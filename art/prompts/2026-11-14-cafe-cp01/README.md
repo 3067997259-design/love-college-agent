@@ -1,6 +1,6 @@
 # 咖啡馆地点包（CP-CAFE-01）制作提示词与候选归档
 
-状态：**全部 14 项图像候选（三时段主图 + 九张局部细节合成 + 两件透明纪念品图标）及外景程序化动画候选已完成生产、像素校验与人审确认**，详细回执见 [CP-CAFE-01 回执](../../docs/research/world-goals/CP-CAFE-01-receipt.md)，结构化哈希清单见 [world-cp-cafe-01-20261123.json](../../docs/research/evidence/world-cp-cafe-01-20261123.json)。
+状态：**全部 14 项图像候选（三时段主图 + 九张局部细节合成 + 两件透明纪念品图标）及外景程序化动画候选已完成生产、像素校验、人审确认，并于 `2026-11-23` 经用户 D4 正式采用接入运行时**（`packs/builtin/lca.place.cafe/` `1.2.0` 与 `src/renderer/src/assets/character/taozi/{away,souvenirs}/`）。候选生产回执见 [CP-CAFE-01 回执](../../docs/research/world-goals/CP-CAFE-01-receipt.md)，正式采用账本索引见 [d4-adoption-receipt.json](d4-adoption-receipt.json)，集成与端到端回执见 [CP-CAFE-02 回执](../../docs/research/world-goals/CP-CAFE-02-receipt.md)。
 
 ## 1. 预算与账本摘要
 

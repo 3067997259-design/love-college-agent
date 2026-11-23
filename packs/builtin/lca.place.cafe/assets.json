@@ -1,3 +1,118 @@
 {
-  "assets": []
+  "assets": [
+    {
+      "id": "cafe-day",
+      "builtin": "cafe-day",
+      "sha256": "da179a96c3f0151e4c2b5610f5ee9c3f3b5824556650f4e8f719456583014b46",
+      "focus": "49% 46%",
+      "align": "xMidYMid",
+      "lighting": "ambient"
+    },
+    {
+      "id": "cafe-evening",
+      "builtin": "cafe-evening",
+      "sha256": "356863175e543e14ee4b1d707f1386bb8fcc59975da1b085432053c36e4e628b",
+      "focus": "49% 46%",
+      "align": "xMidYMid",
+      "lighting": "ambient"
+    },
+    {
+      "id": "cafe-night",
+      "builtin": "cafe-night",
+      "sha256": "f41ff598a905e3cbf54cb77e432270eaf3a134f55ae224f32d3eefee756f4aab",
+      "focus": "49% 46%",
+      "align": "xMidYMid",
+      "lighting": "baked-night"
+    },
+    {
+      "id": "cafe-vase-day",
+      "builtin": "cafe-vase-day",
+      "sha256": "29eeb9bddf0c600e2685b30cbb6a773c7505c98f12e3b79f1111f703d0691954",
+      "focus": "49% 46%",
+      "align": "xMidYMid",
+      "lighting": "ambient"
+    },
+    {
+      "id": "cafe-vase-evening",
+      "builtin": "cafe-vase-evening",
+      "sha256": "f58f6d00e9d8eff4296384664cf00e25cfbf61cf60be070b40a1b4e93c786bb2",
+      "focus": "49% 46%",
+      "align": "xMidYMid",
+      "lighting": "ambient"
+    },
+    {
+      "id": "cafe-vase-night",
+      "builtin": "cafe-vase-night",
+      "sha256": "e2120ae5d38e029f10f85f3dbeb579aa37799027bf24a09bf307da6ef275b7c7",
+      "focus": "49% 46%",
+      "align": "xMidYMid",
+      "lighting": "baked-night"
+    },
+    {
+      "id": "cafe-coaster-day",
+      "builtin": "cafe-coaster-day",
+      "sha256": "e6d258777f0fe2b8f3427aa691cfa84a932405e7b5c4668e3fcb8db5a9e444dc",
+      "focus": "49% 46%",
+      "align": "xMidYMid",
+      "lighting": "ambient"
+    },
+    {
+      "id": "cafe-coaster-evening",
+      "builtin": "cafe-coaster-evening",
+      "sha256": "411591d59bc58f3e422a4c9a22a2d85a7122fab1951f775b06e295b36e4956a9",
+      "focus": "49% 46%",
+      "align": "xMidYMid",
+      "lighting": "ambient"
+    },
+    {
+      "id": "cafe-coaster-night",
+      "builtin": "cafe-coaster-night",
+      "sha256": "35f4086d615842137a33be8554cf5e1e8998699dc02147fcc769d3c5fcca7b0a",
+      "focus": "49% 46%",
+      "align": "xMidYMid",
+      "lighting": "baked-night"
+    },
+    {
+      "id": "cafe-window-day",
+      "builtin": "cafe-window-day",
+      "sha256": "c707c87410e717832087ab89f41b85e100866e5d83d081039edea8743182b3fc",
+      "focus": "49% 46%",
+      "align": "xMidYMid",
+      "lighting": "ambient"
+    },
+    {
+      "id": "cafe-window-evening",
+      "builtin": "cafe-window-evening",
+      "sha256": "fcebeb7477c6b52b119eb8d06f9c7a1ed1e2e2c68ee7ec1ff50a7923e86e9fba",
+      "focus": "49% 46%",
+      "align": "xMidYMid",
+      "lighting": "ambient"
+    },
+    {
+      "id": "cafe-window-night",
+      "builtin": "cafe-window-night",
+      "sha256": "912a2b658d9adf0ea1f74d3752a9cb8d2f235ad3d857c46fe9b1528929c27a1a",
+      "focus": "49% 46%",
+      "align": "xMidYMid",
+      "lighting": "baked-night"
+    }
+  ],
+  "souvenirs": [
+    {
+      "id": "lca.place.cafe.coaster",
+      "file": "lca.place.cafe.coaster.png",
+      "mime": "image/png",
+      "sha256": "641defb8dbec35f2af46371c120d13b88aa79352c34a871d9c34a4d2e4f80058",
+      "width": 1024,
+      "height": 1024
+    },
+    {
+      "id": "lca.place.cafe.sleeve",
+      "file": "lca.place.cafe.sleeve.png",
+      "mime": "image/png",
+      "sha256": "61946f3892dfc7214563a71903b9d2832ab9f90ea14d159977ed7b9fbc9b067a",
+      "width": 1024,
+      "height": 1024
+    }
+  ]
 }

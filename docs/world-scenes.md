@@ -1,6 +1,6 @@
 # 地点画面与场景描述合同
 
-WB09 定义 `src/shared/world-scenes.ts` 和纯函数 `world-scene-facts.ts`。内置旧书店包（`lca.place.bookstore` `1.2.0`）已附带经校验的 `scene.json`（`PlaceSceneLayout`），由主进程在注册时核对 3 张时段主图与 9 张局部细节合成图的 SHA-256，并在出行观察到对应 `detail` 时按时段切换对应静态合成板；运行时动态 `visit-scene` 生图与私人阅读材料消费仍保持关闭。书店的 D2 决定见[一页纸](research/world-bookstore-brief-20261110.md)，v2 资产与采用记录见 [书店 v2 采用说明](../art/prompts/2026-11-11-bookstore-v2/README.md)。
+WB09 定义 `src/shared/world-scenes.ts` 和纯函数 `world-scene-facts.ts`。内置旧书店包（`lca.place.bookstore` `1.2.0`）与咖啡馆包（`lca.place.cafe` `1.2.0`）均已附带经校验的 `scene.json`（`PlaceSceneLayout`），由主进程在注册时核对 3 张时段主图与 9 张局部细节合成图的 SHA-256，并在出行观察到对应 `detail` 时按时段切换对应静态合成板。书店与咖啡馆的一页纸及采用说明分别见 [书店一页纸](research/world-bookstore-brief-20261110.md) / [书店 v2 说明](../art/prompts/2026-11-11-bookstore-v2/README.md) 与 [咖啡馆一页纸](research/world-cafe-brief-20261114.md) / [咖啡馆采用说明](../art/prompts/2026-11-14-cafe-cp01/README.md)。
 
 ## 布局与引用
 
@@ -33,7 +33,7 @@ WB09 定义 `src/shared/world-scenes.ts` 和纯函数 `world-scene-facts.ts`。�
 
 `assessSceneObservation` 按固定规则返回 reject / needs-human / eligible-for-human-adoption。人物身份、朝向和丝带即使被模型报告为符合，仍需要人工核查；旧探针没有证明朝向识别可靠。未知不能当作通过。最后一种状态也只是可以交给人决定，不会自动采用。
 
-`SceneAdoption` 记录用户对确切 image/brief/layout hash 的采用或拒绝、审图 ID、网名和时间。它必须由可信采用入口根据明确用户决定写入；解析一份 JSON、目录里出现图片或模型给出好评都不产生权限。WB11 初版候选保留未采用状态；书店 v2 批次的全部 14 张资产已按 D4 审图记录写入生产账本并接入运行时。
+`SceneAdoption` 记录用户对确切 image/brief/layout hash 的采用或拒绝、审图 ID、网名和时间。它必须由可信采用入口根据明确用户决定写入；解析一份 JSON、目录里出现图片或模型给出好评都不产生权限。WB11 初版候选保留未采用状态；书店 v2 与咖啡馆 `CP-CAFE-01/02` 批次各自的全部 14 张资产均已按 D4 审图记录写入生产账本并接入运行时。
 
 ## 运行时场景小图与书页恢复（WB12 / IM03-I1 / IM03 / IM04）
 

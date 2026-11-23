@@ -1,6 +1,6 @@
 # 地点分层与有限动画合同
 
-状态：AN01 共享契约（`src/shared/world-animations.ts`）、AN02 受限播放器/注册表校验/离线工具链均已实现；AN03 正式候选与循环证据已完成并等待 **D4 视觉采用拍板**，尚未写入 `packs/builtin/**` 与 `src/**`（留待 AN04 接入）。
+状态：AN01 共享契约（`src/shared/world-animations.ts`）、AN02 受限播放器/注册表校验/离线工具链、AN03–AN04 已采用动画（旧书店、秋千、海岸）均已落地；`CP-CAFE-02` 进一步为 `lca.place.cafe`（`1.2.0`）接入三时段纯外景程序化光影（`packs/builtin/lca.place.cafe/animations.json`）。
 
 ## 定位与 D6 方向
 
@@ -49,3 +49,4 @@
 - **异步媒体加载保活与按层回退**：`WorldAnimationLayer.tsx` 移除因父级 `animation` prop 引用刷新而把在途 `<video>` / `<img>` 加载卡死在 `loading` 的 `canceled` 标志，改为基于当前缓存条目比对并在就绪时提升状态；任一层加载失败（含真实文件请求中止场景）时将该层记入 `data-degraded-layers` 并保持其余外景层运行，不再整包清空。
 - **遮挡、减弱动态与熄灯回退**：`bookstore-taozi-head-day` 保持 `"onOccluded": "static-fallback"`，进入迷你窗时 Book 面板立即释放 `<canvas>` 与 `<video>` 并切回静态帧，Mini 窗则保留可安全降级的外景光束/尘粒（`protectedRegions` 清零侵入）；开启 `reduced-motion` 或熄灯（`lightsOut`）时释放全部动画媒体资源并回退到 `staticFallbackAssetId` 静态底图。
 - **Electron 端到端与持续运行证据**：`pnpm test:world-an04`（[smoke-world-an04.mjs](../scripts/smoke-world-an04.mjs)）在不启用 `LCA_DEV_ANIMATION_FIXTURE` 的生产包下以零真实模型/零付费调用跑通旧书店日景、缩放、迷你窗、恢复展开、减弱动态、熄灯截断、旧书店夜景（20:15）、秋千欠层拦截+完整三层物理摆动、海岸黄昏 `ambient` 光照及重启恢复，`pageError` 与 `consoleError` 均为 `0`，4.5s 连续遥测 `framesOver50ms: 0`、平均总 CPU `2.57%`、渲染器堆增长 `0 MB`。
+- **后续扩展地点（`CP-CAFE-02`）**：`lca.place.cafe`（`1.2.0`）采用纯程序化外景配置 [packs/builtin/lca.place.cafe/animations.json](../packs/builtin/lca.place.cafe/animations.json)（6 条片段，覆盖 `day` / `evening` / `night` 及全部 9 个局部细节变体，`light-drift` + `shimmer`，不新增位图或视频分层文件），`protectedRegions`（`taozi-body`、`face-ribbon`）与 `reduced-motion` 静态回退由 `pnpm test:world-cp-cafe` 逐像素核验。

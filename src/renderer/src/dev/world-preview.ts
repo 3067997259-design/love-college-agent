@@ -31,8 +31,21 @@ export const DEMO_WORLD: { world: WorldView; artByPlace: Record<string, Record<D
         "worldId": "local",
         "name": "咖啡馆",
         "note": "去咖啡馆坐一会儿",
-        "souvenirs": [],
-        "hasArt": false
+        "souvenirs": [
+          {
+            "id": "lca.place.cafe.coaster",
+            "name": "咖啡馆的纸杯垫",
+            "sketch": "shell",
+            "assetToken": null
+          },
+          {
+            "id": "lca.place.cafe.sleeve",
+            "name": "咖啡馆的纸杯套",
+            "sketch": "leaf",
+            "assetToken": null
+          }
+        ],
+        "hasArt": true
       },
       {
         "id": "lca.place.coast",
@@ -108,10 +121,30 @@ export const DEMO_WORLD: { world: WorldView; artByPlace: Record<string, Record<D
       }
     },
     "lca.place.cafe": {
-      "morning": null,
-      "day": null,
-      "evening": null,
-      "night": null
+      "morning": {
+        "key": "cafe-day",
+        "focus": "49% 46%",
+        "align": "xMidYMid",
+        "lighting": "ambient"
+      },
+      "day": {
+        "key": "cafe-day",
+        "focus": "49% 46%",
+        "align": "xMidYMid",
+        "lighting": "ambient"
+      },
+      "evening": {
+        "key": "cafe-evening",
+        "focus": "49% 46%",
+        "align": "xMidYMid",
+        "lighting": "ambient"
+      },
+      "night": {
+        "key": "cafe-night",
+        "focus": "49% 46%",
+        "align": "xMidYMid",
+        "lighting": "baked-night"
+      }
     },
     "lca.place.coast": {
       "morning": {

@@ -1,0 +1,310 @@
+{
+  "schemaVersion": 1,
+  "location": {
+    "worldId": "local",
+    "placeId": "lca.place.cafe",
+    "packId": "lca.place.cafe",
+    "packVersion": "1.2.0",
+    "layoutId": "cafe-main",
+    "layoutVersion": "1.0.0"
+  },
+  "canvas": {
+    "width": 1536,
+    "height": 1024
+  },
+  "camera": {
+    "id": "main",
+    "frame": "medium-wide",
+    "angle": "three-quarter-left",
+    "elevation": "eye-level"
+  },
+  "anchors": [
+    {
+      "id": "taozi",
+      "role": "character",
+      "region": {
+        "x": 0.31,
+        "y": 0.02,
+        "width": 0.35,
+        "height": 0.97
+      }
+    },
+    {
+      "id": "vase",
+      "role": "detail",
+      "region": {
+        "x": 0.12,
+        "y": 0.25,
+        "width": 0.14,
+        "height": 0.28
+      }
+    },
+    {
+      "id": "coaster",
+      "role": "detail",
+      "region": {
+        "x": 0.84,
+        "y": 0.35,
+        "width": 0.15,
+        "height": 0.12
+      }
+    },
+    {
+      "id": "window",
+      "role": "detail",
+      "region": {
+        "x": 0.01,
+        "y": 0.01,
+        "width": 0.295,
+        "height": 0.235
+      }
+    }
+  ],
+  "protectedRegions": [
+    {
+      "id": "taozi-body",
+      "region": {
+        "x": 0.31,
+        "y": 0.02,
+        "width": 0.35,
+        "height": 0.97
+      },
+      "reason": "clothes"
+    },
+    {
+      "id": "face-ribbon",
+      "region": {
+        "x": 0.41,
+        "y": 0.02,
+        "width": 0.2,
+        "height": 0.29
+      },
+      "reason": "face"
+    }
+  ],
+  "layers": [
+    {
+      "id": "base",
+      "order": 0,
+      "occludes": []
+    },
+    {
+      "id": "details",
+      "order": 1,
+      "occludes": []
+    }
+  ],
+  "views": [
+    {
+      "id": "book",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 1,
+        "height": 1
+      },
+      "width": 640,
+      "height": 800,
+      "fit": "contain",
+      "safeAnchorIds": [
+        "taozi",
+        "vase",
+        "coaster",
+        "window"
+      ]
+    },
+    {
+      "id": "mini",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 1,
+        "height": 1
+      },
+      "width": 360,
+      "height": 360,
+      "fit": "contain",
+      "safeAnchorIds": [
+        "taozi",
+        "vase",
+        "coaster",
+        "window"
+      ]
+    },
+    {
+      "id": "history",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 1,
+        "height": 1
+      },
+      "width": 480,
+      "height": 320,
+      "fit": "contain",
+      "safeAnchorIds": [
+        "taozi",
+        "vase",
+        "coaster",
+        "window"
+      ]
+    }
+  ],
+  "backgrounds": [
+    {
+      "id": "day",
+      "daypart": "day",
+      "asset": {
+        "kind": "builtin",
+        "id": "cafe-day",
+        "sha256": "da179a96c3f0151e4c2b5610f5ee9c3f3b5824556650f4e8f719456583014b46"
+      },
+      "lighting": "ambient",
+      "depictsCharacter": true
+    },
+    {
+      "id": "evening",
+      "daypart": "evening",
+      "asset": {
+        "kind": "builtin",
+        "id": "cafe-evening",
+        "sha256": "356863175e543e14ee4b1d707f1386bb8fcc59975da1b085432053c36e4e628b"
+      },
+      "lighting": "ambient",
+      "depictsCharacter": true
+    },
+    {
+      "id": "night",
+      "daypart": "night",
+      "asset": {
+        "kind": "builtin",
+        "id": "cafe-night",
+        "sha256": "f41ff598a905e3cbf54cb77e432270eaf3a134f55ae224f32d3eefee756f4aab"
+      },
+      "lighting": "baked-night",
+      "depictsCharacter": true
+    }
+  ],
+  "detailSlots": [
+    {
+      "id": "vase",
+      "anchorId": "vase",
+      "region": {
+        "x": 0.12,
+        "y": 0.25,
+        "width": 0.14,
+        "height": 0.28
+      },
+      "layerId": "details",
+      "variants": [
+        {
+          "id": "vase-day",
+          "detailTemplateId": "lca.place.cafe.detail.1",
+          "asset": {
+            "kind": "builtin",
+            "id": "cafe-vase-day",
+            "sha256": "29eeb9bddf0c600e2685b30cbb6a773c7505c98f12e3b79f1111f703d0691954"
+          }
+        },
+        {
+          "id": "vase-evening",
+          "detailTemplateId": "lca.place.cafe.detail.1",
+          "asset": {
+            "kind": "builtin",
+            "id": "cafe-vase-evening",
+            "sha256": "f58f6d00e9d8eff4296384664cf00e25cfbf61cf60be070b40a1b4e93c786bb2"
+          }
+        },
+        {
+          "id": "vase-night",
+          "detailTemplateId": "lca.place.cafe.detail.1",
+          "asset": {
+            "kind": "builtin",
+            "id": "cafe-vase-night",
+            "sha256": "e2120ae5d38e029f10f85f3dbeb579aa37799027bf24a09bf307da6ef275b7c7"
+          }
+        }
+      ]
+    },
+    {
+      "id": "coaster",
+      "anchorId": "coaster",
+      "region": {
+        "x": 0.84,
+        "y": 0.35,
+        "width": 0.15,
+        "height": 0.12
+      },
+      "layerId": "details",
+      "variants": [
+        {
+          "id": "coaster-day",
+          "detailTemplateId": "lca.place.cafe.detail.2",
+          "asset": {
+            "kind": "builtin",
+            "id": "cafe-coaster-day",
+            "sha256": "e6d258777f0fe2b8f3427aa691cfa84a932405e7b5c4668e3fcb8db5a9e444dc"
+          }
+        },
+        {
+          "id": "coaster-evening",
+          "detailTemplateId": "lca.place.cafe.detail.2",
+          "asset": {
+            "kind": "builtin",
+            "id": "cafe-coaster-evening",
+            "sha256": "411591d59bc58f3e422a4c9a22a2d85a7122fab1951f775b06e295b36e4956a9"
+          }
+        },
+        {
+          "id": "coaster-night",
+          "detailTemplateId": "lca.place.cafe.detail.2",
+          "asset": {
+            "kind": "builtin",
+            "id": "cafe-coaster-night",
+            "sha256": "35f4086d615842137a33be8554cf5e1e8998699dc02147fcc769d3c5fcca7b0a"
+          }
+        }
+      ]
+    },
+    {
+      "id": "window",
+      "anchorId": "window",
+      "region": {
+        "x": 0.01,
+        "y": 0.01,
+        "width": 0.295,
+        "height": 0.235
+      },
+      "layerId": "details",
+      "variants": [
+        {
+          "id": "window-day",
+          "detailTemplateId": "lca.place.cafe.detail.3",
+          "asset": {
+            "kind": "builtin",
+            "id": "cafe-window-day",
+            "sha256": "c707c87410e717832087ab89f41b85e100866e5d83d081039edea8743182b3fc"
+          }
+        },
+        {
+          "id": "window-evening",
+          "detailTemplateId": "lca.place.cafe.detail.3",
+          "asset": {
+            "kind": "builtin",
+            "id": "cafe-window-evening",
+            "sha256": "fcebeb7477c6b52b119eb8d06f9c7a1ed1e2e2c68ee7ec1ff50a7923e86e9fba"
+          }
+        },
+        {
+          "id": "window-night",
+          "detailTemplateId": "lca.place.cafe.detail.3",
+          "asset": {
+            "kind": "builtin",
+            "id": "cafe-window-night",
+            "sha256": "912a2b658d9adf0ea1f74d3752a9cb8d2f235ad3d857c46fe9b1528929c27a1a"
+          }
+        }
+      ]
+    }
+  ]
+}

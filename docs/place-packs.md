@@ -1,8 +1,8 @@
 # 地点内容包
 
-世界泡将六个已有地点放在 `packs/builtin/`，由主进程注册。0A 的兼容与画面证据见 [0A 回执](research/world-bubble-0a-receipt-20261110.md)；0B 已接入访问决定、六处文字池、见闻和纪念品实例表达，并完成源码合成验收，见 [0B 回执](research/world-bubble-0b-receipt-20261110.md)。第三方世界包安装、运行时代码扩展和运行时动态生图尚未接入。
+世界泡将六个已有地点放在 `packs/builtin/`，由主进程注册。0A 的兼容与画面证据见 [0A 回执](research/world-bubble-0a-receipt-20261110.md)；0B 已接入访问决定、六处文字池、见闻和纪念品实例表达，并完成源码合成验收，见 [0B 回执](research/world-bubble-0b-receipt-20261110.md)；第三方可安装内容包（含版本缓存、`lca-media://content/<sha256>` 与缺包恢复）见 [可安装内容包合同](content-packs.md)；默认关闭的运行时场景小图见 [地点画面合同](world-scenes.md)。
 
-WB09 定义了[地点画面与场景描述合同](world-scenes.md)，包括布局、事实引用、两种缓存和人工采用记录。旧书店包（`lca.place.bookstore` `1.2.0`）已完成 v2 全部 14 张候选资产的 D4 人审采用并接入运行时（含三时段主图、`scene.json` 局部细节变体与两件透明 PNG 纪念品图标），归档见 [书店 v2 制作与采用说明](../art/prompts/2026-11-11-bookstore-v2/README.md)；WB12 已为薄旧书实例启用 `reading: bind-local-text` 并接入真实本地文本绑定与阅读消费者，规则见 [书本实例与真实阅读材料](world-reading.md)。
+WB09 定义了[地点画面与场景描述合同](world-scenes.md)，包括布局、事实引用、两种缓存和人工采用记录。旧书店包（`lca.place.bookstore` `1.2.0`）与咖啡馆包（`lca.place.cafe` `1.2.0`）均已完成全部 14 张候选资产的 D4 人审采用并接入运行时（含三时段主图、`scene.json` 局部细节变体、`animations.json` 有限动画与两件透明 PNG 纪念品图标），归档分别见 [书店 v2 说明](../art/prompts/2026-11-11-bookstore-v2/README.md) 与 [咖啡馆制作与采用说明](../art/prompts/2026-11-14-cafe-cp01/README.md)；WB12 已为旧书店薄旧书实例启用 `reading: bind-local-text`，规则见 [书本实例与真实阅读材料](world-reading.md)。
 
 ## 文件与清单
 
@@ -53,7 +53,7 @@ packs/builtin/lca.place.coast/
 
 `sketch` 只选择 LCA 已有的固定线稿：`cup`、`paper-bridge`、`leaf`、`shell`、`quill`，没有脚本、表达式或任意 SVG 入口；纪念品可另由 `art` 绑定包内声明的栅格图标（如旧书店的纸书签与薄旧书透明 PNG），缺图时回退到 `sketch` 线稿。
 
-地点可选 `content` 为 schemaVersion 1，含 details、events、souvenirs。细节/事件有 id、text.zh、1–100 整数 weight 和 0–30 cooldownVisits；事件另有 detailIds、dayparts、souvenirId（可为 null）；物品模板有 id、name.zh、appearances（1–16 条 zh 文本）。细节最多 32 条，事件/物品模板各最多 64 条；所有引用和地点命名空间必须合法，不支持表达式。海岸、秋千、咖啡馆、天台、便利店各有三条细节、四条事件和一个物品模板；旧书店（`1.2.0`）含三条细节、五条事件和两个物品模板（纸书签与没有书名的薄旧书）。
+地点可选 `content` 为 schemaVersion 1，含 details、events、souvenirs。细节/事件有 id、text.zh、1–100 整数 weight 和 0–30 cooldownVisits；事件另有 detailIds、dayparts、souvenirId（可为 null）；物品模板有 id、name.zh、appearances（1–16 条 zh 文本）。细节最多 32 条，事件/物品模板各最多 64 条；所有引用和地点命名空间必须合法，不支持表达式。海岸、秋千、天台、便利店各有三条细节、四条事件和一个物品模板；旧书店（`1.2.0`）与咖啡馆（`1.2.0`）均含三条细节、五条事件和两个物品模板（旧书店为纸书签与薄旧书；咖啡馆为纸杯垫与纸杯套）。
 
 访问只在出发时选择内容，未来事件达到阈值才转为事实；返回后才把事件对应物品加入持有列表。无物品事件和提前返回都不会凭空取得物品。旧记录不补故事；新实例冻结名称、外观、来历、事件 ID 和包版本。规则及数据合同详见 [0B 事实说明](research/world-bubble-0b-facts-20261110.md)。
 
@@ -74,9 +74,9 @@ packs/builtin/lca.place.coast/
 
 素材 ID 最多 64 字符，规则同包 ID；`builtin` 引用已经打包的外景 key，SHA-256 必须与 [外景素材 manifest](../src/renderer/src/assets/character/taozi/away/manifest.json) 一致。内置包还可在 `assets.json` 的可选 `souvenirs` 数组中声明透明纪念品图标，其文件、尺寸与 SHA-256 必须与 [纪念品素材 manifest](../src/renderer/src/assets/character/taozi/souvenirs/manifest.json) 一致；若包目录同时附带 `scene.json`（符合 `PlaceSceneLayout`），主进程会在注册时核对背景与局部细节变体的素材哈希，并在出行已观察到对应 `detail` 时优先选用该时段的局部细节合成图。单测会读取实际 PNG 验证全部字节哈希。
 
-`focus` 是两个 0–100 的百分数；`align` 为 `xMinYMid`、`xMidYMid` 或 `xMaxYMid`；`lighting` 为 `ambient` 或 `baked-night`。秋千、海岸与旧书店的夜景都使用 `baked-night`，不重复叠加时段调色。
+`focus` 是两个 0–100 的百分数；`align` 为 `xMinYMid`、`xMidYMid` 或 `xMaxYMid`；`lighting` 为 `ambient` 或 `baked-night`。秋千、海岸、旧书店与咖啡馆的夜景都使用 `baked-night`，不重复叠加时段调色。
 
-只有随应用编译的内置包可以使用 `builtin`。自 `PK01` 起，第三方安装包在同一 v2 清单下使用 `file` 资源引用、`name` / `description` / `hostApi` / `dependencies` / `retention` 可选扩展字段及 `lca-media://content/<sha256>` 受控投影，详见 [可安装内容包合同](content-packs.md)；主进程安装器、版本缓存、按 hash 供图与 `PluginCenter` 接入将在 `PK02` 交付，此前现有 `createWorldRegistry` Builtin 路径继续保持只读兼容。地点引用的素材必须存在于同包 assets 中。
+只有随应用编译的内置包可以使用 `builtin`。第三方安装包在同一 v2 清单下使用 `file` 资源引用、`name` / `description` / `hostApi` / `dependencies` / `retention` 可选扩展字段及 `lca-media://content/<sha256>` 受控投影，主进程安装器、版本缓存、按 hash 供图与 `PluginCenter` 接入已于 `PK02` 交付，详见 [可安装内容包合同](content-packs.md)。地点引用的素材必须存在于同包 assets 中。
 
 ## 注册与进程边界
 
@@ -123,7 +123,7 @@ authority 合同预留 `local-rule`、`external-observation`、`work-receipt`、
 
 ## 地点动画清单与静态回退
 
-- **可选清单入口**：地点包可在 `manifest.json` 的 `content.animations` 字段指向可选的 `animations.json`（目前 `lca.place.bookstore`、`lca.place.swing`、`lca.place.coast` 已启用），同时在 `assets.json` 中声明 `animationLayers`（相对 `away/layers/` 解析的分层图像或透明 WebM），并继续以现有静态资产作为默认底图。
+- **可选清单入口**：地点包可在 `manifest.json` 的 `content.animations` 字段指向可选的 `animations.json`（目前 `lca.place.bookstore`、`lca.place.swing`、`lca.place.coast` 与 `lca.place.cafe` 已启用），同时可在 `assets.json` 中声明 `animationLayers`（相对 `away/layers/` 解析的分层图像或透明 WebM），并继续以现有静态资产作为默认底图。
 - **静态回退契约**：每个动画定义必须绑定已存在的 `staticFallbackAssetId`。当用户开启系统减弱动态、窗口隐藏/进入 `static-fallback` 遮挡策略、系统熄灯（主动中止外出并回房），或运行期任一动画层文件缺失/解码失败时，主界面立即释放对应 `<canvas>` / `<video>` 并回退到静态底图或仅保留已就绪的外景层，确保包内文本、角色交互与背景底图始终可用。
 
 ## 开发验证
@@ -142,6 +142,8 @@ node scripts/smoke-world-0b.mjs
 pnpm test:world-wb12
 pnpm test:world-animations
 pnpm test:world-an04
+pnpm test:world-pk02
+pnpm test:world-cp-cafe
 ```
 
 浏览器演示使用从主进程生成的 `dev/world-preview.ts`，单测核对它与当前注册表一致；更新包后需重新生成。截图脚本 `scripts/capture-world-0a.mjs <输出目录> [旧截图目录]` 验证海岸、秋千夜景、窗台、未知内容、迷你窗与动态切换。`pnpm test:world-animations` 与 `pnpm test:world-an04` 分别覆盖动画契约/播放单测与 Electron 生产包分层合成、缺失层降级及静态回退。所有上述验收使用隔离合成数据，不构成实际安装升级或真实服务验收。
