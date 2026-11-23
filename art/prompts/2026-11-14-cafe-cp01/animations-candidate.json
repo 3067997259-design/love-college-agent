@@ -1,0 +1,399 @@
+{
+  "schemaVersion": 1,
+  "location": {
+    "worldId": "local",
+    "placeId": "lca.place.cafe",
+    "packId": "lca.place.cafe",
+    "packVersion": "1.2.0",
+    "layoutId": "cafe-main",
+    "layoutVersion": "1.0.0"
+  },
+  "canvas": {
+    "width": 1536,
+    "height": 1024
+  },
+  "anchors": [
+    {
+      "id": "window-light",
+      "role": "window",
+      "region": {
+        "x": 0.01,
+        "y": 0.02,
+        "width": 0.295,
+        "height": 0.88
+      }
+    },
+    {
+      "id": "counter-atmosphere",
+      "role": "environment",
+      "region": {
+        "x": 0.72,
+        "y": 0.04,
+        "width": 0.27,
+        "height": 0.52
+      }
+    },
+    {
+      "id": "taozi",
+      "role": "character",
+      "region": {
+        "x": 0.31,
+        "y": 0.02,
+        "width": 0.35,
+        "height": 0.97
+      }
+    }
+  ],
+  "protectedRegions": [
+    {
+      "id": "taozi-body",
+      "region": {
+        "x": 0.31,
+        "y": 0.02,
+        "width": 0.35,
+        "height": 0.97
+      },
+      "reason": "clothes"
+    },
+    {
+      "id": "face-ribbon",
+      "region": {
+        "x": 0.41,
+        "y": 0.02,
+        "width": 0.20,
+        "height": 0.29
+      },
+      "reason": "face"
+    }
+  ],
+  "layers": [
+    {
+      "id": "cafe-window-light-layer",
+      "order": 1,
+      "anchorId": "window-light",
+      "occludes": []
+    },
+    {
+      "id": "cafe-shimmer-layer",
+      "order": 2,
+      "anchorId": "window-light",
+      "occludes": [
+        "cafe-window-light-layer"
+      ]
+    },
+    {
+      "id": "cafe-counter-glow-layer",
+      "order": 3,
+      "anchorId": "counter-atmosphere",
+      "occludes": []
+    }
+  ],
+  "clips": [
+    {
+      "id": "cafe-sunlight-day",
+      "daypart": "day",
+      "layerId": "cafe-window-light-layer",
+      "anchorId": "window-light",
+      "staticFallbackAssetId": "cafe-day",
+      "compatibleStaticAssetIds": [
+        "cafe-vase-day",
+        "cafe-coaster-day",
+        "cafe-window-day"
+      ],
+      "loop": {
+        "mode": "loop"
+      },
+      "visibility": {
+        "surfaces": [
+          "book",
+          "mini"
+        ],
+        "maxFpsBook": 15,
+        "maxFpsMini": 10,
+        "onOccluded": "pause",
+        "onLightsOut": "static-fallback",
+        "onSleeping": "static-fallback",
+        "onReducedMotion": "static-fallback"
+      },
+      "spec": {
+        "kind": "light-drift",
+        "region": {
+          "x": 0.01,
+          "y": 0.02,
+          "width": 0.29,
+          "height": 0.62
+        },
+        "drift": {
+          "dx": 0.022,
+          "dy": 0.014
+        },
+        "periodMs": 9600,
+        "spotCount": 6,
+        "spotRadius": 0.07,
+        "softness": 0.85,
+        "opacityRange": {
+          "min": 0.04,
+          "max": 0.14
+        },
+        "tintHex": "#fff2d4",
+        "blendMode": "screen",
+        "seed": 311,
+        "excludeProtectedRegions": true
+      },
+      "worldEffect": "none"
+    },
+    {
+      "id": "cafe-shimmer-day",
+      "daypart": "day",
+      "layerId": "cafe-shimmer-layer",
+      "anchorId": "window-light",
+      "staticFallbackAssetId": "cafe-day",
+      "compatibleStaticAssetIds": [
+        "cafe-vase-day",
+        "cafe-coaster-day",
+        "cafe-window-day"
+      ],
+      "loop": {
+        "mode": "loop"
+      },
+      "visibility": {
+        "surfaces": [
+          "book",
+          "mini"
+        ],
+        "maxFpsBook": 15,
+        "maxFpsMini": 10,
+        "onOccluded": "pause",
+        "onLightsOut": "static-fallback",
+        "onSleeping": "static-fallback",
+        "onReducedMotion": "static-fallback"
+      },
+      "spec": {
+        "kind": "shimmer",
+        "region": {
+          "x": 0.02,
+          "y": 0.02,
+          "width": 0.27,
+          "height": 0.36
+        },
+        "periodMs": 6800,
+        "glintCount": 12,
+        "glintRadius": 0.014,
+        "bandAngleDeg": -26,
+        "opacityRange": {
+          "min": 0.03,
+          "max": 0.12
+        },
+        "tintHex": "#ffebc2",
+        "blendMode": "screen",
+        "seed": 317,
+        "excludeProtectedRegions": true
+      },
+      "worldEffect": "none"
+    },
+    {
+      "id": "cafe-sunset-evening",
+      "daypart": "evening",
+      "layerId": "cafe-window-light-layer",
+      "anchorId": "window-light",
+      "staticFallbackAssetId": "cafe-evening",
+      "compatibleStaticAssetIds": [
+        "cafe-vase-evening",
+        "cafe-coaster-evening",
+        "cafe-window-evening"
+      ],
+      "loop": {
+        "mode": "loop"
+      },
+      "visibility": {
+        "surfaces": [
+          "book",
+          "mini"
+        ],
+        "maxFpsBook": 15,
+        "maxFpsMini": 10,
+        "onOccluded": "pause",
+        "onLightsOut": "static-fallback",
+        "onSleeping": "static-fallback",
+        "onReducedMotion": "static-fallback"
+      },
+      "spec": {
+        "kind": "light-drift",
+        "region": {
+          "x": 0.01,
+          "y": 0.04,
+          "width": 0.29,
+          "height": 0.62
+        },
+        "drift": {
+          "dx": 0.024,
+          "dy": 0.012
+        },
+        "periodMs": 10200,
+        "spotCount": 6,
+        "spotRadius": 0.072,
+        "softness": 0.86,
+        "opacityRange": {
+          "min": 0.04,
+          "max": 0.15
+        },
+        "tintHex": "#ffd7a3",
+        "blendMode": "screen",
+        "seed": 331,
+        "excludeProtectedRegions": true
+      },
+      "worldEffect": "none"
+    },
+    {
+      "id": "cafe-shimmer-evening",
+      "daypart": "evening",
+      "layerId": "cafe-shimmer-layer",
+      "anchorId": "window-light",
+      "staticFallbackAssetId": "cafe-evening",
+      "compatibleStaticAssetIds": [
+        "cafe-vase-evening",
+        "cafe-coaster-evening",
+        "cafe-window-evening"
+      ],
+      "loop": {
+        "mode": "loop"
+      },
+      "visibility": {
+        "surfaces": [
+          "book",
+          "mini"
+        ],
+        "maxFpsBook": 15,
+        "maxFpsMini": 10,
+        "onOccluded": "pause",
+        "onLightsOut": "static-fallback",
+        "onSleeping": "static-fallback",
+        "onReducedMotion": "static-fallback"
+      },
+      "spec": {
+        "kind": "shimmer",
+        "region": {
+          "x": 0.02,
+          "y": 0.04,
+          "width": 0.27,
+          "height": 0.34
+        },
+        "periodMs": 7200,
+        "glintCount": 10,
+        "glintRadius": 0.014,
+        "bandAngleDeg": -22,
+        "opacityRange": {
+          "min": 0.03,
+          "max": 0.12
+        },
+        "tintHex": "#ffc98f",
+        "blendMode": "screen",
+        "seed": 337,
+        "excludeProtectedRegions": true
+      },
+      "worldEffect": "none"
+    },
+    {
+      "id": "cafe-lampglow-night",
+      "daypart": "night",
+      "layerId": "cafe-counter-glow-layer",
+      "anchorId": "counter-atmosphere",
+      "staticFallbackAssetId": "cafe-night",
+      "compatibleStaticAssetIds": [
+        "cafe-vase-night",
+        "cafe-coaster-night",
+        "cafe-window-night"
+      ],
+      "loop": {
+        "mode": "loop"
+      },
+      "visibility": {
+        "surfaces": [
+          "book",
+          "mini"
+        ],
+        "maxFpsBook": 15,
+        "maxFpsMini": 10,
+        "onOccluded": "pause",
+        "onLightsOut": "static-fallback",
+        "onSleeping": "static-fallback",
+        "onReducedMotion": "static-fallback"
+      },
+      "spec": {
+        "kind": "light-drift",
+        "region": {
+          "x": 0.74,
+          "y": 0.04,
+          "width": 0.25,
+          "height": 0.44
+        },
+        "drift": {
+          "dx": 0.012,
+          "dy": 0.01
+        },
+        "periodMs": 11000,
+        "spotCount": 4,
+        "spotRadius": 0.065,
+        "softness": 0.9,
+        "opacityRange": {
+          "min": 0.03,
+          "max": 0.11
+        },
+        "tintHex": "#ffd996",
+        "blendMode": "screen",
+        "seed": 347,
+        "excludeProtectedRegions": true
+      },
+      "worldEffect": "none"
+    },
+    {
+      "id": "cafe-windowglint-night",
+      "daypart": "night",
+      "layerId": "cafe-shimmer-layer",
+      "anchorId": "window-light",
+      "staticFallbackAssetId": "cafe-night",
+      "compatibleStaticAssetIds": [
+        "cafe-vase-night",
+        "cafe-coaster-night",
+        "cafe-window-night"
+      ],
+      "loop": {
+        "mode": "loop"
+      },
+      "visibility": {
+        "surfaces": [
+          "book",
+          "mini"
+        ],
+        "maxFpsBook": 15,
+        "maxFpsMini": 10,
+        "onOccluded": "pause",
+        "onLightsOut": "static-fallback",
+        "onSleeping": "static-fallback",
+        "onReducedMotion": "static-fallback"
+      },
+      "spec": {
+        "kind": "shimmer",
+        "region": {
+          "x": 0.02,
+          "y": 0.02,
+          "width": 0.27,
+          "height": 0.22
+        },
+        "periodMs": 8000,
+        "glintCount": 8,
+        "glintRadius": 0.012,
+        "bandAngleDeg": -18,
+        "opacityRange": {
+          "min": 0.02,
+          "max": 0.08
+        },
+        "tintHex": "#ffdfb0",
+        "blendMode": "screen",
+        "seed": 353,
+        "excludeProtectedRegions": true
+      },
+      "worldEffect": "none"
+    }
+  ]
+}

@@ -1,0 +1,370 @@
+{
+  "ok": true,
+  "goal": "CP-CAFE-01",
+  "date": "2026-11-23",
+  "branch": "codex/modloader-v2",
+  "baseCommit": "05563642145484de5a571b494b3bad5689338b42",
+  "candidateOnly": true,
+  "runtimeAssetsModified": false,
+  "realProvider": true,
+  "provider": "openai-images",
+  "requestedModel": "gpt-image-2.6-sunburst",
+  "budget": {
+    "maxCalls": 24,
+    "actualCalls": 24,
+    "succeededCalls": 24,
+    "failedCalls": 0,
+    "unknownCalls": 0,
+    "maxCostMicros": 2000000,
+    "actualCostMicros": 1435409,
+    "actualCostUsd": 1.4354
+  },
+  "d3Reference": "docs/research/world-cafe-brief-20261114.md (2026-11-14 Plan A + 2026-11-15 +2 + 2026-11-20 +2 & Gate 1 r4a pass & details-r2 approval)",
+  "promptAndBlueprintInventory": [
+    {
+      "path": "art/prompts/2026-11-14-cafe-cp01/animations-candidate.json",
+      "sha256": "b9cc3ccbca6292424c27d4bc86cdbf51891f884a4094760b0625b660a7fa7775",
+      "bytes": 9085
+    },
+    {
+      "path": "art/prompts/2026-11-14-cafe-cp01/board-day-r2-feet.txt",
+      "sha256": "e9663d708391134fe14b274760ff2798784b2a84612caebd9c34918caea96d45",
+      "bytes": 3416
+    },
+    {
+      "path": "art/prompts/2026-11-14-cafe-cp01/board-day-r3-feet.txt",
+      "sha256": "28db7e9205ef397e22c377ac49594421e1f379a79f9a3b623ab4f0a2539d415b",
+      "bytes": 3450
+    },
+    {
+      "path": "art/prompts/2026-11-14-cafe-cp01/board-day-r4a-offset.txt",
+      "sha256": "759e6052c760c730e59d84f1c318b98411ce3ab8478f5030e998c4e575ef186d",
+      "bytes": 4409
+    },
+    {
+      "path": "art/prompts/2026-11-14-cafe-cp01/board-day-r4b-crossed.txt",
+      "sha256": "9d592ef30e98d777c51faba4ec07f7fca9fbd45b687f84d5796bf0a86aeb4ef8",
+      "bytes": 3746
+    },
+    {
+      "path": "art/prompts/2026-11-14-cafe-cp01/board-day-spec.json",
+      "sha256": "504ae443e212c0e4739b81bcf43254e1c9aacd7af5963429e2b5d81e825d38c3",
+      "bytes": 5439
+    },
+    {
+      "path": "art/prompts/2026-11-14-cafe-cp01/board-day.txt",
+      "sha256": "cd249d5bdcd4927e7bf0635af32d9cb004eb091f37ad50cecde0d85186dbad92",
+      "bytes": 7156
+    },
+    {
+      "path": "art/prompts/2026-11-14-cafe-cp01/board-evening.txt",
+      "sha256": "b04e05cba8e89f9d748e56782d78b52c02d51db7221dbb2cf477c3fdee774d15",
+      "bytes": 2653
+    },
+    {
+      "path": "art/prompts/2026-11-14-cafe-cp01/board-night.txt",
+      "sha256": "5bbe8b841eb6d7f30f1faa2e4645c88e66ee818dc625389be0d89251d468f625",
+      "bytes": 2851
+    },
+    {
+      "path": "art/prompts/2026-11-14-cafe-cp01/boards-blueprint.json",
+      "sha256": "e1c640678c1ff81e4ac0411a9ea0e2f53de7fc768e71fabef120cca0ca73aca2",
+      "bytes": 4301
+    },
+    {
+      "path": "art/prompts/2026-11-14-cafe-cp01/detail-coaster-day-r2.txt",
+      "sha256": "b0eb31b08885ebf597e40bd79b928cca69488b4c995d5e666fc5d4e0fc70da88",
+      "bytes": 1651
+    },
+    {
+      "path": "art/prompts/2026-11-14-cafe-cp01/detail-coaster-day.txt",
+      "sha256": "bc4a697fb6dc6514779dd938cdee0861ac71b16be603706e4b17c05662986444",
+      "bytes": 1481
+    },
+    {
+      "path": "art/prompts/2026-11-14-cafe-cp01/detail-coaster-evening-r2.txt",
+      "sha256": "ffc5adbb5458d37bc641a3a4e51378a691c80eee93d3cd6937a2122005a40b53",
+      "bytes": 1722
+    },
+    {
+      "path": "art/prompts/2026-11-14-cafe-cp01/detail-coaster-evening.txt",
+      "sha256": "7ea84005986f6eb3cd89dde0ba441b1bda3cd37fb05a634a2752801cc6a4f360",
+      "bytes": 1461
+    },
+    {
+      "path": "art/prompts/2026-11-14-cafe-cp01/detail-coaster-night-r2.txt",
+      "sha256": "c9690dff33f3e286c3b3e03b736d16c59ee757d0837ccbc9a0680c0462b15931",
+      "bytes": 1737
+    },
+    {
+      "path": "art/prompts/2026-11-14-cafe-cp01/detail-coaster-night.txt",
+      "sha256": "b8c7610e5cf1ad4f9b311be75da26a428def2a2345cc20028bda166fb42373ba",
+      "bytes": 1477
+    },
+    {
+      "path": "art/prompts/2026-11-14-cafe-cp01/detail-vase-day-r2.txt",
+      "sha256": "30b821be9466a75af9560e10f69cca32f8df88b3f25cae1f7fee04c644097c8f",
+      "bytes": 1641
+    },
+    {
+      "path": "art/prompts/2026-11-14-cafe-cp01/detail-vase-day.txt",
+      "sha256": "2a279c0764b2c60f1658b4d4b4a24f927df52541103559fa167518d935826d96",
+      "bytes": 1720
+    },
+    {
+      "path": "art/prompts/2026-11-14-cafe-cp01/detail-vase-evening-r2.txt",
+      "sha256": "bb73514b29137f3a4da90c651cd4d131fa31dbc6608b220f963e37a84a9af3d8",
+      "bytes": 1682
+    },
+    {
+      "path": "art/prompts/2026-11-14-cafe-cp01/detail-vase-evening.txt",
+      "sha256": "6baa907248febaceecb02018f2271926199bd7ad32248a7c21dc7328e930bf9c",
+      "bytes": 1590
+    },
+    {
+      "path": "art/prompts/2026-11-14-cafe-cp01/detail-vase-night-r2.txt",
+      "sha256": "cda46b878a6361d346c2ceb5103b8fdb9fa4526920369ac65da7d2fc1bbd2eda",
+      "bytes": 1754
+    },
+    {
+      "path": "art/prompts/2026-11-14-cafe-cp01/detail-vase-night.txt",
+      "sha256": "a346c0a4fe669d516c23afae25e79035df3eb989e213480448767ef7c5ae9617",
+      "bytes": 1610
+    },
+    {
+      "path": "art/prompts/2026-11-14-cafe-cp01/detail-window-day.txt",
+      "sha256": "b900f87d1f5afc786afbcae4dfd10c7b8103d5248c45c812fb3e6d8142804d7e",
+      "bytes": 1355
+    },
+    {
+      "path": "art/prompts/2026-11-14-cafe-cp01/detail-window-evening.txt",
+      "sha256": "681eb9f172457fdf72dc95b95d7b80d077bf6898fe7dc27a33e27571251454cd",
+      "bytes": 1365
+    },
+    {
+      "path": "art/prompts/2026-11-14-cafe-cp01/detail-window-night.txt",
+      "sha256": "8a4ae3902d6f9636855aa6003c37fffceb8fb8364e2f66551e452f70a982fb1b",
+      "bytes": 1421
+    },
+    {
+      "path": "art/prompts/2026-11-14-cafe-cp01/items-blueprint.json",
+      "sha256": "d6b8179820dd00019f37e12f15cb4ef94a6fdc82101eb604a3f87537fc58ce50",
+      "bytes": 1898
+    },
+    {
+      "path": "art/prompts/2026-11-14-cafe-cp01/souvenir-coaster.txt",
+      "sha256": "35314ae3c330db9df4d0ee03d992e526048458a16405b4ee359d157ebfe4af8d",
+      "bytes": 1420
+    },
+    {
+      "path": "art/prompts/2026-11-14-cafe-cp01/souvenir-sleeve.txt",
+      "sha256": "7f9780811445e6bd9a8023468631b20a77c3f61cbb3f58ee92126aa2b6016c28",
+      "bytes": 1613
+    }
+  ],
+  "winningCandidates": {
+    "away": [
+      {
+        "id": "cafe-day",
+        "role": "board-day",
+        "ledger": "art/retouch/2026-11-20-cafe-cp01-gate1-r4a/ledger-gate1-r4a",
+        "requestId": "board-day-r4a-offset",
+        "path": "art/retouch/2026-11-20-cafe-cp01-gate1-r4a/raw/board-day-r4a-offset-composite-feathered.png",
+        "sha256": "da179a96c3f0151e4c2b5610f5ee9c3f3b5824556650f4e8f719456583014b46",
+        "bytes": 2610564,
+        "width": 1536,
+        "height": 1024
+      },
+      {
+        "id": "cafe-evening",
+        "role": "board-evening",
+        "ledger": "art/retouch/2026-11-20-cafe-cp01-gate2/boards/ledger-gate2-boards",
+        "requestId": "board-evening",
+        "path": "art/retouch/2026-11-20-cafe-cp01-gate2/boards/raw/board-evening.png",
+        "sha256": "356863175e543e14ee4b1d707f1386bb8fcc59975da1b085432053c36e4e628b",
+        "bytes": 2386873,
+        "width": 1536,
+        "height": 1024
+      },
+      {
+        "id": "cafe-night",
+        "role": "board-night",
+        "ledger": "art/retouch/2026-11-20-cafe-cp01-gate2/boards/ledger-gate2-boards",
+        "requestId": "board-night",
+        "path": "art/retouch/2026-11-20-cafe-cp01-gate2/boards/raw/board-night.png",
+        "sha256": "f41ff598a905e3cbf54cb77e432270eaf3a134f55ae224f32d3eefee756f4aab",
+        "bytes": 2278732,
+        "width": 1536,
+        "height": 1024
+      },
+      {
+        "id": "cafe-vase-day",
+        "role": "detail-vase-day",
+        "ledger": "art/retouch/2026-11-20-cafe-cp01-gate2/details-r2/ledger-gate2-details-r2",
+        "requestId": "detail-vase-day-r2",
+        "outsideChangedPixels": 0,
+        "path": "art/retouch/2026-11-20-cafe-cp01-gate2/details-r2/qa/detail-vase-day-r2/composite.png",
+        "sha256": "29eeb9bddf0c600e2685b30cbb6a773c7505c98f12e3b79f1111f703d0691954",
+        "bytes": 2607671,
+        "width": 1536,
+        "height": 1024
+      },
+      {
+        "id": "cafe-vase-evening",
+        "role": "detail-vase-evening",
+        "ledger": "art/retouch/2026-11-20-cafe-cp01-gate2/details-r2/ledger-gate2-details-r2",
+        "requestId": "detail-vase-evening-r2",
+        "outsideChangedPixels": 0,
+        "path": "art/retouch/2026-11-20-cafe-cp01-gate2/details-r2/qa/detail-vase-evening-r2/composite.png",
+        "sha256": "f58f6d00e9d8eff4296384664cf00e25cfbf61cf60be070b40a1b4e93c786bb2",
+        "bytes": 2614339,
+        "width": 1536,
+        "height": 1024
+      },
+      {
+        "id": "cafe-vase-night",
+        "role": "detail-vase-night",
+        "ledger": "art/retouch/2026-11-20-cafe-cp01-gate2/details-r2/ledger-gate2-details-r2",
+        "requestId": "detail-vase-night-r2",
+        "outsideChangedPixels": 0,
+        "path": "art/retouch/2026-11-20-cafe-cp01-gate2/details-r2/qa/detail-vase-night-r2/composite.png",
+        "sha256": "e2120ae5d38e029f10f85f3dbeb579aa37799027bf24a09bf307da6ef275b7c7",
+        "bytes": 2435396,
+        "width": 1536,
+        "height": 1024
+      },
+      {
+        "id": "cafe-coaster-day",
+        "role": "detail-coaster-day",
+        "ledger": "art/retouch/2026-11-20-cafe-cp01-gate2/details-r2/ledger-gate2-details-r2",
+        "requestId": "detail-coaster-day-r2",
+        "outsideChangedPixels": 0,
+        "path": "art/retouch/2026-11-20-cafe-cp01-gate2/details-r2/qa/detail-coaster-day-r2/composite.png",
+        "sha256": "e6d258777f0fe2b8f3427aa691cfa84a932405e7b5c4668e3fcb8db5a9e444dc",
+        "bytes": 2609568,
+        "width": 1536,
+        "height": 1024
+      },
+      {
+        "id": "cafe-coaster-evening",
+        "role": "detail-coaster-evening",
+        "ledger": "art/retouch/2026-11-20-cafe-cp01-gate2/details-r2/ledger-gate2-details-r2",
+        "requestId": "detail-coaster-evening-r2",
+        "outsideChangedPixels": 0,
+        "path": "art/retouch/2026-11-20-cafe-cp01-gate2/details-r2/qa/detail-coaster-evening-r2/composite.png",
+        "sha256": "411591d59bc58f3e422a4c9a22a2d85a7122fab1951f775b06e295b36e4956a9",
+        "bytes": 2617960,
+        "width": 1536,
+        "height": 1024
+      },
+      {
+        "id": "cafe-coaster-night",
+        "role": "detail-coaster-night",
+        "ledger": "art/retouch/2026-11-20-cafe-cp01-gate2/details-r2/ledger-gate2-details-r2",
+        "requestId": "detail-coaster-night-r2",
+        "outsideChangedPixels": 0,
+        "path": "art/retouch/2026-11-20-cafe-cp01-gate2/details-r2/qa/detail-coaster-night-r2/composite.png",
+        "sha256": "35f4086d615842137a33be8554cf5e1e8998699dc02147fcc769d3c5fcca7b0a",
+        "bytes": 2440571,
+        "width": 1536,
+        "height": 1024
+      },
+      {
+        "id": "cafe-window-day",
+        "role": "detail-window-day",
+        "ledger": "art/retouch/2026-11-20-cafe-cp01-gate2/details/ledger-gate2-details",
+        "requestId": "detail-window-day",
+        "outsideChangedPixels": 0,
+        "path": "art/retouch/2026-11-20-cafe-cp01-gate2/details/qa/detail-window-day/composite.png",
+        "sha256": "c707c87410e717832087ab89f41b85e100866e5d83d081039edea8743182b3fc",
+        "bytes": 2590221,
+        "width": 1536,
+        "height": 1024
+      },
+      {
+        "id": "cafe-window-evening",
+        "role": "detail-window-evening",
+        "ledger": "art/retouch/2026-11-20-cafe-cp01-gate2/details/ledger-gate2-details",
+        "requestId": "detail-window-evening",
+        "outsideChangedPixels": 0,
+        "path": "art/retouch/2026-11-20-cafe-cp01-gate2/details/qa/detail-window-evening/composite.png",
+        "sha256": "fcebeb7477c6b52b119eb8d06f9c7a1ed1e2e2c68ee7ec1ff50a7923e86e9fba",
+        "bytes": 2592737,
+        "width": 1536,
+        "height": 1024
+      },
+      {
+        "id": "cafe-window-night",
+        "role": "detail-window-night",
+        "ledger": "art/retouch/2026-11-20-cafe-cp01-gate2/details/ledger-gate2-details",
+        "requestId": "detail-window-night",
+        "outsideChangedPixels": 0,
+        "path": "art/retouch/2026-11-20-cafe-cp01-gate2/details/qa/detail-window-night/composite.png",
+        "sha256": "912a2b658d9adf0ea1f74d3752a9cb8d2f235ad3d857c46fe9b1528929c27a1a",
+        "bytes": 2425446,
+        "width": 1536,
+        "height": 1024
+      }
+    ],
+    "souvenirs": [
+      {
+        "id": "lca.place.cafe.coaster",
+        "role": "souvenir-coaster",
+        "ledger": "art/retouch/2026-11-20-cafe-cp01-gate2/items/ledger-gate2-items",
+        "requestId": "souvenir-coaster",
+        "path": "art/retouch/2026-11-20-cafe-cp01-gate2/items/qa/souvenir-coaster-norm/normalized.png",
+        "sha256": "641defb8dbec35f2af46371c120d13b88aa79352c34a871d9c34a4d2e4f80058",
+        "bytes": 589761,
+        "width": 1024,
+        "height": 1024
+      },
+      {
+        "id": "lca.place.cafe.sleeve",
+        "role": "souvenir-sleeve",
+        "ledger": "art/retouch/2026-11-20-cafe-cp01-gate2/items/ledger-gate2-items",
+        "requestId": "souvenir-sleeve",
+        "path": "art/retouch/2026-11-20-cafe-cp01-gate2/items/qa/souvenir-sleeve-norm/normalized.png",
+        "sha256": "61946f3892dfc7214563a71903b9d2832ab9f90ea14d159977ed7b9fbc9b067a",
+        "bytes": 512577,
+        "width": 1024,
+        "height": 1024
+      }
+    ]
+  },
+  "proceduralAnimationCandidate": {
+    "path": "art/prompts/2026-11-14-cafe-cp01/animations-candidate.json",
+    "sha256": "b9cc3ccbca6292424c27d4bc86cdbf51891f884a4094760b0625b660a7fa7775",
+    "bytes": 9085
+  },
+  "reviewSheets": [
+    {
+      "path": "art/retouch/2026-11-20-cafe-cp01-gate1-r4a/all-five-feathered-comparison.png",
+      "sha256": "c15d655a06fe87a0f8728418c17d22be66842153225bf4b433a18bc6ba4f30a7",
+      "bytes": 761034,
+      "width": 1900,
+      "height": 440
+    },
+    {
+      "path": "art/retouch/2026-11-20-cafe-cp01-gate1-r4a/r4a-vs-r4b-feathered-comparison.png",
+      "sha256": "269e30ef320574b088911adcef863effefa84db5e70ad7e98de55e40c96acd18",
+      "bytes": 1710295,
+      "width": 1320,
+      "height": 1400
+    },
+    {
+      "path": "art/retouch/2026-11-20-cafe-cp01-gate2/boards/previews-all3/review-sheet.png",
+      "sha256": "e70c594aacedabac407c0914b1d78b3fac2bcb58660a3581ba683460c8c92b49",
+      "bytes": 600359,
+      "width": 900,
+      "height": 690
+    },
+    {
+      "path": "art/retouch/2026-11-20-cafe-cp01-gate2/gate2-final-14-summary.png",
+      "sha256": "7563b509df615de2706661719c80558fc0e8a0a95d3743378f71de2ef63895cb",
+      "bytes": 2536172,
+      "width": 1560,
+      "height": 2019
+    }
+  ],
+  "knownMinorNote": "detail-vase-{day,evening,night}-r2 composite preserves exact issued mask SHA-256 (0 outside pixels changed) with ceramic vase body 100% locked; a tiny ~6-8px old leaf-tip speck remains at y=396..400 right of the vase neck in 1:1 crop and was explicitly accepted by afterrain on 2026-11-23."
+}
