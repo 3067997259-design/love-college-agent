@@ -85,7 +85,9 @@ CLI 不替维护者调用外部工具，也无法约束绕过它的手工请求�
 
 像素 job 的文件引用为 `path / sha256 / bytes`，先校验实际字节。CLI 还按 WB09 校验完整布局。受控处理每次写新目录，失败目录和旧输出均不覆盖。
 
-- `compose`：layout、base、edited、mask、slotId、alignment。显式 scale 限 0.9–1.1，dx / dy 限 ±64 像素；不自动翻转或调整尺寸。变换定义为“源坐标乘 scale，再加 dx / dy”，操作由比较图辅助人工确定，不宣称自动找到了正确相机。
+- `compose`：layout、base、edited、mask、slotId、alignment，及可选 `featherPx`（`0–48` 整数，默认 `0`）。显式 scale 限 0.9–1.1，dx / dy 限 ±64 像素；不自动翻转或调整尺寸。启用 `featherPx > 0` 时仅在 `mask > 0` 内部执行余弦内羽化，遮罩外始终严格为 `0`，保证 `compositeOutside.changedPixels === 0` 不变条件。比较图差值热图采用明度单调递增的色弱友好色阶（深靛→蓝→琥珀→暖白）并附文字标注，不单独依赖红绿色相。
+- `preflight-mask`：发 API 之前的离线硬门禁。核验 `mask` 严格落在 `slotId` 内、与全部 `protectedRegions` 零重叠、满足可选 `minProtectedMarginPx` 安全距离及可选 `forbiddenRectsPx` 禁改框（如花瓶本体、吧台折角），同时输出边缘亮度梯度提醒及色弱友好双图（`preflight-overlay.png` 与带像素坐标标尺的 `preflight-crop.png`）。任何违例返回非零退出码 `2` 并保留诊断图，阻断在 `begin` 之前（`0` 调用、`$0` 费用）。
+- `review-pack`：将 `1–24` 项候选或局部裁切拼成高对比度汇总审图板（`review-pack.png`），自动标注原图尺寸与 `sha256[:10]`，透明图标可选叠加灰白棋盘格底纹，便于快速人审。
 - `normalize-icon`：layout、image、width、height、paddingFraction（0–0.25）。完整保留原画布的长宽比，用 Lanczos contain 缩放并居中加透明留边；不裁切、不去背、不改透明阈值、不重画。输入必须有非空内容和真实透明像素。报告记录源尺寸、缩放尺寸、偏移、透明范围；可随批次 / 请求登记为派生图，目标尺寸必须等于原清单，且请求必须是无人物透明图标。
 - 遮罩是同尺寸、无透明通道含义的灰度图：0 保留原图，255 用编辑图，中间值混合。与服务商的上传遮罩格式是两个合同，适配器必须明确转换，不能直接假定相同。
 - 有效遮罩必须完全处于所选 detail slot 内，不能触及任何保护区；允许区取整向内、保护区取整向外。变换有效覆盖至少 80%，所有遮罩像素必须有有效来源。
@@ -96,9 +98,19 @@ CLI 不替维护者调用外部工具，也无法约束绕过它的手工请求�
 
 ```text
 pixels INPUT_ROOT COMPOSE.json NEW_OUTPUT_DIR [BATCH_DIR REQUEST_ID]
+pixels INPUT_ROOT PREFLIGHT_MASK.json NEW_OUTPUT_DIR
+pixels INPUT_ROOT REVIEW_PACK.json NEW_OUTPUT_DIR
 pixels INPUT_ROOT PREVIEW.json NEW_OUTPUT_DIR
 pixels INPUT_ROOT PREVIEWS.json NEW_OUTPUT_DIR
 ```
+
+## 自动化批跑与 VLM 初筛（WB10-R5）
+
+- **串行 DAG 批跑器（[openai-batch-runner.mjs](../art/tools/openai-batch-runner.mjs)）**：面向已获 D3 批准初始化的 `BATCH_DIR`，按清单顺序自动串行执行 `preflight-mask 预检 → begin → openai-place-single.mjs → finish → 自动 compose / normalize-icon 派生落账 → 生成 review-pack.png` 与汇总账单 `batch-run-summary.json`。
+  - 始终遵守单次串行、`retry: never`、首错即停、不修改运行时资产；支持 `--dry-run` 零调用预检与预算核对；`--adapter` 仅允许用于 `mode: "fixture"` 离线单测，生产清单严格拒绝。
+  - 若任一遮罩编辑项未通过 `preflight-mask`，批跑器在调用 `begin` 之前直接中止，不消耗任何调用次数或 API 费用。
+- **VLM 视觉红旗初筛器（[openai-vlm-critic.mjs](../art/tools/openai-vlm-critic.mjs)）**：调用 OpenAI 多模态接口（严格 JSON schema，默认 `gpt-5.4`，支持 `character-board` / `detail-edit` / `transparent-icon` 三种模式及 `--dry-run`），输出 `severity`（`pass-to-human` / `warn` / `red-flag`）、结构化缺陷项与估算微美元花费，并在 `transparent-icon` 模式自动附带本机透明通道与裁边检查。
+  - **严格顾问边界**：输出固定标注 `advisoryOnly: true`、`replacesHumanAdoption: false`、`candidateOnly: true`，不写入 `journal.jsonl` 的 `human-review` 或 `adoption`，不削弱现有 `director` 层级门槛，也不替代用户的 D4 拍板。
 
 局部合成的可选批次参数会把实际 composite、recipe、report 的 hash 追加为派生记录。base、edited、mask 必须已在该批次获授权的归档中，edited 必须是该请求当前候选；base 和 mask 还必须分别等于该请求 `issued` 中唯一的 `edit-target` 和 `mask`，不能拿同批其他请求的已归档输入替换。这样 D4 审的是最终合成图，不会误用模型原输出的旧 hash。只做外部合成而不登记派生图，不能拿原候选的采用记录覆盖新文件。
 

@@ -71,6 +71,9 @@ def fixtures():
     (ROOT / "prompt.txt").write_text("Local deterministic fixture. No model request.", encoding="utf8")
     compose = {"kind": "compose", "layout": layout_ref, "base": ref("day.png"), "edited": ref("edited.png"), "mask": ref("mask.png"), "slotId": "paper", "alignment": {"method": "explicit", "scale": 1, "dx": 0, "dy": 0}}
     put_json("compose.json", compose)
+    put_json("preflight-mask.json", {"kind": "preflight-mask", "layout": layout_ref, "base": ref("day.png"), "mask": ref("mask.png"), "slotId": "paper", "minProtectedMarginPx": 16})
+    put_json("review-pack.json", {"kind": "review-pack", "layout": layout_ref, "title": "WB10-R5 fixture review pack", "columns": 2, "panelWidth": 280,
+                                  "panels": [{"label": "day", "image": ref("day.png")}, {"label": "icon", "image": ref("icon.png"), "checkerboard": True, "note": "alpha check"}]})
     put_json("previews.json", {"kind": "previews", "layout": layout_ref, "dayparts": {name: ref(name + '.png') for name in ["day", "evening", "night"]}})
     put_json("preview.json", {"kind": "preview", "layout": layout_ref, "daypart": "day", "image": ref("day.png")})
     return layout, compose
@@ -197,6 +200,46 @@ class PixelChecks(unittest.TestCase):
         self.run_job(COMPOSE)
         with self.assertRaisesRegex(ValueError, "new owned output"):
             self.run_job(COMPOSE)
+
+    def test_compose_inward_feather_preserves_zero_outside_drift(self):
+        result = self.run_job({**COMPOSE, "featherPx": 4})
+        self.assertEqual(result["featherPx"], 4)
+        self.assertEqual(result["compositeOutside"]["changedPixels"], 0)
+        self.assertEqual(result["compositeOutside"]["maxChannelDifference"], 0)
+        self.assertGreater(result["targetDifference"]["changedPixels"], 0)
+        with Image.open(ROOT / self._testMethodName / "composite.png") as comp, Image.open(ROOT / "day.png") as base:
+            # Center inside mask gets full edited color; pixel on mask boundary blends smoothly; pixel outside mask stays exact base.
+            self.assertEqual(comp.getpixel((55, 121)), (220, 75, 50, 255))
+            self.assertEqual(comp.getpixel((39, 121)), base.getpixel((39, 121)))
+            self.assertNotEqual(comp.getpixel((41, 121)), (220, 75, 50, 255))
+
+    def test_preflight_mask_gates_slot_protected_forbidden_and_margin(self):
+        ok_res = self.run_job({"kind": "preflight-mask", "layout": COMPOSE["layout"], "base": ref("day.png"), "mask": ref("mask.png"), "slotId": "paper", "minProtectedMarginPx": 20})
+        self.assertTrue(ok_res["ok"])
+        self.assertEqual(ok_res["violations"], [])
+        self.assertGreaterEqual(ok_res["minMarginToProtectedPx"], 20)
+        self.assertTrue((ROOT / self._testMethodName / "preflight-overlay.png").is_file())
+        self.assertTrue((ROOT / self._testMethodName / "preflight-crop.png").is_file())
+
+        # Forbidden rect overlapping the mask must report ok=False while still emitting overlay PNGs.
+        forb_res = self.run_job({"kind": "preflight-mask", "layout": COMPOSE["layout"], "base": ref("day.png"), "mask": ref("mask.png"), "slotId": "paper", "forbiddenRectsPx": [[42, 114, 52, 124]]}, "-forbidden")
+        self.assertFalse(forb_res["ok"])
+        self.assertTrue(any("forbidden" in v for v in forb_res["violations"]))
+        self.assertTrue((ROOT / (self._testMethodName + "-forbidden") / "preflight-crop.png").is_file())
+
+        # Excessive margin requirement fails deterministically.
+        margin_res = self.run_job({"kind": "preflight-mask", "layout": COMPOSE["layout"], "base": ref("day.png"), "mask": ref("mask.png"), "slotId": "paper", "minProtectedMarginPx": 200}, "-margin")
+        self.assertFalse(margin_res["ok"])
+        self.assertTrue(any("margin" in v for v in margin_res["violations"]))
+
+    def test_review_pack_renders_accessible_sheet_with_checkerboard(self):
+        job = json.loads((ROOT / "review-pack.json").read_text())
+        res = self.run_job(job)
+        self.assertEqual(res["panelCount"], 2)
+        self.assertEqual(res["outputs"][0]["path"], "review-pack.png")
+        with Image.open(ROOT / self._testMethodName / "review-pack.png") as sheet:
+            self.assertGreater(sheet.width, 560)
+            self.assertGreater(sheet.height, 150)
 
 
 suite = unittest.defaultTestLoader.loadTestsFromTestCase(PixelChecks)

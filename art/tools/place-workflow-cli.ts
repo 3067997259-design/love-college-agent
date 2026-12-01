@@ -8,9 +8,17 @@ import { batchStatus, beginRequest, canonical, checkAdoption, digest, exportCand
 
 const readJson = (path: string) => JSON.parse(readFileSync(path, 'utf8')) as unknown
 const file = z.strictObject({ path: z.string().min(1).max(240), sha256: z.string().regex(/^[a-f0-9]{64}$/), bytes: z.number().int().positive().max(64 * 1024 * 1024) })
+const rectPx = z.tuple([z.number().int().min(0), z.number().int().min(0), z.number().int().min(1), z.number().int().min(1)])
 const job = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('compose'), layout: file, base: file, edited: file, mask: file, slotId: z.string().min(1),
+    featherPx: z.number().int().min(0).max(48).optional(),
     alignment: z.strictObject({ method: z.literal('explicit'), scale: z.number().finite().min(.9).max(1.1), dx: z.number().finite().min(-64).max(64), dy: z.number().finite().min(-64).max(64) }) }),
+  z.strictObject({ kind: z.literal('preflight-mask'), layout: file, base: file, mask: file, slotId: z.string().min(1),
+    forbiddenRectsPx: z.array(rectPx).max(32).optional(),
+    minProtectedMarginPx: z.number().finite().min(0).max(512).optional() }),
+  z.strictObject({ kind: z.literal('review-pack'), layout: file, title: z.string().min(1).max(120),
+    columns: z.number().int().min(1).max(4).optional(), panelWidth: z.number().int().min(240).max(720).optional(),
+    panels: z.array(z.strictObject({ label: z.string().min(1).max(80), image: file, cropPx: rectPx.optional(), checkerboard: z.boolean().optional(), note: z.string().max(120).optional() })).min(1).max(24) }),
   z.strictObject({ kind: z.literal('preview'), layout: file, daypart: z.enum(['day', 'evening', 'night']), image: file }),
   z.strictObject({ kind: z.literal('normalize-icon'), layout: file, image: file, width: z.number().int().min(1).max(8192), height: z.number().int().min(1).max(8192), paddingFraction: z.number().finite().min(0).max(.25) }),
   z.strictObject({ kind: z.literal('previews'), layout: file, dayparts: z.strictObject({ day: file, evening: file, night: file }) }),
@@ -83,7 +91,7 @@ export async function main(args: string[], repo: string) {
       'export BATCH_DIR REQUEST_ID NEW.png',
       'compile-prompt SPEC.json NEW_PROMPT.txt', 'audit-prompt PROMPT.txt [character-board|detail-edit|icon]', 'audit-manifest INPUT_ROOT MANIFEST.json',
       'pixels INPUT_ROOT JOB.json NEW_OUTPUT_DIR [BATCH_DIR REQUEST_ID]',
-      'Pixel JOB kinds: compose, normalize-icon (contain with transparent padding), preview (one existing daypart), previews (all three dayparts)',
+      'Pixel JOB kinds: compose (optional featherPx 0..48), preflight-mask (pre-API mask/protected/forbidden gate), review-pack (accessible contact sheet), normalize-icon (contain with transparent padding), preview (one existing daypart), previews (all three dayparts)',
     ], externalCalls: false }
   }
   console.log(JSON.stringify(result, null, 2))
