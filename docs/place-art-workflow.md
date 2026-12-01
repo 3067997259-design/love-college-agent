@@ -106,7 +106,8 @@ pixels INPUT_ROOT PREVIEWS.json NEW_OUTPUT_DIR
 
 ## 自动化批跑与 VLM 初筛（WB10-R5）
 
-- **串行 DAG 批跑器（[openai-batch-runner.mjs](../art/tools/openai-batch-runner.mjs)）**：面向已获 D3 批准初始化的 `BATCH_DIR`，按清单顺序自动串行执行 `preflight-mask 预检 → begin → openai-place-single.mjs → finish → 自动 compose / normalize-icon 派生落账 → 生成 review-pack.png` 与汇总账单 `batch-run-summary.json`。
+- **串行 DAG 批跑器（[openai-batch-runner.mjs](../art/tools/openai-batch-runner.mjs)）**：面向已获 D3 批准初始化的 `BATCH_DIR`，按清单顺序自动串行执行 `preflight-mask 预检 → begin → 供应者单次调用 → finish → 自动 compose / normalize-icon 派生落账 → 生成 review-pack.png` 与汇总账单 `batch-run-summary.json`。
+  - **双通道自动路由**：`currency: "USD"` 走 [openai-place-single.mjs](../art/tools/openai-place-single.mjs)（OpenAI Images API）；`currency: "tool-quota"` 且 `provider: "builtin-image-gen"` 自动路由至 [codex-place-single.mjs](../art/tools/codex-place-single.mjs)，使用本机 Codex CLI 订阅内置 `image_gen`（`--ignore-user-config --ignore-rules -s read-only --enable image_generation --disable memories`，并将全部 `-i` 参考图暂存到无逗号临时目录以规避 Codex CLI 参数逗号切分，按 `$CODEX_HOME/generated_images/<thread_id>/` 自动回收 PNG，`costMicros: null`）。
   - 始终遵守单次串行、`retry: never`、首错即停、不修改运行时资产；支持 `--dry-run` 零调用预检与预算核对；`--adapter` 仅允许用于 `mode: "fixture"` 离线单测，生产清单严格拒绝。
   - 若任一遮罩编辑项未通过 `preflight-mask`，批跑器在调用 `begin` 之前直接中止，不消耗任何调用次数或 API 费用。
 - **VLM 视觉红旗初筛器（[openai-vlm-critic.mjs](../art/tools/openai-vlm-critic.mjs)）**：调用 OpenAI 多模态接口（严格 JSON schema，默认 `gpt-5.4`，支持 `character-board` / `detail-edit` / `transparent-icon` 三种模式及 `--dry-run`），输出 `severity`（`pass-to-human` / `warn` / `red-flag`）、结构化缺陷项与估算微美元花费，并在 `transparent-icon` 模式自动附带本机透明通道与裁边检查。

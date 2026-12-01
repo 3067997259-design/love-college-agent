@@ -80,7 +80,7 @@ GitHub `Engineering checks` 在 Windows runner 上执行锁文件安装、类型
 | `test:world-an02` | `LCA_DEV_ANIMATION_FIXTURE=1` 隔离 Electron 冒烟：旧书店程序光影双表面播放与互斥暂停、保护区清零、历史拍照兼容、开关灯退出、减缓动效及秋千缺层静态回退（0 次真实付费调用） |
 | `test:world-im04` | 隔离 Electron + 本地合成 `/images/generations` 与聊天服务：默认关闭检查、启用配额、日程/只读日记小图展示与隐藏/重生成、跨重启保留，以及 `.lca-save` 历史恢复与缺图回退（0 次真实付费调用） |
 | `test:world-cp-cafe` | `CP-CAFE-02`：隔离 Electron + 固定 DSH；核验内置 `lca.place.cafe` `v1.2.0` 全部 14 项已采用资产与零废弃候选泄漏、三时段（含夜景 `baked-night`）与三处细节变体、外景程序化光影与保护区零侵入及 `reduced-motion` 回退、迷你窗、历史照片回放、双纪念品（纸杯垫与纸杯套）窗台/礼物架渲染，以及外部内容包夹具的安装、卸载、缺包墓碑（保留媒体 vs 文字线稿回退）与 `.lca-save` 冷恢复往返（0 次真实模型或付费调用） |
-| `test:place-art` | 离线地点美术像素与账本门禁：含遮罩对齐/余弦内羽化合成、`preflight-mask` 硬门禁与坐标叠加图、`review-pack` 汇总审图板、透明图标标准化、并发配额原子锁与来源链校验（0 次外部调用）；配套 `tests/unit/place-art-automation.test.ts` 覆盖 `openai-batch-runner.mjs` 与 `openai-vlm-critic.mjs` 的离线夹具回归 |
+| `test:place-art` | 离线地点美术像素与账本门禁：含遮罩对齐/余弦内羽化合成、`preflight-mask` 硬门禁与坐标叠加图、`review-pack` 汇总审图板、透明图标标准化、并发配额原子锁与来源链校验（0 次外部调用）；配套 `tests/unit/place-art-automation.test.ts` 覆盖 `openai-batch-runner.mjs`、`codex-place-single.mjs`（`tool-quota` / `builtin-image-gen` 自动路由与无逗号 `-i` 暂存）与 `openai-vlm-critic.mjs` 的离线夹具回归 |
 | `test:gifts`、`test:backup`、`test:characters` | 礼物同意、存档与角色作用域 |
 | `test:package --unpacked-only` | 构建回执、包内 EXE 和独立测试数据 |
 

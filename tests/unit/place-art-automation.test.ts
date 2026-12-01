@@ -451,4 +451,178 @@ describe('WB10-R5 automated batch runner & VLM pre-screen critic (offline)', () 
       server.close()
     }
   })
+
+  it.runIf(hasArtPython)('auto-routes currency="tool-quota" / provider="builtin-image-gen" to codex-place-single with comma-free -i staging and costMicros=null', () => {
+    const root = mkdtempSync(join(tmpdir(), 'lca-codex-quota-'))
+    tempRoots.push(root)
+    const inputs = join(root, 'inputs')
+    const fakeCodexHome = join(root, 'codex-home')
+    mkdirSync(inputs, { recursive: true })
+    mkdirSync(fakeCodexHome, { recursive: true })
+
+    const put = (path: string, data: string | Buffer) => {
+      const buf = Buffer.isBuffer(data) ? data : Buffer.from(data, 'utf8')
+      writeFileSync(join(inputs, path), buf)
+      return {
+        path,
+        sha256: createHash('sha256').update(buf).digest('hex'),
+        bytes: buf.length,
+        origin: 'local-unit-fixture',
+        license: 'test-only',
+        permissionRef: 'WB10-codex-tool-quota-offline',
+      }
+    }
+
+    const basePng = encodeRgbaPng(160, 100, (x, y) => [175 + (x % 25), 165 + (y % 20), 140, 255])
+    const editedPng = encodeRgbaPng(160, 100, (x, y) =>
+      x >= 20 && x < 44 && y >= 60 && y < 80 ? [230, 140, 80, 255] : [182 + (x % 25), 165 + (y % 20), 140, 255],
+    )
+    const maskPng = encodeRgbaPng(160, 100, (x, y) =>
+      x >= 20 && x < 44 && y >= 60 && y < 80 ? [255, 255, 255, 255] : [0, 0, 0, 255],
+    )
+    const baseRef = put('base.png', basePng)
+    const maskRef = put('mask.png', maskPng)
+    writeFileSync(join(root, 'mock-codex-out.png'), editedPng)
+
+    const location = {
+      worldId: 'local' as const,
+      placeId: 'lca.place.cafe',
+      packId: 'lca.place.cafe',
+      packVersion: '1.2.0',
+      layoutId: 'fixture-codex',
+      layoutVersion: '1.0.0',
+    }
+    const full = { x: 0, y: 0, width: 1, height: 1 }
+    const person = { x: 0.5, y: 0.1, width: 0.25, height: 0.8 }
+    const slotRect = { x: 0.1, y: 0.55, width: 0.2, height: 0.3 }
+    const layoutRef = put('layout.json', canonical({
+      schemaVersion: 1,
+      location,
+      canvas: { width: 160, height: 100 },
+      camera: { id: 'main', frame: 'medium-wide', angle: 'front', elevation: 'eye-level' },
+      anchors: [
+        { id: 'taozi', role: 'character', region: person },
+        { id: 'slot-a', role: 'detail', region: slotRect },
+      ],
+      protectedRegions: [{ id: 'taozi-body', region: person, reason: 'clothes' }],
+      layers: [{ id: 'base', order: 0, occludes: [] }],
+      views: [
+        { id: 'book', crop: full, width: 160, height: 200, fit: 'contain', safeAnchorIds: ['taozi', 'slot-a'] },
+        { id: 'mini', crop: full, width: 100, height: 100, fit: 'contain', safeAnchorIds: ['taozi', 'slot-a'] },
+        { id: 'history', crop: full, width: 160, height: 100, fit: 'contain', safeAnchorIds: ['taozi', 'slot-a'] },
+      ],
+      backgrounds: [
+        { id: 'day', daypart: 'day', asset: { kind: 'builtin', id: 'f-day', sha256: baseRef.sha256 }, lighting: 'ambient', depictsCharacter: true },
+        { id: 'evening', daypart: 'evening', asset: { kind: 'builtin', id: 'f-eve', sha256: baseRef.sha256 }, lighting: 'ambient', depictsCharacter: true },
+        { id: 'night', daypart: 'night', asset: { kind: 'builtin', id: 'f-night', sha256: baseRef.sha256 }, lighting: 'baked-night', depictsCharacter: true },
+      ],
+      detailSlots: [{
+        id: 'vase',
+        anchorId: 'slot-a',
+        region: slotRect,
+        layerId: 'base',
+        variants: [{ id: 'vase-v1', detailTemplateId: 'lca.place.cafe.detail.1', asset: { kind: 'builtin', id: 'f-vase', sha256: baseRef.sha256 } }],
+      }],
+    }))
+
+    const briefRef = put('brief.json', canonical({
+      schemaVersion: 1,
+      kind: 'place-board',
+      location,
+      layoutHash: layoutRef.sha256,
+      promptVersion: '1.0.0',
+      backgroundId: 'day',
+      daypart: 'day',
+      worldEffect: 'none',
+      variants: [{ slotId: 'vase', variantId: 'vase-v1' }],
+    }))
+    const promptRef = put('prompt.txt', 'Offline mock Codex built-in image_gen detail edit.')
+
+    const manifest: ProductionManifest = {
+      version: 1,
+      id: 'codex-tool-quota-fixture',
+      mode: 'fixture',
+      layout: layoutRef,
+      currency: 'tool-quota',
+      maxCalls: 1,
+      maxCostMicros: null,
+      failureCounts: true,
+      unknownCounts: true,
+      stopOnFailure: true,
+      retry: 'never',
+      requests: [{
+        id: 'codex-detail-1',
+        kind: 'image',
+        provider: 'builtin-image-gen',
+        requestedModel: null,
+        prompt: promptRef,
+        brief: briefRef,
+        reviewPolicy: { version: '1.0.0', depictsCharacter: true, expectedRibbonScreenSide: 'right', expectedFacing: 'front', bookRequired: false },
+        inputs: [
+          { role: 'edit-target', source: { kind: 'file', file: baseRef } },
+          { role: 'mask', source: { kind: 'file', file: maskRef } },
+        ],
+        reserveMicros: null,
+        parameters: { width: 160, height: 100, format: 'png', quality: 'default', transparent: false },
+      }],
+    }
+    const approval = { manifestHash: digest(canonical(manifest)), reference: 'WB10-codex-offline', reviewerAlias: 'fixture', atMs: 1 }
+    const { root: batchDir } = initializeBatch(root, inputs, manifest, approval)
+
+    // Mock Codex CLI script capturing argv + stdin and writing PNG into $CODEX_HOME/generated_images/<thread_id>/.
+    const mockCodexBin = join(root, 'mock-codex-cli.mjs')
+    const capturedPath = join(root, 'captured-codex-call.json')
+    writeFileSync(mockCodexBin, `
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+const argv = process.argv.slice(2)
+const stdin = readFileSync(0, 'utf8')
+const threadId = '01a23199-0000-7000-8000-000000000001'
+const genDir = join(process.env.CODEX_HOME, 'generated_images', threadId)
+mkdirSync(genDir, { recursive: true })
+copyFileSync(${JSON.stringify(join(root, 'mock-codex-out.png'))}, join(genDir, 'exec-mock.png'))
+const outIdx = argv.indexOf('-o')
+if (outIdx !== -1 && argv[outIdx + 1]) {
+  writeFileSync(argv[outIdx + 1], 'Saved to ' + join(genDir, 'exec-mock.png'))
+}
+writeFileSync(${JSON.stringify(capturedPath)}, JSON.stringify({ argv, stdin }))
+console.log(JSON.stringify({ type: 'thread.started', thread_id: threadId }))
+console.log(JSON.stringify({ type: 'turn.completed', usage: { input_tokens: 1200, output_tokens: 90 } }))
+`)
+
+    const planPath = join(root, 'plan.json')
+    writeFileSync(planPath, JSON.stringify({
+      requests: { 'codex-detail-1': { slotId: 'vase', featherPx: 4, minProtectedMarginPx: 16 } },
+    }))
+    const outDir = join(root, 'out-codex')
+    const res = spawnSync(process.execPath, [batchRunnerScript, batchDir, outDir, `--plan=${planPath}`], {
+      encoding: 'utf8',
+      windowsHide: true,
+      env: { ...process.env, CODEX_HOME: fakeCodexHome, LCA_CODEX_BIN: mockCodexBin },
+    })
+    expect(res.status).toBe(0)
+
+    const captured = JSON.parse(readFileSync(capturedPath, 'utf8'))
+    expect(captured.argv).toContain('--ignore-user-config')
+    expect(captured.argv).toContain('--enable')
+    expect(captured.argv).toContain('image_generation')
+    expect(captured.argv).toContain('--disable')
+    expect(captured.argv).toContain('memories')
+    const attached = captured.argv.flatMap((v: string, i: number) => (v === '-i' ? [captured.argv[i + 1]] : []))
+    expect(attached).toHaveLength(1)
+    expect(attached[0]).not.toContain(',')
+    expect(attached[0]).toContain('edit-target-0.png')
+    expect(captured.stdin).toContain('x=[20..44], y=[60..80]')
+
+    const summary = JSON.parse(readFileSync(join(outDir, 'batch-run-summary.json'), 'utf8'))
+    expect(summary.executedCount).toBe(1)
+    expect(summary.succeededCount).toBe(1)
+    expect(summary.totalBilledMicros).toBe(0)
+    expect(summary.requests[0].derived).toMatchObject({ kind: 'compose', outsideChangedPixels: 0, featherPx: 4 })
+    expect(summary.reviewPackPath && existsSync(summary.reviewPackPath)).toBe(true)
+
+    const resultEnvelope = JSON.parse(readFileSync(join(outDir, 'raw/codex-detail-1-result.json'), 'utf8'))
+    expect(resultEnvelope.receipt.usage.costMicros).toBeNull()
+    expect(resultEnvelope.receipt.providerRequestId).toBe('01a23199-0000-7000-8000-000000000001')
+  }, 30_000)
 })

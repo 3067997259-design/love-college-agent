@@ -10,6 +10,7 @@ import { build } from 'vite'
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 const openaiSingleScript = join(repoRoot, 'art/tools/openai-place-single.mjs')
+const codexSingleScript = join(repoRoot, 'art/tools/codex-place-single.mjs')
 
 const argv = process.argv.slice(2)
 const positional = argv.filter(a => !a.startsWith('--'))
@@ -21,10 +22,11 @@ const hasFlag = (name) => argv.includes(`--${name}`)
 
 if (positional.length < 2 || hasFlag('help')) {
   console.log(JSON.stringify({
-    usage: 'node art/tools/openai-batch-runner.mjs <BATCH_DIR> <OUTPUT_ROOT> [--plan=PLAN.json] [--dry-run] [--only=id1,id2] [--max-requests=N] [--complexity=low|medium|high] [--adapter=FIXTURE.mjs] [--skip-preflight] [--skip-postprocess]',
+    usage: 'node art/tools/openai-batch-runner.mjs <BATCH_DIR> <OUTPUT_ROOT> [--plan=PLAN.json] [--dry-run] [--only=id1,id2] [--max-requests=N] [--complexity=low|medium|high] [--codex-model=MODEL] [--codex-effort=low|medium|high] [--adapter=FIXTURE.mjs] [--skip-preflight] [--skip-postprocess]',
     notes: [
       'Requires an already-initialized approved batch directory (approval.json != null).',
-      'Runs preflight-mask before begin for every masked edit request (0 API cost if mask fails).',
+      'Auto-routes provider="builtin-image-gen" (currency="tool-quota") to codex-place-single.mjs ($0 API spend), and OpenAI image providers to openai-place-single.mjs.',
+      'Runs preflight-mask before begin for every masked edit request (0 calls spent if mask fails).',
       'Strictly serial, retry: never, stops immediately on any failure/unknown/halt.',
       '--adapter is ONLY permitted when manifest.mode === "fixture".',
     ],
@@ -44,6 +46,8 @@ const skipPostprocess = hasFlag('skip-postprocess')
 const onlyIds = flagValue('only') ? new Set(flagValue('only').split(',').map(s => s.trim()).filter(Boolean)) : null
 const maxRequests = flagValue('max-requests') ? Number(flagValue('max-requests')) : null
 const defaultComplexity = flagValue('complexity')
+const defaultCodexModel = flagValue('codex-model')
+const defaultCodexEffort = flagValue('codex-effort')
 const adapterPath = flagValue('adapter') ? resolve(flagValue('adapter')) : null
 
 if (maxRequests !== null && (!Number.isInteger(maxRequests) || maxRequests < 0)) {
@@ -51,6 +55,9 @@ if (maxRequests !== null && (!Number.isInteger(maxRequests) || maxRequests < 0))
 }
 if (defaultComplexity && !['low', 'medium', 'high'].includes(defaultComplexity)) {
   throw new Error('Invalid --complexity value')
+}
+if (defaultCodexEffort && !['low', 'medium', 'high'].includes(defaultCodexEffort)) {
+  throw new Error('Invalid --codex-effort value')
 }
 
 const sha256 = (buf) => createHash('sha256').update(buf).digest('hex')
@@ -301,10 +308,19 @@ for (const spec of selectedRequests) {
   summary.executedCount += 1
 
   // 3. Single provider call (never retried).
-  const providerScript = adapterPath ?? openaiSingleScript
-  const complexity = reqPlan.complexity ?? defaultComplexity
-  const providerArgs = [batchDir, spec.id, ticket, outputRoot, ...(complexity ? [`--complexity=${complexity}`] : [])]
-  const providerRes = runNodeJson(providerScript, providerArgs, 300_000)
+  const useCodexBuiltin = !adapterPath && spec.provider === 'builtin-image-gen'
+  const providerScript = adapterPath ?? (useCodexBuiltin ? codexSingleScript : openaiSingleScript)
+  const providerArgs = [batchDir, spec.id, ticket, outputRoot]
+  if (useCodexBuiltin) {
+    const codexModel = reqPlan.codexModel ?? defaultCodexModel
+    const codexEffort = reqPlan.codexEffort ?? defaultCodexEffort
+    if (codexModel) providerArgs.push(`--model=${codexModel}`)
+    if (codexEffort) providerArgs.push(`--reasoning-effort=${codexEffort}`)
+  } else {
+    const complexity = reqPlan.complexity ?? defaultComplexity
+    if (complexity) providerArgs.push(`--complexity=${complexity}`)
+  }
+  const providerRes = runNodeJson(providerScript, providerArgs, 360_000)
   const resultEnvelopePath = join(outputRoot, 'raw', `${spec.id}-result.json`)
   if (!existsSync(resultEnvelopePath)) {
     summary.requests.push({
