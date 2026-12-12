@@ -12,6 +12,7 @@ import { projectJournal } from '../../src/main/journal/projection'
 import { seenFragments } from '../../src/main/memory/seen'
 import type { SessionStore } from '../../src/main/store/session'
 import { createQuestions } from '../../src/main/questions/service'
+import { mailForTurn } from '../../src/main/mail/reveal'
 import type { AppCommand } from '../../src/shared'
 import type { DshConversationState } from '../../src/shared/dsh-protocol'
 
@@ -574,10 +575,17 @@ describe('DSH work in the LCA journal', () => {
 
   it('sends a mail original you asked to see once, and keeps that session degraded', async () => {
     let shown = false
-    const f = setup(undefined, undefined, () => { if (shown) return null; shown = true; return { source: 'mail', text: 'ORIGINAL_MAIL_BODY', reference: { revealedOriginal: { source: 'mail', subject: '教务通知' } } } })
+    const f = setup(undefined, undefined, () => {
+      if (shown) return null
+      shown = true
+      return mailForTurn({ subject: '教务通知 API key: HIDDEN_ONE', senderName: 'Sender HIDDEN_TWO', receivedAtMs: 1000,
+        body: 'HIDDEN_TWO_LONG 密码：HIDDEN_THREE password=HIDDEN_FOUR Bearer HIDDEN_FIVE ORIGINAL_MAIL_BODY' }, ['HIDDEN_TWO', 'HIDDEN_TWO_LONG'])
+    })
     f.execution.send('这封邮件说了什么？', 'r-1', 'h-1')
     await f.opened()
     expect(f.host.references[0]).toContain('"revealedOriginal"')
+    expect(f.host.references[0]).not.toMatch(/HIDDEN_|_LONG/)
+    expect(f.host.references[0]).toContain('密钥已遮盖')
     expect(f.host.references[0]!.endsWith('ORIGINAL_MAIL_BODY')).toBe(true)
     expect(f.host.degrades[0]).toEqual(['mail'])
     f.emit({ t: 'turn-start', turn: 1, preset: 'workspace-write' })

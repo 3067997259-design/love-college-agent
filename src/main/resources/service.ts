@@ -4,7 +4,7 @@ import type { JournalRecord } from '../journal/schema'
 import { openResourceLedger, ResourceFailure, purposeCeilings, type ResourceLedger, type ResourcePurpose } from './ledger'
 import { openResourceMutex } from './sqlite-mutex'
 
-export function createResourceBudget(options: { root: string; clock: Clock; configurable: boolean }) {
+export function createResourceBudget(options: { root: string; clock: Clock; configurable: boolean; booth?: boolean }) {
   let mutex: ReturnType<typeof openResourceMutex> | undefined; let ledger: ResourceLedger | undefined
   try { mutex = openResourceMutex(options.root); ledger = openResourceLedger({ ...options, atomic: mutex.atomic }) } catch { /* Keep the book usable; every paid admission fails closed. */ }
   const required = () => { if (!ledger) throw new ResourceFailure('unavailable'); return ledger }
