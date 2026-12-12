@@ -8,7 +8,7 @@ import { openWorkJournal } from '../../src/main/work/journal'
 import { inspectWorkArchive, restoreWorkArchive } from '../../src/main/work/archive'
 import type { ContinuousWorkCommand, ContinuousWorkView, WorkEvidence } from '../../src/shared/continuity'
 import { captureWorkFile } from '../../dsh/lca-bridge/work-evidence.js'
-import { checkpointContext, workContext } from '../../src/main/work/tools'
+import { checkpointContext, workCompletionTools, workContext } from '../../src/main/work/tools'
 
 const owner = { userId: 'user', characterId: 'character', dataRootId: 'isolated-profile' }
 const services: ReturnType<typeof createContinuousWork>[] = []
@@ -51,6 +51,40 @@ function fixture(root = mkdtempSync(join(tmpdir(), 'lca-work-'))) {
 }
 
 describe('durable work scheduling and delivery', () => {
+  it('journals past 512 observations across generations without stopping a second project or losing proofs', async () => {
+    const f = fixture(), a = f.create('a'), b = f.create('b', 'project-b'); await tick()
+    f.instances[0].context.consumed('create-a')
+    const first = f.proof(0, 'first')
+    f.service.dispatch({ type: 'work.stop', target: target(f.view(a.workId)) }, 'stop-a'); await tick()
+    f.service.dispatch({ type: 'work.resume', target: target(f.view(a.workId)) }, 'again'); await tick()
+    const active = f.instances[2].context
+    active.consumed('again')
+    const proof = f.proof(2, 'second')
+    for (let count = 3; count <= 514; count++) {
+      active.evidence({ ...proof, id: String(count), callId: String(count) })
+      if (count >= 512) expect(f.view(a.workId).progress?.observedActions).toBe(count - 1)
+    }
+    active.evidence({ ...proof, id: first.id })
+    expect(f.instances[1].stopped).toBe(false)
+    expect(f.view(b.workId).status).toBe('running')
+    const inspect = workCompletionTools(f.service, active.work.identity)[0]
+    const context = { clock: f.clock, store: {} as Parameters<typeof inspect.run>[1]['store'], turnId: 'test', signal: new AbortController().signal }
+    expect((await inspect.run({}, context)).visible).toMatchObject({ nextBeforeId: '483' })
+    expect((await inspect.run({ beforeId: '483' }, context)).visible).toMatchObject({ nextBeforeId: '451' })
+    expect(f.finish(2, [proof.id, '513'])).toBeTruthy()
+    active.settled(false); await tick()
+    expect(f.view(a.workId).status).toBe('completed')
+    await f.service.close()
+    const bytes = readFileSync(join(f.root, 'events.log'))
+    expect(bytes.length).toBeLessThan(4 * 1024 * 1024)
+    const reopened = fixture(f.root)
+    expect(reopened.service.get(a.workId)?.evidence).toHaveLength(514)
+    const root = mkdtempSync(join(tmpdir(), 'lca-work-restored-'))
+    restoreWorkArchive({ path: join(root, 'events.log'), bytes, from: owner, owner, clock: f.clock, restoreId: 'long' })
+    const restored = fixture(root).service.get(a.workId)!
+    expect(restored.evidence).toEqual(reopened.service.get(a.workId)?.evidence)
+    expect(checkpointContext(restored)?.observations.map(item => item.id)).toEqual(['second', '513'])
+  }, 30_000)
   it('stops withdrawn decisions, keeps their executed evidence and refuses to resume or recall their objective', async () => {
     const f = fixture(), a = f.create('poison'); await tick()
     const evidence = f.proof(0)
