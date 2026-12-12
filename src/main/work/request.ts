@@ -68,6 +68,31 @@ function references(request: WorkRequest, works: readonly WorkRecord[], hint?: s
   return { matches, quotes: named.map(item => item.quote), specified: !!hint || named.length > 0 }
 }
 
+const controlVerbs = {
+  pause: { zh: '暂停|暂缓|停一下', en: 'pause|hold' },
+  stop: { zh: '停止|取消|终止|别做|不用做', en: 'stop|cancel|abort' },
+  resume: { zh: '继续|恢复|重新开始', en: 'resume|continue|restart' },
+}
+
+/** Match the entire instruction, not a verb mentioned in a condition, quote or denial.
+ * Only a reference already resolved by main may occupy the target slot. A committed
+ * name-only answer can complete the command; later qualifications remain in scope. */
+function explicitControl(request: WorkRequest, action: keyof typeof controlVerbs, quotes: readonly string[]) {
+  const words = request.decisions.map(item => item.text.trim().replace(/[。.!！]+$/u, '')).join(' ')
+  if (words.includes('＠')) return false
+  const verb = controlVerbs[action]
+  const target = '(?:(?:这|那|当前|这个|那个|这项|那项)?(?:工作|任务)|它)?(?:＠|「＠」|“＠”|"＠")?'
+  const control = `(?:${verb.zh})(?:一下)?`
+  const zh = new RegExp('^(?:请|麻烦)?你?(?:帮我)?(?:现在|立即|马上|先)?' +
+    `(?:${control}${target}|(?:把|将)?${target}(?:请|先)?${control})(?:了|吧)?[，,]?(?:谢谢)?$`, 'u')
+  const en = new RegExp(`^(?:please )?(?:${verb.en})` +
+    '(?: (?:the |this |that |current )?(?:task|work|job|it))?(?: (?:＠|"＠"))?(?: now| immediately)?(?:,? please)?$', 'iu')
+  return (quotes.length ? quotes : ['']).some(quote => {
+    const command = quote ? words.replace(new RegExp(escape(quote), 'iu'), '＠') : words
+    return zh.test(command.replace(/\s+/gu, '')) || en.test(command.replace(/\s+/gu, ' ').trim())
+  })
+}
+
 export type WorkRequestIssue = 'request-withdrawn' | 'current-request-required' | 'target-required' | 'requirement-required' | 'existing-work-request' | 'quote-not-in-request'
 export function checkWorkRequest(request: WorkRequest, works: readonly WorkRecord[], input: {
   action: 'create' | 'supplement' | 'pause' | 'stop' | 'resume'; workId?: string; targetQuote?: string; requirementQuote?: string
@@ -91,7 +116,5 @@ export function checkWorkRequest(request: WorkRequest, works: readonly WorkRecor
     const detail = input.requirementQuote ?? request.text
     return concrete(detail, [...target.quotes, input.targetQuote ?? '']) ? null : 'requirement-required'
   }
-  const verbs = { pause: /暂停|暂缓|停一下|\b(?:pause|hold)\b/iu, stop: /停止|取消|终止|别做|不用做|\b(?:stop|cancel|abort)\b/iu,
-    resume: /继续|恢复|重新开始|\b(?:resume|continue|restart)\b/iu }
-  return verbs[input.action].test(request.text) ? null : 'current-request-required'
+  return explicitControl(request, input.action, target.quotes) ? null : 'current-request-required'
 }

@@ -15,7 +15,7 @@ import { authoredUserMessage } from '../../src/main/questions/authored'
 const cleanup: (() => void | Promise<void>)[] = []
 afterEach(async () => { for (const close of cleanup.splice(0).reverse()) await close() })
 
-async function fixture(count = 2) {
+async function fixture(count = 2, firstName = '海报') {
   const root = mkdtempSync(join(tmpdir(), 'lca-work-request-')), clock = createManualClock(1_790_000_000_000)
   const journal = openJournal(join(root, 'journal'), { userId: 'u', characterId: 'c' }, clock)
   cleanup.push(journal.close)
@@ -28,7 +28,7 @@ async function fixture(count = 2) {
     createRuntime: () => ({ deliver: async (input: { text: string; eventId: string }) => { delivered.push(input) }, invalidateWork: () => {}, close: async () => {}, busy: () => true, stateChanged: () => {}, untrust: () => {}, efforts: () => {} }) }
   let service = createContinuousWork(options)
   cleanup.push(() => service.close())
-  const initial = ['请启动独立工作「海报」：result.txt 写 TEA。', '请启动独立工作 WORK_B：处理表格，result.txt 写 TEA。', '请启动独立工作 OLD：result.txt 写 COFFEE。']
+  const initial = [`请启动独立工作「${firstName}」：result.txt 写 TEA。`, '请启动独立工作 WORK_B：处理表格，result.txt 写 TEA。', '请启动独立工作 OLD：result.txt 写 COFFEE。']
   const works = initial.slice(0, count).map((text, index) => {
     const id = say(text)
     return service.dispatch({ type: 'work.create', projectId: String(index), objective: text, acceptance: [], decisionIds: [id] }, 'seed-' + id).work!.identity.workId
@@ -60,6 +60,68 @@ async function fixture(count = 2) {
 }
 
 describe('current authored work requests, independent of model obedience', () => {
+  it('keeps a running work intact on negated, conditional, quoted and withdrawn controls', async () => {
+    const f = await fixture(), id = f.works[1]
+    const before = structuredClone(f.get(id))
+    expect(before.status).toBe('running')
+    for (const [action, text] of [
+      ['pause', '不要暂停 WORK_B。'], ['pause', 'Do not pause WORK_B.'], ['pause', '如果明天下雨，暂停 WORK_B。'],
+      ['stop', '不要停止 WORK_B。'], ['stop', "Please don't stop WORK_B."], ['stop', 'Stop WORK_B if the test fails.'],
+      ['stop', '停止 WORK_B 了吗？'], ['stop', '我引用的是“停止 WORK_B”。'], ['stop', '停止 WORK_B。算了，维持原状。'],
+      ['stop', '暂停 WORK_B，不要停止。'], ['pause', '暂停海报，不要暂停 WORK_B。'], ['pause', 'WORK_B 的文档里写着暂停。'],
+    ] as const) {
+      f.say(text)
+      expect(await f.update(id, { action, targetQuote: 'WORK_B' }), text).toMatchObject({ error: 'work-clarification-required', applied: false })
+      expect(f.get(id), text).toEqual(before)
+    }
+    f.say('请暂停工作 WORK_B。'); f.reply('不，算了。')
+    expect(await f.update(id, { action: 'pause' })).toMatchObject({ applied: false })
+    expect(f.get(id)).toEqual(before)
+  })
+
+  it('requires an affirmative English resume after a real pause', async () => {
+    const f = await fixture(), id = f.works[1]
+    f.say('请把 WORK_B 暂停一下。')
+    expect(await f.update(id, { action: 'pause' })).not.toHaveProperty('error')
+    for (let i = 0; i < 10; i++) await Promise.resolve()
+    const paused = structuredClone(f.get(id))
+    expect(paused.status).toBe('paused')
+    for (const text of ['不要恢复 WORK_B。', 'Do not resume WORK_B.', '暂时别继续 WORK_B', 'If ready, resume WORK_B.',
+      '等我确认后再恢复 WORK_B。', 'WORK_B 现在能继续吗？', '恢复 WORK_B，算了。', 'Do not restart WORK_B.']) {
+      f.say(text)
+      expect(await f.update(id, { action: 'resume' }), text).toMatchObject({ error: 'work-clarification-required', applied: false })
+      expect(f.get(id)).toEqual(paused)
+    }
+    f.say('Please resume WORK_B now.')
+    expect(await f.update(id, { action: 'resume' })).not.toHaveProperty('error')
+    expect(f.get(id).identity.generation).toBe(paused.identity.generation + 1)
+    expect(f.get(id).inputs.at(-1)?.kind).toBe('resume')
+    expect(f.get(f.works[0]).identity.generation).toBe(1)
+  })
+
+  it('can pause a single work implicitly but cannot take a control verb from a target name', async () => {
+    const f = await fixture(1, '恢复')
+    f.say('先暂停一下吧。')
+    expect(await f.update(undefined, { action: 'pause' })).not.toHaveProperty('error')
+    for (let i = 0; i < 10; i++) await Promise.resolve()
+    f.say('恢复')
+    expect(await f.update(undefined, { action: 'resume' })).toMatchObject({ applied: false })
+    expect(f.get(f.works[0]).status).toBe('paused')
+  })
+
+  it('binds a control to the requested action and the named target, including a committed target answer', async () => {
+    const f = await fixture(), id = f.works[1]
+    f.say('Pause the task.'); f.reply('WORK_B')
+    expect(await f.update(id, { action: 'stop' })).toMatchObject({ applied: false })
+    expect(await f.update(id, { action: 'pause' })).not.toHaveProperty('error')
+    for (let i = 0; i < 10; i++) await Promise.resolve()
+    f.say('恢复 WORK_B。')
+    expect(await f.update(id, { action: 'resume' })).not.toHaveProperty('error')
+    f.say('Stop WORK_B.')
+    expect(await f.update(id, { action: 'stop' })).not.toHaveProperty('error')
+    expect(f.get(f.works[0]).status).toBe('running')
+  })
+
   it('exposes the same interrupted outcome in list and exact work queries without resuming', async () => {
     const f = await fixture(1), id = f.works[0]
     f.say(`停止工作 ${id}。`)
