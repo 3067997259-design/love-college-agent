@@ -93,6 +93,7 @@
     "test:artifact-providers": "node scripts/artifact-providers-check.mjs",
     "test:campus-facade": "node scripts/campus-facade-check.mjs",
     "test:campus-protocol": "node scripts/campus-protocol-check.mjs",
+    "test:world-book-01": "pnpm build && node scripts/smoke-world-book-baseline.mjs",
     "test:world-0a": "pnpm build && node scripts/smoke-world-0a.mjs",
     "test:world-wb12": "pnpm build && node scripts/smoke-world-wb12.mjs",
     "test:world-pk02": "pnpm build && node scripts/smoke-world-pk02.mjs",

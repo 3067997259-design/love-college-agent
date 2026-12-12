@@ -1,0 +1,63 @@
+// The book lab never inherits a profile, model path or debug port from a parent.
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
+import { join, resolve } from 'node:path'
+import { _electron } from 'playwright'
+import electronPath from 'electron'
+import { runtimeEnv, testDataRoot, initializeTestBook, whenIdle } from './runtime-env.mjs'
+
+export const root = resolve(import.meta.dirname, '..')
+export const start = Date.parse('2026-01-05T10:00:00+08:00')
+export async function newBook() {
+  const env = runtimeEnv(root)
+  const parent = testDataRoot(root)
+  await mkdir(parent, { recursive: true })
+  const data = await mkdtemp(join(parent, 'book-'))
+  const sceneId = randomUUID()
+  const profile = join(data, 'developer', sceneId)
+  await mkdir(profile, { recursive: true })
+  await writeFile(join(data, 'settings.json'), JSON.stringify({ version: 1, developer: true, booth: false, plugins: {}, sceneId }))
+  await writeFile(join(profile, 'clock.json'), JSON.stringify({ nowMs: start, frozen: true, rate: 1 }))
+  Object.assign(env, { LCA_DATA_DIR: data, LCA_PROVIDERS_FILE: join(data, 'absent.json'),
+    LCA_MCP_CONFIG: join(data, 'absent-mcp.json'), LCA_CDP_PORT: '0', LCA_MCP_PORT: '0' })
+  for (const key of ['LCA_DEV_ANIMATION_FIXTURE', 'LCA_TEST_CONTENT_PACK_DIR', 'LCA_BOOK_LAB', 'ELECTRON_RENDERER_URL']) delete env[key]
+  return { data, profile, sceneId, env }
+}
+
+export async function openBook(book) {
+  const app = await _electron.launch({ executablePath: electronPath, args: [root], env: book.env, timeout: 30000 })
+  const errors = []
+  try {
+    const page = await app.firstWindow()
+    page.on('pageerror', err => errors.push(err.message))
+    await initializeTestBook(page)
+    const snapshot = () => page.evaluate(() => window.lca.getSnapshot())
+    const state = await snapshot()
+    assert.equal(state.runtime.developer.sceneId, book.sceneId)
+    assert.equal(state.clock.frozen, true)
+    const send = async body => {
+      const ack = await whenIdle(cmd => page.evaluate(async command => {
+        const { epoch } = await window.lca.getSnapshot()
+        return window.lca.dispatch({ ...command, epoch, requestId: crypto.randomUUID(), protocolVersion: 1 })
+      }, cmd), body)
+      assert.equal(ack.status, 'accepted', body.type + ' ' + (ack.error?.code ?? ''))
+    }
+    const until = async (predicate, label) => {
+      for (let step = 0; step < 300; step++) {
+        const value = await snapshot()
+        if (predicate(value)) return value
+        if (value.backup?.status === 'failed') throw new Error('Archive failed: ' + value.backup.error)
+        await new Promise(done => setTimeout(done, 50))
+      }
+      throw new Error(label)
+    }
+    return { app, page, snapshot, send, until, close: async () => {
+      if (!page.isClosed()) await app.close()
+      assert.deepEqual(errors, [])
+    } }
+  } catch (error) {
+    await app.close()
+    throw error
+  }
+}
