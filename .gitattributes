@@ -2,6 +2,9 @@
 art/prompts/2026-11-10-bookstore/**/*.txt -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
 art/prompts/2026-11-10-bookstore/**/*.json -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
 
+# The v2 prompt compiler emits LF and the regression test compares exact bytes.
+art/prompts/2026-11-11-bookstore-v2/board-day.txt text eol=lf
+
 # Match the original bytes in the rooftop production ledgers on Windows.
 art/prompts/2026-12-01-rooftop-cp01/*.txt -text
 art/prompts/2026-12-01-rooftop-cp01/*.json -text
