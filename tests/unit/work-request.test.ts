@@ -109,6 +109,17 @@ describe('current authored work requests, independent of model obedience', () =>
     expect(f.get(f.works[0]).status).toBe('paused')
   })
 
+  it('does not let a work name hide a negation or conditional', async () => {
+    for (const [name, message] of [['不要', '不要暂停。'], ['等我确认再', '等我确认再暂停。'], ['if ready', 'Pause if ready.']]) {
+      const f = await fixture(1, name)
+      f.say(message)
+      expect(await f.update(undefined, { action: 'pause', targetQuote: name }), message).toMatchObject({ applied: false })
+      expect(f.get(f.works[0]).status).toBe('running')
+      f.say(`请暂停工作「${name}」。`)
+      expect(await f.update(undefined, { action: 'pause', targetQuote: name })).not.toHaveProperty('error')
+    }
+  })
+
   it('binds a control to the requested action and the named target, including a committed target answer', async () => {
     const f = await fixture(), id = f.works[1]
     f.say('Pause the task.'); f.reply('WORK_B')

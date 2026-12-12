@@ -74,6 +74,14 @@ const controlVerbs = {
   resume: { zh: '继续|恢复|重新开始', en: 'resume|continue|restart' },
 }
 
+// A bare name must not consume an instruction's qualification, e.g. a work
+// called 不要 in 不要暂停. Quoted titles can still contain these words.
+function needsQuotedName(name: string) {
+  return /[^\p{L}\p{N}_-]/u.test(name)
+    || /[不别勿莫没吗么]|禁止|如果|要是|假如|除非|^等|再|之后|以后|稍后|算了|是否|暂停|停止|取消|恢复|继续/u.test(name)
+    || /^(?:no|not|never|if|unless|until|when|later|pause|stop|resume|continue|cancel)$/iu.test(name)
+}
+
 /** Match the entire instruction, not a verb mentioned in a condition, quote or denial.
  * Only a reference already resolved by main may occupy the target slot. A committed
  * name-only answer can complete the command; later qualifications remain in scope. */
@@ -89,6 +97,7 @@ function explicitControl(request: WorkRequest, action: keyof typeof controlVerbs
     '(?: (?:the |this |that |current )?(?:task|work|job|it))?(?: (?:＠|"＠"))?(?: now| immediately)?(?:,? please)?$', 'iu')
   return (quotes.length ? quotes : ['']).some(quote => {
     const command = quote ? words.replace(new RegExp(escape(quote), 'iu'), '＠') : words
+    if (needsQuotedName(quote) && !/「＠」|“＠”|"＠"/u.test(command)) return false
     return zh.test(command.replace(/\s+/gu, '')) || en.test(command.replace(/\s+/gu, ' ').trim())
   })
 }
