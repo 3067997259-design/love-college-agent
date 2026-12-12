@@ -2,8 +2,9 @@ import { existsSync, lstatSync, readFileSync, renameSync, unlinkSync, writeFileS
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
 import type { Clock } from '../clock'
-import { BackupFailure, DATABASES, manifestSchema, type SaveManifest } from './schema'
+import { BackupFailure, DATABASES, MAX_BOOK_FILES, MAX_INDEX_BYTES, manifestSchema, type SaveManifest } from './schema'
 import { checkDatabase, mergeOtherOwners, sha256 } from './archive'
+import { requireRestoreSpace } from './space'
 import { directory, inside, regular } from './paths'
 import { continuityIdentityName, continuityIdentitySchema, ensureContinuityIdentity } from '../continuity/identity'
 import { continuityTargets, prepareContinuityRestore, type OpenRestoreDatabase } from './continuity'
@@ -13,31 +14,34 @@ import { worldScenesRuntimePath, scenesHistoryPath, validScenesHistoryPath } fro
 import { contentPackHistoryPath, contentPacksRuntimePath, validContentPackHistoryPath } from '../world/content-pack-history'
 
 const pendingSchema = z.strictObject({ restoreId: z.string().uuid(), manifestHash: z.string().regex(/^[a-f0-9]{64}$/), safetyBackupId: z.string().uuid() })
-const transactionSchema = z.strictObject({ phase: z.enum(['applying', 'committed', 'rolled-back']), targets: z.array(z.string().max(240)).max(2100), previous: z.array(z.string().max(240)).max(2100) })
+const transactionSchema = z.strictObject({ phase: z.enum(['applying', 'committed', 'rolled-back']), targets: z.array(z.string().max(240)).max(MAX_BOOK_FILES + 100), previous: z.array(z.string().max(240)).max(MAX_BOOK_FILES + 100) })
 export interface RestoreReceipt { status: 'restored' | 'failed'; restoreId: string; safetyBackupId: string; restoredAtMs: number; manifest: SaveManifest }
 const receiptSchema = z.strictObject({ status: z.enum(['restored', 'failed']), restoreId: z.string().uuid(), safetyBackupId: z.string().uuid(), restoredAtMs: z.number().int().nonnegative(), manifest: manifestSchema })
-const writeJson = (path: string, value: unknown) => { writeFileSync(path + '.tmp', JSON.stringify(value), { mode: 0o600 }); renameSync(path + '.tmp', path) }
-export function queueRestore(root: string, restoreId: string, safetyBackupId: string) {
+const writeJson = (path: string, value: unknown) => { writeFileSync(path + '.tmp', JSON.stringify(value), { mode: 0o600, flush: true }); renameSync(path + '.tmp', path) }
+export function queueRestore(root: string, restoreId: string, safetyBackupId: string, expectedHash?: string) {
   const stage = join(root, '.backup-staging', z.string().uuid().parse(restoreId))
-  const bytes = readFileSync(regular(root, join(stage, 'manifest.json'), 1024 * 1024))
-  writeJson(join(root, '.restore-pending.json'), { restoreId, safetyBackupId, manifestHash: sha256(bytes) })
+  const bytes = readFileSync(regular(root, join(stage, 'manifest.json'), MAX_INDEX_BYTES))
+  const manifestHash = sha256(bytes)
+  if (expectedHash && expectedHash !== manifestHash) throw new BackupFailure('backup-invalid')
+  writeJson(join(root, '.restore-pending.json'), { restoreId, safetyBackupId, manifestHash })
 }
 export function readRestoreReceipt(root: string): RestoreReceipt | null {
   const path = join(root, '.restore-receipt.json'); if (!existsSync(path)) return null
-  try { return receiptSchema.parse(JSON.parse(readFileSync(regular(root, path, 1024 * 1024), 'utf8'))) } catch { return null }
+  try { return receiptSchema.parse(JSON.parse(readFileSync(regular(root, path, MAX_INDEX_BYTES + 4096), 'utf8'))) } catch { return null }
 }
-export function dismissRestoreReceipt(root: string) { for (const name of ['.restore-receipt.json', '.restore-error.json']) { const path = join(root, name); if (existsSync(path)) { regular(root, path, 1024 * 1024); unlinkSync(path) } } }
+export function dismissRestoreReceipt(root: string) { for (const name of ['.restore-receipt.json', '.restore-error.json']) { const path = join(root, name); if (existsSync(path)) { regular(root, path, MAX_INDEX_BYTES + 4096); unlinkSync(path) } } }
 /** Runs before opening any application SQLite connection. Every replacement is reversible. */
 async function applyPendingRestoreUnchecked(root: string, owner: SaveManifest['owner'], source: SaveManifest['source'], clock: Clock, openDatabase?: OpenRestoreDatabase): Promise<RestoreReceipt | null> {
   const pendingPath = join(root, '.restore-pending.json'); if (!existsSync(pendingPath)) return null
   const pending = pendingSchema.parse(JSON.parse(readFileSync(regular(root, pendingPath, 2048), 'utf8')))
   const stage = directory(root, join(root, '.backup-staging', pending.restoreId)); const payload = join(stage, 'payload'); const rollback = directory(root, join(stage, 'rollback')); const failed = directory(root, join(stage, 'failed'))
-  const bytes = readFileSync(regular(root, join(stage, 'manifest.json'), 1024 * 1024)); if (sha256(bytes) !== pending.manifestHash) throw new BackupFailure('backup-invalid')
+  const bytes = readFileSync(regular(root, join(stage, 'manifest.json'), MAX_INDEX_BYTES)); if (sha256(bytes) !== pending.manifestHash) throw new BackupFailure('backup-invalid')
   const manifest = manifestSchema.parse(JSON.parse(bytes.toString('utf8')))
   if (manifest.owner.userId !== owner.userId || manifest.owner.characterId !== owner.characterId || manifest.source !== source) throw new BackupFailure('backup-scope-mismatch')
   const key = sha256(JSON.stringify([owner.userId, owner.characterId]))
   const journals = 'journals/' + key
-  const manifestPaths = new Set(manifest.files.map(file => file.path))
+  const byPath = new Map(manifest.files.map(file => [file.path, file]))
+  const manifestPaths = new Set(byPath.keys())
   const legacyTargets = [journals, ...DATABASES, ...DATABASES.flatMap((name) => [name + '-wal', name + '-shm']), ...manifest.files.filter((file) => file.path.startsWith('artifacts/')).map((file) => file.path)]
   // Retiring the session index belongs to the same reversible transaction as the book. Otherwise a failed
   // best-effort rename could reconnect restored journals to members and originals from after the save.
@@ -76,10 +80,11 @@ async function applyPendingRestoreUnchecked(root: string, owner: SaveManifest['o
   const legacySharedContentPacksTargets = [...oldTargets, ...preContentPacksRuntimeTargets, 'content-packs']
   const legacyScopedContentPacksTargets = [...oldTargets, ...preContentPacksRuntimeTargets, contentPacksRuntimePath(owner)]
   const targets = [...oldTargets, ...runtimeTargets]
+  const targetSet = new Set(targets)
   const ledgerPath = join(stage, 'transaction.json')
   let transaction: z.infer<typeof transactionSchema> | undefined
   if (existsSync(ledgerPath)) {
-    transaction = transactionSchema.parse(JSON.parse(readFileSync(regular(root, ledgerPath, 1024 * 1024), 'utf8')))
+    transaction = transactionSchema.parse(JSON.parse(readFileSync(regular(root, ledgerPath, MAX_INDEX_BYTES), 'utf8')))
     const bases = [targets, legacyScopedContentPacksTargets, legacySharedContentPacksTargets, oldTargets, sessionTargets,
       preContentPacksTargets, preContentPacksOldTargets, preContentPacksSessionTargets, preScenesTargets, preScenesOldTargets,
       preScenesSessionTargets, preReadingTargets, preReadingOldTargets, preReadingSessionTargets, legacyTargets, oldSessionTargets,
@@ -87,7 +92,7 @@ async function applyPendingRestoreUnchecked(root: string, owner: SaveManifest['o
     const { targets: recorded, previous } = transaction
     const members = new Set(recorded)
     const valid = bases.some(base => recorded.length >= base.length && base.every((name, i) => recorded[i] === name)
-      && recorded.slice(base.length).every(name => targets.includes(name)))
+      && recorded.slice(base.length).every(name => targetSet.has(name)))
     if (!valid || members.size !== recorded.length || new Set(previous).size !== previous.length || previous.some(name => !members.has(name))) throw new BackupFailure('backup-invalid')
   }
   const move = (from: string, to: string) => { inside(root, from); inside(root, to); directory(root, dirname(from)); directory(root, dirname(to)); renameSync(from, to) }
@@ -96,7 +101,7 @@ async function applyPendingRestoreUnchecked(root: string, owner: SaveManifest['o
     const installFile = (name: string) => {
       const path = join(payload, name)
       if (recheck) {
-        const file = manifest.files.find(file => file.path === name)!
+        const file = byPath.get(name)!
         const data = readFileSync(regular(root, path, file.bytes))
         if (data.length !== file.bytes || sha256(data) !== file.sha256) throw new BackupFailure('backup-invalid')
       }
@@ -117,21 +122,24 @@ async function applyPendingRestoreUnchecked(root: string, owner: SaveManifest['o
   const preimage = (name: string) => join(parentTarget(name) ? join(stage, 'rollback-scoped') : rollback, name)
   const recover = () => {
     if (!transaction) return
+    const previous = new Set(transaction.previous)
+    const preservedParents = new Set(transaction.previous.map(parentTarget).filter(Boolean))
     for (const name of transaction.targets.slice().reverse()) {
       const parent = parentTarget(name)
-      if (!transaction.previous.includes(name) && transaction.previous.some(child => parentTarget(child) === name)) continue
-      if (parent && transaction.previous.includes(parent)) continue // Restoring its preimage also restores this child.
+      if (!previous.has(name) && preservedParents.has(name)) continue
+      if (parent && previous.has(parent)) continue // Restoring its preimage also restores this child.
       const current = join(root, name); const old = preimage(name)
-      if (transaction.previous.includes(name) && existsSync(old)) { if (existsSync(current)) move(current, join(failed, name)); move(old, current) }
-      else if (!transaction.previous.includes(name) && existsSync(current) && (name === journals || !existsSync(join(payload, name)))) move(current, join(failed, name))
+      if (previous.has(name) && existsSync(old)) { if (existsSync(current)) move(current, join(failed, name)); move(old, current) }
+      else if (!previous.has(name) && existsSync(current) && (name === journals || !existsSync(join(payload, name)))) move(current, join(failed, name))
     }
-    transaction.phase = 'rolled-back'; writeJson(ledgerPath, transaction)
+    writeJson(ledgerPath, { ...transaction, phase: 'rolled-back' }); transaction.phase = 'rolled-back'
   }
   let success = transaction?.phase === 'committed'
   try {
     if (transaction?.phase === 'applying') { recover(); throw new BackupFailure('restore-failed') }
     if (transaction?.phase === 'rolled-back') throw new BackupFailure('restore-failed')
     if (!success) {
+      requireRestoreSpace(root, manifest, false)
       for (const file of manifest.files) {
         const data = readFileSync(regular(root, join(payload, file.path), file.bytes))
         if (data.length !== file.bytes || sha256(data) !== file.sha256) throw new BackupFailure('backup-invalid')
@@ -147,12 +155,13 @@ async function applyPendingRestoreUnchecked(root: string, owner: SaveManifest['o
       transaction = { phase: 'applying', targets, previous }; writeJson(ledgerPath, transaction)
       for (const name of previous) move(join(root, name), preimage(name))
       install(targets, false)
-      transaction.phase = 'committed'; writeJson(ledgerPath, transaction); success = true
+      writeJson(ledgerPath, { ...transaction, phase: 'committed' }); transaction.phase = 'committed'; success = true
     }
-    if (success && transaction && targets.some(name => !transaction!.targets.includes(name))) {
-      const added = targets.filter(name => !transaction!.targets.includes(name))
+    const recorded = new Set(transaction?.targets)
+    const added = targets.filter(name => !recorded.has(name))
+    if (success && transaction && added.length) {
       if (added.some(name => continuity.includes(name))) {
-        if (manifest.formatVersion !== 1) throw new BackupFailure('backup-invalid')
+        if (manifest.continuity) throw new BackupFailure('backup-invalid')
         preparedPaths = await prepareContinuityRestore({ root, stage, payload, manifest, clock, restoreId: pending.restoreId, openDatabase })
       }
       const previous = added.filter(name => existsSync(join(root, name)))
@@ -166,7 +175,7 @@ async function applyPendingRestoreUnchecked(root: string, owner: SaveManifest['o
       transaction = { phase: 'applying', targets: nextTargets, previous: [...transaction.previous, ...previous] }; writeJson(ledgerPath, transaction)
       for (const name of previous) move(join(root, name), preimage(name))
       install(added, true)
-      transaction.phase = 'committed'; writeJson(ledgerPath, transaction)
+      writeJson(ledgerPath, { ...transaction, phase: 'committed' }); transaction.phase = 'committed'
     }
   } catch { if (transaction?.phase === 'applying') { recover(); success = false } else if (success) throw new BackupFailure('restore-failed') }
   // Finish an already-committed pre-1.2 transaction too. Failure here must block startup, never reconnect
@@ -188,7 +197,7 @@ export async function applyPendingRestore(root: string, owner: SaveManifest['own
       if (parsed.success) {
         const ledger = join(root, '.backup-staging', parsed.data.restoreId, 'transaction.json')
         if (existsSync(ledger)) {
-          const phase = transactionSchema.parse(JSON.parse(readFileSync(regular(root, ledger, 1024 * 1024), 'utf8'))).phase
+          const phase = transactionSchema.parse(JSON.parse(readFileSync(regular(root, ledger, MAX_INDEX_BYTES), 'utf8'))).phase
           if (phase === 'applying' || phase === 'committed') throw new BackupFailure('restore-failed')
         }
       }

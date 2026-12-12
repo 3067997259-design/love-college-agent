@@ -143,6 +143,7 @@ const schema = z.discriminatedUnion('type', [
   z.strictObject({ ...envelope, type: z.literal('campus.export') }),
   z.strictObject({ ...envelope, type: z.literal('artifact.open'), artifactId: z.string().min(1).max(128) }),
   z.strictObject({ ...envelope, type: z.literal('backup.export') }),
+  z.strictObject({ ...envelope, type: z.literal('backup.inspect') }),
   z.strictObject({ ...envelope, type: z.literal('backup.import') }),
   z.strictObject({ ...envelope, type: z.literal('backup.restore'), restoreId: z.string().min(1).max(128) }),
   z.strictObject({ ...envelope, type: z.literal('backup.cancel') }),

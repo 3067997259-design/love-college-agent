@@ -74,7 +74,7 @@ export async function prepareContinuityRestore(options: { root: string; stage: s
   const owner = ensureContinuityIdentity(root, manifest.owner).owner
   const targets = continuityTargets(owner)
   const prepared = directory(root, join(stage, 'prepare-' + randomUUID()))
-  if (manifest.formatVersion === 2) {
+  if (manifest.continuity) {
     const files = new Map(manifest.files.filter(file => file.path.startsWith('continuity/')).map(file => [file.path, readFileSync(regular(root, join(payload, file.path), file.bytes))]))
     const archive = { metadata: manifest.continuity!, files }; inspectContinuity(archive, manifest.owner)
     const memoryRoot = directory(root, join(prepared, targets[0]))

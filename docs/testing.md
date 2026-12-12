@@ -8,6 +8,8 @@
 
 世界泡的 `pnpm test:world-book-01` 复跑[空书、非空旧书往返和日志与画面基线](research/world-book-01.md)。`pnpm test:world-book-02` 用 Electron 验证[隔离书页](research/world-book-02.md)的出行、打断、跨日与重启。手动试玩用 `pnpm demo:world-book`。三条命令都使用独立开发者数据，不需要日用存档或真实模型。
 
+`pnpm test:world-book-03` 先跑存档校验、原生数据库、故障与回退测试，再构建并用 Electron 导出超过旧版三项上限的合成书，预检后恢复到另一份独立数据目录。每轮合成原书、存档和恢复副本合计约 1.3 GiB。见[存档格式、测试说明与结果](research/world-book-03.md)。
+
 ## 日常检查
 
 ```powershell

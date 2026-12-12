@@ -96,6 +96,7 @@
     "test:world-book-01": "pnpm build && node scripts/smoke-world-book-baseline.mjs",
     "demo:world-book": "pnpm build && node scripts/demo-world-book.mjs",
     "test:world-book-02": "pnpm build && node scripts/smoke-world-book-demo.mjs",
+    "test:world-book-03": "vitest run tests/unit/world-book-archive.test.ts tests/unit/backup-validation.test.ts tests/unit/continuity-backup-native.test.ts && pnpm build && node scripts/smoke-world-book-archive.mjs",
     "test:world-0a": "pnpm build && node scripts/smoke-world-0a.mjs",
     "test:world-wb12": "pnpm build && node scripts/smoke-world-wb12.mjs",
     "test:world-pk02": "pnpm build && node scripts/smoke-world-pk02.mjs",
