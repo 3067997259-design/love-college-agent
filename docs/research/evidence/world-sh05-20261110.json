@@ -1,0 +1,147 @@
+{
+  "batch": "SH05",
+  "implementationBase": "da3fe4952cb768571ee30b62f2aad754f0d2681f",
+  "backendCommit": "19ea311862518506776ef591b4652bb2738f75b0",
+  "evidenceKind": "source and local synthetic only",
+  "independentReview": false,
+  "checks": [
+    {
+      "log": "test-results/world-goals/SH05/unit-final.txt",
+      "sha256": "2f0f3a8e1fc4ea543069a4582d931d350657edeeb1ccf51b101417194e96f6b2",
+      "scope": "repository unit suite before final history collision repair",
+      "count": 1258,
+      "exitCode": 0
+    },
+    {
+      "log": "test-results/world-goals/SH05/unit-affected-final.txt",
+      "sha256": "68d3b6ae928f4688ae04a8cd442adeae0323afab119732da6cf3d67bd13e5001",
+      "scope": "final history, artifacts, legacy campus and plugin boundaries",
+      "count": 42,
+      "exitCode": 0
+    },
+    {
+      "log": "test-results/world-goals/SH05/lint-last.txt",
+      "sha256": "cc5a0b39c7052d24c24888403c48018b4fcccc9d799f81be6c9c30c9e19c85fc",
+      "scope": "repository ESLint",
+      "count": null,
+      "exitCode": 0
+    },
+    {
+      "log": "test-results/world-goals/SH05/typecheck-pass.txt",
+      "sha256": "a209825cc54936b003881cdb0df17bd613eec37149150c7788c2b6acdc32238f",
+      "scope": "final node and renderer types",
+      "count": null,
+      "exitCode": 0
+    },
+    {
+      "log": "test-results/world-goals/SH05/contracts-final.txt",
+      "sha256": "3da8fea99f3d587f986c3706ace28dc759edd46908e5ceb3e8f3acafbd203014",
+      "scope": "generated campus contracts match source",
+      "count": null,
+      "exitCode": 0
+    },
+    {
+      "log": "test-results/world-goals/SH05/book-ui-first.txt",
+      "sha256": "ccfc71dbe54e48c8245fc719b614fb95ef3743a0a928507d1e372d8496d0b4b5",
+      "scope": "actual Electron book with two synthetic extensions",
+      "count": 9,
+      "exitCode": 0
+    },
+    {
+      "log": "test-results/world-goals/SH05/runtime-final.txt",
+      "sha256": "10e9e10336c1b5a39a245ea39cdc4f490a52dbe10689dabc59d4d4ba3df50bce",
+      "scope": "actual Cordis main Python campus flow",
+      "count": 9,
+      "exitCode": 0
+    },
+    {
+      "log": "test-results/world-goals/SH05/backup-final.txt",
+      "sha256": "a9a508c7c32238d587b0df4980f934966658cc6d2a1ded122f2c59ea8ee3b0e1",
+      "scope": "native Electron nonempty backup and extension history restore",
+      "count": null,
+      "exitCode": 0
+    },
+    {
+      "log": "test-results/world-goals/SH05/imap-final.txt",
+      "sha256": "5a0fdcdf694480c868f8bec7d90ed448ab76798f59a7fd942ca1e6826d410cd7",
+      "scope": "ordinary IMAP-compatible synthetic pipeline",
+      "count": null,
+      "exitCode": 0
+    }
+  ],
+  "python": {
+    "command": "python -B scripts/fixtures/campus-facade-tests.py",
+    "count": 16,
+    "exitCode": 0,
+    "durationSeconds": 13.654,
+    "evidence": "execution transcript; no standalone log captured"
+  },
+  "runtimeTemp": "lca-campus-facade-7Zk2Ya",
+  "bookEvidence": "test-results/extension-ports-ui-adc40793-eb23-44ff-974f-b340f74a5c9f/evidence.json",
+  "failedEvidence": [
+    {
+      "log": "test-results/world-goals/SH05/runtime-first.txt",
+      "reason": "records capability omitted from implemented host capabilities"
+    },
+    {
+      "log": "test-results/world-goals/SH05/runtime-second.txt",
+      "reason": "undefined schedule publication id broke lossless JSON"
+    },
+    {
+      "log": "test-results/world-goals/SH05/lint-final.txt",
+      "reason": "unused retired sink parameters"
+    },
+    {
+      "log": "test-results/world-goals/SH05/typecheck-last.txt",
+      "reason": "native test fixture omitted Scope.sessionId and MailSource.blocked"
+    }
+  ],
+  "limitations": [
+    "no real school, email, model or paid generator calls",
+    "no installer or second-machine acceptance",
+    "no M0-M7 migration",
+    "campus reminders and backend reviews.presented not activated",
+    "backend preservation probe uses synthetic marker bytes, not a real backend database",
+    "same-directory historical artifact collision checked in unit test after full runtime suite"
+  ],
+  "sourceSha256": {
+    "plugin-packages/campus-assistant/README.md": "dbef7518038de0adc3e97e75bfae559533e05c6fe3b4c542ae0f312471ac85d0",
+    "plugin-packages/campus-assistant/adapter/contracts.json": "4d780bd42814da8a53472a0d2113364b73dbe293ab25d4d6090a9a89bec41c8e",
+    "plugin-packages/campus-assistant/adapter/index.mjs": "863df662a235910bd9b6ca041d8bfe39e4822d9eb014293a2ff5c455c7bfd1c7",
+    "plugin-packages/campus-assistant/lca.json": "4fd82a4ab48a17014dc22a614ef4f60952e5cb75f22c55bf3f34c0be6212a328",
+    "plugin-packages/campus-assistant/service/runtime.py": "209d62cd3040f4960880549f63d2aabb60bd1ebe4509c625d3c465f2d5e89dcd",
+    "plugin-packages/campus-assistant/service/views.py": "1905ecaeb0019404afb0a56262c694ef15d8951a378a96315c515d7cac98ebc1",
+    "scripts/fixtures/campus-contracts.py": "b50b25a16101c0bae53722952e8192eb3c738cd82930650cc46b551b2cf95914",
+    "scripts/fixtures/campus-facade-probe.ts": "88675e4346422e82bc06cebeff3d59970ae644e80167c82508f9315b48ba370b",
+    "scripts/fixtures/campus-facade-tests.py": "49af88d0d137020f1e3611c2722f2dce0406402b35a7aa7a719fb1b12f125b2b",
+    "scripts/fixtures/extension-ports-package.mjs": "2f5f1bd2c55c5cc406a6dafbdf78f5d517d94f06d613c018bc499547262bd0fd",
+    "scripts/smoke-extension-ports.mjs": "e2b65d9508e74d17efd308a4f42f37296fdc688625016ebd768a03ef85a153c0",
+    "src/main/artifacts/hub.ts": "705ffe76947e7d764516341711af216afd05a0b6cf75701754a7ee29a4b59bed",
+    "src/main/backup/archive.ts": "27ca2a848ee09321075f82a3aab611e4c1f9563dbc563a964957e0e6f9d12434",
+    "src/main/backup/restore.ts": "c4529a12e7b11240786ed3733b16660729406ede9d4a2b010c3c5314384e9133",
+    "src/main/backup/service.ts": "c6963b8cfcf5b41fadb04c9d832b7e71ef7b2c304f2cf42be949eb9104a9149a",
+    "src/main/campus/service.ts": "5093ef63e7b836da1ac07a40a0e545bff8c45f97b2713ac47736ba0ac29d9df1",
+    "src/main/dsh/extension-package.ts": "41cf0befa31fcbc69429db58a27583432faf5e81c02b74b6dcdee6c3d256b360",
+    "src/main/extensions/history.ts": "4e9b4b25b98c8f9652f908df28e7122d6e2728be0bafd69e5f666fc86056bc57",
+    "src/main/extensions/interactions.ts": "036e37c585b1c48470b40313ebafedaa1fae4ac9ef0c2485a8e96e2588765106",
+    "src/main/extensions/ledger.ts": "0b9ba894f2da3fe17c9128542088659ca2a89caf2be04149e35b43b8d6f696cd",
+    "src/main/extensions/ports.ts": "1796f86cf92f05e68e841a9ff606751ab95db1ce1e0676823b9203de821abdf6",
+    "src/main/extensions/records.ts": "5b1549751baab712f85336c376a07954fadf6749f5942fc6ca3c2e478d217412",
+    "src/main/index.ts": "09c861c7150b56bd7cd1e4d9bd4d9b890451b2354cc6faaef68aa69d48217982",
+    "src/main/mail/evidence-vault.ts": "a8b13683d7be254efd26f2038b65b68e2fc897d29342a7851c704643c171c0fe",
+    "src/main/mail/tools.ts": "2584ec585d6a6a5853fabe9e9d0d0262944a02e2e05f34106e36a140dd7c762a",
+    "src/main/validation/backup.ts": "81aec4c59140d34cb4672e1ba7f9f9d44494b5986b44a01d70a50edc4b76247b",
+    "src/main/validation/extension-history.ts": "fc78d302cfaae7ca6d3509d459b7a8aec3d8e804c9ace1fe0f7bd537ada7fc1f",
+    "src/renderer/src/book/cards.tsx": "98f9617da4c4749bcca514afc879014c4e822d63010772206427ab710edc17e6",
+    "src/renderer/src/book/sheets/ExtensionInteractions.tsx": "d183e7fe34474555ea451cafe4b1e582ac20aa80d5fb96be0ff4c9c534b85def",
+    "src/renderer/src/book/sheets/ExtensionRecords.tsx": "fc76a3de0786525d8ef9a9f4dbd3c9c7fed39adfb00c938439ab5aaa82509200",
+    "src/renderer/src/book/sheets/ScheduleSheet.tsx": "eda9d784933f6dee17fc4e974a7f893ef66f3328f141def2538837890b8fcd31",
+    "src/renderer/src/book/sheets/sheets.css": "e7c69abebaae3425de1c49831edc4c8c2cbdeb76140bd74eaeb378050df0aa33",
+    "src/renderer/src/plugins/ArtifactPanel.tsx": "ba6f19de14c7fd9b5b6b23558800c81c429e1bba95129c3cd1eb5a7c201acee8",
+    "tests/unit/campus-confirm.test.ts": "d97e6d5ab7a00ab3d7c5787db9bffcb5519ff6deaaf28a53d9a12a4d190a39d1",
+    "tests/unit/extension-history.test.ts": "20929cc64cfe1732b45400cbb1a0138868ef9cb5086648b00c6b0c67cabcbde1",
+    "tests/unit/extension-interactions.test.ts": "1a6a5b89d4a1b8d4ad7c20fbe77c0676e68352caecb2c52f2ed4968afdb454bc",
+    "tests/unit/extension-ports.test.ts": "f67f39994478bdedc48b37635136f789a6b979b97ac71bda2181de95d038f1d3",
+    "tests/unit/plugins.test.ts": "a9f90e5cdd0cd6388e174e298094d23be4c1cbe60772ac5820652a45bbc54d58"
+  }
+}

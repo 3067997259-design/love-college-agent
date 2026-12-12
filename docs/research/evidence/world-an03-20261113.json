@@ -1,0 +1,126 @@
+{
+  "batch": "AN03",
+  "date": "2026-11-13",
+  "precursorCommit": "24e84e7",
+  "status": "candidates-submitted-awaiting-d4",
+  "d3Ledger": {
+    "option": "B",
+    "model": "gpt-image-2.6-sunburst",
+    "maxCalls": 4,
+    "actualCalls": 2,
+    "budgetCapUsd": 0.5,
+    "actualCostMicros": 180517,
+    "actualCostUsd": 0.1805,
+    "tickets": [
+      {
+        "id": "swing-day-clean-plate",
+        "ticket": "3dc7fcc1-addb-4e1e-88d7-fd811e4e3ee1",
+        "httpStatus": 200,
+        "elapsedSec": 41.7,
+        "costMicros": 61767,
+        "costUsd": 0.0618,
+        "dimensions": "1024x1024",
+        "ledger": "art/retouch/2026-11-13-world-animations-an03/ledger-an03-swing-clean",
+        "manifestHash": "fe3eab52bad403996e2dc40946daf7cf3c40d244374c2f90f53bbfdf08b668c7"
+      },
+      {
+        "id": "bookstore-day-sprite-3x2",
+        "ticket": "9832cefa-689a-4136-8465-6e47c483a1df",
+        "httpStatus": 200,
+        "elapsedSec": 49.3,
+        "costMicros": 118750,
+        "costUsd": 0.1187,
+        "dimensions": "3072x2048",
+        "ledger": "art/retouch/2026-11-13-world-animations-an03/ledger-an03-bookstore-sprite",
+        "manifestHash": "953271ba7d5594ddce1f1cdd4325179cc6dcb3dd75118b61b25d56ab3c570432"
+      }
+    ]
+  },
+  "candidates": {
+    "swingDayCleanPlate": {
+      "localPath": "art/retouch/2026-11-13-world-animations-an03/candidates/swing-day-clean-plate.png",
+      "mime": "image/png",
+      "width": 440,
+      "height": 696,
+      "bytes": 469757,
+      "sha256": "4303435c8db50cbc62b8c66c629a2cc026538f290f171c5d2d656eda29958f19"
+    },
+    "swingDayPendulumLayer": {
+      "localPath": "art/retouch/2026-11-13-world-animations-an03/candidates/swing-day-pendulum-layer.png",
+      "mime": "image/png",
+      "width": 440,
+      "height": 696,
+      "bytes": 521111,
+      "sha256": "87007553c73f98e5e96f85d3b4b790aa50ab6f7e8da3f8299134518fdddb2ae9"
+    },
+    "bookstoreDayHeadSheet": {
+      "localPath": "art/retouch/2026-11-13-world-animations-an03/candidates/bookstore-day-head-sheet.png",
+      "mime": "image/png",
+      "width": 864,
+      "height": 480,
+      "bytes": 369714,
+      "sha256": "6fdbe436836d444b647b0a814466b186af3bb49894ec667478d45853674829d8"
+    },
+    "bookstoreDayHeadWebm": {
+      "localPath": "art/retouch/2026-11-13-world-animations-an03/candidates/bookstore-day-head-loop.webm",
+      "mime": "video/webm",
+      "width": 288,
+      "height": 240,
+      "bytes": 74915,
+      "sha256": "0808a7537b1dabc459571306e09bbf909f7daa2efc153fe30897a0646ec8643a",
+      "frameCount": 24,
+      "fps": 12,
+      "durationMs": 2000
+    }
+  },
+  "toolReports": {
+    "verifyExteriorLayers": {
+      "protectedRegionIntrusionPixels": 0,
+      "outsideRegionDiffPixels": 0,
+      "neutralMadInsideRegion": 2.3606,
+      "recipeHash": "1b641c1427b0a52f86fa52c3620f7ab689f5d7b77a54604b2d52c6669943af7a"
+    },
+    "composeSpriteSheet": {
+      "frameCount": 6,
+      "columns": 3,
+      "rows": 2,
+      "characterContourMask": "hair-silhouette",
+      "contourViolationPixels": 0,
+      "maxProtectedRegionMad": 0.0,
+      "seamMadFirstLast": 6.8092,
+      "alignments": [
+        { "frame": 0, "mad": 10.631, "scale": 1.0, "dx": 1.0, "dy": 0.0, "anchoredToOriginal": true },
+        { "frame": 1, "mad": 10.215, "scale": 1.0, "dx": 0.0, "dy": 0.0 },
+        { "frame": 2, "mad": 10.344, "scale": 1.0, "dx": -1.0, "dy": 0.0 },
+        { "frame": 3, "mad": 10.098, "scale": 1.0, "dx": 1.0, "dy": 0.0 },
+        { "frame": 4, "mad": 9.998, "scale": 1.0, "dx": 0.0, "dy": 0.0 },
+        { "frame": 5, "mad": 10.08, "scale": 1.0, "dx": -1.0, "dy": 0.0 }
+      ],
+      "recipeHash": "61f7941c3add3026a1b2686856ccbf008e7d93f3ea8b656efc8da441b549cd69"
+    },
+    "encodeWebm": {
+      "frameCount": 24,
+      "fps": 12,
+      "durationMs": 2000,
+      "audioStreams": 0,
+      "vp9AlphaPreserved": true,
+      "transparentMeanAlpha": 0.004,
+      "opaqueMeanAlpha": 254.424,
+      "recipeHash": "a2c4256042b4240384c4b30dc722caeb47498f2de2cc9f88f8650bf56ce6c564"
+    }
+  },
+  "candidateManifestsValidated": [
+    "art/prompts/2026-11-13-world-animations-an03/bookstore-animations.candidate.json",
+    "art/prompts/2026-11-13-world-animations-an03/bookstore-animations-with-character.candidate.json",
+    "art/prompts/2026-11-13-world-animations-an03/swing-animations.candidate.json",
+    "art/prompts/2026-11-13-world-animations-an03/coast-animations.candidate.json"
+  ],
+  "scopeAndUnimplementedNotes": {
+    "notYetAdoptedInPacks": true,
+    "runtimeWiringDeferredToAN04AfterD4": true,
+    "visualCaveats": [
+      "旧书店白天 WebM 眨眼关键帧（如 f=4 / f=12）右侧发带外缘在原图底上偶见约 1px 极淡浅色边缘，已在 D4 评审单透明列示。",
+      "WorldAnimationLayer.tsx 当前在全部图层循环结束后统一执行 clearRect(protectedRegions)；若 D4 采用旧书店人物微动 WebM，AN04 接线须改为在外景层之后、人物微动层之前执行保护区清零。"
+    ]
+  }
+}

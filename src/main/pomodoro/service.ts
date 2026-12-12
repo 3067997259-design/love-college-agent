@@ -5,9 +5,10 @@ import type { SessionStore } from '../store/session'
 import type { Scheduler } from '../scheduler'
 import type { JournalInput } from '../journal/schema'
 import { completedFocuses, idleTimer, normalizePomodoro, planSchema } from './schema'
+import { extensionFocusLinkSchema, type ExtensionFocusLink } from '../../shared/extension-ports'
 
 type StateEvent = Extract<JournalInput, { type: 'pomodoro/state' }>
-export function createPomodoro(options: { clock: Clock; store: SessionStore; scheduler: Scheduler; changed(): void; stateChanged(): void; emit(id: string, text: string): void }) {
+export function createPomodoro(options: { clock: Clock; store: SessionStore; scheduler: Scheduler; changed(): void; stateChanged(): void; emit(id: string, text: string): void; externalCurrent?(link: ExtensionFocusLink): boolean }) {
   const { clock, store, scheduler } = options
   let disposed = false
   const read = () => {
@@ -42,11 +43,11 @@ export function createPomodoro(options: { clock: Clock; store: SessionStore; sch
     const view = read()
     if (!disposed && view.status === 'running' && view.endsAtMs !== null) scheduler.schedule('pomodoro.phase', view.endsAtMs, () => finish())
   }
-  const propose = (input: PomodoroPlanInput, source: 'user' | 'assistant'): PublicErrorCode | undefined => {
+  const propose = (input: PomodoroPlanInput, source: 'user' | 'assistant', external?: ExtensionFocusLink): PublicErrorCode | undefined => {
     const parsed = planSchema.safeParse(input)
     if (!parsed.success) return 'invalid-command'
     const view = read(); if (parsed.data.plannedCount < view.focusIndex) return 'invalid-command'
-    const proposal = { ...parsed.data, id: randomUUID(), createdAtMs: clock.nowMs(), status: 'proposed' as const, source }
+    const proposal = { ...parsed.data, id: randomUUID(), createdAtMs: clock.nowMs(), status: 'proposed' as const, source, ...(external ? { external } : {}) }
     persist({ ...view, proposal }, 'plan', store.projection().pomodoroPause)
   }
   const start = (planId: string): PublicErrorCode | undefined => {
@@ -82,12 +83,22 @@ export function createPomodoro(options: { clock: Clock; store: SessionStore; sch
   }
   scheduler.schedule('pomodoro.outbox', clock.nowMs() + 1000, flush, { everyMs: 1000 })
   return { read, propose, start, pause: () => pause('manual'), resume, stop, reconcile,
+    proposeExternal(link: ExtensionFocusLink): PublicErrorCode | undefined {
+      const parsed = extensionFocusLinkSchema.safeParse(link), view = read()
+      if (!parsed.success || !options.externalCurrent?.(parsed.data) || view.status !== 'idle' || view.proposal || view.focusIndex >= 24) return 'unavailable'
+      return propose({ label: '日程专注', plannedCount: view.focusIndex + 1, timing: 'standard', focusDurationMs: 25 * 60000, shortBreakDurationMs: 5 * 60000, longBreakDurationMs: 15 * 60000, longBreakEvery: 4 }, 'user', parsed.data)
+    },
+    retireExternalProposal() {
+      const view = read()
+      if (view.proposal?.external) { delete view.proposal; persist(view, 'discarded', store.projection().pomodoroPause) }
+    },
     dispatch: (command: AppCommand): PublicErrorCode | undefined => {
       if (command.type === 'pomodoro.plan') return propose(command.plan, 'user')
       if (command.type === 'pomodoro.confirm') {
         const view = read()
         const proposal = view.proposal
         if (!proposal || proposal.id !== command.planId || proposal.plannedCount < view.focusIndex) return 'invalid-command'
+        if (proposal.external && !options.externalCurrent?.(proposal.external)) return 'unavailable'
         const plan = { ...proposal, status: view.status === 'idle' && proposal.plannedCount === view.focusIndex ? 'finished' as const : 'confirmed' as const }
         delete view.proposal
         persist({ ...view, plan, plannedCount: plan.plannedCount }, 'confirmed', store.projection().pomodoroPause); return

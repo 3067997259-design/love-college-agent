@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import type { AppSnapshot, LifeView } from '../../../../shared'
+import type { AppBridge, AppSnapshot, LifeView } from '../../../../shared'
 import copy from '../../voice/book.zh.json'
-import { ObjectSketch } from './objects'
+import { SouvenirArt } from './SouvenirArt'
 import { dayKeyLabel, fill } from './text'
-import { locationLabel } from '../labels'
+import { souvenirName, souvenirPlaceLabel, souvenirSketch, souvenirView } from './world'
 
 /**
  * 她出门带回来的东西，摆在窗台上（技术方案 §3.14：桌面最多三件，其余收进抽屉）。
@@ -12,26 +12,40 @@ import { locationLabel } from '../labels'
  */
 const SPOTS = [{ x: 37.6, y: 54.7, tilt: -4 }, { x: 43, y: 54.7, tilt: 3 }, { x: 48.2, y: 54.7, tilt: -2 }] as const
 
-export function SillItems({ snapshot, onOpenDiary }: { snapshot: AppSnapshot; onOpenDiary: (dayKey: string) => void }) {
-  const items = (snapshot.life?.items ?? []).filter((item) => item.display === 'desk').slice(-SPOTS.length)
-  const entering = useNewIds(snapshot.epoch, items.map((item) => item.id))
+export function SillItems({ snapshot, bridge, onOpenDiary }: { snapshot: AppSnapshot; bridge?: AppBridge; onOpenDiary: (dayKey: string) => void }) {
+  const retainedMedia = snapshot.life?.retainedSouvenirMedia
+  const items = (snapshot.life?.items ?? []).filter((item) => item.display === 'desk').flatMap(item => {
+    const souvenir = souvenirView(snapshot.world, item)
+    const sketch = souvenirSketch(snapshot.world, item)
+    return sketch ? [{ item, souvenir, sketch }] : []
+  }).slice(-SPOTS.length)
+  const entering = useNewIds(snapshot.epoch, items.map(({ item }) => item.id))
   const [openId, setOpenId] = useState<string | null>(null)
-  const open = items.find((item) => item.id === openId)
+  const open = items.find(({ item }) => item.id === openId)
   if (!items.length) return null
   return (
     <>
-      {items.map((item, index) => {
+      {items.map(({ item, souvenir, sketch }, index) => {
         const spot = SPOTS[index]
         return (
-          <button key={item.id} type="button" className="sill-item" data-kind={item.kind} data-entering={entering.has(item.id)}
+          <button key={item.id} type="button" className="sill-item" data-kind={sketch} data-entering={entering.has(item.id)}
             style={{ left: `${spot.x}%`, top: `${spot.y}%`, rotate: `${spot.tilt}deg` }}
-            aria-label={fill(copy.shelf.broughtOn, { date: dayKeyLabel(item.dayKey), place: locationLabel(item.place) }) + '的' + copy.objects[item.kind]}
+            aria-label={fill(copy.shelf.broughtOn, { date: dayKeyLabel(item.dayKey), place: souvenirPlaceLabel(snapshot.world, item) }) + '的' + souvenirName(snapshot.world, item)}
             aria-expanded={openId === item.id} onClick={() => setOpenId(openId === item.id ? null : item.id)}>
-            <ObjectSketch kind={item.kind} className="sill-sketch" drawing={entering.has(item.id)} />
+            <SouvenirArt
+              souvenirId={souvenir?.id}
+              hasArt={Boolean(souvenir && (Object.hasOwn(souvenir, 'assetToken') || souvenir.mediaUrl))}
+              sketch={sketch}
+              mediaUrl={souvenir?.mediaUrl ?? retainedMedia?.[item.id] ?? retainedMedia?.[item.kind]}
+              assetToken={souvenir?.assetToken}
+              bridge={bridge}
+              className="sill-sketch"
+              drawing={entering.has(item.id)}
+            />
           </button>
         )
       })}
-      {open && <SillNote item={open} snapshot={snapshot} onClose={() => setOpenId(null)} onOpenDiary={onOpenDiary} />}
+      {open && <SillNote item={open.item} snapshot={snapshot} onClose={() => setOpenId(null)} onOpenDiary={onOpenDiary} />}
     </>
   )
 }
@@ -46,10 +60,12 @@ function SillNote({ item, snapshot, onClose, onOpenDiary }: { item: LifeView['it
     return () => { document.removeEventListener('pointerdown', onDown); document.removeEventListener('keydown', onKey) }
   }, [onClose])
   const entry = snapshot.diary?.entries.find((diary) => diary.dayKey === item.dayKey)
+  const name = souvenirName(snapshot.world, item)
   return (
-    <div className="sill-note" data-photo-omit ref={ref} role="dialog" aria-label={copy.objects[item.kind]}>
-      <strong>{copy.objects[item.kind]}</strong>
-      <span>{fill(copy.shelf.broughtOn, { date: dayKeyLabel(item.dayKey), place: locationLabel(item.place) })}</span>
+    <div className="sill-note" data-photo-omit ref={ref} role="dialog" aria-label={name}>
+      <strong>{name}</strong>
+      <span>{fill(copy.shelf.broughtOn, { date: dayKeyLabel(item.dayKey), place: souvenirPlaceLabel(snapshot.world, item) })}</span>
+      {item.instance && <><span>{item.instance.appearance}</span><small>{item.instance.origin}</small></>}
       {entry && (entry.unlocked
         ? <button type="button" className="link-button" onClick={() => { onClose(); onOpenDiary(item.dayKey) }}>{copy.sill.diary}</button>
         : <small>{copy.sill.diaryLocked}</small>)}

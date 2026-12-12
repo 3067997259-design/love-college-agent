@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "state": "approved-additional-call",
+  "previousMaxCalls": 14,
+  "approvedMaxCalls": 15,
+  "actualCallsBeforeFaceProbe": 2,
+  "addedCalls": 1,
+  "addedRequestId": "face-guided-day",
+  "retainedRequestId": "detail-gap-night",
+  "replacesRequest": null,
+  "userDecision": "没必要这么拘束。新增一次额度，夜晚书架空位变体和脸部修正都可以做。",
+  "manifestHash": "550d813d99a1737ed4548ba45509ad14477043f3ca53ad9033da242f966b9d90",
+  "sourceScope": "Unchanged: adopted design sheet v2, current batch outputs, region masks.",
+  "provider": "builtin-image-gen",
+  "unknownDollars": null,
+  "failureCounts": true,
+  "unknownCounts": true,
+  "retry": "never",
+  "supersedes": "The proposed replacement of detail-gap-night; original 14 requested outputs remain in scope."
+}

@@ -1,0 +1,13 @@
+{
+  "state": "prepared-not-approved",
+  "previousAttempt": "face-guided-day",
+  "previousOutcome": "transport-unknown",
+  "actualCalls": 3,
+  "currentApprovedMaxCalls": 15,
+  "proposedApprovedMaxCalls": 16,
+  "maxRecoveryCalls": 1,
+  "preserveOriginal14Requests": true,
+  "retrySameTicket": false,
+  "sourceAndPromptUnchanged": true,
+  "authorizationRequired": "Fresh authorization for one manual attempt after the unknown network result; not an automatic retry."
+}

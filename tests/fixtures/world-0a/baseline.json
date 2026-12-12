@@ -1,0 +1,147 @@
+{
+  "sourceCommit": "ada605435d8b754d67509c672375bd5b552bf68e",
+  "sourceHashes": {
+    "src/main/life/service.ts": "c8c8962650fb39f7409c1d7b5c7ec579315aff5ce81c46b9b0e551b964c6c069",
+    "src/main/life/schema.ts": "3efc52e0f5faa669d62499f80f91f9f971cab247e5cbc68772c8614533d0a8df",
+    "src/renderer/src/book/life/awayArt.ts": "b8cf2bde4afbe3e2a2375f9045f4f2b304f52151adbffecdcc8ea710763cebeb"
+  },
+  "walks": {
+    "userId": "world-0a-user",
+    "characterId": "world-0a-character",
+    "from": "2026-01-01",
+    "days": 1000,
+    "sha256": "d0f07eff4343d4dee66afaf20a79da8dd2825df010ee7a45760462efcd8193cd",
+    "mapping": [
+      "swing",
+      "coast"
+    ]
+  },
+  "arts": [
+    {
+      "place": "coast",
+      "daypart": "day",
+      "art": {
+        "key": "coast-day",
+        "place": "coast",
+        "align": "xMidYMid",
+        "focus": "48% 58%",
+        "lighting": "ambient"
+      }
+    },
+    {
+      "place": "coast",
+      "daypart": "evening",
+      "art": {
+        "key": "coast-evening",
+        "place": "coast",
+        "align": "xMidYMid",
+        "focus": "44% 56%",
+        "lighting": "ambient"
+      }
+    },
+    {
+      "place": "coast",
+      "daypart": "night",
+      "art": {
+        "key": "coast-night",
+        "place": "coast",
+        "align": "xMidYMid",
+        "focus": "48% 58%",
+        "lighting": "baked-night"
+      }
+    },
+    {
+      "place": "swing",
+      "daypart": "day",
+      "art": {
+        "key": "swing-day",
+        "place": "swing",
+        "align": "xMaxYMid",
+        "focus": "72% 60%",
+        "lighting": "ambient"
+      }
+    },
+    {
+      "place": "swing",
+      "daypart": "evening",
+      "art": {
+        "key": "swing-evening",
+        "place": "swing",
+        "align": "xMidYMid",
+        "focus": "55% 52%",
+        "lighting": "ambient"
+      }
+    },
+    {
+      "place": "swing",
+      "daypart": "night",
+      "art": {
+        "key": "swing-night",
+        "place": "swing",
+        "align": "xMidYMid",
+        "focus": "58% 45%",
+        "lighting": "baked-night"
+      }
+    },
+    {
+      "place": "bookstore",
+      "daypart": "day",
+      "art": null
+    },
+    {
+      "place": "bookstore",
+      "daypart": "evening",
+      "art": null
+    },
+    {
+      "place": "bookstore",
+      "daypart": "night",
+      "art": null
+    },
+    {
+      "place": "cafe",
+      "daypart": "day",
+      "art": null
+    },
+    {
+      "place": "cafe",
+      "daypart": "evening",
+      "art": null
+    },
+    {
+      "place": "cafe",
+      "daypart": "night",
+      "art": null
+    },
+    {
+      "place": "rooftop",
+      "daypart": "day",
+      "art": null
+    },
+    {
+      "place": "rooftop",
+      "daypart": "evening",
+      "art": null
+    },
+    {
+      "place": "rooftop",
+      "daypart": "night",
+      "art": null
+    },
+    {
+      "place": "store",
+      "daypart": "day",
+      "art": null
+    },
+    {
+      "place": "store",
+      "daypart": "evening",
+      "art": null
+    },
+    {
+      "place": "store",
+      "daypart": "night",
+      "art": null
+    }
+  ]
+}

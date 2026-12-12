@@ -1,0 +1,77 @@
+{
+  "ok": true,
+  "goal": "WB10-R5",
+  "date": "2026-12-01",
+  "branch": "codex/modloader-v2",
+  "baseCommit": "7f8ced2",
+  "coreAppModified": false,
+  "runtimeAssetsModified": false,
+  "offlineChecks": {
+    "typecheck": "passed",
+    "lint": "passed",
+    "placeArtPythonTests": {
+      "ran": 13,
+      "passed": 13,
+      "failed": 0
+    },
+    "placeArtCliJobs": [
+      "previews",
+      "preview",
+      "compose",
+      "preflight-mask",
+      "review-pack",
+      "normalize-icon"
+    ],
+    "vitest": {
+      "files": [
+        "tests/unit/place-workflow.test.ts",
+        "tests/unit/place-art-automation.test.ts"
+      ],
+      "passed": 17,
+      "failed": 0
+    }
+  },
+  "cafeGroundTruthOfflineBenchmark": {
+    "preflightMaskVaseRimY406": {
+      "forbiddenRectPx": [195, 406, 290, 560],
+      "r1BadMask": {
+        "exitCode": 2,
+        "ok": false,
+        "violations": [
+          "mask overlaps forbidden rect #0 [195, 406, 290, 560] by 12635 px"
+        ]
+      },
+      "r2GoodMask": {
+        "exitCode": 0,
+        "ok": true,
+        "violations": []
+      }
+    },
+    "reviewPack": {
+      "exitCode": 0,
+      "panels": 4,
+      "visuallyReviewed": true
+    }
+  },
+  "liveApiProbe": {
+    "authorizationRef": "user 2026-12-01 standing $10.00 USD authorization for image/retouch/verification testing",
+    "modelListReadOnlyCheck": {
+      "endpoint": "GET /v1/models",
+      "status": 200,
+      "modelCount": 103,
+      "sunburstVisible": true,
+      "flareVisible": true,
+      "requestId": "07a5d9c8-971e-41cb-b0aa-1d37c12b1034"
+    },
+    "vlmCriticLiveBenchmark": {
+      "model": "gpt-5.4",
+      "blocked": true,
+      "httpStatus": 429,
+      "errorType": "insufficient_quota",
+      "errorCode": "credit_balance_exhausted",
+      "sampleRequestId": "req_6a2ef5a93a024680a4d6104156be7b8d",
+      "billedCostUsd": 0,
+      "note": "OpenAI Platform API returned 429 credit_balance_exhausted despite GET /v1/models returning 200; live VLM benchmark and CP-ROOFTOP-01 image generation paused at $0.00 billed spend pending user billing check."
+    }
+  }
+}

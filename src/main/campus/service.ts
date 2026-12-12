@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { AppCommand, MailboxView, PublicErrorCode } from '../../shared'
+import type { AppCommand, CandidateView, MailboxView, PublicErrorCode } from '../../shared'
 import type { Clock } from '../clock'
 import type { SessionStore } from '../store/session'
 import type { Scheduler } from '../scheduler'
@@ -19,8 +19,7 @@ import type { AttachmentRecord } from '../documents/schema'
 import type { CandidateSeed } from '../harness/tools'
 
 export interface ScanResult { ok: boolean; source: 'real' | 'fake'; newCount?: number; candidateCount?: number; error?: PublicErrorCode }
-const boundedChars = (value: string, limit: number) => [...value].slice(0, limit).join('')
-/** External candidate sources such as MCP plugins only provide a short, user-only evidence excerpt. */
+/** IMAP compatibility and read-only historical campus records. New campus facts belong to the optional facade. */
 export function createCampusService(options: { clock: Clock; store: SessionStore; scheduler: Scheduler; vault: EvidenceVault; source: MailSource;
   followMain?(): boolean; privacy: EmailPrivacyModel | null; development?: ReturnType<typeof createFakeMailbox>; changed(): void; emit(id: string, text: string): void; failed?(): void;
   artifacts?: ArtifactStore; openArtifact?(view: DeliveryView, content: string): void;
@@ -29,20 +28,29 @@ export function createCampusService(options: { clock: Clock; store: SessionStore
 }) {
   const { clock, store, scheduler, vault, source } = options
   const repository = createCampusRepository(store, vault, options.failed)
+  const legacy = new Map<string, boolean>()
+  const readOnly = (candidate: Pick<CandidateView, 'id' | 'evidenceRef'>) => {
+    if (candidate.id.startsWith('sh:')) return true
+    const known = legacy.get(candidate.evidenceRef)
+    if (known !== undefined) return known
+    try { const value = vault.isLegacyCampusSource?.(candidate.evidenceRef, store.scope) ?? false; legacy.set(candidate.evidenceRef, value); return value }
+    catch { return true } // Missing/corrupt old evidence cannot authorize another write/export.
+  }
   let enabled = true; let disposed = false; let worker: Promise<ScanResult> | undefined; let abort: AbortController | undefined
   let mailbox: MailboxView = { status: source.blocked ? 'blocked' : 'idle', source: source.source, folderLabel: '桃子', unseenCount: null,
     lastAttemptAtMs: null, lastSuccessAtMs: null, processedCount: 0, pendingReviewCount: 0, ...(source.blocked ? { error: { code: 'source-blocked', retryable: false } } : {}) }
   const saved = repository.view().mailbox
   if (saved?.source === source.source && !source.blocked) mailbox = { ...saved, ...(saved.status === 'scanning' ? { status: 'failed' as const, error: { code: 'connection-failed' as const, retryable: true } } : {}) }
   const view = (): MailboxView => ({ ...mailbox, status: enabled ? mailbox.status : 'disabled',
-    processedCount: repository.view().processed.length, pendingReviewCount: repository.view().items.filter((item) => ['candidate', 'changed'].includes(item.current.status)).length,
+    processedCount: repository.view().processed.length, pendingReviewCount: repository.view().items.filter((item) => !readOnly(item.current) && ['candidate', 'changed'].includes(item.current.status)).length,
     ...(options.development ? { scenarioId: options.development.scenario() } : {}) })
   const publish = () => options.changed()
   let contextTurn = ''
   const currentSource = (entry: ReturnType<typeof repository.view>['processed'][number]) => {
+    if (readOnly({ id: entry.candidateId ?? '', evidenceRef: entry.evidenceRef })) return false
     if (!entry.candidateId) return true
     const candidate = repository.view().items.find((item) => item.current.id === entry.candidateId)?.current
-    return !!candidate && candidate.status !== 'ignored' && candidate.evidenceRef === entry.evidenceRef
+    return !!candidate && !readOnly(candidate) && candidate.status !== 'ignored' && candidate.evidenceRef === entry.evidenceRef
   }
   const registerAttachments = (mail: SourceMail, sourceKey: string, candidateId?: string) => {
     for (const part of mail.attachments ?? []) {
@@ -89,7 +97,7 @@ export function createCampusService(options: { clock: Clock; store: SessionStore
           try { evidenceRef = vault.put(sourceKey, mail, checked?.quotes ?? []) }
           catch { options.failed?.(); throw new CampusStorageFailure() }
           if (!checked) { repository.append({ type: 'mail/processed', sharedWithMain: options.followMain?.() === true, sourceKey, contentHash: hash, evidenceRef, result: 'notice' }); registerAttachments(mail, sourceKey); newCount++; continue }
-          const identity = mail.senderName === 'Student Hub' && /^artifact-[a-f0-9]+-\d+@student-hub\.local$/.test(mail.senderAddress) ? [] : [checked.sourceRole, checked.title]
+          const identity = [checked.sourceRole, checked.title]
           const candidateId = 'c:' + digest(JSON.stringify([store.scope.userId, store.scope.characterId, source.source, mail.senderAddress.trim().toLowerCase(), ...identity]))
           const previous = repository.view().items.find((item) => item.current.id === candidateId)
           const roleLabel = { 'teaching-assistant': '课程助教', 'student-club': '社团活动', library: '图书馆', other: '校园信息' }[checked.sourceRole]
@@ -127,7 +135,7 @@ export function createCampusService(options: { clock: Clock; store: SessionStore
   }
   const exportPending = () => {
     if (!options.artifacts || disposed || store.projection().lightsOut) return
-    for (const item of repository.view().items.filter((entry) => entry.current.status === 'confirmed' && entry.accepted && entry.accepted.revision !== entry.exportedRevision).slice(0, 100)) {
+    for (const item of repository.view().items.filter((entry) => !readOnly(entry.current) && entry.current.status === 'confirmed' && entry.accepted && entry.accepted.revision !== entry.exportedRevision).slice(0, 100)) {
       const candidate = item.accepted!
       const specs = (['ics', 'md'] as const).map((format) => ({ candidateId: candidate.id, revision: candidate.revision, format,
         displayName: candidate.title + '.' + format, source: candidate.source, createdAtMs: item.acceptedAtMs! }))
@@ -143,94 +151,17 @@ export function createCampusService(options: { clock: Clock; store: SessionStore
       publish()
     }
   }
-  /**
-   * A plugin may contribute already-triaged candidate cards. It cannot address the
-   * journal, evidence vault, or campus repository directly; this narrow sink validates
-   * the bounded fields, stores only the supplied excerpt as user-only evidence, and
-   * creates the same projection-backed cards used by the mailbox path.
-   */
-  const ingestCandidates = (seeds: readonly CandidateSeed[]): number => {
-    if (disposed || store.projection().lightsOut) return 0
-    let changed = 0
-    for (const seed of seeds.slice(0, 32)) {
-      try {
-        const title = boundedChars(seed.title.trim(), 20)
-        const sourceLabel = boundedChars(seed.sourceLabel.trim(), 60)
-        const excerpt = boundedChars(seed.excerpt.trim(), 64_000)
-        if (!title || !sourceLabel || !excerpt) continue
-        const toIso = (value: string | null | undefined): string | null => {
-          if (value === null || value === undefined || value === '') return null
-          const parsed = clock.parse(value)
-          return Number.isFinite(parsed) && parsed >= 0 ? clock.iso(parsed) : null
-        }
-        const deadlineIso = toIso(seed.deadlineIso)
-        const eventStartIso = toIso(seed.eventStartIso)
-        const eventEndIso = toIso(seed.eventEndIso)
-        if (seed.deadlineIso && !deadlineIso) continue
-        if (seed.eventStartIso && !eventStartIso) continue
-        if (seed.eventEndIso && !eventEndIso) continue
-        const scopeKey = JSON.stringify([store.scope.userId, store.scope.characterId])
-        const sourceKey = 'sh:' + digest(JSON.stringify([scopeKey, seed.externalId]))
-        const candidateId = 'sh:' + digest(JSON.stringify([scopeKey, seed.externalId]))
-        const sourceAtMs = seed.sourceAtMs !== undefined && Number.isSafeInteger(seed.sourceAtMs) ? seed.sourceAtMs : clock.nowMs()
-        const createdAtMs = clock.nowMs()
-        const mail: SourceMail = {
-          uidValidity: '0',
-          uid: Math.max(1, Number.parseInt(digest(sourceKey).slice(0, 8), 16) || 1),
-          senderAddress: 'student-hub@local',
-          senderName: 'Student Hub',
-          subject: boundedChars(seed.title, 256),
-          body: excerpt,
-          sentAtMs: sourceAtMs,
-          receivedAtMs: sourceAtMs,
-        }
-        let evidenceRef: string
-        try { evidenceRef = vault.put(sourceKey, mail, []) } catch { continue }
-        const previous = repository.view().items.find((item) => item.current.id === candidateId)
-        const content = {
-          kind: seed.kind,
-          title,
-          deadlineIso,
-          ...(eventStartIso ? { eventStartIso } : {}),
-          ...(eventEndIso ? { eventEndIso } : {}),
-          ...(seed.locationText?.trim() ? { locationText: boundedChars(seed.locationText.trim(), 40) } : {}),
-          sourceLabel,
-        }
-        const keys = ['kind', 'title', 'deadlineIso', 'eventStartIso', 'eventEndIso', 'locationText', 'sourceLabel'] as const
-        const same = previous && keys.every((key) => previous.current[key] === content[key])
-        if (same) continue
-        const accepted = previous?.accepted
-        const candidate = candidateSchema.parse({
-          ...content,
-          id: candidateId,
-          revision: (previous?.current.revision ?? 0) + 1,
-          source: 'real',
-          createdAtMs,
-          status: accepted ? 'changed' : 'candidate',
-          plannedCompletionIso: previous?.current.plannedCompletionIso ?? null,
-          evidenceRef,
-          ...(accepted ? { change: { previousDeadlineIso: accepted.deadlineIso, ...(accepted.eventStartIso ? { previousEventStartIso: accepted.eventStartIso } : {}), previousEvidenceRef: accepted.evidenceRef } } : {}),
-        })
-        repository.append({ type: 'campus/proposed', candidate, calendarUid: previous?.calendarUid ?? randomUUID() })
-        repository.append({ type: 'mail/processed', sourceKey: 'sh:' + digest(evidenceRef), contentHash: mailContentHash(mail), evidenceRef, result: 'candidate', candidateId, sharedWithMain: options.followMain?.() === true })
-        changed++
-      } catch (cause) {
-        if (cause instanceof CampusStorageFailure) throw cause
-        // A malformed or oversized external row is skipped; the rest of the batch remains usable.
-      }
-    }
-    if (changed) publish()
-    return changed
-  }
+  /** Retired v1 sink. Historical rows remain in the append-only journal. */
+  const ingestCandidates = (seeds: readonly CandidateSeed[]): number => { void seeds; return 0 }
   scheduler.schedule('mail.outbox', clock.nowMs() + 1000, flush, { everyMs: 1000 })
   return { view, repository, scanNow, ingestCandidates,
-    ingestSources: (messages: readonly SourceMail[], signal: AbortSignal): Promise<ScanResult> => worker ? Promise.resolve({ ok: false, source: 'real', error: 'unavailable' }) : scanNow(signal, { source: 'real', blocked: false, readUnseen: async () => ({ unseenCount: messages.length, messages }) }),
+    ingestSources: (messages: readonly SourceMail[], signal: AbortSignal): Promise<ScanResult> => { void messages; void signal; return Promise.resolve({ ok: false, source: 'real', error: 'unavailable' }) },
     privacyMode: () => options.followMain?.() ? 'follow-main' as const : 'isolated' as const,
     requestContext: (turnId: string) => { contextTurn = turnId },
     mainContext: (turnId?: string) => !enabled || disposed || !options.followMain?.() || turnId && contextTurn !== turnId ? [] : repository.view().processed.filter((entry) => entry.sharedWithMain && currentSource(entry)).slice(-4).flatMap((entry) => {
       try { const mail = vault.readForModel?.(entry.evidenceRef, store.scope); return mail ? [{ kind: 'mail', ref: entry.evidenceRef, subject: mail.subject, text: mail.body.slice(0, 24000), truncated: mail.body.length > 24000 }] : [] } catch { return [] }
     }),
-    candidates: () => repository.view().items.map((item) => item.current),
+    candidates: (): CandidateView[] => repository.view().items.map((item) => ({ ...item.current, ...(readOnly(item.current) ? { readOnly: true } : {}) })),
     deliveries: () => [...repository.view().artifacts.map((entry) => entry.view), ...repository.view().deliveryFailures],
     privacyStatus: () => !options.privacy ? 'unconfigured' as const : mailbox.error?.code.startsWith('privacy-') ? 'failed' as const : 'ready' as const,
     setEnabled: (value: boolean) => { enabled = value; if (!enabled) { abort?.abort(); scheduler.cancel('mail.scan') } publish() },
@@ -248,6 +179,7 @@ export function createCampusService(options: { clock: Clock; store: SessionStore
       if (command.type === 'candidate.confirm' || command.type === 'candidate.ignore') {
         const item = repository.view().items.find((item) => item.current.id === command.candidateId)
         if (!item || command.expectedRevision !== item.current.revision) return 'stale-candidate'
+        if (readOnly(item.current)) return 'unavailable'
         if (command.type === 'candidate.ignore') {
           if (item.current.status === 'ignored') return
           if (item.current.status === 'confirmed') return 'invalid-command'

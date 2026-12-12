@@ -1,0 +1,397 @@
+{
+  "schemaVersion": 1,
+  "location": {
+    "worldId": "local",
+    "placeId": "lca.place.swing",
+    "packId": "lca.place.swing",
+    "packVersion": "1.1.0",
+    "layoutId": "swing-main",
+    "layoutVersion": "1.0.0"
+  },
+  "canvas": {
+    "width": 1516,
+    "height": 1037
+  },
+  "anchors": [
+    {
+      "id": "swing-frame",
+      "role": "object",
+      "region": {
+        "x": 0.23,
+        "y": 0,
+        "width": 0.3,
+        "height": 0.68
+      }
+    },
+    {
+      "id": "sea-horizon",
+      "role": "environment",
+      "region": {
+        "x": 0.02,
+        "y": 0.46,
+        "width": 0.44,
+        "height": 0.26
+      }
+    },
+    {
+      "id": "canopy-dapple",
+      "role": "environment",
+      "region": {
+        "x": 0.04,
+        "y": 0.66,
+        "width": 0.5,
+        "height": 0.3
+      }
+    }
+  ],
+  "protectedRegions": [
+    {
+      "id": "taozi-head-ribbon",
+      "region": {
+        "x": 0.65,
+        "y": 0.2,
+        "width": 0.14,
+        "height": 0.22
+      },
+      "reason": "face"
+    },
+    {
+      "id": "taozi-upper-body",
+      "region": {
+        "x": 0.61,
+        "y": 0.39,
+        "width": 0.26,
+        "height": 0.33
+      },
+      "reason": "clothes"
+    },
+    {
+      "id": "taozi-skirt-lap",
+      "region": {
+        "x": 0.54,
+        "y": 0.55,
+        "width": 0.33,
+        "height": 0.38
+      },
+      "reason": "clothes"
+    },
+    {
+      "id": "taozi-skirt-hem",
+      "region": {
+        "x": 0.43,
+        "y": 0.71,
+        "width": 0.13,
+        "height": 0.19
+      },
+      "reason": "clothes"
+    }
+  ],
+  "layers": [
+    {
+      "id": "swing-sea-shimmer",
+      "order": 1,
+      "anchorId": "sea-horizon",
+      "occludes": []
+    },
+    {
+      "id": "swing-leaf-dapple",
+      "order": 2,
+      "anchorId": "canopy-dapple",
+      "occludes": []
+    },
+    {
+      "id": "swing-pendulum",
+      "order": 3,
+      "anchorId": "swing-frame",
+      "occludes": [
+        "swing-sea-shimmer"
+      ]
+    }
+  ],
+  "clips": [
+    {
+      "id": "swing-pendulum-day",
+      "daypart": "day",
+      "layerId": "swing-pendulum",
+      "anchorId": "swing-frame",
+      "staticFallbackAssetId": "swing-day",
+      "loop": {
+        "mode": "loop"
+      },
+      "visibility": {
+        "surfaces": [
+          "book",
+          "mini"
+        ],
+        "maxFpsBook": 18,
+        "maxFpsMini": 12,
+        "onOccluded": "pause",
+        "onLightsOut": "static-fallback",
+        "onSleeping": "static-fallback",
+        "onReducedMotion": "static-fallback"
+      },
+      "spec": {
+        "kind": "pendulum",
+        "pivot": {
+          "x": 0.389182,
+          "y": 0
+        },
+        "region": {
+          "x": 0.23219,
+          "y": 0,
+          "width": 0.290237,
+          "height": 0.671167
+        },
+        "amplitudeDeg": 1.6,
+        "periodMs": 5600,
+        "phaseOffset": 0,
+        "layerAsset": {
+          "kind": "builtin",
+          "id": "swing-day-pendulum-layer",
+          "mime": "image/png",
+          "sha256": "87007553c73f98e5e96f85d3b4b790aa50ab6f7e8da3f8299134518fdddb2ae9",
+          "width": 440,
+          "height": 696
+        },
+        "cleanPlateAsset": {
+          "kind": "builtin",
+          "id": "swing-day-clean-plate",
+          "mime": "image/png",
+          "sha256": "4303435c8db50cbc62b8c66c629a2cc026538f290f171c5d2d656eda29958f19",
+          "width": 440,
+          "height": 696
+        },
+        "excludeProtectedRegions": true
+      },
+      "worldEffect": "none"
+    },
+    {
+      "id": "swing-sea-shimmer-day",
+      "daypart": "day",
+      "layerId": "swing-sea-shimmer",
+      "anchorId": "sea-horizon",
+      "staticFallbackAssetId": "swing-day",
+      "loop": {
+        "mode": "loop"
+      },
+      "visibility": {
+        "surfaces": [
+          "book",
+          "mini"
+        ],
+        "maxFpsBook": 15,
+        "maxFpsMini": 10,
+        "onOccluded": "pause",
+        "onLightsOut": "static-fallback",
+        "onSleeping": "static-fallback",
+        "onReducedMotion": "static-fallback"
+      },
+      "spec": {
+        "kind": "shimmer",
+        "region": {
+          "x": 0.02,
+          "y": 0.5,
+          "width": 0.4,
+          "height": 0.2
+        },
+        "periodMs": 5400,
+        "glintCount": 24,
+        "glintRadius": 0.008,
+        "bandAngleDeg": 0,
+        "opacityRange": {
+          "min": 0.04,
+          "max": 0.22
+        },
+        "tintHex": "#ffffff",
+        "blendMode": "screen",
+        "seed": 317,
+        "excludeProtectedRegions": true
+      },
+      "worldEffect": "none"
+    },
+    {
+      "id": "swing-dapple-day",
+      "daypart": "day",
+      "layerId": "swing-leaf-dapple",
+      "anchorId": "canopy-dapple",
+      "staticFallbackAssetId": "swing-day",
+      "loop": {
+        "mode": "loop"
+      },
+      "visibility": {
+        "surfaces": [
+          "book",
+          "mini"
+        ],
+        "maxFpsBook": 15,
+        "maxFpsMini": 10,
+        "onOccluded": "pause",
+        "onLightsOut": "static-fallback",
+        "onSleeping": "static-fallback",
+        "onReducedMotion": "static-fallback"
+      },
+      "spec": {
+        "kind": "light-drift",
+        "region": {
+          "x": 0.04,
+          "y": 0.68,
+          "width": 0.48,
+          "height": 0.28
+        },
+        "drift": {
+          "dx": 0.02,
+          "dy": 0.01
+        },
+        "periodMs": 8800,
+        "spotCount": 6,
+        "spotRadius": 0.055,
+        "softness": 0.85,
+        "opacityRange": {
+          "min": 0.03,
+          "max": 0.14
+        },
+        "tintHex": "#fff4c8",
+        "blendMode": "soft-light",
+        "seed": 419,
+        "excludeProtectedRegions": true
+      },
+      "worldEffect": "none"
+    },
+    {
+      "id": "swing-sea-shimmer-evening",
+      "daypart": "evening",
+      "layerId": "swing-sea-shimmer",
+      "anchorId": "sea-horizon",
+      "staticFallbackAssetId": "swing-evening",
+      "loop": {
+        "mode": "loop"
+      },
+      "visibility": {
+        "surfaces": [
+          "book",
+          "mini"
+        ],
+        "maxFpsBook": 15,
+        "maxFpsMini": 10,
+        "onOccluded": "pause",
+        "onLightsOut": "static-fallback",
+        "onSleeping": "static-fallback",
+        "onReducedMotion": "static-fallback"
+      },
+      "spec": {
+        "kind": "shimmer",
+        "region": {
+          "x": 0.02,
+          "y": 0.48,
+          "width": 0.42,
+          "height": 0.22
+        },
+        "periodMs": 6200,
+        "glintCount": 20,
+        "glintRadius": 0.009,
+        "bandAngleDeg": 0,
+        "opacityRange": {
+          "min": 0.05,
+          "max": 0.24
+        },
+        "tintHex": "#ffd28c",
+        "blendMode": "screen",
+        "seed": 521,
+        "excludeProtectedRegions": true
+      },
+      "worldEffect": "none"
+    },
+    {
+      "id": "swing-dapple-evening",
+      "daypart": "evening",
+      "layerId": "swing-leaf-dapple",
+      "anchorId": "canopy-dapple",
+      "staticFallbackAssetId": "swing-evening",
+      "loop": {
+        "mode": "loop"
+      },
+      "visibility": {
+        "surfaces": [
+          "book",
+          "mini"
+        ],
+        "maxFpsBook": 15,
+        "maxFpsMini": 10,
+        "onOccluded": "pause",
+        "onLightsOut": "static-fallback",
+        "onSleeping": "static-fallback",
+        "onReducedMotion": "static-fallback"
+      },
+      "spec": {
+        "kind": "light-drift",
+        "region": {
+          "x": 0.04,
+          "y": 0.68,
+          "width": 0.48,
+          "height": 0.28
+        },
+        "drift": {
+          "dx": 0.018,
+          "dy": 0.008
+        },
+        "periodMs": 9400,
+        "spotCount": 5,
+        "spotRadius": 0.06,
+        "softness": 0.88,
+        "opacityRange": {
+          "min": 0.03,
+          "max": 0.12
+        },
+        "tintHex": "#ffd29b",
+        "blendMode": "soft-light",
+        "seed": 613,
+        "excludeProtectedRegions": true
+      },
+      "worldEffect": "none"
+    },
+    {
+      "id": "swing-sea-shimmer-night",
+      "daypart": "night",
+      "layerId": "swing-sea-shimmer",
+      "anchorId": "sea-horizon",
+      "staticFallbackAssetId": "swing-night",
+      "loop": {
+        "mode": "loop"
+      },
+      "visibility": {
+        "surfaces": [
+          "book",
+          "mini"
+        ],
+        "maxFpsBook": 12,
+        "maxFpsMini": 8,
+        "onOccluded": "pause",
+        "onLightsOut": "static-fallback",
+        "onSleeping": "static-fallback",
+        "onReducedMotion": "static-fallback"
+      },
+      "spec": {
+        "kind": "shimmer",
+        "region": {
+          "x": 0.02,
+          "y": 0.48,
+          "width": 0.4,
+          "height": 0.2
+        },
+        "periodMs": 7600,
+        "glintCount": 14,
+        "glintRadius": 0.007,
+        "bandAngleDeg": 0,
+        "opacityRange": {
+          "min": 0.02,
+          "max": 0.1
+        },
+        "tintHex": "#cfe2ff",
+        "blendMode": "screen",
+        "seed": 709,
+        "excludeProtectedRegions": true
+      },
+      "worldEffect": "none"
+    }
+  ]
+}

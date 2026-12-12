@@ -1,0 +1,149 @@
+{
+  "ok": true,
+  "goal": "CP-CAFE-02",
+  "date": "2026-11-23",
+  "realProvider": false,
+  "paidCalls": 0,
+  "installedPackage": false,
+  "visuallyReviewed": true,
+  "cspViolations": 0,
+  "pageErrors": 0,
+  "consoleErrors": 0,
+  "assetAudit": {
+    "packVersion": "1.2.0",
+    "adoptedScenesVerified": 12,
+    "adoptedSouvenirsVerified": 2,
+    "adoptedAnimationClips": 6,
+    "scannedRuntimeFiles": 455,
+    "rejectedCandidatesPresent": 0
+  },
+  "animationChecks": [
+    {
+      "id": "cafe-day-live-walk",
+      "staticKey": "cafe-vase-day",
+      "layerKinds": [
+        "light-drift",
+        "shimmer"
+      ],
+      "protectedIntrusionPixels": 0,
+      "maxProbeAlpha": 20,
+      "maxProbeDiffRatio": 0.307257,
+      "reducedMotionStaticFallback": true,
+      "outingSettledCleanly": true
+    },
+    {
+      "id": "cafe-window-night-variant",
+      "staticKey": "cafe-window-night",
+      "layerKinds": [
+        "shimmer",
+        "light-drift"
+      ],
+      "protectedIntrusionPixels": 0,
+      "maxProbeAlpha": 11,
+      "maxProbeDiffRatio": 0.250092
+    }
+  ],
+  "visualChecks": [
+    {
+      "id": "vase-day",
+      "expectedKey": "cafe-vase-day",
+      "lighting": "ambient",
+      "bookSceneLoaded": true,
+      "miniLoaded": true,
+      "scheduleObservationMatched": true,
+      "historyPhotoVerified": false
+    },
+    {
+      "id": "base-day",
+      "expectedKey": "cafe-day",
+      "lighting": "ambient",
+      "bookSceneLoaded": true,
+      "miniLoaded": true,
+      "scheduleObservationMatched": true,
+      "historyPhotoVerified": false
+    },
+    {
+      "id": "coaster-evening",
+      "expectedKey": "cafe-coaster-evening",
+      "lighting": "ambient",
+      "bookSceneLoaded": true,
+      "miniLoaded": true,
+      "scheduleObservationMatched": true,
+      "historyPhotoVerified": false
+    },
+    {
+      "id": "window-night",
+      "expectedKey": "cafe-window-night",
+      "lighting": "baked-night",
+      "bookSceneLoaded": true,
+      "miniLoaded": true,
+      "scheduleObservationMatched": true,
+      "historyPhotoVerified": true
+    }
+  ],
+  "souvenirChecks": {
+    "sillDecodedCount": 2,
+    "coasterDecoded1024": true,
+    "sleeveDecoded1024": true
+  },
+  "externalPackChecks": [
+    "installed-two-external-packs-alongside-builtin-cafe",
+    "coexisting-builtin-cafe-v120-and-external-outings-settled",
+    "uninstall-produces-retained-media-and-text-tombstone",
+    "lca-save-export-verified-blobs-and-zero-path-leak",
+    "cold-restore-preserves-builtin-cafe-missing-packs-and-retained-media"
+  ],
+  "screenshots": [
+    {
+      "file": "01-cafe-vase-day.png",
+      "bytes": 899433,
+      "sha256": "f8cc7cff3a047d794fe92134d6af685ad84695530670e39032d7d35624aa1484"
+    },
+    {
+      "file": "02-cafe-mini-day.png",
+      "bytes": 192316,
+      "sha256": "d7bf8c6bf1f2ed962196268d6c8d85cb1c3c17c39a9ce8d7abd54cf809818825"
+    },
+    {
+      "file": "03-cafe-base-day.png",
+      "bytes": 899984,
+      "sha256": "59f83944dffb34770904802690ae56a131ab34c801783eb2037c07ebff6a1950"
+    },
+    {
+      "file": "04-cafe-coaster-evening.png",
+      "bytes": 912230,
+      "sha256": "deae1b6d1373bfb104f2569ef2dd4bcc49268c36fbb196e008448252ba67d4da"
+    },
+    {
+      "file": "05-cafe-window-night.png",
+      "bytes": 870121,
+      "sha256": "82e82087737415914be94cb90a9de41164a4cbe13fbee080401898c2829b1da6"
+    },
+    {
+      "file": "06-cafe-history-photo.png",
+      "bytes": 760993,
+      "sha256": "309abef9f38d9c87c0c80dd60bf5805fb0794c0683bf71afbe4d7fd3b9f7bbc9"
+    },
+    {
+      "file": "07-cafe-souvenirs-sill-and-shelf.png",
+      "bytes": 702456,
+      "sha256": "03be556da8f52e95ba57ab05f366c07af286eadebb8a9dbd7d22963f615c34a7"
+    },
+    {
+      "file": "08-external-cafe-annex-away.png",
+      "bytes": 448107,
+      "sha256": "4fd6616d81ea70d1b239caa5802ba3191793048f50ea8973729c5b911c71f63f"
+    },
+    {
+      "file": "09-missing-pack-panel.png",
+      "bytes": 871962,
+      "sha256": "051155991712703a0f30844a1773e920ce405f09f66807d61be7a5c75e55ba22"
+    },
+    {
+      "file": "10-souvenir-retained-vs-tombstone.png",
+      "bytes": 707458,
+      "sha256": "0dc10abee775cd9a7f7a2656bace30a0c398475e0aca088ca3daa9f1b05f68cd"
+    }
+  ],
+  "errors": []
+}

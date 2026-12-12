@@ -1,0 +1,239 @@
+{
+  "stage": "blueprint",
+  "schemaVersion": 1,
+  "location": {
+    "worldId": "local",
+    "placeId": "lca.place.cafe",
+    "packId": "lca.place.cafe",
+    "packVersion": "1.1.0",
+    "layoutId": "cafe-main",
+    "layoutVersion": "1.0.0"
+  },
+  "canvas": {
+    "width": 1536,
+    "height": 1024
+  },
+  "camera": {
+    "id": "main",
+    "frame": "medium-wide",
+    "angle": "three-quarter-left",
+    "elevation": "eye-level"
+  },
+  "anchors": [
+    {
+      "id": "taozi",
+      "role": "character",
+      "region": {
+        "x": 0.31,
+        "y": 0.02,
+        "width": 0.35,
+        "height": 0.97
+      }
+    },
+    {
+      "id": "vase",
+      "role": "detail",
+      "region": {
+        "x": 0.12,
+        "y": 0.25,
+        "width": 0.14,
+        "height": 0.28
+      }
+    },
+    {
+      "id": "coaster",
+      "role": "detail",
+      "region": {
+        "x": 0.84,
+        "y": 0.35,
+        "width": 0.15,
+        "height": 0.12
+      }
+    },
+    {
+      "id": "window",
+      "role": "detail",
+      "region": {
+        "x": 0.01,
+        "y": 0.01,
+        "width": 0.295,
+        "height": 0.235
+      }
+    }
+  ],
+  "protectedRegions": [
+    {
+      "id": "taozi-body",
+      "region": {
+        "x": 0.31,
+        "y": 0.02,
+        "width": 0.35,
+        "height": 0.97
+      },
+      "reason": "clothes"
+    },
+    {
+      "id": "face-ribbon",
+      "region": {
+        "x": 0.41,
+        "y": 0.02,
+        "width": 0.20,
+        "height": 0.29
+      },
+      "reason": "face"
+    }
+  ],
+  "layers": [
+    {
+      "id": "base",
+      "order": 0,
+      "occludes": []
+    },
+    {
+      "id": "details",
+      "order": 1,
+      "occludes": []
+    }
+  ],
+  "views": [
+    {
+      "id": "book",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 1,
+        "height": 1
+      },
+      "width": 640,
+      "height": 800,
+      "fit": "contain",
+      "safeAnchorIds": [
+        "taozi",
+        "vase",
+        "coaster",
+        "window"
+      ]
+    },
+    {
+      "id": "mini",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 1,
+        "height": 1
+      },
+      "width": 360,
+      "height": 360,
+      "fit": "contain",
+      "safeAnchorIds": [
+        "taozi",
+        "vase",
+        "coaster",
+        "window"
+      ]
+    },
+    {
+      "id": "history",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 1,
+        "height": 1
+      },
+      "width": 480,
+      "height": 320,
+      "fit": "contain",
+      "safeAnchorIds": [
+        "taozi",
+        "vase",
+        "coaster",
+        "window"
+      ]
+    }
+  ],
+  "backgrounds": [
+    {
+      "id": "day",
+      "daypart": "day",
+      "lighting": "ambient",
+      "depictsCharacter": true
+    },
+    {
+      "id": "evening",
+      "daypart": "evening",
+      "lighting": "ambient",
+      "depictsCharacter": true
+    },
+    {
+      "id": "night",
+      "daypart": "night",
+      "lighting": "baked-night",
+      "depictsCharacter": true
+    }
+  ],
+  "detailSlots": [
+    {
+      "id": "vase",
+      "anchorId": "vase",
+      "region": {
+        "x": 0.12,
+        "y": 0.25,
+        "width": 0.14,
+        "height": 0.28
+      },
+      "layerId": "details",
+      "variants": [
+        {
+          "id": "base",
+          "detailTemplateId": "lca.place.cafe.detail.1"
+        },
+        {
+          "id": "alternate",
+          "detailTemplateId": "lca.place.cafe.detail.1"
+        }
+      ]
+    },
+    {
+      "id": "coaster",
+      "anchorId": "coaster",
+      "region": {
+        "x": 0.84,
+        "y": 0.35,
+        "width": 0.15,
+        "height": 0.12
+      },
+      "layerId": "details",
+      "variants": [
+        {
+          "id": "base",
+          "detailTemplateId": "lca.place.cafe.detail.2"
+        },
+        {
+          "id": "alternate",
+          "detailTemplateId": "lca.place.cafe.detail.2"
+        }
+      ]
+    },
+    {
+      "id": "window",
+      "anchorId": "window",
+      "region": {
+        "x": 0.01,
+        "y": 0.01,
+        "width": 0.295,
+        "height": 0.235
+      },
+      "layerId": "details",
+      "variants": [
+        {
+          "id": "base",
+          "detailTemplateId": "lca.place.cafe.detail.3"
+        },
+        {
+          "id": "alternate",
+          "detailTemplateId": "lca.place.cafe.detail.3"
+        }
+      ]
+    }
+  ]
+}

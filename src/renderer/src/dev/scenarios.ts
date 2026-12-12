@@ -6,6 +6,14 @@
 import type {
   ActivityView, AgentView, AppSnapshot, CandidateView, CapabilityView, DeliveryView, EvidenceView, MessageView, PomodoroPlanView,
 } from '../../../shared'
+import { canonicalPlaceId, type WorldProvenance } from '../../../shared/world'
+import { withDemoWorld } from './world-projection'
+
+// Synthetic fixtures carry the same metadata as main's life projection.
+const demoPlace = (place: string): WorldProvenance & { place: string } => ({
+  place: canonicalPlaceId(place), worldId: 'local', authority: 'local-rule',
+  source: { kind: 'pack', packId: canonicalPlaceId(place), packVersion: '1.0.0' },
+})
 
 // 2026-10-17（周六）各时刻，UTC+8
 const T = {
@@ -135,7 +143,7 @@ const base: AppSnapshot = {
   privacy: { mode: 'isolated', fileFilteringEnabled: true },
 }
 
-const scenario = (patch: (s: AppSnapshot) => Partial<AppSnapshot>): AppSnapshot => ({ ...base, ...patch(base) })
+const scenario = (patch: (s: AppSnapshot) => Partial<AppSnapshot>): AppSnapshot => withDemoWorld({ ...base, ...patch(base) })
 const teamPreview = (members: AgentView[]) => scenario((s) => ({
   clock: { ...s.clock, nowMs: T.sat1420 + 12 * MIN },
   companion: { ...s.companion, mode: 'work', pose: 'desk-computer', expression: 'think' },
@@ -264,34 +272,49 @@ export const SCENARIOS = {
   /** 外出：左页是她在外面（外景复用视频冻结包，2026-10-17 晚接入）；去向和回来的时间仍写在页角纸条上（地点、时间都由主进程给） */
   'out-shore': scenario((s) => ({
     clock: { ...s.clock, nowMs: T.sat1910 - 2 * 60 * MIN },
-    companion: { ...s.companion, locationId: 'coast', pose: 'facing-user', expression: 'smile' },
+    companion: { ...s.companion, locationId: 'lca.place.coast', pose: 'facing-user', expression: 'smile' },
     life: {
-      dayKey: '2026-10-17', userSchedule: 'rest', locationId: 'coast', settledUntilMs: T.sat1910 - 2 * 60 * MIN, agenda: [],
-      outings: [{ id: 'out-coast', place: 'coast', startsAtMs: T.sat1445 + 15 * MIN, returnsAtMs: T.sat1910 - 45 * MIN, acquiredAtMs: T.sat1910 - 90 * MIN, item: 'shell', status: 'away', settledAtMs: null, offline: false }],
-      items: [{ id: 'item-leaf', outingId: 'out-swing', dayKey: '2026-10-16', place: 'swing', kind: 'leaf', acquiredAtMs: T.fri2105 - 4 * 60 * MIN, display: 'desk' }],
+      dayKey: '2026-10-17', userSchedule: 'rest', locationId: 'lca.place.coast', settledUntilMs: T.sat1910 - 2 * 60 * MIN, agenda: [],
+      outings: [{ id: 'out-coast', ...demoPlace('coast'), startsAtMs: T.sat1445 + 15 * MIN, returnsAtMs: T.sat1910 - 45 * MIN, acquiredAtMs: T.sat1910 - 90 * MIN, item: 'lca.place.coast.shell', status: 'away', settledAtMs: null, offline: false }],
+      items: [{ id: 'item-leaf', outingId: 'out-swing', dayKey: '2026-10-16', ...demoPlace('swing'), kind: 'lca.place.swing.leaf', acquiredAtMs: T.fri2105 - 4 * 60 * MIN, display: 'desk' }],
     },
   })),
 
   /** 外出：傍晚去秋千那儿（左页复用视频冻结包里的外景，2026-10-17 晚接入） */
   'out-swing': scenario((s) => ({
     clock: { ...s.clock, nowMs: T.sat1910 - 40 * MIN },
-    companion: { ...s.companion, locationId: 'swing', pose: 'facing-user', expression: 'smile', daypart: 'evening' },
+    companion: { ...s.companion, locationId: 'lca.place.swing', pose: 'facing-user', expression: 'smile', daypart: 'evening' },
     life: {
-      dayKey: '2026-10-17', userSchedule: 'rest', locationId: 'swing', settledUntilMs: T.sat1910 - 40 * MIN, agenda: [],
-      outings: [{ id: 'out-swing', place: 'swing', startsAtMs: T.sat1910 - 100 * MIN, returnsAtMs: T.sat1910 - 10 * MIN, acquiredAtMs: T.sat1910 - 70 * MIN, item: 'leaf', status: 'away', settledAtMs: null, offline: false }],
-      items: [{ id: 'item-shell', outingId: 'out-coast', dayKey: '2026-10-16', place: 'coast', kind: 'shell', acquiredAtMs: T.fri2105 - 4 * 60 * MIN, display: 'desk' }],
+      dayKey: '2026-10-17', userSchedule: 'rest', locationId: 'lca.place.swing', settledUntilMs: T.sat1910 - 40 * MIN, agenda: [],
+      outings: [{ id: 'out-swing', ...demoPlace('swing'), startsAtMs: T.sat1910 - 100 * MIN, returnsAtMs: T.sat1910 - 10 * MIN, acquiredAtMs: T.sat1910 - 70 * MIN, item: 'lca.place.swing.leaf', status: 'away', settledAtMs: null, offline: false }],
+      items: [{ id: 'item-shell', outingId: 'out-coast', dayKey: '2026-10-16', ...demoPlace('coast'), kind: 'lca.place.coast.shell', acquiredAtMs: T.fri2105 - 4 * 60 * MIN, display: 'desk' }],
     },
   })),
 
   /** 外出：夜里还在海边（海岸没有专门的夜景重光图，复用白天画面加时段调色，不误报为物理重光） */
   'out-coast-night': scenario((s) => ({
     clock: { ...s.clock, nowMs: T.sat2240 },
-    companion: { ...s.companion, locationId: 'coast', pose: 'facing-user', expression: 'calm', daypart: 'night' },
+    companion: { ...s.companion, locationId: 'lca.place.coast', pose: 'facing-user', expression: 'calm', daypart: 'night' },
     life: {
-      dayKey: '2026-10-17', userSchedule: 'rest', locationId: 'coast', settledUntilMs: T.sat2240, agenda: [],
-      outings: [{ id: 'out-coast-night', place: 'coast', startsAtMs: T.sat2240 - 90 * MIN, returnsAtMs: T.sat2240 + 30 * MIN, acquiredAtMs: T.sat2240 - 60 * MIN, item: 'shell', status: 'away', settledAtMs: null, offline: false }],
+      dayKey: '2026-10-17', userSchedule: 'rest', locationId: 'lca.place.coast', settledUntilMs: T.sat2240, agenda: [],
+      outings: [{ id: 'out-coast-night', ...demoPlace('coast'), startsAtMs: T.sat2240 - 90 * MIN, returnsAtMs: T.sat2240 + 30 * MIN, acquiredAtMs: T.sat2240 - 60 * MIN, item: 'lca.place.coast.shell', status: 'away', settledAtMs: null, offline: false }],
       items: [],
     },
+  })),
+
+  /** 未安装地点与未知物品的合成兼容夹具，不增加正式地点。 */
+  'out-missing-place': scenario((s) => ({
+    companion: { ...s.companion, locationId: 'acme.place.pier' },
+    life: { dayKey: '2026-10-17', userSchedule: 'rest', locationId: 'acme.place.pier', settledUntilMs: T.sat1420, agenda: [], items: [],
+      outings: [{ ...demoPlace('acme.place.pier'), id: 'out-missing', startsAtMs: T.sat1420, returnsAtMs: T.sat1445, acquiredAtMs: T.sat1445, item: null, status: 'away', settledAtMs: null, offline: false }] },
+  })),
+  'home-missing-souvenir': scenario((s) => ({
+    companion: { ...s.companion, locationId: 'room' },
+    life: { dayKey: '2026-10-17', userSchedule: 'rest', locationId: 'room', settledUntilMs: T.sat1420, agenda: [], outings: [],
+      items: [
+        { ...demoPlace('acme.place.pier'), id: 'missing-stone', outingId: 'old-pier', dayKey: '2026-10-16', kind: 'acme.place.pier.stone', acquiredAtMs: T.fri2105, display: 'desk' },
+        { ...demoPlace('coast'), id: 'known-shell', outingId: 'old-coast', dayKey: '2026-10-16', kind: 'lca.place.coast.shell', acquiredAtMs: T.fri2105, display: 'desk' },
+      ] },
   })),
 
   /** 夜里坐过来交流：差分批次补的整帧重光（P2） */
@@ -440,11 +463,11 @@ export const SCENARIOS = {
         { kind: 'write', atMs: T.sat2240, state: 'planned' },
       ],
       outings: [
-        { id: 'out-coast', place: 'coast', startsAtMs: T.sat1445 + 15 * MIN, returnsAtMs: T.sat1910 - 45 * MIN, acquiredAtMs: T.sat1910 - 90 * MIN, item: 'shell', status: 'returned', settledAtMs: T.sat1910 - 45 * MIN, offline: false },
+        { id: 'out-coast', ...demoPlace('coast'), startsAtMs: T.sat1445 + 15 * MIN, returnsAtMs: T.sat1910 - 45 * MIN, acquiredAtMs: T.sat1910 - 90 * MIN, item: 'lca.place.coast.shell', status: 'returned', settledAtMs: T.sat1910 - 45 * MIN, offline: false },
       ],
       items: [
-        { id: 'item-leaf', outingId: 'out-swing', dayKey: '2026-10-16', place: 'swing', kind: 'leaf', acquiredAtMs: T.fri2105 - 4 * 60 * MIN, display: 'desk' },
-        { id: 'item-shell', outingId: 'out-coast', dayKey: '2026-10-17', place: 'coast', kind: 'shell', acquiredAtMs: T.sat1910 - 90 * MIN, display: 'desk' },
+        { id: 'item-leaf', outingId: 'out-swing', dayKey: '2026-10-16', ...demoPlace('swing'), kind: 'lca.place.swing.leaf', acquiredAtMs: T.fri2105 - 4 * 60 * MIN, display: 'desk' },
+        { id: 'item-shell', outingId: 'out-coast', dayKey: '2026-10-17', ...demoPlace('coast'), kind: 'lca.place.coast.shell', acquiredAtMs: T.sat1910 - 90 * MIN, display: 'desk' },
       ],
       // 书桌作品：读完一份、写了一步被你叫停（只有元数据；正文在她的书桌里，预览里看不了）
       work: {

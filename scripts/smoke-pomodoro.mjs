@@ -24,12 +24,33 @@ async function verifyMini(mini) {
   await mini.locator('.mini').waitFor(); await waitFor((s) => s.windows?.mode === 'mini', 'MINI_NOT_PRESENTED')
   const views = await windows(); assert.equal(views.length, 2); assert.equal(views.find((w) => !w.mini).visible, false); assert.equal(views.find((w) => w.mini).visible, true); assert.equal(views.find((w) => w.mini).top, true)
   assert.equal(views[0].preferences.preload, views[1].preferences.preload); assert.equal(views.find((w) => w.mini).preferences.sandbox, true)
-  await instance.evaluate(({ BrowserWindow }) => { const window = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('view=mini')); window.lcaIgnoreCalls = []; const original = window.setIgnoreMouseEvents.bind(window); window.setIgnoreMouseEvents = (ignore, options) => { window.lcaIgnoreCalls.push(ignore); original(ignore, options) } })
-  assert.equal((await snapshot()).windows.miniClickThrough, true)
-  await miniSend(mini, { type: 'window.mini.hover', over: true }); assert.equal((await snapshot()).windows.miniClickThrough, false)
-  await miniSend(mini, { type: 'window.mini.hover', over: false }); assert.equal((await snapshot()).windows.miniClickThrough, true)
-  const ignored = await instance.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('view=mini')).lcaIgnoreCalls)
-  assert.ok(ignored.includes(false) && ignored.includes(true), 'NATIVE_CLICK_THROUGH_NOT_CHANGED')
+  // A synthetic hover does not move the desktop cursor. In booth mode the
+  // 200 ms pointer check can otherwise undo it between dispatch and snapshot.
+  const probe = await instance.evaluateHandle(({ BrowserWindow, screen }) => {
+    const window = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('view=mini'))
+    const original = window.setIgnoreMouseEvents, cursor = screen.getCursorScreenPoint
+    const calls = []
+    let inside = true
+    window.setIgnoreMouseEvents = (ignore, options) => { calls.push(ignore); original.call(window, ignore, options) }
+    screen.getCursorScreenPoint = () => {
+      const { x, y } = window.getBounds()
+      return { x: x + (inside ? 1 : -1), y: y + 1 }
+    }
+    return { calls, leave() { inside = false }, restore() { screen.getCursorScreenPoint = cursor; window.setIgnoreMouseEvents = original } }
+  })
+  const hover = async over => assert.equal((await miniSend(mini, { type: 'window.mini.hover', over })).status, 'accepted')
+  try {
+    assert.equal((await snapshot()).windows.miniClickThrough, true)
+    await hover(true); assert.equal((await snapshot()).windows.miniClickThrough, false)
+    await hover(false); assert.equal((await snapshot()).windows.miniClickThrough, true)
+    const ignored = await probe.evaluate(p => p.calls)
+    assert.ok(ignored.includes(false) && ignored.includes(true), 'NATIVE_CLICK_THROUGH_NOT_CHANGED')
+    if ((await snapshot()).runtime.developer.mode === 'booth') {
+      await hover(true); assert.equal((await snapshot()).windows.miniClickThrough, false)
+      await probe.evaluate(p => p.leave())
+      await waitFor(s => s.windows.miniClickThrough, 'MISSED_LEAVE_NOT_RECOVERED')
+    }
+  } finally { await probe.evaluate(p => p.restore()); await probe.dispose() }
 }
 async function expandMini(mini) {
   const closed = mini.waitForEvent('close'); assert.equal((await miniSend(mini, { type: 'window.expand' })).status, 'accepted'); await closed

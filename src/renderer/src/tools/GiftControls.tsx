@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import '@google/model-viewer'
 import type { AppBridge, AppSnapshot, GeneratedGiftView, GiftObjectId } from '../../../shared'
-import { GIFT_OBJECT_IDS } from '../../../shared'
+import { GIFT_OBJECT_IDS } from '../../../shared/state'
 import { sendCommand } from '../book/command'
 
 function GiftModel({ gift }: { gift: GeneratedGiftView }) {

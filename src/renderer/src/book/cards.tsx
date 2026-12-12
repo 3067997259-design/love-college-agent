@@ -49,7 +49,7 @@ export function CandidateCard({ view, bridge, onCommand, entering, onReveal }: {
       </dl>
       {view.status === 'changed' && <div className="card-note"><p>这封邮件改了时间，还没确认。原来的截止还是 {formatIso(view.change?.previousDeadlineIso ?? null)}。</p>
         {view.change?.previousEventStartIso && <p>原活动时间：{formatIso(view.change.previousEventStartIso)}</p>}
-        <p>确认后会导出新的日程文件。日历里要是多出一条旧的，删掉旧的就好。</p>
+        {!view.readOnly && <p>确认后可导出更新的日程文件，原文件会保留。</p>}
         {view.change && <button type="button" className="link-button" onClick={() => {
           const id = ++previousRequest.current
           if (previousEvidence) { setPreviousEvidence(null); return }
@@ -61,14 +61,14 @@ export function CandidateCard({ view, bridge, onCommand, entering, onReveal }: {
       <button className="link-button" onClick={() => void toggleEvidence()} aria-expanded={open}>
         {open ? '收起原文' : '看原文'}
       </button>
-      {onReveal && view.status !== 'ignored' && (
+      {onReveal && !view.readOnly && view.status !== 'ignored' && (
         <button className="link-button" onClick={onReveal}>
           发给她看原文
         </button>
       )}
       {open && <Evidence state={evidence} />}
 
-      {view.status === 'confirmed'
+      {view.readOnly ? <p className="card-stamp card-stamp-muted">旧记录，仅供查看；最新安排请重新核对来源。</p> : view.status === 'confirmed'
         ? <p className="card-stamp">已确认</p>
         : view.status === 'ignored'
           ? <p className="card-stamp card-stamp-muted">已忽略</p>
@@ -185,6 +185,7 @@ export function PlanCard({ plan, pomodoro, entering, onConfirm, onDismiss }: {
         <span className="card-tag">{plan.timing === 'demo' ? '演示节奏' : `${plan.plannedCount} 个番茄`}</span>
       </header>
       <h3 className="card-title">{plan.label}</h3>
+      {plan.external && <p className="extension-focus-source">关联日程：{plan.external.title}。这次专注不会自动完成来源任务。</p>}
       {plan.items?.length
         ? <PlanItems items={plan.items} states={states} />
         : (

@@ -1,10 +1,11 @@
+import { useState } from 'react'
 import type { AppSnapshot } from '../../../../shared'
 import copy from '../../voice/book.zh.json'
-import { awaySceneSrc } from '../Character'
 import { formatClock } from '../format'
 import { fill } from './text'
 import { locationLabel } from '../labels'
-import { resolveAwayArt } from './awayArt'
+import { awayArtUrl, resolveAwayArt } from './awayArt'
+import { currentAway, placeView } from './world'
 import './away.css'
 
 /**
@@ -16,26 +17,39 @@ import './away.css'
  *   约 1.4 s 后外景才淡进来，总时长和原来的 2.1 s 出门转场对齐；
  * - 打开书时她本来就在外面：直接显示，不重播“刚出门”。
  */
-export function AwayScene({ snapshot, moved }: { snapshot: AppSnapshot; moved: boolean }) {
+import { WorldAnimationLayer } from '../animation/WorldAnimationLayer'
+
+export function AwayScene({ snapshot, moved, occluded = false }: { snapshot: AppSnapshot; moved: boolean; occluded?: boolean }) {
+  const [failedSrc, setFailedSrc] = useState<string | null>(null)
   const companion = snapshot.companion
   const art = resolveAwayArt(companion)
-  const src = art ? awaySceneSrc(art.key) : undefined
+  const src = awayArtUrl(art)
   if (!art || !src) return null
 
   const place = companion.locationId
-  const outing = snapshot.life?.outings.find((item) => item.status === 'away' && item.place === place)
-  const notes = copy.note.went as Record<string, string>
-  const went = Object.hasOwn(notes, place) ? notes[place] : fill(copy.note.wentOther, { place: locationLabel(place) })
+  const outing = currentAway(snapshot.life?.outings, place)
+  const name = locationLabel(place, snapshot.world, outing?.worldId)
+  const went = placeView(snapshot.world, place, outing?.worldId)?.note ?? fill(copy.note.wentOther, { place: name })
   const back = outing ? fill(copy.note.back, { time: formatClock(outing.returnsAtMs) }) : null
   const label = fill(back ? copy.note.titleBack : copy.note.title, {
-    place: locationLabel(place), time: outing ? formatClock(outing.returnsAtMs) : '',
+    place: name, time: outing ? formatClock(outing.returnsAtMs) : '',
   })
 
   return (
-    <div className="away-scene" data-away={art.place} data-art={art.key} data-lighting={art.lighting}
+    <div className="away-scene" data-away={place} data-art={art.key} data-lighting={art.lighting}
       data-moved={moved || undefined}>
-      <img className="away-art" src={src} alt="" draggable={false}
-        style={{ objectPosition: art.focus }} />
+      {failedSrc !== src && (
+        <img className="away-art" src={src} alt="" draggable={false}
+          style={{ objectPosition: art.focus }} onError={() => setFailedSrc(src)} />
+      )}
+      <WorldAnimationLayer
+        animation={snapshot.companion.awayAnimation}
+        surface="book"
+        snapshot={snapshot}
+        occluded={occluded}
+        objectPosition={art.focus}
+        className="away-animation"
+      />
       <div className="away-vignette" aria-hidden />
       <p className="away-caption" title={label}>
         <span className="away-caption-line">{went}</span>

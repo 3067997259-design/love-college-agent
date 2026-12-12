@@ -1,0 +1,246 @@
+{
+  "lca": 2,
+  "id": "campus-assistant",
+  "version": "2.0.0",
+  "name": "校园助手",
+  "uses": [
+    "tools",
+    "originals",
+    "decisions",
+    "artifacts",
+    "records",
+    "schedules",
+    "commands"
+  ],
+  "hostApi": {
+    "major": 1,
+    "minimumMinor": 1
+  },
+  "dsh": {
+    "directory": "adapter",
+    "package": "lca-campus-assistant",
+    "engine": "0.2.2-rc.1"
+  },
+  "service": {
+    "protocol": "stdio-v1",
+    "connectionKey": "connection",
+    "permissions": [
+      "read",
+      "write"
+    ],
+    "methods": [
+      {
+        "name": "snapshot",
+        "effect": "read"
+      },
+      {
+        "name": "changes",
+        "effect": "read"
+      },
+      {
+        "name": "items.get",
+        "effect": "read"
+      },
+      {
+        "name": "reviews.list",
+        "effect": "read"
+      },
+      {
+        "name": "evidence.list",
+        "effect": "read"
+      },
+      {
+        "name": "evidence.describe",
+        "effect": "read"
+      },
+      {
+        "name": "courses.list",
+        "effect": "read"
+      },
+      {
+        "name": "attachments.list",
+        "effect": "read"
+      },
+      {
+        "name": "timetable.describe",
+        "effect": "read"
+      },
+      {
+        "name": "schedule.preview",
+        "effect": "read"
+      },
+      {
+        "name": "planning.inputs.get",
+        "effect": "read"
+      },
+      {
+        "name": "planning.get",
+        "effect": "read"
+      },
+      {
+        "name": "brief.get",
+        "effect": "read"
+      },
+      {
+        "name": "exports.get",
+        "effect": "read"
+      },
+      {
+        "name": "refresh",
+        "effect": "read"
+      },
+      {
+        "name": "operation.get",
+        "effect": "read"
+      },
+      {
+        "name": "scan.status",
+        "effect": "read"
+      },
+      {
+        "name": "exports.offer",
+        "effect": "read"
+      },
+      {
+        "name": "attachments.offer",
+        "effect": "read"
+      },
+      {
+        "name": "triage.submit",
+        "effect": "proposal"
+      },
+      {
+        "name": "evidence.disposition.propose",
+        "effect": "proposal"
+      },
+      {
+        "name": "planning.inputs.propose",
+        "effect": "proposal"
+      },
+      {
+        "name": "planning.propose",
+        "effect": "proposal"
+      },
+      {
+        "name": "items.progress.propose",
+        "effect": "proposal"
+      },
+      {
+        "name": "action.prepare",
+        "effect": "proposal"
+      }
+    ]
+  },
+  "capabilities": {
+    "required": [
+      "tools",
+      "service.describe",
+      "service.read",
+      "originals.provide",
+      "decisions.publish",
+      "decisions.resolve",
+      "artifacts.publish",
+      "records.publish",
+      "schedules.publish",
+      "commands.handle"
+    ],
+    "optional": []
+  },
+  "commands": [
+    {
+      "id": "campus-assistant.refresh",
+      "label": "同步当前记录",
+      "effect": "read"
+    },
+    {
+      "id": "campus-assistant.scan.prepare",
+      "label": "申请扫描更新",
+      "effect": "proposal"
+    }
+  ],
+  "views": {
+    "sheets": [
+      {
+        "id": "campus-assistant.sheet.main",
+        "tabLabel": "学业",
+        "title": "学业安排与教务记录",
+        "glyph": "book",
+        "sections": [
+          {
+            "kind": "toolbar",
+            "showHealth": true,
+            "commandIds": [
+              "campus-assistant.refresh",
+              "campus-assistant.scan.prepare"
+            ]
+          },
+          {
+            "kind": "decisions",
+            "heading": "待你确认",
+            "emptyText": "暂时没有需要你拍板的教务事项。"
+          },
+          {
+            "kind": "schedules",
+            "heading": "近期课表与安排",
+            "states": [
+              "proposed",
+              "confirmed"
+            ],
+            "emptyText": "当前还没有同步过来的课表或安排。"
+          },
+          {
+            "kind": "records",
+            "heading": "课程与事项记录",
+            "layout": "cards",
+            "emptyText": "点上方「同步当前记录」，或让她在对话里帮你读取。"
+          }
+        ]
+      }
+    ]
+  },
+  "dependencies": [],
+  "exclusiveSlots": [],
+  "dataSchemaVersion": 1,
+  "configSchema": [
+    {
+      "key": "connection",
+      "label": "本机独立服务连接",
+      "type": "string",
+      "required": true,
+      "secret": true,
+      "maxLength": 200
+    },
+    {
+      "key": "account",
+      "label": "校园账户作用域",
+      "type": "string",
+      "required": true,
+      "secret": false,
+      "maxLength": 200
+    },
+    {
+      "key": "source-ids",
+      "label": "所选来源 ID 的 JSON 数组",
+      "type": "string",
+      "required": true,
+      "secret": false,
+      "maxLength": 4096
+    },
+    {
+      "key": "backend-instance",
+      "label": "后端实例",
+      "type": "string",
+      "required": true,
+      "secret": false,
+      "maxLength": 200
+    },
+    {
+      "key": "dataset-epoch",
+      "label": "数据集世代",
+      "type": "string",
+      "required": true,
+      "secret": false,
+      "maxLength": 200
+    }
+  ]
+}

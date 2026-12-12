@@ -1,78 +1,251 @@
-/* 羽毛笔：夹在书缝里，笔尖朝下，斜斜地跨过两页 */
+/*
+ * 羽毛笔：平时安静插在书脊顶端的藏青布面笔扣里，处于左右两页中缝留白带，绝不压正文与插画；
+ * 当左页 WashRoom 拿起羽毛笔作画或恢复存档晕染时（.paint-quill[data-visible='true']），书脊上的笔自动隐去，
+ * 保证整本书里自始至终只有一支真实的羽毛笔。
+ */
 .quill-dock {
   position: absolute;
-  left: calc(50% - 30px);
-  top: 476px;
-  z-index: 4;
-  width: 60px;
-  height: 274px;
+  left: calc(50% - 24px);
+  top: -12px;
+  z-index: 6;
+  width: 48px;
+  height: 206px;
+  pointer-events: none;
+  transition: opacity 220ms var(--ease-out), transform 220ms var(--ease-out);
+}
+.book:has(.paint-quill[data-visible='true']) .quill-dock {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-8px);
+}
+.book:has(.paint-quill[data-visible='true']) .quill-dock * {
   pointer-events: none;
 }
+
+/* 书脊上沿固定笔杆的小布环与细金线缝迹 */
+.quill-clasp {
+  position: absolute;
+  left: 50%;
+  top: 138px;
+  width: 18px;
+  height: 11px;
+  transform: translateX(-50%);
+  border-radius: 4px;
+  background: linear-gradient(90deg, #272c48, #3d446b 48%, #232842);
+  border: 1px solid color-mix(in oklab, var(--gold) 65%, #3d3322);
+  box-shadow: 0 2px 4px rgb(25 20 40 / 0.28);
+  z-index: 2;
+}
+
 .quill-button {
   position: absolute;
   inset: 0;
+  z-index: 1;
   padding: 0;
   background: none;
   border: none;
   cursor: pointer;
   pointer-events: auto;
-  transform: rotate(14deg);
-  transform-origin: 50% 90%;
-  filter: drop-shadow(2px 6px 5px color-mix(in oklab, var(--lavender-shadow) 80%, rgb(60 50 80 / 0.45)));
-  transition: transform var(--dur) var(--ease-out), translate var(--dur) var(--ease-out);
+  transform: rotate(-5.5deg);
+  transform-origin: 50% 72%;
+  filter: drop-shadow(2px 5px 5px color-mix(in oklab, var(--lavender-shadow) 78%, rgb(50 42 68 / 0.38)));
+  transition: transform var(--dur) var(--ease-out), translate var(--dur) var(--ease-out), filter var(--dur) var(--ease-out);
 }
-.quill-button:hover:not(:disabled), .quill-button:focus-visible { translate: -3px -9px; transform: rotate(11deg); }
-.quill-button:focus-visible { outline: 2.5px solid var(--peach-mid); outline-offset: 4px; border-radius: 12px; }
+.quill-button:hover:not(:disabled),
+.quill-button:focus-visible,
+.quill-dock[data-open='true'] .quill-button {
+  translate: 0 -6px;
+  transform: rotate(-3deg);
+  filter: drop-shadow(3px 8px 7px color-mix(in oklab, var(--lavender-shadow) 82%, rgb(50 42 68 / 0.44)));
+}
+.quill-button:focus-visible { outline: 2.5px solid var(--peach-mid); outline-offset: 3px; border-radius: 12px; }
 .quill-button:disabled { cursor: progress; }
-.quill-svg { display: block; width: 100%; height: 100%; overflow: visible; transform-origin: 50% 92%; animation: quill-sway 8s var(--ease-in-out) infinite; }
-/* 小纸签只在 hover／键盘聚焦时浮出；平时让笔自己待在书缝里，不再像价签。 */
+
+/* 取消无意义的无限钟摆晃动；笔静静停在笔扣里，只有攒下新记忆时笔尖泛起柔和桃色墨晕 */
+.quill-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.quill-dock[data-fresh='true'] .quill-ink-aura {
+  animation: quill-ink-pulse 3.2s var(--ease-in-out) infinite;
+}
+@keyframes quill-ink-pulse {
+  0%, 100% { opacity: 0.22; r: 6.2px; }
+  50% { opacity: 0.62; r: 8.6px; }
+}
+
+/* 悬停提示小纸签：轻巧浮在笔旁，平时收起 */
 .quill-tag {
   position: absolute;
-  left: 46px;
-  top: 34px;
-  padding: 2px 7px 3px;
+  left: 44px;
+  top: 24px;
+  z-index: 3;
+  padding: 3px 9px 4px;
   background: color-mix(in oklab, var(--paper) 92%, #efe4d0);
-  border: 1px solid color-mix(in oklab, var(--pencil) 42%, transparent);
-  border-radius: 6px 4px 7px 4px;
-  font: 12px / 1.25 var(--font-hand);
+  border: 1px solid color-mix(in oklab, var(--pencil) 48%, transparent);
+  border-radius: 7px 5px 8px 5px;
+  font: 13px / 1.3 var(--font-hand);
   color: var(--ink-her);
-  transform: rotate(5deg) translateY(2px);
-  box-shadow: 0 2px 5px color-mix(in oklab, #6e5a3c 18%, transparent);
+  transform: rotate(2deg) translateY(2px);
+  box-shadow: 0 3px 8px color-mix(in oklab, #6e5a3c 18%, transparent);
   white-space: nowrap;
   pointer-events: none;
   opacity: 0;
   transition: opacity var(--dur-fast), transform var(--dur) var(--ease-out);
 }
-.quill-dock:hover .quill-tag, .quill-dock:focus-within .quill-tag { opacity: 1; transform: rotate(3deg) translateY(-2px); }
-/* 很轻的呼吸，让笔不像贴上去的图 */
-@keyframes quill-sway {
-  0%, 100% { transform: rotate(0deg); }
-  50% { transform: rotate(1.1deg); }
+.quill-dock:hover .quill-tag,
+.quill-dock:focus-within .quill-tag {
+  opacity: 1;
+  transform: rotate(1deg) translateY(-1px);
 }
-/* 写存档的时候，笔尖像在纸上写字一样轻轻地动 */
-.quill-dock[data-status='exporting'] .quill-button { animation: quill-write 0.9s var(--ease-in-out) infinite; }
+
+/* 落墨封存时，笔尖轻轻书写 */
+.quill-dock[data-status='exporting'] .quill-button {
+  animation: quill-write 0.85s var(--ease-in-out) infinite;
+}
 @keyframes quill-write {
-  0%, 100% { translate: 0 0; }
-  25% { translate: 2px -3px; }
-  50% { translate: -1px -1px; }
-  75% { translate: 3px -2px; }
+  0%, 100% { translate: 0 -4px; }
+  25% { translate: 2px -7px; }
+  55% { translate: -1.5px -3px; }
+  80% { translate: 2.5px -6px; }
 }
-/* 结果写在笔尖下面的书缝里，不压右页的卡片，也不压左页她的话 */
+
 .quill-note {
   position: absolute;
   left: 50%;
-  top: 266px;
-  width: 136px;
-  translate: -62% 0;
-  rotate: -3deg;
-  font: 15px / 1.35 var(--font-hand);
+  top: 204px;
+  width: 144px;
+  translate: -50% 0;
+  font: 14px / 1.35 var(--font-hand);
   text-align: center;
   color: var(--ink-her);
+  background: color-mix(in oklab, var(--paper) 88%, white);
+  padding: 2px 7px;
+  border-radius: 6px;
   pointer-events: auto;
 }
 .quill-note[data-failed='true'] { color: var(--graphite); }
 
-/* 礼物卡：她把笔递过来（第 13 镜）。2026-10-17 晚起用视频冻结包里的插图；小徽记仍留给礼物架 */
+/* —— 信物墨迹签（点开羽毛笔展开的手写书签笺） —— */
+.quill-slip {
+  position: absolute;
+  left: 44px;
+  top: 18px;
+  z-index: 8;
+  width: 316px;
+  display: grid;
+  gap: 9px;
+  padding: 14px 16px 14px;
+  overflow: hidden;
+  pointer-events: auto;
+  background:
+    radial-gradient(circle at 16% 14%, color-mix(in oklab, var(--peach) 28%, transparent), transparent 54%),
+    color-mix(in oklab, var(--paper) 82%, white 18%);
+  border: 1.5px solid color-mix(in oklab, var(--pencil) 76%, transparent);
+  border-radius: 14px 9px 16px 10px / 9px 15px 10px 14px;
+  box-shadow: 0 16px 34px -16px color-mix(in oklab, var(--lavender-shadow) 92%, rgb(35 28 52 / 0.35)), var(--shadow-card);
+  animation: quill-slip-unfold 220ms var(--ease-out) both;
+}
+@keyframes quill-slip-unfold {
+  from { opacity: 0; transform: translate(-8px, -4px) rotate(-1.5deg) scale(0.97); }
+  to { opacity: 1; transform: none; }
+}
+
+/* 点「记下此刻」时，纸笺上晕开一滴桃色水彩墨圈 */
+.quill-ink-bloom {
+  position: absolute;
+  left: 48px;
+  bottom: 24px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  pointer-events: none;
+  background: radial-gradient(circle, color-mix(in oklab, var(--peach-mid) 65%, transparent) 0%, color-mix(in oklab, var(--peach) 45%, transparent) 55%, transparent 75%);
+  animation: quill-ink-bloom 900ms var(--ease-out) forwards;
+}
+@keyframes quill-ink-bloom {
+  0% { transform: scale(0.25); opacity: 0.92; }
+  100% { transform: scale(11); opacity: 0; }
+}
+
+.quill-slip-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px dashed color-mix(in oklab, var(--pencil) 58%, transparent);
+}
+.quill-slip-title {
+  display: block;
+  font: normal 21px / 1.2 var(--font-hand);
+  color: var(--ink-her);
+}
+.quill-slip-date {
+  display: block;
+  margin-top: 2px;
+  font: 13px var(--font-hand);
+  color: var(--graphite);
+}
+.quill-slip-close {
+  padding: 0 5px;
+  font: 19px / 1 var(--font-hand);
+  color: var(--graphite);
+  background: none;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.quill-slip-close:hover, .quill-slip-close:focus-visible {
+  color: var(--ink-her);
+  background: color-mix(in oklab, var(--peach) 35%, transparent);
+  outline: none;
+}
+
+.quill-slip-origin {
+  margin: 0;
+  padding: 7px 10px;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--ink-her);
+  background: color-mix(in oklab, var(--lavender-shadow) 13%, var(--paper));
+  border-left: 2.5px solid color-mix(in oklab, var(--peach-mid) 75%, var(--lavender-shadow));
+  border-radius: 0 7px 7px 0;
+}
+.quill-slip-ledger {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--graphite);
+}
+.quill-slip-status {
+  margin: 0;
+  font: 15px var(--font-hand);
+  color: var(--ink-her);
+}
+.quill-slip-status[data-failed='true'] { color: var(--notice-ink); }
+
+.quill-slip-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.quill-slip-confirm {
+  display: grid;
+  gap: 6px;
+  padding: 8px 10px;
+  background: color-mix(in oklab, var(--peach) 26%, var(--paper));
+  border: 1px dashed color-mix(in oklab, var(--peach-mid) 72%, transparent);
+  border-radius: 9px 6px 10px 7px;
+}
+.quill-slip-confirm-summary { margin: 0; font-size: 13px; font-weight: 600; color: var(--ink-her); }
+.quill-slip-confirm-note { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--graphite); }
+
+/* 礼物卡：她把笔递过来（第 13 镜） */
 .card-gift { display: flex; align-items: center; gap: 18px; }
 .card-gift[data-kind='quill'] { display: grid; grid-template-columns: 138px minmax(0, 1fr); align-items: center; gap: 16px; }
 .gift-photo {
@@ -100,7 +273,6 @@
   width: 34px;
   height: 170px;
   translate: -50% -100%;
-  /* 斜度跟着笔走的方向轻轻摆（WashRoom 写 --tilt）；抬笔、落笔有过渡，不再一下跳过去 */
   transform: rotate(var(--tilt, 30deg));
   transform-origin: 50% 100%;
   pointer-events: none;
@@ -111,7 +283,10 @@
 .paint-quill[data-visible='true'] { opacity: 1; }
 .paint-quill[data-down='false'] { transform: rotate(var(--tilt, 30deg)) translate(4px, -8px); filter: drop-shadow(5px 10px 7px rgb(60 50 80 / 0.22)); }
 .paint-quill svg { display: block; width: 100%; height: 100%; overflow: visible; }
+
 @media (prefers-reduced-motion: reduce) {
-  .quill-dock[data-status='exporting'] .quill-button { animation: none; }
-  .quill-svg { animation: none; }
+  .quill-dock[data-status='exporting'] .quill-button,
+  .quill-dock[data-fresh='true'] .quill-ink-aura,
+  .quill-slip,
+  .quill-ink-bloom { animation: none; }
 }

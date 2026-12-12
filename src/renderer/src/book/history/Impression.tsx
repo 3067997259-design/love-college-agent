@@ -10,7 +10,7 @@ const TIER_ORDER = ['large', 'base', 'small', 'tiny'] as const
  * 旧页上她的印象（第三圈可选光学记忆，optical-third-circle.md）：这一页被封成几张印刷页，
  * 再按不同清晰度读回来，只留下能对上她当时看见的原话的整行残片。
  * 边界照接口：封页和残片只走用户独占的 readOpticalMemory，只在这里的状态里；清晰度不说成记忆的年龄；
- * 全部标成未审核的印象，细节以原话为准，也不能从这里引用（引用只认原话）。
+ * 全部标成未审核的印象，细节以原话为准；引用只从原话发起。
  */
 export function Impression({ frames, read }: { frames: readonly Frame[]; read: (frameId: string) => Promise<OpticalMemoryRead> }) {
   const pages = [...frames].sort((a, b) => a.pageIndex - b.pageIndex)

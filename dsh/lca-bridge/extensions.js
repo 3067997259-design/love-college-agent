@@ -5,6 +5,7 @@ import { isAbsolute, join, relative, resolve } from 'node:path'
 import { parse, parseDocument } from 'yaml'
 import { atomicJson } from './profile.js'
 import { fingerprintDirectory } from './extension-files.js'
+import { extensionDigest, fingerprintExtensionArtifact } from './v2-files.js'
 import { packageManagerEnvironment } from './runtime-tools.js'
 
 const digest = (value) => createHash('sha256').update(JSON.stringify(value)).digest('hex')
@@ -76,6 +77,22 @@ export function createExtensionAdapter(ctx) {
     }
     return manifest.name
   }
+  const inspectV2 = (input) => {
+    const proof = input.v2
+    if (!proof || !isAbsolute(proof.root) || !/^[a-zA-Z0-9_.-]+(?:\/[a-zA-Z0-9_.-]+)*$/.test(proof.manifest?.dsh?.directory ?? '')
+      || proof.manifest.dsh.directory.split('/').some((part) => part === '.' || part === '..')) throw new Error('invalid')
+    const artifact = fingerprintExtensionArtifact(proof.root)
+    if (artifact.sha256 !== proof.artifactFingerprint || extensionDigest(JSON.parse(readFileSync(join(proof.root, 'lca.json'), 'utf8'))) !== extensionDigest(proof.manifest)) throw new Error('stale')
+    const adapter = join(proof.root, proof.manifest.dsh.directory)
+    if (resolve(input.spec.slice(5)) !== resolve(adapter) || input.fingerprint !== proof.adapterFingerprint) throw new Error('stale')
+    const name = inspectLocal(input.spec, input.fingerprint), metadata = JSON.parse(readFileSync(join(adapter, 'package.json'), 'utf8'))
+    if (name !== proof.manifest.dsh.package || metadata.version !== proof.manifest.version || metadata.engines?.dsh !== '0.2.2-rc.1'
+      || ['dependencies', 'optionalDependencies', 'devDependencies', 'scripts'].some((key) => Object.keys(metadata[key] ?? {}).length)
+      || artifact.files.some((entry) => entry.path.split('/').includes('node_modules')) || input.approvedBuilds?.length) throw new Error('invalid')
+    const patch = parseDocument(readFileSync(join(adapter, 'cordis.patch.yml'), 'utf8'))
+    if (patch.errors.length || patch.warnings.length || extensionDigest(patch.toJS()) !== extensionDigest([{ insert: [{ id: `${name}:lca`, name }] }])) throw new Error('protected')
+    return { name, adapter }
+  }
   const convert = (id, result) => ({ operationId: id,
     outcome: result.application === 'cancelled' ? 'cancelled' : ['failed', 'overridden'].includes(result.application) ? 'failed' : 'succeeded',
     restartRequired: result.application === 'restart-required' || result.error?.code === 'stop-profile',
@@ -110,8 +127,10 @@ export function createExtensionAdapter(ctx) {
         if (input.action === 'install' && Object.keys(manifest.scripts ?? {}).some((name) => /^(preinstall|install|postinstall|prepublish|preprepare|prepare|postprepare)$/.test(name))) throw new Error('protected')
         let result
         if (input.action === 'install') {
-          const name = inspectLocal(input.spec, input.fingerprint)
-          if ((await list()).some((item) => item.name === name && item.installed)) throw new Error('stale')
+          const v2 = input.v2 ? inspectV2(input) : null
+          const name = v2?.name ?? inspectLocal(input.spec, input.fingerprint)
+          const installed = (await list()).find((item) => item.name === name && item.installed)
+          if (installed && (!v2 || installed.enabled || started.has(name))) throw new Error('stale')
           const approved = input.approvedBuilds ?? []
           if (!Array.isArray(approved) || approved.some((name) => typeof name !== 'string' || !/^(?:@[a-z0-9._-]+\/)?[a-z0-9._-]+$/.test(name))) throw new Error('invalid')
           const blocked = Object.values(ledger.operations).findLast((old) => old.sourceFingerprint === input.fingerprint
@@ -126,12 +145,22 @@ export function createExtensionAdapter(ctx) {
           // Per-operation scripts: old profile grants do not carry over, and this decision is not retained.
           for (const key of ['onlyBuiltDependencies', 'neverBuiltDependencies', 'ignoredBuiltDependencies', 'dangerouslyAllowAllBuilds']) policy.delete(key)
           policy.set('allowBuilds', Object.fromEntries(keys.map((key) => [key, true])))
-          policy.set('strictDepBuilds', true); policy.set('ignoreScripts', false)
+          policy.set('strictDepBuilds', true); policy.set('ignoreScripts', !!v2)
+          if (v2) { policy.set('offline', true); policy.set('autoInstallPeers', false); policy.set('ignorePnpmfile', true) }
           // Crash recovery restores this exact file before any next operation / startup composition.
           entry.workspaceBefore = before; atomicJson(file, ledger)
           writeFileSync(workspace, String(policy))
-          try { result = await manager.installBundle(input.spec, { enabled: false, saveExact: true, requestId: input.operationId }); entry.buildKeys = result.pendingBuilds ?? [] }
-          finally { writeFileSync(workspace, before); delete entry.workspaceBefore }
+          const packageManager = profile.packageManager
+          if (v2) profile.packageManager = { ...packageManager, args: [...packageManager.args, '--offline', '--ignore-scripts', '--config.ignore-pnpmfile=true', '--config.auto-install-peers=false'] }
+          try {
+            result = await manager.installBundle(input.spec, { enabled: false, saveExact: true, requestId: input.operationId }); entry.buildKeys = result.pendingBuilds ?? []
+            if (v2 && !result.error && !['failed', 'cancelled'].includes(result.application)) {
+              const installedRoot = join(profile.dir, 'node_modules', name)
+              // Resolve pnpm's own package link, then hash every file in the actual package.
+              const { realpathSync } = await import('node:fs')
+              if (fingerprintExtensionArtifact(realpathSync(installedRoot)).sha256 !== fingerprintExtensionArtifact(v2.adapter).sha256) throw new Error('stale')
+            }
+          } finally { profile.packageManager = packageManager; writeFileSync(workspace, before); delete entry.workspaceBefore }
         } else {
           const item = (await list()).find((item) => item.name === input.target)
           if (!item || item.fingerprint !== input.fingerprint) throw new Error('stale')

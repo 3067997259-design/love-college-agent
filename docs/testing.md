@@ -2,6 +2,8 @@
 
 当天重新继续使用 `pnpm test:recontinue`：实际 Electron 和固定 DSH、本地脚本模型，验证右键/悬浮消息菜单、不可用原因、预览、短暂回执、归档、草稿、重启、重新发送、私人存档恢复及 04:00 拒绝。版本撤销、消息反馈和失败重试另有服务/记忆单测；记忆排序、完整摘要覆盖和工作证据边界继续由现有单元测试覆盖。[范围与证据](recontinue.md)。该命令不调用真实服务。
 
+`pnpm exec vitest run tests/unit/dsh-journal.test.ts -t undo` 使用真实临时日志和模拟 DSH 主机，覆盖撤权失败、切换项目、日志写入前后异常、清理失败、回执丢失、清理期间撤权和旧缓存。每个场景核对日志与可见历史，并检查继续发送和重启后的实际投递目标。
+
 按改动选择检查，分别报告静态、合成流程、真实服务和实际使用的证据。完整脚本以 [package.json](../package.json) 为准，`pnpm run` 可查看当前列表。
 
 ## 日常检查
@@ -13,6 +15,8 @@ pnpm test
 ```
 
 纯文档改动检查链接、命令、一致性和 `git diff --check`，无需为文案重跑所有 Electron 场景。代码改动先跑相关单测与场景，扩大检查须有具体原因。
+
+校园 Python 纯协议与映射账本可用 `pnpm test:campus-protocol` 验证，只需 `LCA_TEST_PYTHON` 指向本机 Python 3；脚本主动移除 `LCA_TEST_STUDENT_HUB_ROOT`，不依赖外部仓库。设置 Python 后，默认 `pnpm test` 也运行这一关；未设置时明确跳过，不表示 Python 层通过。完整 `pnpm test:campus-facade` 及 `scripts/fixtures/campus-facade-tests.py` 另需只读后端 checkout 的 `LCA_TEST_STUDENT_HUB_ROOT`，仅使用临时合成数据。旧世界兼容场景入口为 `pnpm test:world-0a`。
 
 连续协作者实验分支的单会话关卡为 `node scripts/memory-conversation-gate.mjs`：固定 DSH、生产 controller／execution／记忆工具、真实文件 DuckDB，以及本地脚本模型与合成 768 维向量。验证记住→审阅→召回→纠正→原生压缩→新值及派生回复不重抽；脚本答案从实际注入的引用读取，金标准只用于断言。`smoke-memory` 另经实际书页审阅、更正、配置向量、压缩、分批日回顾及重启。两者均不代表真实模型质量。
 
@@ -46,7 +50,7 @@ GitHub `Engineering checks` 在 Windows runner 上执行锁文件安装、类型
 
 | 命令 | 核验重点 |
 | --- | --- |
-| `test:electron`、`probe:sqlite`、`probe:journal` | 原生模块、受限 IPC、日志和重启 |
+| `test:electron`、`probe:sqlite`、`probe:journal` | 原生模块、受限 IPC、日志和重启。另见 `tests/unit/session-carry.test.ts`，覆盖跨日番茄事件在重复投影、无关追加和重新打开日志后只出现一次 |
 | `test:harness`、`test:failure-narrator`、`test:questions` | 工具回合、取消、失败与有界询问 |
 | `test:developer` | 开发者 profile、调试 MCP、脚本模型经本地接口跑在 DSH 上、场景导出与展位拒绝 |
 | `test:providers`、`test:model-slots`、`test:model-routing` | 配置、热路由、隔离、上下文、候选和重启；`test:providers` 另覆盖经 DSH 的连接测试、错误密钥的三角警示与详情对话框（服务商原话、请求地址、Esc 关闭后焦点返回）及快照不含密钥 |
@@ -59,12 +63,26 @@ GitHub `Engineering checks` 在 Windows runner 上执行锁文件安装、类型
 | `test:model-capabilities` | 隔离 Electron / HOME + 本地 HTTP：手动能力保存及 DSH 元数据、思考参数映射、off 的省略 / 显式值 / 默认语义、输出上限、图片正反路径、模型切换、重启、恢复自动与凭据隔离 |
 | `test:dsh-family` | 1.2 P2：临时项目／HOME／profile、本机脚本模型；真实 DSH + 生产 bridge 的成员审批、撤销、闲置主角色、多层委派、跨项目拒绝、迟到消息、摘要与冷恢复，原 14 场景，加 P3 的 `spawn-manager` 权限绕过回归，共 15 场景。fixture 不代改权限或退役内容；合成证据边界见 [P2 回执](research/v1.2-p2-20261023.md)。原反例保留在 [P0 / P1 回执](research/v1.2-p0-p1-20261023.md)对应提交 |
 | `test:dsh-extensions` | P3：隔离 HOME / profile / 本地合成 bundle，生产 main 服务和 bridge、Electron Node 模式与随附 pnpm；PATH 排除系统 Node / pnpm。完整生命周期、独立脚本批准、运行中取消、丢失 IPC 回执冷恢复、核心保护与加载失败状态。不是页面或安装升级验收，见 [P3 回执](research/v1.2-p3-20261023.md) |
+| `test:extension-cordis` | EX03：固定 Cordis Loader 的实际 fiber 与两个合成包，验证暂存贡献回滚、迟到结果、重复激活和有界清理；资源为合成夹具，不代替完整 DSH 安装 |
+| `test:extension-runtime` | EX03：生产 main / DSH 管理器离线安装、配置、启用、依赖撤回、丢失回执、共享进程回收、升级与卸载；对比 LCA / DSH 程序逐文件 hash；零模型和外部服务调用 |
+| `test:extension-v2` | EX03：构建并启动隔离 Electron 书页，走原生目录 / 配置选择、批准、实际激活与停用回收；截图及证据在 `test-results/extension-v2-*`。不是真实服务、包内或安装升级验收 |
+| `test:extension-ports` | EX04–EX05：生产 main / 固定 DSH / 两个合成包及本机脚本模型；事件节奏、原文隐私、直接输入拦截、两客户端选择竞争、丢回执只读核对、日程健康和代次撤销；零真实模型和外部服务调用 |
+| `test:extension-ports-book` | EX04–EX05：构建后实际书页安装两个包；呈现、原文、来源退役、决定与只读核对、完整标题的番茄草案 / 确认，以及停用后独立计时不写回；截图在 `test-results/extension-ports-ui-*` |
+| `test:artifact-providers` | IM02：真实固定 Cordis、原生跨进程预算锁、本地文件 / PNG 合成供应者；私有传输、缓存、丢回执只查原操作、双客户端取消、停用与冷重启；零模型 / 外部服务调用 |
+| `test:artifact-providers-book` | IM02：构建后书页安装合成包、零额度登记 / 显式选择、本地文本 / PNG 预览、隐藏撤销旧 token、停用后保留文件；截图在 `test-results/artifact-providers-ui-*` |
 | `test:extensions` | P4：隔离 Electron 书页、原生选择的合成目录与逐次审批；本地 bundle 安装 / 启停 / 重启 / 移除、独立构建批准、丢失回执后同 ID 核对，Markdown 技能导入 / 优先级 / 修改删除 / 跨项目 / 冷启，以及实际 DSH 技能与 MCP 调用。仅本机合成模型与服务，截图和回执写到 `test-results/p4-*`，见 [P4 回执](research/v1.2-p4-20261023.md) |
 | `test:dsh-collaboration` | P5：固定 DSH 的普通委派 / Team 共存、单一控制路由、成员关系、任务 revision / 依赖 / 范围提示、持久来源退役、两类容量、失败占位、断连回执、冷恢复及整组自主额度；Electron Node 模式，隔离 HOME / profile，PATH 排除系统 Node / pnpm |
 | `test:collaboration` | P5：实际书页中的成员和任务、消息、单成员停止、整组停止、断连后刷新核对同一操作、冷恢复及窄窗口；V1：左页底部手账分镜（最多三格、同工位 `×N`、已结束汇总纸签）、整房远景改为手动打开，冷恢复后仍可手动看房间、点帮手的卡片与“更多”；只用本机脚本模型。复用已构建产物可运行 `node scripts/smoke-collaboration.mjs`；设置 `LCA_TEST_EXECUTABLE` 可指定包内 EXE。证据在 `test-results/p5-*`，见 [P5 回执](research/v1.2-p5-20261024.md) |
 | `test:v12-recovery` | P6：跨项目、冷启动、审批中取消、成员忙碌边界、DSH 退出、来源退役的实际请求、可控时钟日切、私人存档恢复及再次冷启。隔离 profile / HOME / 项目、本机脚本模型；可用 `LCA_TEST_EXECUTABLE` 复跑包内 EXE。不是实际跨日长期使用，见 [P6 回执](research/v1.2-p6-20261024.md) |
 | `test:sleep` | 隔离 Electron 与合成时钟 / 模型：手动睡眠、夜灯 / 熄灯、夜间安全日切、06:00 自动醒来、08:22 恢复时校正、手动存档保留、最终素材与动画完成截图 |
 | `test:life-port`、`test:life-work`、`test:room` | 生活状态、实际产物、日记与重启 |
+| `node scripts/smoke-world-0b.mjs [输出目录]` | build 和 DSH runtime 准备后，隔离 Electron/脚本模型跑 8 天两地点访问、改期、已发生事实与实例界面、实际模型请求、重新继续、重启及非空存档恢复；输出报告和 5 张稳定画面截图。不是自然语言质量、实际跨日长期使用或安装验收 |
+| `test:world-scenes` | 场景小图纯逻辑、跨重启归属持久化、历史归档与恢复、静态规则与合成服务边界校验 |
+| `test:world-animations` | 地点分层与有限动画共享契约、受限播放器单测，以及离线分层护栏、精灵表头发轮廓带、VP9 透明通道 WebM 编解码实测（0 次外部调用） |
+| `test:world-an02` | `LCA_DEV_ANIMATION_FIXTURE=1` 隔离 Electron 冒烟：旧书店程序光影双表面播放与互斥暂停、保护区清零、历史拍照兼容、开关灯退出、减缓动效及秋千缺层静态回退（0 次真实付费调用） |
+| `test:world-im04` | 隔离 Electron + 本地合成 `/images/generations` 与聊天服务：默认关闭检查、启用配额、日程/只读日记小图展示与隐藏/重生成、跨重启保留，以及 `.lca-save` 历史恢复与缺图回退（0 次真实付费调用） |
+| `test:world-cp-cafe` | `CP-CAFE-02`：隔离 Electron + 固定 DSH；核验内置 `lca.place.cafe` `v1.2.0` 全部 14 项已采用资产与零废弃候选泄漏、三时段（含夜景 `baked-night`）与三处细节变体、外景程序化光影与保护区零侵入及 `reduced-motion` 回退、迷你窗、历史照片回放、双纪念品（纸杯垫与纸杯套）窗台/礼物架渲染，以及外部内容包夹具的安装、卸载、缺包墓碑（保留媒体 vs 文字线稿回退）与 `.lca-save` 冷恢复往返（0 次真实模型或付费调用） |
+| `test:place-art` | 离线地点美术像素与账本门禁：含遮罩对齐/余弦内羽化合成、`preflight-mask` 硬门禁与坐标叠加图、`review-pack` 汇总审图板、透明图标标准化、并发配额原子锁与来源链校验（0 次外部调用）；配套 `tests/unit/place-art-automation.test.ts` 覆盖 `openai-batch-runner.mjs`、`codex-place-single.mjs`（`tool-quota` / `builtin-image-gen` 自动路由与无逗号 `-i` 暂存）与 `openai-vlm-critic.mjs` 的离线夹具回归 |
 | `test:gifts`、`test:backup`、`test:characters` | 礼物同意、存档与角色作用域 |
 | `test:package --unpacked-only` | 构建回执、包内 EXE 和独立测试数据 |
 
@@ -162,3 +180,9 @@ DSH 运行时与 `resources/lca-bridge` 位于 asar 外；修改桥接时 app.as
 每次发布核对源码 revision、trackedDirty、构建回执、安装器哈希与该包结果。第二机、真实账号和长期日用另行记录。v0.1.10 的历史证据见 [版本记录](releases/0.1.10.md)，不自动代表当前 main 已重新验收。
 
 确定性研究脚本及其局限见 [研究索引](research/README.md)。
+
+SH04 新增 `pnpm test:campus-facade`：显式提供 `LCA_TEST_PYTHON` 和 `LCA_TEST_STUDENT_HUB_ROOT`，在全新临时数据中运行实际 Cordis、主进程、Python facade 与 loopback 模型替身，验证原文/提案/决定/规划/制品及后端失联。`scripts/fixtures/campus-facade-tests.py` 检查两个客户端、合成扫描 worker、私有授权、精确版本与冷恢复；`campus-contracts.py --check` 检查有限目录未漂移。它们不打开所选后端 checkout 的真实数据库、配置或浏览器，不等于真实学校或安装验收，详见[接入说明](campus-facade.md)。
+
+SH05 扩展同一校园组合检查：决定终态后及时导入制品、显式 offer 幂等、完整只读记录与计划时段。Python 检查加入四类事项、仅日期/待澄清日期、取消/改期与过载陈旧计划全部缺口；`test:extension-ports-book` 实际显示完整标题、部分分页、来源失败和历史保留。`test:backup` 包含非空书本、有限扩展历史和精确 ICS 字节的空目录恢复、旧存档恢复退役后来的历史；独立后端标记/连接文件不变。标记文件不是实际后端数据库迁移验收。旧 IMAP 流程仍由 `test:campus` 验证。详情和失败记录见 [SH05 回执](research/world-goals/SH05-receipt.md)。
+
+PK02 补充了可安装世界内容包测试：`tests/unit/content-packs.test.ts` 覆盖预检、WebP RIFF/VP8X 静帧校验、TOCTOU `stageId`/`archiveDigest` 绑定、依赖与候选降级拦截及已批准缓存版本切换、首次与已装并发忙守卫、异步选取异常捕获、停用/卸载先结算外出后留存墓碑与图片、启动损坏 `catalog.json` 隔离与 `failed` 包完好纪念物保留、多角色冷恢复与重装解除缺包，以及 `resolveRendererAnimationPlayback` 与共享播放解析的一致性。`pnpm test:world-pk02`（`scripts/smoke-world-pk02.mjs`）在隔离 Electron 窗口内完成候选安装审批、v1.0.0→v1.1.0 升级与已批准缓存切换、外部散步过场与纪念物渲染、卸载后 `retain-verified-media` 与 `text-only` 缺包恢复、`.lca-save` 导出/恢复，以及渲染器与 preload 产物的零 `zod` / `allowsEval` 与零 CSP 违规核验；`scripts/smoke-electron.mjs` 同步登记了扩展资源读取接口 `readExtensionAsset`。详情见 [PK02 回执](research/world-goals/PK02-receipt.md) 与 [世界包证据](research/evidence/world-pk02-20261114.json)。

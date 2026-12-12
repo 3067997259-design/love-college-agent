@@ -13,6 +13,11 @@ import { applyPendingRestore, queueRestore } from '../backup/restore'
 import { journalLocation } from '../journal/file'
 import { createDesk } from '../legacy-flow/desk'
 import { appliedDeskChanges } from '../legacy-flow/changes'
+import { createLife } from '../life/service'
+import { createScheduler } from '../scheduler'
+import type { AppCommand } from '../../shared'
+import { createAcquiringWorld } from './world-fixture'
+import { probeExtensionHistoryBackup } from './extension-history'
 
 export async function probeBackup(root: string) {
   const clock = createManualClock(0); clock.advanceBy(clock.parse('2026-10-16T20:00:00+08:00'))
@@ -20,6 +25,15 @@ export async function probeBackup(root: string) {
   const store = openSessionStore(root, owner, clock); const memory = openMemoryRepository(root, store); const evidence = openEvidenceVault(root, owner); const documents = openDocumentVault(root, owner)
   let stage = 0
   try {
+    const scheduler = createScheduler(clock)
+    const life = createLife({ store, clock, scheduler, world: createAcquiringWorld(), working: () => false, changed: () => {}, emit: () => {} })
+    const send = (body: Record<string, unknown>) => life.dispatch({ ...body, protocolVersion: 1, epoch: 'probe', requestId: 'probe' } as AppCommand)
+    try {
+      if (send({ type: 'life.propose', place: 'coast' }) || send({ type: 'life.depart', outingId: life.view().outings[0].id })) throw new Error('SAVE_LIFE_FIXTURE_FAILED')
+      clock.advanceBy(60 * 60000); life.reconcile()
+    } finally { life.close(); scheduler.dispose() }
+    const savedLife = life.view()
+    if (savedLife.outings.length !== 1 || savedLife.items.length !== 1 || !savedLife.items[0].instance || !savedLife.outings[0].visit?.events.length || savedLife.items[0].source.packId !== 'lca.place.coast') throw new Error('SAVE_EMPTY_LIFE_FIXTURE')
     const desk = createDesk(join(root, 'desk'))
     // Desk history as the retired heart flow left it (each change names its flow): an applied write and a failed one.
     const flowId = randomUUID()
@@ -59,6 +73,13 @@ export async function probeBackup(root: string) {
     if (existsSync(join(root, 'dsh-sessions.json')) || readFileSync(join(root, '.backup-staging', staged.restoreId, 'rollback', 'dsh-sessions.json'), 'utf8') !== sessionIndex) throw new Error('SAVE_DSH_INDEX_NOT_RETIRED')
     const nextStore = openSessionStore(root, owner, clock); const nextDocuments = openDocumentVault(root, owner); const nextEvidence = openEvidenceVault(root, owner)
     try {
+      const restoredLifeRow = nextStore.history?.().findLast(row => row.type === 'life/state')
+      if (restoredLifeRow?.type !== 'life/state' || JSON.stringify(restoredLifeRow.view) !== JSON.stringify(savedLife)) throw new Error('SAVE_LIFE_RECORDS_FAILED')
+      const restoredScheduler = createScheduler(clock)
+      const restoredLife = createLife({ store: nextStore, clock, scheduler: restoredScheduler, restored: true, working: () => false, changed: () => {}, emit: () => {} })
+      try {
+        if (JSON.stringify(restoredLife.view().outings) !== JSON.stringify(savedLife.outings) || JSON.stringify(restoredLife.view().items) !== JSON.stringify(savedLife.items) || restoredLife.view().settledUntilMs !== clock.nowMs()) throw new Error('SAVE_LIFE_RESTORE_GAP_FAILED')
+      } finally { restoredLife.close(); restoredScheduler.dispose() }
       const restoredDesk = createDesk(join(root, 'restored-desk'))
       for (const [path, text] of new Map(appliedDeskChanges(nextStore.history!()).map((row) => [row.path, row.after] as const))) restoredDesk.write(path, text)
       if (restoredDesk.read('saved.txt') !== '字'.repeat(21_333) + 'x' || restoredDesk.read('failed.txt') !== null || restoredDesk.read('invalid.txt') !== null) throw new Error('DESK_SNAPSHOT_RESTORE_FAILED')
@@ -97,7 +118,9 @@ export async function probeBackup(root: string) {
       credentialVault.put(new Uint8Array(Buffer.from('APPLICATION_CREDENTIAL_CANARY')), 'text')
       if (!(await exportPrivateSave({ root, store: credentialStore, clock, source: 'fake', fileFilteringEnabled: false, credentials: ['APPLICATION_CREDENTIAL_CANARY'] }).then(() => false, () => true))) throw new Error('SAVE_EMBEDDED_CREDENTIAL_EXPORTED')
     } finally { credentialVault.close(); credentialStore.close() }
-    return { ok: true, probe: 'backup', sqliteBackupApi: true, privateSourcesPreserved: true, applicationSecretsExcluded: true, embeddedKnownCredentialRefused: true, manifestHashesChecked: true, scopeChecked: true, otherUserPreserved: true, actualRestore: true, preRestoreDataPreserved: true, interruptedRestoreRolledBack: true, rejectedDeskWritesNotRestored: true, multibyteDeskBoundary: true, dshSessionsRetiredTransactionally: true, unsafeSessionIndexRefusesRestore: true, interruptedSessionRetirementRolledBack: true }
+    stage = 100
+    const extensionHistory = await probeExtensionHistoryBackup(join(root, 'extension-history-probe'))
+    return { ok: true, probe: 'backup', nonEmptyLifeRestored: true, lifeRestoreGapSkipped: true, sqliteBackupApi: true, privateSourcesPreserved: true, applicationSecretsExcluded: true, embeddedKnownCredentialRefused: true, manifestHashesChecked: true, scopeChecked: true, otherUserPreserved: true, actualRestore: true, preRestoreDataPreserved: true, interruptedRestoreRolledBack: true, rejectedDeskWritesNotRestored: true, multibyteDeskBoundary: true, dshSessionsRetiredTransactionally: true, unsafeSessionIndexRefusesRestore: true, interruptedSessionRetirementRolledBack: true, extensionHistory }
   } catch { return { ok: false, probe: 'backup', stage } }
   finally { try { memory.close(); evidence.close(); documents.close(); store.close() } catch { /* Probe may have closed all handles before replacement. */ } }
 }

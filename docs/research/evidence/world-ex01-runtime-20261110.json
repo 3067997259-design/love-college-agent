@@ -1,0 +1,124 @@
+{
+  "schemaVersion": 1,
+  "batch": "EX01",
+  "date": "2026-11-10",
+  "implementationCommit": "SELF",
+  "baseCommit": "f90e7b1417dbb413089528baef8c773fd4b6f344",
+  "branch": "codex/world-extensions",
+  "sourceFingerprint": "e6677817f34c59ddffd05a7d104ff96a6b0983010debd7f3e183a7bdd929daff",
+  "source": {
+    "registry": "https://registry.npmjs.org/@deepseek-ai/dsh/0.2.2-rc.1",
+    "integrity": "sha512-ijR9UEVYkG15Q/Q79JzvzLBzQOQfc63VLr9n6flpwHPhr5IKn2UxthnSoto/P9l7qGd7pPvI1Ra6TW7LH3oKpg=="
+  },
+  "runtime": {
+    "version": "0.2.2-rc.1",
+    "cordis": "4.1.0",
+    "node": "v24.14.0",
+    "lockSha256": "6af8a1552c28ccc233cc43527e600d2e68799753cb20f3f0e4f51024dd05804d",
+    "noticesSha256": "c3943654278830006f8c136188fe4ff4dbfe5e4b6044c06b100be1d8ea5c47b8",
+    "files": 12461,
+    "bytes": 153958828,
+    "treeSha256": "f7b6078e46b75a7fc14d197534db4029b8406516578aa4f5f938504b6ca74b0a",
+    "lockedDshPackages": 320
+  },
+  "verification": {
+    "static": true,
+    "unit": {
+      "passed": 1140,
+      "skipped": 8,
+      "skipReason": "explicit PostgreSQL configuration required"
+    },
+    "bridge": {
+      "passed": 30,
+      "skipped": 0
+    },
+    "family": {
+      "passed": 15
+    },
+    "collaborationChecks": 12,
+    "extensionChecks": 11,
+    "workChecks": 24,
+    "modelCapabilityChecks": 9,
+    "recontinueChecks": 8,
+    "workRecoveryChecks": 7,
+    "modelRouting": true,
+    "package": {
+      "ok": true,
+      "target": "unpacked",
+      "installed": false,
+      "realServices": false,
+      "checks": [
+        {
+          "name": "sqlite",
+          "code": 0,
+          "timedOut": false
+        },
+        {
+          "name": "continuity",
+          "code": 0,
+          "timedOut": false
+        },
+        {
+          "name": "memory",
+          "code": 0,
+          "timedOut": false
+        },
+        {
+          "name": "v12-recovery",
+          "code": 0,
+          "timedOut": false
+        }
+      ]
+    }
+  },
+  "packageIntegrity": {
+    "ok": true,
+    "version": "0.2.2-rc.1",
+    "sourceFiles": 12461,
+    "comparedFiles": 12460,
+    "missing": [],
+    "changed": [],
+    "extras": [],
+    "packagerOmission": {
+      "path": "node_modules/pnpm/dist/node_modules/undici/lib/llhttp/.gitkeep",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "bridgeChanges": [],
+    "noticesMatch": true,
+    "packagedModulesTreeSha256": "413820c87d14c71817c3ca1dc60ce7663ff21fed3f4ab1f6fbe6de78446ba936"
+  },
+  "build": {
+    "version": 1,
+    "appVersion": "1.2.0-world.ex01.1",
+    "installerFileName": "Love-College-Agent-1.2.0-world.ex01.1-Setup.exe",
+    "sourceRevision": "f90e7b1417dbb413089528baef8c773fd4b6f344",
+    "trackedDirty": true,
+    "runtimePreparation": "reused-prepared-tree",
+    "runtimeLockSha256": "6af8a1552c28ccc233cc43527e600d2e68799753cb20f3f0e4f51024dd05804d",
+    "builtAtIso": "2026-11-09T17:36:51.086Z",
+    "installerBytes": 317576248,
+    "installerSha256": "5e02633e50e806a653e24072b8a68741c6f0e46c8fa5592f126f8befb0fe57cb",
+    "asarSha256": "92879a20cb4f9298bba7b29aac75848781c70241de52d60d74b6ce9a8c84aefc"
+  },
+  "limits": {
+    "independentReview": false,
+    "installed": false,
+    "published": false,
+    "realServices": false,
+    "secondWindows": false,
+    "longTermUse": false
+  },
+  "failuresPreserved": [
+    "bridge-full.txt",
+    "state-initial.txt",
+    "work-execution.txt",
+    "work-execution-old-runtime.txt",
+    "extensions-native.txt",
+    "package-integrity.json"
+  ],
+  "logs": {
+    "root": "test-results/world-goals/EX01/",
+    "packageGate": "package-gates/package-a6d197e6-09f1-4fcc-b0a6-a0ce892d42e9/report.json"
+  }
+}

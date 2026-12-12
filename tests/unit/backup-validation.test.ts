@@ -1,8 +1,21 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { createManualClock } from '../../src/main/clock'
+import { applyPendingRestore, queueRestore } from '../../src/main/backup/restore'
+import { continuityTargets } from '../../src/main/backup/continuity'
+import { ensureContinuityIdentity } from '../../src/main/continuity/identity'
+import { extensionPortsRuntimePath, historyPath, managedArtifactsRuntimePath } from '../../src/main/extensions/history'
+import { readingHistoryPath, worldReadingRuntimePath } from '../../src/main/world/reading-history'
+import { scenesHistoryPath, worldScenesRuntimePath } from '../../src/main/world/scenes-history'
+import { contentPackHistoryPath, contentPacksRuntimePath } from '../../src/main/world/content-pack-history'
 import JSZip from 'jszip'
 import { randomUUID } from 'node:crypto'
-import { validatePrivateSave, sha256 } from '../../src/main/backup/archive'
-import { DATABASES } from '../../src/main/backup/schema'
+import { exportPrivateSave, validatePrivateSave, sha256 } from '../../src/main/backup/archive'
+import type { SessionStore } from '../../src/main/store/session'
+import { journalLocation } from '../../src/main/journal/file'
+import { DATABASES, MAX_UNPACKED_BYTES } from '../../src/main/backup/schema'
 import { idleTimer } from '../../src/main/pomodoro/schema'
 import type { JournalInput } from '../../src/main/journal/schema'
 
@@ -15,6 +28,62 @@ async function fixture(events: JournalInput[] = []) {
   const zip = new JSZip(); zip.file('manifest.json', JSON.stringify(manifest), { createFolders: false }); for (const [path, bytes] of files) zip.file(path, bytes, { createFolders: false })
   return { manifest, zip, bytes: () => zip.generateAsync({ type: 'nodebuffer' }) }
 }
+describe('legacy restore transaction migration', () => {
+  it.each(['pre-continuity', 'shared-runtime'])('retires scoped state and resumes rollback of a %s transaction', async version => {
+    const { manifest } = await fixture()
+    const root = mkdtempSync(join(tmpdir(), 'lca-legacy-restore-')), restoreId = randomUUID(), safetyId = randomUUID()
+    const clock = createManualClock(2000), stage = join(root, '.backup-staging', restoreId)
+    const live = [extensionPortsRuntimePath, managedArtifactsRuntimePath, worldReadingRuntimePath, worldScenesRuntimePath, contentPacksRuntimePath].map(path => path(owner))
+    const base = [manifest.files[0].path.split('/').slice(0, 2).join('/'), ...DATABASES, ...DATABASES.flatMap(n => [n + '-wal', n + '-shm'])]
+    const shared = ['extension-ports', 'managed-artifacts', 'world-reading', 'world-scenes', 'content-packs']
+    const previous = version === 'shared-runtime' ? ['content-packs', 'world-reading'] : []
+    if (version === 'shared-runtime') base.push('dsh-sessions.json', historyPath(owner), readingHistoryPath(owner), scenesHistoryPath(owner),
+      contentPackHistoryPath(owner), ...continuityTargets(ensureContinuityIdentity(root, owner).owner), ...shared)
+    for (const name of previous) {
+      const old = join(stage, 'rollback', name)
+      mkdirSync(old, { recursive: true })
+      writeFileSync(join(old, 'before'), name)
+    }
+    for (const name of live) {
+      mkdirSync(join(stage, 'payload', name), { recursive: true })
+      writeFileSync(join(stage, 'payload', name, 'unlisted'), 'staging-only')
+      mkdirSync(join(root, name), { recursive: true })
+      writeFileSync(join(root, name, 'before'), name)
+    }
+    for (const name of ['dsh-sessions.json', historyPath(owner)]) {
+      const file = join(stage, 'payload', name)
+      mkdirSync(dirname(file), { recursive: true })
+      writeFileSync(file, 'staging-only')
+    }
+    const ledger = join(stage, 'transaction.json')
+    writeFileSync(join(stage, 'manifest.json'), JSON.stringify(manifest))
+    writeFileSync(ledger, JSON.stringify({ phase: 'committed', targets: base, previous }))
+    queueRestore(root, restoreId, safetyId)
+    expect((await applyPendingRestore(root, owner, 'fake', clock))?.status).toBe('restored')
+    for (const name of ['dsh-sessions.json', historyPath(owner)]) {
+      expect(existsSync(join(root, name))).toBe(false)
+      expect(readFileSync(join(stage, 'payload', name), 'utf8')).toBe('staging-only')
+    }
+    const extended = JSON.parse(readFileSync(ledger, 'utf8'))
+    expect(extended.targets.slice(0, base.length)).toEqual(base)
+    for (const name of live) {
+      expect(extended.previous).toContain(name)
+      expect(existsSync(join(root, name))).toBe(false)
+      expect(existsSync(join(stage, 'payload', name, 'unlisted'))).toBe(true)
+    }
+    // Model a stop after the moves and before the committed phase write.
+    writeFileSync(ledger, JSON.stringify({ ...extended, phase: 'applying' }))
+    queueRestore(root, restoreId, safetyId)
+    expect((await applyPendingRestore(root, owner, 'fake', clock))?.status).toBe('failed')
+    expect(JSON.parse(readFileSync(ledger, 'utf8')).phase).toBe('rolled-back')
+    for (const name of previous) expect(readFileSync(join(root, name, 'before'), 'utf8')).toBe(name)
+    for (const name of live.filter(name => !previous.includes(name.split('/')[0]))) {
+      expect(readFileSync(join(root, name, 'before'), 'utf8')).toBe(name)
+    }
+    expect(await applyPendingRestore(root, owner, 'fake', clock)).toBeNull()
+  })
+})
+
 describe('untrusted private-save validation before touching current data', () => {
   it('binds photo dimensions and provenance to its actual PNG and owning journal page', async () => {
     const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a7ioAAAAASUVORK5CYII=', 'base64')
@@ -71,4 +140,25 @@ describe('untrusted private-save validation before touching current data', () =>
     bytes.writeUInt32LE(0x7fffffff, central + 24)
     await expect(validatePrivateSave(bytes, owner, 'fake')).rejects.toMatchObject({ code: 'backup-invalid' })
   })
+})
+
+it('stops at the first over-budget section before calling later history readers', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'lca-save-limit-')), clock = createManualClock(1000)
+  const { folder, dayKey } = journalLocation(root, owner, clock)
+  mkdirSync(folder, { recursive: true })
+  const scope = { ...owner, sessionId: 'session' }
+  const header = { ...scope, type: 'session/header' as const, version: 1 as const, atMs: 1000, seq: 1 }
+  const journal = Buffer.from(JSON.stringify(header) + '\n')
+  writeFileSync(join(folder, dayKey + '.jsonl'), journal)
+  const store: SessionStore = { scope, records: () => [header], close: () => {},
+    projection: () => { throw new Error('unexpected projection') }, append: () => { throw new Error('unexpected append') } }
+  // Distinct archive paths can share a buffer in this synthetic section.
+  const block = Buffer.alloc(8 * 1024 * 1024)
+  const extensionHistory = vi.fn(() => new Map(Array.from({ length: 65 }, (_, i) =>
+    ['extension-history/blobs/' + i.toString(16).padStart(64, '0') + '.blob', block] as const)))
+  const readingHistory = vi.fn()
+  await expect(exportPrivateSave({ root, clock, store, source: 'fake', fileFilteringEnabled: true, extensionHistory, readingHistory }))
+    .rejects.toMatchObject({ code: 'file-too-large' })
+  expect(extensionHistory).toHaveBeenCalledWith(MAX_UNPACKED_BYTES - journal.length)
+  expect(readingHistory).not.toHaveBeenCalled()
 })

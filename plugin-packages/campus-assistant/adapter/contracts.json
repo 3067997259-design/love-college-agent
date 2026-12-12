@@ -1,0 +1,1756 @@
+{
+  "methods": {
+    "snapshot": {
+      "type": "object",
+      "properties": {
+        "kinds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "item",
+              "review",
+              "evidence",
+              "source",
+              "course",
+              "plan"
+            ]
+          },
+          "minItems": 1,
+          "maxItems": 6
+        },
+        "page_size": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "page_token": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 16,
+              "maxLength": 256,
+              "pattern": "^[A-Za-z0-9_-]+$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "kinds",
+        "page_size",
+        "page_token"
+      ],
+      "additionalProperties": false
+    },
+    "changes": {
+      "type": "object",
+      "properties": {
+        "cursor": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 256,
+          "pattern": "^[A-Za-z0-9_-]+$"
+        },
+        "page_size": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        }
+      },
+      "required": [
+        "cursor",
+        "page_size"
+      ],
+      "additionalProperties": false
+    },
+    "items.get": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.:@-]*$"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "reviews.list": {
+      "type": "object",
+      "properties": {
+        "page_size": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "page_token": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 16,
+              "maxLength": 256,
+              "pattern": "^[A-Za-z0-9_-]+$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "page_size",
+        "page_token"
+      ],
+      "additionalProperties": false
+    },
+    "evidence.list": {
+      "type": "object",
+      "properties": {
+        "page_size": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "page_token": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 16,
+              "maxLength": 256,
+              "pattern": "^[A-Za-z0-9_-]+$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "page_size",
+        "page_token"
+      ],
+      "additionalProperties": false
+    },
+    "evidence.describe": {
+      "type": "object",
+      "properties": {
+        "evidence": {
+          "$ref": "#/$defs/EvidenceRef"
+        }
+      },
+      "required": [
+        "evidence"
+      ],
+      "additionalProperties": false
+    },
+    "courses.list": {
+      "type": "object",
+      "properties": {
+        "source_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.:@-]*$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "page_size": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "page_token": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 16,
+              "maxLength": 256,
+              "pattern": "^[A-Za-z0-9_-]+$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "source_id",
+        "page_size",
+        "page_token"
+      ],
+      "additionalProperties": false
+    },
+    "attachments.list": {
+      "type": "object",
+      "properties": {
+        "evidence": {
+          "$ref": "#/$defs/EvidenceRef"
+        }
+      },
+      "required": [
+        "evidence"
+      ],
+      "additionalProperties": false
+    },
+    "timetable.describe": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    },
+    "schedule.preview": {
+      "type": "object",
+      "properties": {
+        "window": {
+          "$ref": "#/$defs/Window"
+        }
+      },
+      "required": [
+        "window"
+      ],
+      "additionalProperties": false
+    },
+    "planning.inputs.get": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.:@-]*$"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "planning.get": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.:@-]*$"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "brief.get": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.:@-]*$"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "exports.get": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.:@-]*$"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "triage.submit": {
+      "type": "object",
+      "properties": {
+        "params": {
+          "type": "object",
+          "properties": {
+            "proposals": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Proposal"
+              },
+              "minItems": 1,
+              "maxItems": 32
+            }
+          },
+          "required": [
+            "proposals"
+          ],
+          "additionalProperties": false
+        },
+        "expected": {
+          "type": "array",
+          "maxItems": 128,
+          "items": {
+            "$ref": "#/$defs/EntityRef"
+          }
+        }
+      },
+      "required": [
+        "params",
+        "expected"
+      ],
+      "additionalProperties": false
+    },
+    "evidence.disposition.propose": {
+      "type": "object",
+      "properties": {
+        "params": {
+          "type": "object",
+          "properties": {
+            "evidence": {
+              "$ref": "#/$defs/EvidenceRef"
+            },
+            "disposition": {
+              "type": "string",
+              "enum": [
+                "no_action",
+                "needs_attachment",
+                "unresolved",
+                "ignore"
+              ]
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4000
+            }
+          },
+          "required": [
+            "evidence",
+            "disposition",
+            "reason"
+          ],
+          "additionalProperties": false
+        },
+        "expected": {
+          "type": "array",
+          "maxItems": 128,
+          "items": {
+            "$ref": "#/$defs/EntityRef"
+          }
+        }
+      },
+      "required": [
+        "params",
+        "expected"
+      ],
+      "additionalProperties": false
+    },
+    "planning.inputs.propose": {
+      "type": "object",
+      "properties": {
+        "params": {
+          "type": "object",
+          "properties": {
+            "inputs": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/PlanningInput"
+              },
+              "minItems": 1,
+              "maxItems": 100
+            }
+          },
+          "required": [
+            "inputs"
+          ],
+          "additionalProperties": false
+        },
+        "expected": {
+          "type": "array",
+          "maxItems": 128,
+          "items": {
+            "$ref": "#/$defs/EntityRef"
+          }
+        }
+      },
+      "required": [
+        "params",
+        "expected"
+      ],
+      "additionalProperties": false
+    },
+    "planning.propose": {
+      "type": "object",
+      "properties": {
+        "params": {
+          "$ref": "#/$defs/PlanningRequest"
+        },
+        "expected": {
+          "type": "array",
+          "maxItems": 128,
+          "items": {
+            "$ref": "#/$defs/EntityRef"
+          }
+        }
+      },
+      "required": [
+        "params",
+        "expected"
+      ],
+      "additionalProperties": false
+    },
+    "items.progress.propose": {
+      "type": "object",
+      "properties": {
+        "params": {
+          "type": "object",
+          "properties": {
+            "item": {
+              "allOf": [
+                {
+                  "$ref": "#/$defs/EntityRef"
+                },
+                {
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "item"
+                      ]
+                    }
+                  }
+                }
+              ]
+            },
+            "action": {
+              "type": "string",
+              "enum": [
+                "complete",
+                "reopen"
+              ]
+            },
+            "note": {
+              "type": "string",
+              "minLength": 0,
+              "maxLength": 4000
+            }
+          },
+          "required": [
+            "item",
+            "action",
+            "note"
+          ],
+          "additionalProperties": false
+        },
+        "expected": {
+          "type": "array",
+          "maxItems": 128,
+          "items": {
+            "$ref": "#/$defs/EntityRef"
+          }
+        }
+      },
+      "required": [
+        "params",
+        "expected"
+      ],
+      "additionalProperties": false
+    },
+    "refresh": {
+      "type": "object",
+      "properties": {
+        "kinds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "item",
+              "review",
+              "evidence",
+              "source",
+              "course",
+              "plan"
+            ]
+          },
+          "minItems": 1,
+          "maxItems": 6
+        },
+        "page_size": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "page_token": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 16,
+              "maxLength": 256,
+              "pattern": "^[A-Za-z0-9_-]+$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "kinds",
+        "page_size",
+        "page_token"
+      ],
+      "additionalProperties": false
+    },
+    "operation.get": {
+      "type": "object",
+      "properties": {
+        "operationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "operationId"
+      ],
+      "additionalProperties": false
+    },
+    "scan.status": {
+      "type": "object",
+      "properties": {
+        "operationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "pageToken": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 1000
+            }
+          ]
+        }
+      },
+      "required": [
+        "operationId",
+        "pageToken"
+      ],
+      "additionalProperties": false
+    },
+    "exports.offer": {
+      "type": "object",
+      "properties": {
+        "operationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "operationId"
+      ],
+      "additionalProperties": false
+    },
+    "attachments.offer": {
+      "type": "object",
+      "properties": {
+        "operationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "operationId"
+      ],
+      "additionalProperties": false
+    },
+    "action.prepare": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "action": {
+              "const": "scans.start"
+            },
+            "params": {
+              "type": "object",
+              "properties": {
+                "scopes": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/SourceScope"
+                  },
+                  "minItems": 1,
+                  "maxItems": 64
+                },
+                "limit": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100
+                }
+              },
+              "required": [
+                "scopes",
+                "limit"
+              ],
+              "additionalProperties": false
+            },
+            "expected": {
+              "type": "array",
+              "maxItems": 128,
+              "items": {
+                "$ref": "#/$defs/EntityRef"
+              }
+            }
+          },
+          "required": [
+            "action",
+            "params",
+            "expected"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "action": {
+              "const": "scans.cancel"
+            },
+            "params": {
+              "type": "object",
+              "properties": {
+                "operationId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                }
+              },
+              "required": [
+                "operationId"
+              ],
+              "additionalProperties": false
+            },
+            "expected": {
+              "type": "array",
+              "maxItems": 128,
+              "items": {
+                "$ref": "#/$defs/EntityRef"
+              }
+            }
+          },
+          "required": [
+            "action",
+            "params",
+            "expected"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "action": {
+              "const": "scans.renew"
+            },
+            "params": {
+              "type": "object",
+              "properties": {
+                "operationId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                }
+              },
+              "required": [
+                "operationId"
+              ],
+              "additionalProperties": false
+            },
+            "expected": {
+              "type": "array",
+              "maxItems": 128,
+              "items": {
+                "$ref": "#/$defs/EntityRef"
+              }
+            }
+          },
+          "required": [
+            "action",
+            "params",
+            "expected"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "action": {
+              "const": "courses.set_scope"
+            },
+            "params": {
+              "type": "object",
+              "properties": {
+                "course": {
+                  "allOf": [
+                    {
+                      "$ref": "#/$defs/EntityRef"
+                    },
+                    {
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "course"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                },
+                "source_id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 160,
+                  "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.:@-]*$"
+                },
+                "course_id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 160,
+                  "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.:@-]*$"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "active",
+                    "ignored",
+                    "archived"
+                  ]
+                }
+              },
+              "required": [
+                "course",
+                "source_id",
+                "course_id",
+                "status"
+              ],
+              "additionalProperties": false
+            },
+            "expected": {
+              "type": "array",
+              "maxItems": 128,
+              "items": {
+                "$ref": "#/$defs/EntityRef"
+              }
+            }
+          },
+          "required": [
+            "action",
+            "params",
+            "expected"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "action": {
+              "const": "attachments.prepare_read"
+            },
+            "params": {
+              "type": "object",
+              "properties": {
+                "attachment": {
+                  "allOf": [
+                    {
+                      "$ref": "#/$defs/EntityRef"
+                    },
+                    {
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "attachment"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                },
+                "evidence": {
+                  "$ref": "#/$defs/EvidenceRef"
+                },
+                "part_hash": {
+                  "type": "string",
+                  "minLength": 64,
+                  "maxLength": 64,
+                  "pattern": "^[a-f0-9]{64}$"
+                }
+              },
+              "required": [
+                "attachment",
+                "evidence",
+                "part_hash"
+              ],
+              "additionalProperties": false
+            },
+            "expected": {
+              "type": "array",
+              "maxItems": 128,
+              "items": {
+                "$ref": "#/$defs/EntityRef"
+              }
+            }
+          },
+          "required": [
+            "action",
+            "params",
+            "expected"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "action": {
+              "const": "planning.inputs.apply"
+            },
+            "params": {
+              "type": "object",
+              "properties": {
+                "proposal": {
+                  "allOf": [
+                    {
+                      "$ref": "#/$defs/EntityRef"
+                    },
+                    {
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "planning_input"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "proposal"
+              ],
+              "additionalProperties": false
+            },
+            "expected": {
+              "type": "array",
+              "maxItems": 128,
+              "items": {
+                "$ref": "#/$defs/EntityRef"
+              }
+            }
+          },
+          "required": [
+            "action",
+            "params",
+            "expected"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "action": {
+              "const": "planning.accept"
+            },
+            "params": {
+              "type": "object",
+              "properties": {
+                "plan": {
+                  "allOf": [
+                    {
+                      "$ref": "#/$defs/EntityRef"
+                    },
+                    {
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "plan"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                },
+                "inputs_hash": {
+                  "type": "string",
+                  "minLength": 64,
+                  "maxLength": 64,
+                  "pattern": "^[a-f0-9]{64}$"
+                }
+              },
+              "required": [
+                "plan",
+                "inputs_hash"
+              ],
+              "additionalProperties": false
+            },
+            "expected": {
+              "type": "array",
+              "maxItems": 128,
+              "items": {
+                "$ref": "#/$defs/EntityRef"
+              }
+            }
+          },
+          "required": [
+            "action",
+            "params",
+            "expected"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "action": {
+              "const": "planning.discard"
+            },
+            "params": {
+              "type": "object",
+              "properties": {
+                "plan": {
+                  "allOf": [
+                    {
+                      "$ref": "#/$defs/EntityRef"
+                    },
+                    {
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "plan"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "plan"
+              ],
+              "additionalProperties": false
+            },
+            "expected": {
+              "type": "array",
+              "maxItems": 128,
+              "items": {
+                "$ref": "#/$defs/EntityRef"
+              }
+            }
+          },
+          "required": [
+            "action",
+            "params",
+            "expected"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "action": {
+              "const": "reviews.snooze"
+            },
+            "params": {
+              "type": "object",
+              "properties": {
+                "case": {
+                  "allOf": [
+                    {
+                      "$ref": "#/$defs/EntityRef"
+                    },
+                    {
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "review"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                },
+                "until": {
+                  "type": "string",
+                  "minLength": 20,
+                  "maxLength": 40,
+                  "format": "date-time"
+                }
+              },
+              "required": [
+                "case",
+                "until"
+              ],
+              "additionalProperties": false
+            },
+            "expected": {
+              "type": "array",
+              "maxItems": 128,
+              "items": {
+                "$ref": "#/$defs/EntityRef"
+              }
+            }
+          },
+          "required": [
+            "action",
+            "params",
+            "expected"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "action": {
+              "const": "exports.prepare"
+            },
+            "params": {
+              "type": "object",
+              "properties": {
+                "mime": {
+                  "type": "string",
+                  "enum": [
+                    "text/markdown",
+                    "text/calendar"
+                  ]
+                },
+                "window": {
+                  "$ref": "#/$defs/Window"
+                },
+                "sources": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/EntityRef"
+                  },
+                  "minItems": 0,
+                  "maxItems": 500
+                }
+              },
+              "required": [
+                "mime",
+                "window",
+                "sources"
+              ],
+              "additionalProperties": false
+            },
+            "expected": {
+              "type": "array",
+              "maxItems": 128,
+              "items": {
+                "$ref": "#/$defs/EntityRef"
+              }
+            }
+          },
+          "required": [
+            "action",
+            "params",
+            "expected"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    }
+  },
+  "definitions": {
+    "EntityRef": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "item",
+            "revision",
+            "review",
+            "evidence",
+            "course",
+            "source",
+            "plan",
+            "planning_input",
+            "timetable",
+            "scan",
+            "attachment",
+            "brief",
+            "export",
+            "disposition"
+          ]
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.:@-]*$"
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "kind",
+        "id",
+        "version"
+      ],
+      "additionalProperties": false
+    },
+    "EvidenceRef": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.:@-]*$"
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "content_hash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "source_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.:@-]*$"
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "content_hash",
+        "source_id"
+      ],
+      "additionalProperties": false
+    },
+    "ItemContent": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16000
+        },
+        "item_type": {
+          "type": "string",
+          "enum": [
+            "deadline",
+            "event",
+            "task",
+            "announcement"
+          ]
+        },
+        "course": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 0,
+              "maxLength": 4000
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "source_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160,
+            "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.:@-]*$"
+          },
+          "minItems": 0,
+          "maxItems": 64
+        },
+        "deadline": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Temporal"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "desired_finish": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Temporal"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "event_start": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Temporal"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "event_end": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Temporal"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "timezone": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "location": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 0,
+              "maxLength": 4000
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "all_day": {
+          "type": "boolean"
+        },
+        "calendar_role": {
+          "type": "string",
+          "enum": [
+            "busy",
+            "available",
+            "advisory",
+            "availability_change"
+          ]
+        },
+        "hard_deadline": {
+          "type": "boolean"
+        },
+        "estimated_minutes": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10080
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "priority": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4
+        },
+        "not_before": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 20,
+              "maxLength": 40,
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "planned_start": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 20,
+              "maxLength": 40,
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "planned_end": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 20,
+              "maxLength": 40,
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "title",
+        "item_type",
+        "course",
+        "source_ids",
+        "deadline",
+        "desired_finish",
+        "event_start",
+        "event_end",
+        "timezone",
+        "location",
+        "all_day",
+        "calendar_role",
+        "hard_deadline",
+        "estimated_minutes",
+        "priority",
+        "not_before",
+        "planned_start",
+        "planned_end"
+      ],
+      "additionalProperties": false
+    },
+    "PlanningInput": {
+      "type": "object",
+      "properties": {
+        "item": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/EntityRef"
+            },
+            {
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "item"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "estimated_minutes": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10080
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "priority": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4
+        },
+        "not_before": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 20,
+              "maxLength": 40,
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "desired_finish": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Temporal"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "source": {
+          "type": "string",
+          "enum": [
+            "user_statement",
+            "explicit_assumption"
+          ]
+        },
+        "note": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 4000
+        }
+      },
+      "required": [
+        "item",
+        "estimated_minutes",
+        "priority",
+        "not_before",
+        "desired_finish",
+        "source",
+        "note"
+      ],
+      "additionalProperties": false
+    },
+    "PlanningRequest": {
+      "type": "object",
+      "properties": {
+        "window": {
+          "$ref": "#/$defs/Window"
+        },
+        "availability": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Window"
+          },
+          "minItems": 1,
+          "maxItems": 200
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/$defs/EntityRef"
+              },
+              {
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "item"
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          "minItems": 1,
+          "maxItems": 200
+        },
+        "timetable": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/EntityRef"
+            },
+            {
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "timetable"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "max_session_minutes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 240
+        },
+        "min_session_minutes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 240
+        },
+        "break_minutes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 120
+        },
+        "buffer_percent": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 50
+        },
+        "default_estimated_minutes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10080
+        },
+        "deadline_buffer_minutes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10080
+        }
+      },
+      "required": [
+        "window",
+        "availability",
+        "items",
+        "timetable",
+        "max_session_minutes",
+        "min_session_minutes",
+        "break_minutes",
+        "buffer_percent",
+        "default_estimated_minutes",
+        "deadline_buffer_minutes"
+      ],
+      "additionalProperties": false
+    },
+    "Proposal": {
+      "type": "object",
+      "properties": {
+        "client_key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.:@-]*$"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "#/$defs/EntityRef"
+                },
+                {
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "item"
+                      ]
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "operation": {
+          "type": "string",
+          "enum": [
+            "create",
+            "update",
+            "reschedule",
+            "cancel",
+            "complete",
+            "reopen"
+          ]
+        },
+        "content": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ItemContent"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "citations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "inputId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              }
+            },
+            "required": [
+              "inputId"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 1,
+          "maxItems": 64
+        }
+      },
+      "required": [
+        "client_key",
+        "target",
+        "operation",
+        "content",
+        "citations"
+      ],
+      "additionalProperties": false
+    },
+    "SourceScope": {
+      "type": "object",
+      "properties": {
+        "source_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.:@-]*$"
+        },
+        "course_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160,
+            "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.:@-]*$"
+          },
+          "minItems": 0,
+          "maxItems": 200
+        },
+        "registry_only": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "source_id",
+        "course_ids",
+        "registry_only"
+      ],
+      "additionalProperties": false
+    },
+    "Temporal": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "instant"
+            },
+            "value": {
+              "type": "string",
+              "minLength": 20,
+              "maxLength": 40,
+              "format": "date-time"
+            }
+          },
+          "required": [
+            "kind",
+            "value"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "date"
+            },
+            "value": {
+              "type": "string",
+              "minLength": 10,
+              "maxLength": 10,
+              "format": "date"
+            }
+          },
+          "required": [
+            "kind",
+            "value"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "unresolved"
+            },
+            "source_text": {
+              "type": "string",
+              "minLength": 0,
+              "maxLength": 4000
+            },
+            "reason": {
+              "type": "string",
+              "enum": [
+                "missing_timezone",
+                "ambiguous",
+                "invalid_source_date"
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "source_text",
+            "reason"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "Window": {
+      "type": "object",
+      "properties": {
+        "start": {
+          "type": "string",
+          "minLength": 20,
+          "maxLength": 40,
+          "format": "date-time"
+        },
+        "end": {
+          "type": "string",
+          "minLength": 20,
+          "maxLength": 40,
+          "format": "date-time"
+        },
+        "timezone": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        }
+      },
+      "required": [
+        "start",
+        "end",
+        "timezone"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "notes": [
+    "Use page tokens explicitly; incomplete pages are not complete data. Refresh uses the same snapshot input.",
+    "triage.submit citations are {inputId} from successful lca_extract_extension_source; user viewing is insufficient.",
+    "action.prepare publishes an exact host choice and makes no backend change. Follow its main receipt by operation.get.",
+    "After a plan decision call planning.get for the selected plan. It publishes full plan details and accepted focus blocks. Export and attachment offers import exact bytes through main, not this tool.",
+    "refresh publishes read-only records and source health. Read every page and check publication receipts; a failed or incomplete publication is not an empty or current list.",
+    "Never invent versions, dates, approval flags or completion. Uncertain writes query operation.get using the original operationId."
+  ]
+}

@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "batch": "AN04",
+  "d4Decision": {
+    "approvedAt": "2026-11-14T14:29:38+08:00",
+    "selectedOption": "1",
+    "summary": "正式采用三处外景程序/分层动画（旧书店、秋千、海岸）及旧书店白天人物头部微动透明 WebM。"
+  },
+  "adoptedManifests": {
+    "lca.place.bookstore": {
+      "sourceCandidate": "art/prompts/2026-11-13-world-animations-an03/bookstore-animations-with-character.candidate.json",
+      "packTarget": "packs/builtin/lca.place.bookstore/animations.json"
+    },
+    "lca.place.swing": {
+      "sourceCandidate": "art/prompts/2026-11-13-world-animations-an03/swing-animations.candidate.json",
+      "packTarget": "packs/builtin/lca.place.swing/animations.json"
+    },
+    "lca.place.coast": {
+      "sourceCandidate": "art/prompts/2026-11-13-world-animations-an03/coast-animations.candidate.json",
+      "packTarget": "packs/builtin/lca.place.coast/animations.json"
+    }
+  },
+  "adoptedRuntimeLayers": [
+    {
+      "id": "swing-day-clean-plate",
+      "runtimePath": "src/renderer/src/assets/character/taozi/away/layers/swing-day-clean-plate.png",
+      "mime": "image/png",
+      "width": 440,
+      "height": 696,
+      "bytes": 469757,
+      "sha256": "4303435c8db50cbc62b8c66c629a2cc026538f290f171c5d2d656eda29958f19"
+    },
+    {
+      "id": "swing-day-pendulum-layer",
+      "runtimePath": "src/renderer/src/assets/character/taozi/away/layers/swing-day-pendulum-layer.png",
+      "mime": "image/png",
+      "width": 440,
+      "height": 696,
+      "bytes": 521111,
+      "sha256": "87007553c73f98e5e96f85d3b4b790aa50ab6f7e8da3f8299134518fdddb2ae9"
+    },
+    {
+      "id": "bookstore-day-head-loop",
+      "runtimePath": "src/renderer/src/assets/character/taozi/away/layers/bookstore-day-head-loop.webm",
+      "mime": "video/webm",
+      "width": 288,
+      "height": 240,
+      "bytes": 74915,
+      "sha256": "0808a7537b1dabc459571306e09bbf909f7daa2efc153fe30897a0646ec8643a"
+    }
+  ],
+  "excludedCandidateOnly": [
+    {
+      "artifact": "art/retouch/2026-11-13-world-animations-an03/candidates/bookstore-day-head-sheet.png",
+      "reason": "仅作为 bookstore-day-head-loop.webm 的离线中间精灵表源保留，不随运行时资产重复打包"
+    },
+    {
+      "artifact": "art/prompts/2026-11-13-world-animations-an03/bookstore-animations.candidate.json",
+      "reason": "D4 已选择方案 1（含人物微动 WebM），纯外景方案 2 候选清单仅作对照保留"
+    }
+  ]
+}

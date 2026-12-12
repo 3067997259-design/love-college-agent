@@ -1,0 +1,376 @@
+{
+  "version": 1,
+  "reviewDate": "2026-11-11",
+  "auditSha256": "8ca7f877f742863dffd47db64c0ab5a5702bd9c09cc950c1f093a5aa4b576c8b",
+  "baseline": "1621137",
+  "sourceCommit": "566a19d5db8ae81ee5737392653d6fc9863989cf",
+  "branch": "codex/world-stage-review",
+  "unit": {
+    "skippedFiles": 2,
+    "pythonProtocolSubtests": 5,
+    "skippedTests": 8,
+    "passedFiles": 174,
+    "passedTests": 1309
+  },
+  "campusPython": {
+    "synthetic": true,
+    "tests": 16,
+    "backendCommit": "19ea311862518506776ef591b4652bb2738f75b0"
+  },
+  "priorTargetedRuntime": {
+    "scope": "Completed before the later inbox admission publication change; port and family cases validate that later change",
+    "cordisChecks": 6,
+    "extensionLifecycleChecks": 12
+  },
+  "runtime": [
+    {
+      "log": "test-results/review-final-ports.log",
+      "name": "ports",
+      "seconds": 31.52,
+      "code": 0
+    },
+    {
+      "log": "test-results/review-final-artifacts.log",
+      "name": "artifacts",
+      "seconds": 30.96,
+      "code": 0
+    },
+    {
+      "log": "test-results/review-final-campus.log",
+      "name": "campus",
+      "seconds": 28.25,
+      "code": 0
+    },
+    {
+      "log": "test-results/review-final-family.log",
+      "name": "family",
+      "seconds": 17.49,
+      "code": 0
+    },
+    {
+      "log": "test-results/review-final-bridge.log",
+      "name": "bridge",
+      "seconds": 11.33,
+      "code": 0
+    },
+    {
+      "log": "test-results/review-final-backup.log",
+      "name": "backup",
+      "seconds": 1.71,
+      "code": 0
+    },
+    {
+      "log": "test-results/review-final-life.log",
+      "name": "life",
+      "seconds": 0.86,
+      "code": 0
+    },
+    {
+      "log": "test-results/review-final-world-0a.log",
+      "name": "world-0a",
+      "seconds": 13.59,
+      "code": 0
+    },
+    {
+      "log": "test-results/review-final-electron.log",
+      "name": "electron",
+      "seconds": 4.99,
+      "code": 0
+    },
+    {
+      "log": "test-results/review-final-ports-ui.log",
+      "name": "ports-ui",
+      "seconds": 33.79,
+      "code": 0
+    },
+    {
+      "log": "test-results/review-final-artifacts-ui.log",
+      "name": "artifacts-ui",
+      "seconds": 26.65,
+      "code": 0
+    }
+  ],
+  "packageRuns": [
+    {
+      "code": 0,
+      "name": "probes",
+      "log": "test-results/review-package-probes.log",
+      "seconds": 5.15
+    },
+    {
+      "code": 0,
+      "name": "ports-ui",
+      "log": "test-results/review-package-ports-ui.log",
+      "seconds": 33.8
+    },
+    {
+      "code": 0,
+      "name": "artifacts-ui",
+      "log": "test-results/review-package-artifacts-ui.log",
+      "seconds": 25.61
+    }
+  ],
+  "packageProof": {
+    "sourceCommit": "566a19d5db8ae81ee5737392653d6fc9863989cf",
+    "executable": "D:\\lca-workspace\\review-builds\\world-stage-review-20261111-110635\\win-unpacked\\LoveCollegeAgent.exe",
+    "executableSha256": "47d23522138fd95f56eeba1170db7c2cd904534558b1235c01263916b8ffad08",
+    "asarSha256": "a44f4dafe9da424e98186402a1e7a4fe9b4a3e5c1ee6b1330b431e51c6268ef9",
+    "installed": false,
+    "fullPackageSuite": false,
+    "results": [
+      {
+        "probe": "sqlite",
+        "code": 0,
+        "report": {
+          "ok": true,
+          "probe": "sqlite",
+          "nativeLoaded": true,
+          "persistedAfterReopen": true,
+          "electron": "44.7.0",
+          "moduleAbi": "149"
+        }
+      },
+      {
+        "probe": "journal",
+        "code": 0,
+        "report": {
+          "ok": true,
+          "probe": "journal",
+          "restartReplayed": true,
+          "staleCacheRebuilt": true,
+          "missingCacheRebuilt": true,
+          "rawExcluded": true,
+          "scopeIsolated": true
+        }
+      },
+      {
+        "probe": "backup",
+        "code": 0,
+        "report": {
+          "ok": true,
+          "probe": "backup",
+          "nonEmptyLifeRestored": true,
+          "lifeRestoreGapSkipped": true,
+          "sqliteBackupApi": true,
+          "privateSourcesPreserved": true,
+          "applicationSecretsExcluded": true,
+          "embeddedKnownCredentialRefused": true,
+          "manifestHashesChecked": true,
+          "scopeChecked": true,
+          "otherUserPreserved": true,
+          "actualRestore": true,
+          "preRestoreDataPreserved": true,
+          "interruptedRestoreRolledBack": true,
+          "rejectedDeskWritesNotRestored": true,
+          "multibyteDeskBoundary": true,
+          "dshSessionsRetiredTransactionally": true,
+          "unsafeSessionIndexRefusesRestore": true,
+          "interruptedSessionRetirementRolledBack": true,
+          "extensionHistory": {
+            "nonEmptyBook": true,
+            "noPluginRequired": true,
+            "exactLocalIcs": true,
+            "backendAndConfigUntouched": true,
+            "laterHistoryRetiredReversibly": true,
+            "sameDirectoryRuntimeRetiredReversibly": true
+          }
+        }
+      },
+      {
+        "probe": "life",
+        "code": 0,
+        "report": {
+          "ok": true,
+          "probe": "life",
+          "syntheticAcquiringPool": true,
+          "richInstanceRetained": true,
+          "actualSqlite": true,
+          "deterministicOuting": true,
+          "returnedItemProvenance": true,
+          "restartRetained": true,
+          "restoredGapSkipped": true,
+          "expiredProposalAfterDailyReopen": true,
+          "singleDeparture": true,
+          "completedArrivalDaySettled": true,
+          "offlineRestartDeduplicated": true
+        }
+      }
+    ]
+  },
+  "logs": [
+    {
+      "path": "test-results/review-build-release-source.log",
+      "sha256": "5729ae3efbbdbd488cec8e83aba376736081ff72ca11fcb29580ad0e2db7f48e",
+      "bytes": 28232
+    },
+    {
+      "path": "test-results/review-campus-python.log",
+      "sha256": "82c534516bc12731e95c83bd630bf32b12b7712bf6d41229a39424403e85e45c",
+      "bytes": 121
+    },
+    {
+      "path": "test-results/review-final-artifacts-ui.log",
+      "sha256": "6000ee8b41289e7ee62ef50c46d089caa12d4a0940f3eb483c72b1162a086e04",
+      "bytes": 499
+    },
+    {
+      "path": "test-results/review-final-artifacts.log",
+      "sha256": "1ab63a2b27752904bebe4bf28c9513db146019bd6768ecc1f8f1a4c274a689fa",
+      "bytes": 764
+    },
+    {
+      "path": "test-results/review-final-backup.log",
+      "sha256": "9713decab1f2770ae5fa0b25e0aeb27d3ce33441396f5acbaa6c66cb6d86ad3c",
+      "bytes": 770
+    },
+    {
+      "path": "test-results/review-final-bridge.log",
+      "sha256": "ef9c17d8d1fbd707e3147dcfdc9c2fe0fec92aa451b1c8197b82b1447873dc32",
+      "bytes": 1267
+    },
+    {
+      "path": "test-results/review-final-campus.log",
+      "sha256": "9ae4ac14d22bb1843fce0f7ed83a0c1a5f327db7185c7b6ec5e80a7b85f7384f",
+      "bytes": 610
+    },
+    {
+      "path": "test-results/review-final-electron.log",
+      "sha256": "734c023b227091e81f8f18a674f00e538f0e8be00f56a263200306b5ddeed311",
+      "bytes": 198
+    },
+    {
+      "path": "test-results/review-final-family.log",
+      "sha256": "2260ce9f25e7d9dc4de5303951720d35636f494b452c68dfb9d7b6ca27771b33",
+      "bytes": 3260
+    },
+    {
+      "path": "test-results/review-final-life.log",
+      "sha256": "d311652451710b10517e3a6a9bf0ad740eb704aac03282d79e6f9c5e51904eee",
+      "bytes": 342
+    },
+    {
+      "path": "test-results/review-final-ports-ui.log",
+      "sha256": "8a40eedade5785e3909be37f4be37bb8c7f219a7ffaeb0dfb029c8247c990e90",
+      "bytes": 788
+    },
+    {
+      "path": "test-results/review-final-ports.log",
+      "sha256": "b8ce9a4ba8983a48e7545181ab879d016828af7c6bae27922fb64d9e5e31977b",
+      "bytes": 980
+    },
+    {
+      "path": "test-results/review-final-world-0a.log",
+      "sha256": "909063367a12c906cf94a3362b71cd430a5a1b2ee27ab44d7a56f0647b6c8dfd",
+      "bytes": 461
+    },
+    {
+      "path": "test-results/review-lint-release-source.log",
+      "sha256": "cc5a0b39c7052d24c24888403c48018b4fcccc9d799f81be6c9c30c9e19c85fc",
+      "bytes": 12
+    },
+    {
+      "path": "test-results/review-package-artifacts-ui.log",
+      "sha256": "858ab73bc1645ee66fb1be5be0241047a30c72ec410962effb7a845c39039c27",
+      "bytes": 499
+    },
+    {
+      "path": "test-results/review-package-build.log",
+      "sha256": "5df78f85173187194c1fdc27295e30a876938b3711927480b2b7c9ac5f68c47c",
+      "bytes": 2881
+    },
+    {
+      "path": "test-results/review-package-ports-ui.log",
+      "sha256": "c4e9d56f760c2faae3249e6893e82f88abec0afc178409b22fcd0ea1759fd694",
+      "bytes": 788
+    },
+    {
+      "path": "test-results/review-package-probes.log",
+      "sha256": "2cc8a8f49acfd9d503aaf5a484613bfda5f0553efa925814ed9da48b8fcd62fb",
+      "bytes": 119
+    },
+    {
+      "path": "test-results/review-package-probes.mjs",
+      "sha256": "ea9dc2cad322b650433f3a3b33e96b4117da909b01e89d41f33aa990611614bb",
+      "bytes": 2585
+    },
+    {
+      "path": "test-results/review-runtime-prepare.log",
+      "sha256": "53fd4e41421cd7bcf2b2a0b22ec683608f534b5f3ba8f8b28273562b188430fa",
+      "bytes": 154
+    },
+    {
+      "path": "test-results/review-suite-extension-cordis.log",
+      "sha256": "b3f30e0f19819e710c55c73ce62ef6df4138c18b831f470b02778a7db4c67f7a",
+      "bytes": 399
+    },
+    {
+      "path": "test-results/review-suite-extension-runtime.log",
+      "sha256": "ea4b6f1ca4df64180deccf799964e6157243a3d310a38cd144e9aafe3fec9cf5",
+      "bytes": 1071
+    },
+    {
+      "path": "test-results/review-typecheck-release-source.log",
+      "sha256": "a209825cc54936b003881cdb0df17bd613eec37149150c7788c2b6acdc32238f",
+      "bytes": 75
+    },
+    {
+      "path": "test-results/review-unit-release-source.log",
+      "sha256": "c14842c01df5756c222e6d2c651970668dfb0acc969f1ce0ce227850f68635c2",
+      "bytes": 550
+    }
+  ],
+  "preservedFailureLogs": [
+    {
+      "sha256": "245a31a8e10ec6b562f06f6ea9615fb0192aa7ab6423be4b83aee871ff6c5e22",
+      "path": "test-results/review-extension-runtime.log"
+    },
+    {
+      "sha256": "9d0a17fb62800e151379357d2ccfdc821e029fa5baecaa77f51b0df83170ac18",
+      "path": "test-results/review-extension-runtime-outside.log"
+    },
+    {
+      "sha256": "9e8cb806526c6dc0f3a462d442732b0c271848fbbe8affcd82c2fcfbfb6ab622",
+      "path": "test-results/review-extension-runtime-baseline.log"
+    },
+    {
+      "sha256": "62c980b010ff1af90957fb1149ca9d2040e4435bf4cf851ce8f73a696d168e77",
+      "path": "test-results/review-extension-runtime-final.log"
+    },
+    {
+      "sha256": "ebb9d8191f453fad58af8ead99f51a01a59fb5c5618e1ab38f60190baf17ed26",
+      "path": "test-results/review-suite-extension-ports.log"
+    },
+    {
+      "sha256": "cc03633efa0a5f17ae7de65170f0bb27b60185b135d69988f80b879af47c05fe",
+      "path": "test-results/review-annex-typecheck.log"
+    },
+    {
+      "sha256": "6084048b590ec03bceb532ff67a575513bfb44ae6b676e39923e59f6123ca435",
+      "path": "test-results/review-annex-unit.log"
+    },
+    {
+      "sha256": "914346ecdba7eb61f62e502b1188b111ba5d3c501106b5955d4e9c8d706b95cf",
+      "path": "test-results/review-lint-final2.log"
+    }
+  ],
+  "art": {
+    "report": "world-review-art-20261111.json",
+    "newCalls": 0
+  },
+  "limits": {
+    "upgrade": false,
+    "continuousWallClock8Hours": false,
+    "merged": false,
+    "fullPackageSuite": false,
+    "installed": false,
+    "liveProviders": false,
+    "secondWindows": false,
+    "published": false
+  },
+  "coordinator": {
+    "clean": true,
+    "head": "ada6054",
+    "branch": "codex/world-places"
+  },
+  "frozenCommit": "fcf20b2953b4730d26ea55cfa51d99234e60afb9"
+}

@@ -223,3 +223,95 @@
 - DSH 扩展：扩展面板列的是 DSH 运行包依赖树里的全部 bundle。本机实测 20 个：2 个正在运行（`@lca/dsh-bridge`、`@deepseek-ai/dsh-base`），18 个 `applied: disabled`，全是 `@deepseek-ai/dsh-experimental-*`、`dsh-sdk-*`、`dsh-headless`、`dsh-subagent-claude-code/codex` 这类运行包随附、本应用没有加载的可选组件。它们以 `@deepseek-ai/*` 命名，被 bridge 判为 protected；是否加载由 LCA 的 `profile.startedBundles` 决定，所以书里不提供开关——从书页启用任意 DSH 宿主 bundle 会改运行时策略，不属于可安装扩展。以前它们和核心组件混在一起，一屏“已停用”像坏了。现在面板拆成 2 个核心组件 + “运行包里未启用的可选组件 · 18”，后一组默认收起并写明原因。
 - 验证：`tsc`（web）、`eslint` 通过；构建后 `smoke-settings`、`smoke-extensions` 通过（扩展 12 项 checks）。
 - 打包与安装：`1.2.0-experience.8` 安装器 315,496,497 字节，SHA-256 `21bb61ae2d20d2d9d823c578034361ef8241d26dfcd56ce8712723141d3e5329`，asar `e4de15a777f9684bdb83768211c0155ee52723a6020ad6b0737fa26e50b28842`，源码 `08c41fb`，工作区干净（`trackedDirty: false`）。覆盖安装退出码 0，注册表版本与安装目录 asar 一致，应用已启动。真实档案未检查；完整包内矩阵、真实模型与邮箱未测。未发布。
+
+## 13. 人设微距示例与 persona 指纹（2026-11-06）
+
+维护者 fork 出专门处理提示词的会话后指出：few-shot 把当前对话里的真实原话写进了 system prompt，模型会把旧回复当成“错题”，在后续回合补交“正确答案”；同时旧卡里的整段示例仍可能被模仿。要求先查清 system prompt 未更新的机制，再进入精修。
+
+- 查 DSH 运行时：LCA 的自定义 `lca-chat` 路由是 `openai-completions`，没有声明 `systemPromptUpdate: 'in-history'`；恢复会话时 `SystemPromptProjection.project()` 会替换第 0 条 system。用合成 OpenAI 兼容服务实测：第一次请求 system 里是旧档案名，重启并改名后的第二个请求只含新名字，system 消息仍只有一条。所以“恢复会话把 prompt 冻住”并不适用于当前路由；真正的问题是卡里仍是带真实原话的 few-shot，且 `persona` 只在 `open` 时取一次。
+- 角色卡：去掉两段真实对话的正反示例，改成三条只描述句式的微距对照（随口应声、吐槽累又客套收住、只回“还好/没事”），并写明“示例只体会结构，严禁照搬词句；如果当前对话和示例相似，不要回头重答，也不要补交标准答案”。
+- 会话层：`dsh-sessions.json` 的每条记录增加 `persona`（`options.persona()` 与 `suffix` 的 SHA-256）。`ensureSession` 在发送前比对；指纹变化时不再恢复旧 root，而是新开根，今天已有的对话通过 `earlierToday` 引用进入新根。`openSession`、重继续、撤销重继续写入缓存时都保留指纹；旧版本没有指纹的会话会一次性新开。这样即使未来换到声明 `in-history` 的模型，也不会把旧 prompt 留在最前。
+- 验证：`pnpm typecheck`、`pnpm lint`、`pnpm build` 通过；`vitest` 147 个文件、1035 项通过、8 项跳过；`smoke-recontinue`、`smoke-state-routing`、`smoke-onboarding` 通过。新增单元用例覆盖“改人设后新开根并带上今天早些时候的对话”和“旧版无指纹会话不恢复”。
+- 打包：默认 `release` 路径下 NSIS 中间安装器报 “Error writing temporary file. Make sure your temp folder is valid.”；改为在盘符根目录的 `.lca-package` 生成、完成后把安装器、blockmap、win-unpacked 和回执复制回 `release`。候选 `1.2.0-recontinue.5`：安装器 315,515,423 字节，SHA-256 `e331b9c3363c959955e4b4cabae51c46d4945774bae6056f882ce5a892b4e4d1`，asar `04e1de336684c9863bd665304ddb627278ec28b496ff8afb5a6a6465fb9992ce`，源码 `96dd750`，`trackedDirty: false`。该 checkout 的 `release` 目录带 sandbox ACL，直接运行里面的安装器仍会报同一临时文件错误；复制到 `%TEMP%` 后 `/S /currentuser` 安装成功，注册表为 `.5`，安装目录 asar 与回执一致，应用已启动。
+- 未做：真实模型对照与 Text Arena 还未跑；完整包内矩阵未重跑。
+
+## 14. Text Arena 多轮盲测与“清冷书卷气 + 暗炭余温”定稿（2026-11-07）
+
+维护者授权使用真实 `gemini-4-argon` 在完整 DSH + `lca-bridge` 上下文（含 `worldFacts` 海边贝壳/银杏叶诱导、`earlierToday`、`currentTime` 与门牌协议）下构建并运行 [text-arena.mjs](../../scripts/text-arena.mjs)，从单轮扩展到多轮连续交互（`M1-shell-drop` 三轮世界泡翻篇、`M2-progressive-depth` 三轮心迹渐深、`M3-ai-boundary-thaw` 两轮刺探与回温、`P3-retroactive-trap` 回头补答陷阱），迭代对比了 `V0`–`V7` 共 8 个变体：
+
+- 症结定位：
+  1. 早期去散文腔变体（`V3`–`V6`）虽然消除了“四段式议论文（让步-转折-排比-升华）”和“神经元放电 vs 矩阵乘法”套话，但把语感推向了过于直白的江湖俗语（如“挺抗造”“早关机睡觉”），并因负向提示词与自嘲锚点诱发了每轮拿“没手、没腰、没脊椎”玩梗的口头禅，冲淡了桃子作为十九岁文学少女的底色。
+  2. 微距对照中过于具体的负向路径描写会触发“粉红大象效应”，而《语气参考》中与测试场景重合的具体例句（如“洗了这么久，手该凉了”）会被模型跨轮复读。
+- 定稿方案（`V7` 落盘版，见 [taozi.zh.json](../../src/main/characters/taozi.zh.json) 与 [index.ts](../../src/main/index.ts)）：
+  - **清冷的书卷气与轻声夜谈**：定调为“雨夜里隔着半张书桌的轻声交谈”，用词干净、微凉、有质地，既不用粗糙直白的江湖俗语，也不用四段式议论文或堆砌大比喻；幽默是看破日常荒诞后的四两拨千斤，不再每轮刷“没肉体/没手”口头禅。
+  - **任是无情也动人（清冷之下的暗火）**：平时微凉克制、不主动嘘寒问暖；当对方真正卸下防备、流露孤单、脆弱或深层迷茫时，那层清冷不经意松动，漏出底下藏不住的柔和、护短与偏心（如 `M2` T3 的“今晚就做个掉队的人吧”，`M3` T2 的“不必在刚刚被你刺那一下的时候，先觉出你是累极了才说重话”）。
+  - **见闻提过即翻篇 & 删去撞车示例**：允许顺手提一嘴自己的见闻（如 `M1` T1 自然提到去海边带回贝壳），但 T2/T3 彻底翻篇（跨轮复读为 0）；删去《语气参考》中与具体吐槽场景重合的“手凉揣着”例句，避免被模型照搬。
+- 验证：`pnpm typecheck`、`pnpm lint`、`tests/unit/builtin-persona.test.ts`、`tests/unit/dsh-journal.test.ts` 与 `text-arena.mjs` 合成干跑全部通过；全量单元测试 147 个文件、1035 项通过、8 项跳过。
+- 打包与安装：`LCA_PACKAGE_VERSION=1.2.0-recontinue.6 pnpm package:win --reuse-prepared-runtime`，按第 13 节的短路径策略在 `D:\.lca-package` 生成后复制回 `release`。安装器 315,515,519 字节，SHA-256 `199447b7c88c126f054b096434523657697258a058942ec0827af4441999f8cc`，asar `d64c432643afceea64a16a74461cdff5ae5b696b0a564a396b87fed1bfcb9add`，源码 `6f4037e`，`trackedDirty: false`。因 checkout 的 `release` 目录受 sandbox ACL 影响，仍把安装器复制到 `D:\.lca-dist` 再以 `/S /currentuser` 静默覆盖安装：退出码 0，约 132 秒；注册表为 `1.2.0-recontinue.6`，安装目录 `resources/app.asar` 的 SHA-256 与回执一致，asar 内已含定稿人设（`清冷的书卷气`、`暗炭`），不含已删除的 `手该凉了` 与旧 `港口式的温柔` 条目；应用已启动，窗口标题 “Love, College & Agent”，6 个进程。
+- 运维注意：本机 shell 里带 `ELECTRON_RUN_AS_NODE=1`（DSH 运行时注入），直接 `Start-Process` 安装版会让 Electron 以纯 Node 身份启动并立即退出。启动安装版前要清掉这个变量，否则会误判成“安装后打不开”。人设指纹随卡与尾置提醒变化，首次发送会新开 DSH 根并用 `earlierToday` 带上当天已有对话。
+- 未做：完整包内矩阵（`smoke-package`）、真实邮箱和长期日用未跑；未发布。
+
+## 15. 供应商“测试连接通过、聊天全失败”：工具 schema 缺 `type`（2026-11-07）
+
+维护者换供应商后报告：设置页显示“已经连接”、测试连接 4.4 秒通过，但每一条消息都停在“网络连接没有完成，这次回复停下来了”。
+
+- 定位：LCA 只记录关闭后的失败词汇，`turn/end` 里是 `connection-failed`、没有 HTTP 状态码，所以书页看不出真实原因。解压 DSH 自己的会话日志（`dsh-home/sessions/**/session.v4.jsonl.zstd`，zstd 多帧需按 magic `28 B5 2F FD` 逐帧解压）后查到供应商原话：`Unable to submit request because 'lca_propose_gift' functionDeclaration 'parameters.motif' schema didn't specify the schema type field`（`PI_AI_ERROR`）。该供应商把 OpenAI 兼容请求转成 Gemini，Gemini 要求每个字段显式声明 `type`。
+- 为什么测试连接是通的：设置页的“测试连接”走 bridge 的 `probeRoute`，只发一条 `Reply with OK only.` 的纯文本请求，**不带工具**；真实回合要带全部 59 个工具，所以同样的路由一测就通、一说就崩。这也是 Text Arena 没发现它的原因：arena 注册的 `tools: []`。
+- 根因：[gifts/service.ts](../../src/main/gifts/service.ts) 的 `propose_gift` 里 `objectId`、`motif` 只写了 `enum` 没写 `type`。其余 57 个工具都有 `type`（对 DSH 实际发出的工具清单逐个递归校验得出）。
+- 修复分两层：
+  1. 直接补上 `type: 'string'`；
+  2. 新增 [tool-schema.ts](../../src/main/harness/tool-schema.ts)：在把工具交给 DSH 前复制一份参数 schema，按 `enum`/`const` 的实际取值类型（以及 `properties`/`items` 结构）补全缺失的 `type`，已经声明的不覆盖、未知关键字也不删。这样插件与 Student Hub 这类第三方 MCP 工具带进来的无类型 `enum` 也不会再整轮失败。
+- 验证：新增 `tests/unit/tool-schema.test.ts`（补 `type`、嵌套对象/数组/非字符串枚举、不改调用方声明，以及对仓库内所有声明式工具 JSON 的递归校验）。真实回归用 `scripts/smoke-real-model.mjs`：修复后源码版与**安装版**各通过一次（`assistantReply: true`），证明带 59 个工具的整轮请求已被供应商接受。`pnpm typecheck`、`pnpm lint`、全量单元测试 148 个文件、1039 项通过、8 项跳过。
+- 安装包 `1.2.0-recontinue.7`：安装器 315,515,389 字节，SHA-256 `9e5fb31d0be84dea24c58b23f10c91886846c88788936bd63ae0ffb4bf7a055d`，asar `5945b648ce2ee0d65481f116c7057b4259e98523463855ca48f295994d23007a`，源码 `f6f6d13`，`trackedDirty: false`；`/S /currentuser` 覆盖安装退出码 0（约 124 秒），注册表与安装目录 asar 与回执一致，应用已启动。
+
+## 16. 供应商的块协议文本被当成她的话（2026-11-07 夜）
+
+维护者贴出截图：她在书页里“说”了一整段
+
+```
+[{"type":"thought","thought":""},{"type":"tool_call","id":"call_4b846b80…","name":"lca_life_schedule","args":{"schedule":"rest"}}]
+```
+
+- 定位：解压 DSH 会话日志后，助手消息的正文就是一个 `text` 块，其内容是上面这段 JSON 字符串，`finish` 为 `stop`、`turn/end` 为 `completed`。也就是说供应商没有走原生 function calling，而是按自己的块协议（`thought` / `tool_call`）把工具调用写进了**普通文本**，DSH 只当它是一句话；`tool/call` 事件不存在，`lca_life_schedule` **没有执行**。
+- 为什么以前没暴露：bridge 只对以 `{` 开头的回复做门牌协议缓冲与校验（`stateReply`），`[` 开头的数组直接当正文发出；流式增量也只在 `{` 开头时压住。这一路因此既没解析也没屏蔽。
+- 修法（[content.js](../../dsh/lca-bridge/content.js)）：
+  - 解析块数组（允许外层 `{content:[...]}` 和代码围栏包裹）：`text` 块拼成她真正说的话；`thought`/`thinking`/`reasoning` 丢弃；`tool_use`/`tool_call` 计数但不显示。
+  - 整条只有思考或工具指令时判为 `protocol`：不发 `message`，改发 `state-notice{reason:'protocol'}`，主进程记录 `invalid-model-output` 类旁白“这次的返回是模型自己的内部格式，没有当成她的话显示。可以重试上一条”，`sourceMessageId` 仍指向你的那条消息，所以重试按钮能带回原请求。全程不声称工具执行过。
+  - 流式增量：`{` 或 `[` 开头都先压住，等最终文本判定后再发布，避免先漏一段 JSON。
+  - 普通对话、引用的 JSON（`{"answer":42}`、`[1,2,3]`）、以及末尾夹带协议的长文本都不受影响——只有“整条都是已知块类型”才按协议处理。
+- 验证：`pnpm typecheck`、`pnpm lint` 通过；149 个测试文件 1046 项通过、8 项跳过。新增 `tests/unit/dsh-content.test.ts`（6 项），`tests/unit/dsh-journal.test.ts` 增加“protocol 旁白且不记录她的消息”用例；`scripts/dsh-bridge-check.mjs` 增加两个跑真实 DSH 运行时的场景：`content-protocol`（协议不显示、工具未执行、回合正常结束）与 `content-speech`（只显示 text 块、思考隐藏）。
+- 安装包 `1.2.0-recontinue.8`：安装器 315,516,844 字节，SHA-256 `62d7c62d6d93e6871cdae2094ad01ef4d282c5d97d38bda8212481d223cefb8c`，asar `8ecee7d2f646766aa8370f68b9d166d6dc8d2a14f7f61255e264a6133c49bd02`，源码 `53b55aa`，`trackedDirty: false`；已静默覆盖安装并启动，`resources/lca-bridge` 内已带 `content.js`。
+- 未决：文本格式的工具调用目前**只屏蔽、不执行**。统计本机该供应商全部 DSH 会话，`tool/call` 事件为 0，说明还没有任何一次原生工具调用成功过；她能否真正用工具（排行程、跑命令、读写项目文件）仍待验证。若要补上执行，需要在 bridge 里把文本工具调用转成一次有上限的纠正回合，让模型改用工具接口重新发起——这会改变回合数量与预算，需要维护者拍板。
+
+## 17. 追查“同一个模型在 DSH 里能 coding、在 LCA 里不会用工具”（2026-11-07 深夜）
+
+维护者指出关键矛盾：本轮对话里同一个模型名 `gemini-4-argon` 在 DSH 桌面端跑过命令、读过文件，却在她那里把工具调用写成文本。先查“是不是同一个 provider”：
+
+- LCA 的 `chat` 槽位指向 **`api.omniakey.com`**；DSH 桌面端这一轮用的是 **`pro-gemai`（`pro.gemai.cc`）**。两个配置里都有 `gemini-4-argon`，但**不是同一家中转**。桌面端 `pro-gemai` 还声明了 `contextWindow: 1000000`、`maxTokens: 200000` 与 `reasoningEfforts`；LCA 这边 `maxTokens` 走的是 128000。
+- 给竞技场补了工具模式（`--tools` 与 `--tools-from`，注册真工具、`lca-call` 返回合成结果、统计 `toolCalls`），新增 `T1-tool-call`（明确要求调用 `lca_get_timer`）与 `T2-ambiguous-turn`（复刻那条被漏出的原话）。
+- 结果（全部为真实 `gemini-4-argon` 请求）：
+  1. 3 个工具 + V7 完整人设：原生调用成功，回复“还在第 2 轮专注里，剩 12 分钟”；
+  2. 3 个工具 + 裸系统提示：同样成功（“番茄钟目前处于专注阶段（第 2 个番茄），还剩 12 分钟”）——说明**人设与执行准则不是诱因**；
+  3. **换成她从真实会话里发出的那 27 个 `lca_*` 工具**（从 DSH 请求头导出），再跑一次：仍然原生调用成功并用上了合成结果；
+  4. `T2-ambiguous-turn` 用原话复跑：这一轮模型只回了两句普通文本，没有再写协议，也没有调用 `lca_life_schedule`。
+- 结论修正：`api.omniakey.com` **确实支持原生 function calling**，先前“该供应商没有工具调用能力”的判断是错的；被漏出的那一轮属于中转把 Gemini 的 `thought` + `functionCall` 部件序列化成了普通文本（块里 `thought` 为空串，正是“只有 part 没有映射”的形状），是偶发的中转行为，不是稳定能力缺失。
+- 因此 `recontinue.8` 的屏蔽是必要的兜底，但“她能不能干活”并不取决于它：正常回合的工具调用是通的。剩下的取舍是：要不要在检测到这种文本工具调用时自动补一次纠正回合（把被吞掉的工具意图救回来），还是只提示用户重试。
+- 竞技场自身也补了一个教训：它原先 `tools: []`，所以这类问题在竞技场里永远看不见——现在 `--tools` / `--tools-from` 能带真工具跑，`T1` 还兼作“这个供应商到底会不会用工具”的探针。
+
+## 18. 抓包取证：上游到底有没有给 `tool_calls`（2026-11-07 深夜）
+
+要分清“上游没给工具调用”还是“DSH 适配层没接住”，只能看原始流。新增 [wire-forensics.mjs](../../scripts/wire-forensics.mjs)：一个只读监听代理，排在 DSH 与中转之间，原样转发请求和 SSE 流，只记**结构**（请求里的模型、`max_tokens`、`tool_choice`、`reasoning_effort`、工具数与工具名指纹；响应里每个 chunk 的字段名、`content` 是字符串还是数组、是否出现 `tool_calls`、`finish_reason`）。正文、密钥、URL 一概不落盘，也不打印；上游密钥只在代理进程内使用，DSH 那边拿到的只是占位值。
+
+竞技场加了 `--wire`（把路由指到代理）和 `--effort`（临时声明 thinking 档位并选择），三次真实取证（共 5 次上游请求）：
+
+| 取证 | 请求侧 | 上游响应 | 结果 |
+| --- | --- | --- | --- |
+| T1 查番茄钟（默认档） | `tools: 59`、`max_tokens: 128000`、无 `tool_choice`、无 `reasoning_effort` | 200 / `text/event-stream`；出现 2 个带 `tool_calls` 的 chunk（id、name、args 齐全），`finish: tool_calls`；第二次请求带工具结果后 `finish: stop` | 原生工具调用在**线上是完整存在的**，适配层也接住了 |
+| T1（`reasoning_effort: high`） | 同上，多一个 `reasoning_effort: high` | 第一条响应拖到 **154 秒**、只 2 个 chunk 且其中一个是错误帧；DSH 自动重试，第三次才正常拿到 `tool_calls` | 中转在 thinking 档位下会不稳定；LCA 目前不声明档位（“服务商默认”）反而是更稳的配置 |
+| T2 原话复跑（`reasoning_effort: high`） | 同上 | 200，8 个 chunk，全是文本增量，`finish: stop`，**没有** `tool_calls` | 模型这轮选择只说话，不调工具；仍然没有复现块协议 |
+
+- 全程 `arrayContent: 0`、`reasoningDeltas: 0`：一次都没有出现“content 是块数组”或“thought 部件”，也就是说**没能复现那次泄漏**。四次尝试里上游都是规范的 OpenAI 流。
+- 结论：`api.omniakey.com` 正常时确实按 OpenAI 规范返回 `tool_calls`；那次把 `thought` + `functionCall` 写成文本属于**偶发**（第三方 API 侧），不是稳定缺失，也无法按需触发。`recontinue.8` 的屏蔽仍是必要的兜底，但“她不会用工具”这个判断不成立。
+- 取证工具留着：以后再遇到奇怪返回，用 `node scripts/text-arena.mjs --live --wire …` 跑一次就能拿到上游原始形状。未做：在应用自身里常驻这种记录（会把每次模型响应的结构写进用户档案，属于隐私与体积问题，暂不默认开启）。
+
+

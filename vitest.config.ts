@@ -1,3 +1,13 @@
+import { realpathSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { defineConfig } from 'vitest/config'
 
-export default defineConfig({ test: { environment: 'node', include: ['tests/unit/**/*.test.ts'], maxWorkers: 2 } })
+// A Windows runner may expose its temp directory through a short path. Use
+// the physical parent for fixtures so the app's exact-path checks stay intact.
+const temp = realpathSync.native(tmpdir())
+export default defineConfig({
+  test: {
+    environment: 'node', include: ['tests/unit/**/*.test.ts'], maxWorkers: 2,
+    env: { TMP: temp, TEMP: temp, TMPDIR: temp },
+  },
+})

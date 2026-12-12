@@ -1,0 +1,5 @@
+References: Image 1 (edit-target-base): Exact rooftop daytime board (`board-day-a1.png`) — preserve exact camera framing, pixel scale, tile perspective, tile grout seams, afternoon sunlight, shadows, Taozi's shoes and silhouette, concrete parapet, mint pot, and sky unchanged.
+
+Bounded Slot Edit (leaves / day): Output a 1536x1024 PNG at identical framing and scale. Modify ONLY the slender fallen leaves resting on the pale-grey rooftop tiles inside x=[1255..1470], y=[872..980]: gently rearrange into three small slender natural fallen leaves (in muted warm pale-olive and honey-tan tones with thin warm colored lineart and soft grounded contact shadows) nestled naturally along the exact existing tile grout seam in clear afternoon daylight, keeping the exact tile color, grout angle, and sunlit floor brightness seamless with Image 1.
+
+Preserve Outside Mask: Keep all surrounding rooftop tiles, railing cast shadows, Taozi's loafers and shadow, parapet wall, mint pot, and sky 100 percent unchanged; no extra litter, branches, pebbles, lighting shift, or readable text.

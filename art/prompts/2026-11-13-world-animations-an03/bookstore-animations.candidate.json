@@ -1,0 +1,393 @@
+{
+  "schemaVersion": 1,
+  "location": {
+    "worldId": "local",
+    "placeId": "lca.place.bookstore",
+    "packId": "lca.place.bookstore",
+    "packVersion": "1.2.0",
+    "layoutId": "bookstore-main",
+    "layoutVersion": "1.0.0"
+  },
+  "canvas": {
+    "width": 1536,
+    "height": 1024
+  },
+  "anchors": [
+    {
+      "id": "window-light",
+      "role": "window",
+      "region": {
+        "x": 0.04,
+        "y": 0.04,
+        "width": 0.58,
+        "height": 0.88
+      }
+    },
+    {
+      "id": "aisle-atmosphere",
+      "role": "environment",
+      "region": {
+        "x": 0.06,
+        "y": 0.06,
+        "width": 0.56,
+        "height": 0.66
+      }
+    }
+  ],
+  "protectedRegions": [
+    {
+      "id": "taozi-body",
+      "region": {
+        "x": 0.585,
+        "y": 0.05,
+        "width": 0.215,
+        "height": 0.91
+      },
+      "reason": "clothes"
+    },
+    {
+      "id": "taozi-left-arm",
+      "region": {
+        "x": 0.74,
+        "y": 0.34,
+        "width": 0.13,
+        "height": 0.12
+      },
+      "reason": "clothes"
+    },
+    {
+      "id": "face-ribbon",
+      "region": {
+        "x": 0.625,
+        "y": 0.05,
+        "width": 0.13,
+        "height": 0.19
+      },
+      "reason": "face"
+    }
+  ],
+  "layers": [
+    {
+      "id": "bookstore-light-layer",
+      "order": 1,
+      "anchorId": "window-light",
+      "occludes": []
+    },
+    {
+      "id": "bookstore-shimmer-layer",
+      "order": 2,
+      "anchorId": "aisle-atmosphere",
+      "occludes": [
+        "bookstore-light-layer"
+      ]
+    }
+  ],
+  "clips": [
+    {
+      "id": "bookstore-beam-day",
+      "daypart": "day",
+      "layerId": "bookstore-light-layer",
+      "anchorId": "window-light",
+      "staticFallbackAssetId": "bookstore-day",
+      "compatibleStaticAssetIds": [
+        "bookstore-window-day",
+        "bookstore-bookmark-day",
+        "bookstore-gap-day"
+      ],
+      "loop": {
+        "mode": "loop"
+      },
+      "visibility": {
+        "surfaces": [
+          "book",
+          "mini"
+        ],
+        "maxFpsBook": 15,
+        "maxFpsMini": 10,
+        "onOccluded": "pause",
+        "onLightsOut": "static-fallback",
+        "onSleeping": "static-fallback",
+        "onReducedMotion": "static-fallback"
+      },
+      "spec": {
+        "kind": "light-drift",
+        "region": {
+          "x": 0.04,
+          "y": 0.04,
+          "width": 0.54,
+          "height": 0.88
+        },
+        "drift": {
+          "dx": 0.025,
+          "dy": 0.015
+        },
+        "periodMs": 9600,
+        "spotCount": 7,
+        "spotRadius": 0.075,
+        "softness": 0.85,
+        "opacityRange": {
+          "min": 0.04,
+          "max": 0.16
+        },
+        "tintHex": "#fff1cf",
+        "blendMode": "screen",
+        "seed": 103,
+        "excludeProtectedRegions": true
+      },
+      "worldEffect": "none"
+    },
+    {
+      "id": "bookstore-dust-day",
+      "daypart": "day",
+      "layerId": "bookstore-shimmer-layer",
+      "anchorId": "aisle-atmosphere",
+      "staticFallbackAssetId": "bookstore-day",
+      "compatibleStaticAssetIds": [
+        "bookstore-window-day",
+        "bookstore-bookmark-day",
+        "bookstore-gap-day"
+      ],
+      "loop": {
+        "mode": "loop"
+      },
+      "visibility": {
+        "surfaces": [
+          "book",
+          "mini"
+        ],
+        "maxFpsBook": 15,
+        "maxFpsMini": 10,
+        "onOccluded": "pause",
+        "onLightsOut": "static-fallback",
+        "onSleeping": "static-fallback",
+        "onReducedMotion": "static-fallback"
+      },
+      "spec": {
+        "kind": "shimmer",
+        "region": {
+          "x": 0.08,
+          "y": 0.18,
+          "width": 0.36,
+          "height": 0.48
+        },
+        "periodMs": 6400,
+        "glintCount": 14,
+        "glintRadius": 0.014,
+        "bandAngleDeg": -28,
+        "opacityRange": {
+          "min": 0.03,
+          "max": 0.14
+        },
+        "tintHex": "#ffe9ba",
+        "blendMode": "screen",
+        "seed": 207,
+        "excludeProtectedRegions": true
+      },
+      "worldEffect": "none"
+    },
+    {
+      "id": "bookstore-beam-evening",
+      "daypart": "evening",
+      "layerId": "bookstore-light-layer",
+      "anchorId": "window-light",
+      "staticFallbackAssetId": "bookstore-evening",
+      "compatibleStaticAssetIds": [
+        "bookstore-window-evening",
+        "bookstore-bookmark-evening",
+        "bookstore-gap-evening"
+      ],
+      "loop": {
+        "mode": "loop"
+      },
+      "visibility": {
+        "surfaces": [
+          "book",
+          "mini"
+        ],
+        "maxFpsBook": 15,
+        "maxFpsMini": 10,
+        "onOccluded": "pause",
+        "onLightsOut": "static-fallback",
+        "onSleeping": "static-fallback",
+        "onReducedMotion": "static-fallback"
+      },
+      "spec": {
+        "kind": "light-drift",
+        "region": {
+          "x": 0.04,
+          "y": 0.04,
+          "width": 0.54,
+          "height": 0.88
+        },
+        "drift": {
+          "dx": 0.022,
+          "dy": 0.014
+        },
+        "periodMs": 10800,
+        "spotCount": 6,
+        "spotRadius": 0.085,
+        "softness": 0.9,
+        "opacityRange": {
+          "min": 0.05,
+          "max": 0.18
+        },
+        "tintHex": "#ffd7a3",
+        "blendMode": "screen",
+        "seed": 309,
+        "excludeProtectedRegions": true
+      },
+      "worldEffect": "none"
+    },
+    {
+      "id": "bookstore-dust-evening",
+      "daypart": "evening",
+      "layerId": "bookstore-shimmer-layer",
+      "anchorId": "aisle-atmosphere",
+      "staticFallbackAssetId": "bookstore-evening",
+      "compatibleStaticAssetIds": [
+        "bookstore-window-evening",
+        "bookstore-bookmark-evening",
+        "bookstore-gap-evening"
+      ],
+      "loop": {
+        "mode": "loop"
+      },
+      "visibility": {
+        "surfaces": [
+          "book",
+          "mini"
+        ],
+        "maxFpsBook": 15,
+        "maxFpsMini": 10,
+        "onOccluded": "pause",
+        "onLightsOut": "static-fallback",
+        "onSleeping": "static-fallback",
+        "onReducedMotion": "static-fallback"
+      },
+      "spec": {
+        "kind": "shimmer",
+        "region": {
+          "x": 0.08,
+          "y": 0.18,
+          "width": 0.36,
+          "height": 0.48
+        },
+        "periodMs": 7200,
+        "glintCount": 12,
+        "glintRadius": 0.013,
+        "bandAngleDeg": -24,
+        "opacityRange": {
+          "min": 0.03,
+          "max": 0.13
+        },
+        "tintHex": "#ffe0b2",
+        "blendMode": "screen",
+        "seed": 411,
+        "excludeProtectedRegions": true
+      },
+      "worldEffect": "none"
+    },
+    {
+      "id": "bookstore-lamp-night",
+      "daypart": "night",
+      "layerId": "bookstore-light-layer",
+      "anchorId": "window-light",
+      "staticFallbackAssetId": "bookstore-night",
+      "compatibleStaticAssetIds": [
+        "bookstore-window-night",
+        "bookstore-bookmark-night",
+        "bookstore-gap-night"
+      ],
+      "loop": {
+        "mode": "loop"
+      },
+      "visibility": {
+        "surfaces": [
+          "book",
+          "mini"
+        ],
+        "maxFpsBook": 15,
+        "maxFpsMini": 10,
+        "onOccluded": "pause",
+        "onLightsOut": "static-fallback",
+        "onSleeping": "static-fallback",
+        "onReducedMotion": "static-fallback"
+      },
+      "spec": {
+        "kind": "light-drift",
+        "region": {
+          "x": 0.42,
+          "y": 0.06,
+          "width": 0.2,
+          "height": 0.42
+        },
+        "drift": {
+          "dx": 0.01,
+          "dy": 0.012
+        },
+        "periodMs": 12000,
+        "spotCount": 4,
+        "spotRadius": 0.06,
+        "softness": 0.92,
+        "opacityRange": {
+          "min": 0.04,
+          "max": 0.15
+        },
+        "tintHex": "#ffd9a0",
+        "blendMode": "screen",
+        "seed": 503,
+        "excludeProtectedRegions": true
+      },
+      "worldEffect": "none"
+    },
+    {
+      "id": "bookstore-glass-night",
+      "daypart": "night",
+      "layerId": "bookstore-shimmer-layer",
+      "anchorId": "aisle-atmosphere",
+      "staticFallbackAssetId": "bookstore-night",
+      "compatibleStaticAssetIds": [
+        "bookstore-window-night",
+        "bookstore-bookmark-night",
+        "bookstore-gap-night"
+      ],
+      "loop": {
+        "mode": "loop"
+      },
+      "visibility": {
+        "surfaces": [
+          "book",
+          "mini"
+        ],
+        "maxFpsBook": 15,
+        "maxFpsMini": 10,
+        "onOccluded": "pause",
+        "onLightsOut": "static-fallback",
+        "onSleeping": "static-fallback",
+        "onReducedMotion": "static-fallback"
+      },
+      "spec": {
+        "kind": "shimmer",
+        "region": {
+          "x": 0.06,
+          "y": 0.1,
+          "width": 0.26,
+          "height": 0.35
+        },
+        "periodMs": 8400,
+        "glintCount": 8,
+        "glintRadius": 0.012,
+        "bandAngleDeg": -18,
+        "opacityRange": {
+          "min": 0.02,
+          "max": 0.11
+        },
+        "tintHex": "#cde4ff",
+        "blendMode": "screen",
+        "seed": 607,
+        "excludeProtectedRegions": true
+      },
+      "worldEffect": "none"
+    }
+  ]
+}

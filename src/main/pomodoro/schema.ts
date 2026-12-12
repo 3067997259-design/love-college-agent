@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { PomodoroView } from '../../shared'
+import { extensionFocusLinkSchema } from '../../shared/extension-ports'
 
 export const planItemSchema = z.strictObject({
   text: z.string().min(1).max(80).refine((text) => [...text].length <= 40 && text.trim().length > 0 && [...text].every((character) => {
@@ -18,8 +19,8 @@ export const viewSchema = z.strictObject({ phase: z.enum(['idle', 'focus', 'shor
   remainingMs: z.number().int().nonnegative(), endsAtMs: z.number().int().nonnegative().nullable(), focusIndex: z.number().int().min(0).max(24),
   completedCount: z.number().int().min(0).max(24).optional(),
   phaseDurationMs: z.number().int().nonnegative(), plannedCount: z.number().int().min(0).max(24),
-  plan: planSchema.safeExtend({ id: z.string().min(1).max(128), createdAtMs: z.number().int().nonnegative(), status: z.enum(['proposed', 'confirmed', 'finished']), source: z.enum(['user', 'assistant']) }).optional(),
-  proposal: planSchema.safeExtend({ id: z.string().min(1).max(128), createdAtMs: z.number().int().nonnegative(), status: z.enum(['proposed', 'confirmed', 'finished']).refine((status): boolean => status === 'proposed'), source: z.enum(['user', 'assistant']) }).optional(),
+  plan: planSchema.safeExtend({ id: z.string().min(1).max(128), createdAtMs: z.number().int().nonnegative(), status: z.enum(['proposed', 'confirmed', 'finished']), source: z.enum(['user', 'assistant']), external: extensionFocusLinkSchema.optional() }).optional(),
+  proposal: planSchema.safeExtend({ id: z.string().min(1).max(128), createdAtMs: z.number().int().nonnegative(), status: z.enum(['proposed', 'confirmed', 'finished']).refine((status): boolean => status === 'proposed'), source: z.enum(['user', 'assistant']), external: extensionFocusLinkSchema.optional() }).optional(),
 }).refine((view) => (view.status === 'running') === (view.endsAtMs !== null))
 export const completedFocuses = (view: PomodoroView) => Math.max(0, view.focusIndex - (view.phase === 'focus' ? 1 : 0))
 /** Legacy logs may contain proposed-in-plan. Adapt the projection, never rewrite append-only source files. */

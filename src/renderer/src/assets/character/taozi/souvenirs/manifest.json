@@ -1,0 +1,46 @@
+{
+  "_说明": "内置地点包纪念品透明 PNG 图标（1024x1024 RGBA，整画布等比缩放加透明留边派生，不裁切、不去背）。主进程注册内置包时校验 SHA-256，renderer 经 src/renderer/src/book/life/souvenirAssets.ts 按规范纪念品 ID 取用。",
+  "source": "2026-11-12 旧书店 v2 与 2026-11-23 咖啡馆 CP-CAFE 经 D4 人审确认采用（afterrain）。",
+  "souvenirs": [
+    {
+      "id": "lca.place.bookstore.bookmark",
+      "runtime": "lca.place.bookstore.bookmark.png",
+      "from": "art/retouch/2026-11-12-bookstore-v2-gate2/qa/normalize-souvenir-bookmark/normalized.png",
+      "mime": "image/png",
+      "width": 1024,
+      "height": 1024,
+      "sha256": "796227a7aff6ec88b2bd72771e4c7c8aad5e987ad2dd8e444e318f0017ff74b9",
+      "use": "旧书店的纸书签（米白纤维圆角书签与细麻绳，无文字，1024x1024 RGBA）"
+    },
+    {
+      "id": "lca.place.bookstore.book",
+      "runtime": "lca.place.bookstore.book.png",
+      "from": "art/retouch/2026-11-12-bookstore-v2-gate2/items-r3/qa/normalize-souvenir-book/normalized.png",
+      "mime": "image/png",
+      "width": 1024,
+      "height": 1024,
+      "sha256": "497685ebe82074690cab8ed28af1c035479aaad6116f4936fa1ede11f565d98d",
+      "use": "没有书名的薄旧书（items-r3 透视修正俯拍版，线装薄布面旧书，无文字，1024x1024 RGBA）"
+    },
+    {
+      "id": "lca.place.cafe.coaster",
+      "runtime": "lca.place.cafe.coaster.png",
+      "from": "art/retouch/2026-11-20-cafe-cp01-gate2/items/qa/souvenir-coaster-norm/normalized.png",
+      "mime": "image/png",
+      "width": 1024,
+      "height": 1024,
+      "sha256": "641defb8dbec35f2af46371c120d13b88aa79352c34a871d9c34a4d2e4f80058",
+      "use": "咖啡馆的纸杯垫（浅米色压细纹空白圆纸垫，无文字，1024x1024 RGBA）"
+    },
+    {
+      "id": "lca.place.cafe.sleeve",
+      "runtime": "lca.place.cafe.sleeve.png",
+      "from": "art/retouch/2026-11-20-cafe-cp01-gate2/items/qa/souvenir-sleeve-norm/normalized.png",
+      "mime": "image/png",
+      "width": 1024,
+      "height": 1024,
+      "sha256": "61946f3892dfc7214563a71903b9d2832ab9f90ea14d159977ed7b9fbc9b067a",
+      "use": "咖啡馆的纸杯套（浅牛皮米白瓦楞纸杯套带中央极淡小叶暗压纹，无文字，1024x1024 RGBA）"
+    }
+  ]
+}

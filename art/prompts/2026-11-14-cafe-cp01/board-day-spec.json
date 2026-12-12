@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 1,
+  "kind": "character-board",
+  "id": "cafe-cp01-board-day",
+  "director": {
+    "tier": "gemini-pro-or-above",
+    "modelId": "gemini-3-pro",
+    "authoredBy": "AfterRain",
+    "critiqueTier": "gemini-pro-or-above"
+  },
+  "canvas": {
+    "width": 1536,
+    "height": 1024
+  },
+  "recommendedModel": "gpt-image-2.6-sunburst",
+  "references": [
+    {
+      "index": 1,
+      "role": "identity-cropped-no-text",
+      "instruction": "Multi-angle close-up facial identity and hairstyle reference ONLY (left: adopted close-up expression; right: profile, three-quarter, and front head studies). Match Taozi's exact eyebrow-grazing wispy peach-pink bangs, soft oval-heart cheek-to-jawline fullness, delicate small chin, wide-set luminous greyish-amber eyes (#9C8C83), and thin dark navy ribbon tied on HER anatomical left with two short straight tails. Ignore the cream indoor cardigan worn in Image 1."
+    },
+    {
+      "index": 2,
+      "role": "style-palette-only",
+      "instruction": "Adopted outdoor outfit AND anime movie keyframe painting style reference. Match the exact outdoor outfit worn by the girl in Image 2 (white rounded-collar long-sleeve blouse, short dark navy capelet covering shoulders to elbows with a small round gold clasp at the neck, pale lavender pleated calf-length skirt, white crew socks, brown leather loafers) and match Image 2's thin warm colored lineart, soft pastel watercolor wash, dappled sunlight, and luminous atmosphere. Do NOT copy the standing turnaround A-pose or mannequin posture, and do NOT copy the tree, rope swing, grass, or sea from Image 2."
+    }
+  ],
+  "sceneDescription": "An anime movie keyframe of a quiet, lovingly maintained small neighborhood university-edge cafe on a bright mild afternoon, viewed from an eye-level slightly oblique medium-wide camera. Along the left third, a tall multi-pane wooden-framed street window brings soft natural afternoon daylight indoors, warming pale oak floorboards and a window-side warm-wood cafe table in the left-foreground. Across the right third in the midground, a tidy walnut-and-oak coffee counter with a ceramic pour-over dripper, plain glass canisters, and unlit warm brass pendant lamps recedes in quiet perspective without any barista or customers.",
+  "character": {
+    "outfit": "outdoor-capelet",
+    "bodyTurn": "front-three-quarter-left",
+    "compositionalPlacement": "Seated gracefully at the center of the frame on a warm bentwood cafe chair beside the window table, full seated figure from the crown of her peach bob down to her brown leather loafers visible cleanly against floor and ceiling margins.",
+    "weightAndStance": "Sitting comfortably and naturally upright on the wooden cafe chair seat with a gentle front-three-quarter-left three-stage turn: her hips rest solidly on the chair angled subtly toward the left table while her upper chest, shoulders, and small round gold collar clasp face front-three-quarter-left toward the viewer and sunlit street window; knees neatly together draped softly by her calf-length lavender pleated skirt, with one brown leather loafer planted cleanly on the oak floorboard and her other white-socked ankle tucked softly beside the chair leg.",
+    "handAndPropAction": "Asymmetric, relaxed empty hands with zero drinkware or props in hand: her right forearm rests lightly along the near edge of the wooden table well clear of the left-side bud vase, fingers loosely relaxed, while her left hand rests calmly in her lap; no coffee cup, plate, pastry, notebook, open book, or smartphone.",
+    "headAndGaze": "Keeping her slender spine poised with a soft chin-tuck (head level, never tilted back or raised), her head angles a gentle 15 to 20 degrees toward the warm sunlit window on image left with a delicate lateral tilt so her chin remains near the centerline above her white collar and gold clasp, calm luminous greyish-amber eyes and serene closed-mouth smile matching Image 1."
+  },
+  "spatialReserveProse": [
+    "Keep three crisp, uncrowded environmental details well clear of Taozi's seated silhouette:",
+    "in the upper-left corner of the tall multi-pane street window, a soft gentle patch of bright warm afternoon light glows subtly across the upper glass pane;",
+    "on the left half of the window-side warm wooden table cleanly to Taozi's screen-left, a single small pale ceramic bud vase holds one fresh green leaf sprig upright in perspective;",
+    "and on the near corner ledge of the walnut coffee counter in the right midground well to Taozi's screen-right, a neat small stack of pale cream round paper coasters sits crisply in coherent camera perspective."
+  ],
+  "lightingAndStyle": "Luminous anime movie keyframe watercolor aesthetic matching Image 2: thin warm brown-plum colored lineart (never harsh black), milky desaturated pastel watercolor and cel shading, soft lavender shadow tone (#DCD0E6), gentle sunlit patches across wood grain, window panes, navy capelet, and lavender skirt.",
+  "extraAvoid": [
+    "cream indoor cardigan from Image 1",
+    "coffee cup, mug, glass, pastry, or food held in her hands or beside her hands",
+    "open book, notebook, backpack, or smartphone",
+    "bookshelves, library aisles, or book stacks",
+    "barista, waiters, customers, or extra background people",
+    "tree trunk, rope swing, grass, or coastline from Image 2",
+    "readable menu boards, signs, labels, logos, or watermarks"
+  ]
+}

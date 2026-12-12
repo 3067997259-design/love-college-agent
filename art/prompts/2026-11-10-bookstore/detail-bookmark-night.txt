@@ -1,0 +1,5 @@
+Use case: precise-object-edit
+Asset type: local detail variant for the night bookstore board, 1536 x 1024.
+Input images: Image 1 is the exact board-night result, the EDIT TARGET. Image 2 is a grayscale region guide: white means the only permitted change; black means preserve. It is NOT scene content and must not appear in the result.
+Primary request: Change only the single blank paper bookmark inside the white mask: pale peach paper with subtly rounded corners. Keep a single flat bookmark, its position and perspective; no writing, print or extra objects.
+Invariants: same night lighting, identical camera, entire character including face/ribbon/clothes/hands, all non-target shelves, objects and image scale. Return a complete scene for controlled offline compositing. No mirroring, no global recolor, no new highlights, no text.

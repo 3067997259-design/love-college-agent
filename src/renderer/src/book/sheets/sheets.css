@@ -108,10 +108,21 @@
   padding-bottom: 8px;
   border-bottom: 1px dashed color-mix(in oklab, var(--pencil) 55%, transparent);
 }
-.brought-sketch { width: 46px; height: 39px; }
+.brought-sketch, .brought-placeholder { width: 46px; height: 39px; object-fit: contain; }
 .brought-name { font: 19px var(--font-hand); color: var(--ink-her); }
 .brought-note { font-size: var(--fs-sm); color: var(--graphite); }
 .brought-where { font-size: var(--fs-xs); color: var(--graphite); }
+.brought-detail { grid-column: 2 / -1; font-size: var(--fs-sm); color: var(--graphite); line-height: 1.7; }
+.brought-reading { grid-column: 2 / -1; display: grid; gap: 4px; font-size: var(--fs-sm); color: var(--ink-her); }
+.brought-reading-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; }
+.brought-reading-state, .brought-reading-progress { color: var(--graphite); font-size: var(--fs-xs); }
+.brought-reading-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.brought-reading-rights { padding: 2px 6px; font: var(--fs-xs) var(--font-body); color: var(--ink-her); background: var(--paper); border: 1px solid color-mix(in oklab, var(--pencil) 65%, transparent); border-radius: 6px; }
+.brought-reading-actions .link-button { margin: 0; font-size: var(--fs-xs); }
+.visit-decision small { display: block; color: var(--graphite); }
+.visit-observations { margin-top: 12px; padding-left: 12px; border-left: 1px solid var(--pencil); font-size: var(--fs-sm); color: var(--ink-her); }
+.visit-observations p { margin: 0 0 4px; }
+.visit-observations ul { margin: 0; padding-left: 16px; line-height: 1.8; }
 
 /* 对话里送出的礼物：左边是它本身（有 3D 就能拖着转），右边是它来自哪段经历 */
 .card-gift-made { display: grid; grid-template-columns: 150px 1fr; gap: 16px; align-items: center; }
@@ -195,6 +206,7 @@
 .schedule-her li[data-state='settled'] { color: var(--graphite); }
 .schedule-next li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: baseline; font-size: var(--fs-sm); color: var(--ink-her); }
 .schedule-next time { font-variant-numeric: tabular-nums; color: var(--graphite); }
+.schedule-next-tail { display: inline-flex; align-items: baseline; gap: 10px; white-space: nowrap; }
 .schedule-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* 书桌作品：一行一件，步数是几个铅笔小格，做完的涂她的颜色 */
@@ -242,7 +254,9 @@
 }
 .sill-item:hover { transform: translateY(-2px); }
 .sill-item:focus-visible { outline: 2px solid var(--peach-mid); outline-offset: 2px; border-radius: 6px; }
-.sill-sketch { display: block; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 1.5px 0 color-mix(in oklab, var(--lavender-shadow) 80%, transparent)); }
+.sill-sketch { display: block; width: 100%; height: 100%; object-fit: contain; overflow: visible; filter: drop-shadow(0 1.5px 0 color-mix(in oklab, var(--lavender-shadow) 80%, transparent)); }
+img.sill-sketch[data-drawing='true'] { animation: sketch-fill 900ms var(--ease-out) both; }
+.room[data-arriving='true'] img.sill-sketch[data-drawing='true'] { animation-delay: 1900ms; }
 /* 刚带回来：先是铅笔线，再上色（体验设计 §3“刚回来”） */
 svg[data-drawing='true'] .sketch-shape, svg[data-drawing='true'] .sketch-line {
   stroke-dasharray: 1;
@@ -291,3 +305,212 @@ svg[data-drawing='true'] .sketch-motif { animation: sketch-fill 700ms 1600ms var
   svg[data-drawing='true'] .sketch-shape, svg[data-drawing='true'] .sketch-line { animation: none; stroke-dasharray: none; }
 }
 .showcase[data-status='making'] .sketch-motif { display: none; }
+
+/* —— 扩展声明式书签与页面 —— */
+.bookmark-ext {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.bookmark-ext .extension-glyph {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  opacity: 0.85;
+}
+.extension-sheet-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.extension-sheet-head .extension-glyph {
+  width: 18px;
+  height: 18px;
+  color: var(--graphite);
+}
+.extension-toolbar {
+  margin: 4px 0 14px;
+  padding: 10px 14px;
+  background: color-mix(in oklab, var(--lavender-shadow) 9%, var(--paper));
+  border: 1px solid color-mix(in oklab, var(--pencil) 55%, transparent);
+  border-radius: 10px 8px 11px 7px;
+}
+.extension-toolbar-health {
+  margin: 0 0 8px;
+  font-size: var(--fs-xs);
+  color: var(--graphite);
+}
+.extension-toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  align-items: flex-start;
+}
+.extension-command-item {
+  display: grid;
+  gap: 8px;
+}
+.extension-command-bar {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.extension-command-note {
+  font-size: var(--fs-xs);
+  color: var(--graphite);
+}
+.extension-command-form,
+.extension-command-confirm {
+  padding: 10px 12px;
+  background: color-mix(in oklab, var(--paper) 84%, white);
+  border: 1px dashed var(--pencil);
+  border-radius: 8px;
+  display: grid;
+  gap: 8px;
+}
+.extension-command-confirm p {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--ink-her);
+}
+.extension-command-field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: var(--fs-sm);
+  color: var(--graphite);
+}
+.extension-command-field input[type='text'],
+.extension-command-field input[type='password'],
+.extension-command-field input[type='number'],
+.extension-command-field select {
+  padding: 4px 8px;
+  border: 1px solid var(--pencil);
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--ink-her);
+  font: inherit;
+}
+
+/* —— 扩展事件、原文引文卡与记录 —— */
+.extension-event { margin: 0.6rem 0; padding: 0.45rem 0 0.65rem; border-bottom: 1px dashed var(--pencil); }
+.extension-event p { margin: 0.35rem 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--fs-sm); color: var(--graphite); }
+.extension-event small { font-size: var(--fs-xs); color: var(--graphite); opacity: 0.8; }
+.extension-original-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.extension-original-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  padding: 5px 0;
+  border-bottom: 1px dotted color-mix(in oklab, var(--pencil) 60%, transparent);
+  font-size: var(--fs-sm);
+  color: var(--ink-her);
+}
+.extension-original-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.extension-original-list .link-button,
+.extension-original-head .link-button {
+  flex: none;
+  margin-top: 0;
+  white-space: nowrap;
+}
+.extension-original-drawer {
+  margin: 12px 0 4px;
+  padding: 12px 14px;
+  background: color-mix(in oklab, var(--paper) 82%, white);
+  border: 1px solid color-mix(in oklab, var(--pencil) 65%, transparent);
+  border-radius: 10px;
+}
+.extension-original-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+.extension-original-head h3 {
+  margin: 0 0 2px;
+  font-size: 16px;
+  color: var(--ink-her);
+  overflow-wrap: anywhere;
+}
+.extension-evidence {
+  max-height: 20rem;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.extension-schedule-window,
+.extension-health-note,
+.extension-collection-summary,
+.extension-archive-note,
+.extension-schedule-note,
+.extension-decision-status,
+.extension-feedback,
+.extension-world-summary {
+  margin: 4px 0 8px;
+  font-size: var(--fs-sm);
+  color: var(--graphite);
+}
+.extension-record { padding: 12px 0; border-bottom: 1px dashed var(--pencil); overflow-wrap: anywhere; }
+.extension-records[data-layout='compact-rows'] .extension-record { padding: 8px 0; }
+.extension-record h3 { margin: 2px 0 4px; font-size: 16px; color: var(--ink-her); white-space: normal; }
+.extension-record dl { margin: 8px 0 2px; display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 6px 14px; }
+.extension-record dl > div { margin: 0; }
+.extension-record dt, .extension-record-category { font-size: 12px; color: var(--graphite); opacity: 0.82; margin: 0; }
+.extension-record dd { margin: 2px 0 0; font-size: var(--fs-sm); color: var(--ink-her); white-space: pre-wrap; }
+.extension-record [data-tone="attention"], .extension-record-warning { color: var(--ink-her); font-weight: 600; }
+
+.visit-scene-vignette {
+  margin: 10px 0 4px;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in oklab, var(--pencil) 60%, transparent);
+  border-radius: 10px;
+  background: color-mix(in oklab, var(--paper) 86%, white);
+}
+.visit-scene-vignette[data-compact="true"] {
+  margin: 12px 0 6px;
+}
+.visit-vignette-img {
+  display: block;
+  width: 100%;
+  max-height: 220px;
+  object-fit: cover;
+  border-radius: 6px;
+  border: 1px solid color-mix(in oklab, var(--pencil) 45%, transparent);
+}
+.visit-scene-vignette[data-compact="true"] .visit-vignette-img {
+  max-height: 160px;
+}
+.visit-vignette-hidden {
+  margin: 4px 0 6px;
+  font-size: var(--fs-sm);
+  color: var(--graphite);
+}
+.visit-vignette-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--graphite);
+}
+.visit-vignette-actions {
+  display: inline-flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.diary-vignettes {
+  margin: 10px 0 6px;
+}

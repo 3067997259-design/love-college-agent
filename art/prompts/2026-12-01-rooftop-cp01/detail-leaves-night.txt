@@ -1,0 +1,5 @@
+References: Image 1 (edit-target-base): Exact rooftop baked-night board (`board-night.png`) — preserve exact camera framing, pixel scale, tile perspective, tile grout seams, quiet baked-night lighting, Taozi's shoes and silhouette, concrete parapet, mint pot, and sky unchanged.
+
+Bounded Slot Edit (leaves / night): Output a 1536x1024 PNG at identical framing and scale. Modify ONLY the slender fallen leaves resting on the rooftop tiles inside x=[1255..1470], y=[872..980]: gently rearrange into three small slender natural fallen leaves (in muted cool night-tinted ochre-taupe tones with thin colored lineart and soft quiet night contact shadows) nestled naturally along the exact existing tile grout seam under the subtle off-camera stairwell glow and cool indigo night ambience of Image 1, keeping the exact tile color and grout angle seamless with Image 1.
+
+Preserve Outside Mask: Keep all surrounding rooftop tiles, night shadows, Taozi's loafers and shadow, parapet wall, mint pot, and sky 100 percent unchanged; no extra litter, branches, pebbles, lighting shift, or readable text.

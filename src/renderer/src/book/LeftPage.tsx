@@ -9,6 +9,7 @@ import { uiSrc } from './Character'
 import { sendCommand, type CommandBody } from './command'
 import { formatClock, formatRemaining } from './format'
 import { locationLabel } from './labels'
+import { currentAway, placeView } from './life/world'
 import { useLightSwitch } from './ambience'
 import { useLiveFlip } from './live'
 import copy from '../voice/book.zh.json'
@@ -112,7 +113,7 @@ export function LeftPage({ snapshot, bridge, intro = null, furniture, onOpenDiar
 
   const scene = importedScene
     ? <div className="character character-color"><img className="character-art" data-character-package alt="" src={importedScene} draggable={false} /></div>
-    : <><WashRoom art={art} restoreId={intro ? null : restoreId} intro={intro && intro !== 'done' ? intro : null} paintFurniture={intro ? furniture?.painted : undefined} lightSwitch={lightSwitch} brushRef={brushRef} />{awayArt && <AwayScene snapshot={snapshot} moved={moved} />}</>
+    : <><WashRoom art={art} restoreId={intro ? null : restoreId} intro={intro && intro !== 'done' ? intro : null} paintFurniture={intro ? furniture?.painted : undefined} lightSwitch={lightSwitch} brushRef={brushRef} />{awayArt && <AwayScene snapshot={snapshot} moved={moved} occluded={Boolean(historyPhoto) || team} />}</>
 
   return (
     <section className="page page-left" aria-label="她在的地方" data-intro={intro ?? undefined}>
@@ -184,7 +185,7 @@ export function LeftPage({ snapshot, bridge, intro = null, furniture, onOpenDiar
 
           {away && !awayArt && <AwayNote snapshot={snapshot} writing={moved} />}
           {/* 她出门带回来的东西摆在窗台上，跟着房间一起进照片、一起变暗；外景页不是房间，不摆 */}
-          {!away && !awayArt && !team && <SillItems snapshot={snapshot} onOpenDiary={(dayKey) => onOpenDiary?.(dayKey)} />}
+          {!away && !awayArt && !team && <SillItems snapshot={snapshot} bridge={bridge} onOpenDiary={(dayKey) => onOpenDiary?.(dayKey)} />}
 
           {/* 光线层在最上面：钟、门牌、信都是房间里的东西，跟着房间一起暗。重光的夜图自带光线，调色层淡出（不叠两次夜色） */}
           <div className="room-tint" /><div className="room-lamp" />
@@ -217,11 +218,11 @@ export function LeftPage({ snapshot, bridge, intro = null, furniture, onOpenDiar
  */
 function AwayNote({ snapshot, writing }: { snapshot: AppSnapshot; writing: boolean }) {
   const place = snapshot.companion.locationId
-  const outing = snapshot.life?.outings.find((item) => item.status === 'away' && item.place === place)
-  const notes = copy.note.went as Record<string, string>
-  const went = Object.hasOwn(notes, place) ? notes[place] : fill(copy.note.wentOther, { place: locationLabel(place) })
+  const outing = currentAway(snapshot.life?.outings, place)
+  const name = locationLabel(place, snapshot.world, outing?.worldId)
+  const went = placeView(snapshot.world, place, outing?.worldId)?.note ?? fill(copy.note.wentOther, { place: name })
   const back = outing ? fill(copy.note.back, { time: formatClock(outing.returnsAtMs) }) : null
-  const label = fill(back ? copy.note.titleBack : copy.note.title, { place: locationLabel(place), time: outing ? formatClock(outing.returnsAtMs) : '' })
+  const label = fill(back ? copy.note.titleBack : copy.note.title, { place: name, time: outing ? formatClock(outing.returnsAtMs) : '' })
   return (
     <p className="away-note" data-writing={writing} title={label} aria-label={label}>
       <span className="away-note-line" aria-hidden>{went}</span>

@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "kind": "place-board",
+  "location": {
+    "worldId": "local",
+    "placeId": "lca.place.bookstore",
+    "packId": "lca.place.bookstore",
+    "packVersion": "1.1.0",
+    "layoutId": "bookstore-face-probe",
+    "layoutVersion": "1.0.0"
+  },
+  "backgroundId": "day",
+  "daypart": "day",
+  "layoutHash": "5eca5d2b1e0e0c56b28240db33805a0aecc9acc85f97a59033fff2d8d76eb46a",
+  "promptVersion": "1.0.0",
+  "worldEffect": "none",
+  "variants": [
+    {
+      "slotId": "face-repair",
+      "variantId": "repaired"
+    }
+  ]
+}

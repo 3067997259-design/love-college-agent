@@ -1,0 +1,79 @@
+{
+  "schemaVersion": 1,
+  "batch": "AN03",
+  "title": "世界动画正式候选与循环证据（D3 授权与真实调用范围）",
+  "d6Decision": {
+    "date": "2026-11-13",
+    "direction": "exterior-layered-priority-with-character-compat",
+    "summary": "优先落地外景分层程序动画（pendulum、light-drift、shimmer），兼容人物小动作精灵表与透明 WebM。"
+  },
+  "d3Authorization": {
+    "approvedAt": "2026-11-13T17:21:43+08:00",
+    "option": "B",
+    "model": "gpt-image-2.6-sunburst",
+    "maxCalls": 4,
+    "budgetCapUsd": 0.5,
+    "retry": "never",
+    "failureCounts": true,
+    "unknownCounts": true,
+    "stopOnFailure": true,
+    "authorizedItems": [
+      {
+        "id": "swing-day-clean-plate",
+        "purpose": "秋千白天外景清洁底板（移除绳索、木板与打开的书，保留海面、草地与左侧树叶并完整保留右侧人物）",
+        "maxCalls": 2,
+        "budgetCapUsd": 0.2
+      },
+      {
+        "id": "bookstore-day-sprite-3x2",
+        "purpose": "旧书店白天人物头部微动 3x2 全彩精灵表候选（自然眨眼与轻缓转向视角再回到书架）",
+        "maxCalls": 2,
+        "budgetCapUsd": 0.3
+      }
+    ]
+  },
+  "actualCalls": [
+    {
+      "id": "swing-day-clean-plate",
+      "ledger": "art/retouch/2026-11-13-world-animations-an03/ledger-an03-swing-clean",
+      "manifestHash": "fe3eab52bad403996e2dc40946daf7cf3c40d244374c2f90f53bbfdf08b668c7",
+      "ticket": "3dc7fcc1-addb-4e1e-88d7-fd811e4e3ee1",
+      "httpStatus": 200,
+      "elapsedSec": 41.7,
+      "costMicros": 61767,
+      "costUsd": 0.0618,
+      "outputDimensions": "1024x1024",
+      "retries": 0,
+      "halted": false
+    },
+    {
+      "id": "bookstore-day-sprite-3x2",
+      "ledger": "art/retouch/2026-11-13-world-animations-an03/ledger-an03-bookstore-sprite",
+      "manifestHash": "953271ba7d5594ddce1f1cdd4325179cc6dcb3dd75118b61b25d56ab3c570432",
+      "ticket": "9832cefa-689a-4136-8465-6e47c483a1df",
+      "httpStatus": 200,
+      "elapsedSec": 49.3,
+      "costMicros": 118750,
+      "costUsd": 0.1187,
+      "outputDimensions": "3072x2048",
+      "retries": 0,
+      "halted": false
+    }
+  ],
+  "totals": {
+    "actualCalls": 2,
+    "remainingCalls": 2,
+    "actualCostMicros": 180517,
+    "actualCostUsd": 0.1805,
+    "budgetCapUsd": 0.5
+  },
+  "boundary": {
+    "candidateOnly": true,
+    "awaitsD4ApprovalBeforeAN04": true,
+    "untouchedInAN03": [
+      "src/**",
+      "packs/builtin/**",
+      "src/renderer/src/assets/character/taozi/away/layers/manifest.json"
+    ]
+  }
+}

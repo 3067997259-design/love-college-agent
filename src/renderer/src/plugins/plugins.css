@@ -8,7 +8,7 @@
 .page-right.plugin-center {
   position: relative;
   display: grid;
-  grid-template-columns: 154px minmax(0, 1fr);
+  grid-template-columns: 162px minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
   padding: 0;
   overflow: hidden;
@@ -17,7 +17,7 @@
 /* —— 左侧：自定义 / 插件 / 技能 / 已安装 —— */
 .plugin-rail {
   min-width: 0;
-  padding: 32px 10px 20px 20px;
+  padding: 32px 10px 20px 30px;
   overflow-y: auto;
   border-right: 1.5px dashed color-mix(in oklab, var(--pencil) 55%, transparent);
   background: linear-gradient(to right, color-mix(in oklab, var(--paper-edge) 22%, transparent), transparent 72%);
@@ -240,18 +240,30 @@
 .plugin-skill-name { font: 16px var(--font-hand); color: var(--ink-her); }
 .plugin-skills small { font-size: var(--fs-xs); color: var(--graphite); }
 
-.plugin-section-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
-.plugin-section-head .plugin-section { margin-right: auto; }
-.extension-panel { padding-bottom: 12px; border-bottom: 1px dashed var(--pencil); }
-.extension-panel > .btn { margin: 8px 0; }
-.extension-row { padding: 8px 0; }
-.extension-row > details > summary, .plugin-skills summary { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; cursor: pointer; overflow-wrap: anywhere; }
-.extension-row > details > summary strong { font-size: var(--fs-sm); color: var(--ink-her); }
-.extension-row .plugin-config { margin: 8px 0 0 8px; }
-.extension-history { margin: 8px 0; font-size: var(--fs-sm); }
-.extension-history > summary { cursor: pointer; }
-.extension-core { margin: 8px 0; font-size: var(--fs-sm); }
-.extension-core > summary { cursor: pointer; color: var(--graphite); }
+.plugin-section-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-bottom: 4px; }
+.plugin-section-head .plugin-section { margin: 0 auto 0 0; }
+.extension-panel { padding-bottom: 14px; border-bottom: 1.5px dashed color-mix(in oklab, var(--pencil) 55%, transparent); }
+.extension-row { padding: 9px 2px; }
+.extension-row > details > summary, .plugin-skills summary { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 4px 10px; cursor: pointer; list-style: none; overflow-wrap: anywhere; }
+.extension-row > details > summary::-webkit-details-marker, .plugin-skills summary::-webkit-details-marker { display: none; }
+.extension-row > details > summary strong { font: 600 15px var(--font-body); color: var(--ink-her); }
+.extension-row .plugin-config { display: grid; gap: 6px; margin: 8px 0 2px 14px; padding-left: 10px; border-left: 1.5px dashed color-mix(in oklab, var(--pencil) 48%, transparent); }
+.extension-config-box { display: grid; gap: 5px; justify-items: start; padding: 6px 10px; background: color-mix(in oklab, var(--paper) 68%, white 32%); border: 1px dashed color-mix(in oklab, var(--pencil) 65%, transparent); border-radius: 9px 6px 10px 7px; }
+.extension-badge {
+  padding: 1px 8px;
+  font: 13px / 1.45 var(--font-hand);
+  color: var(--graphite);
+  background: color-mix(in oklab, var(--paper) 75%, white);
+  border: 1px solid color-mix(in oklab, var(--pencil) 65%, transparent);
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.extension-badge[data-tone='ready'] { color: var(--ink-her); background: color-mix(in oklab, var(--peach) 55%, var(--paper)); border-color: color-mix(in oklab, var(--peach-mid) 65%, transparent); }
+.extension-badge[data-tone='pending'], .extension-badge[data-tone='unknown'] { color: var(--notice-ink); background: color-mix(in oklab, var(--notice-bg) 28%, var(--paper)); border-color: color-mix(in oklab, var(--notice-bg) 75%, #8a6a2a); }
+.extension-history { margin: 8px 0 0; font-size: var(--fs-sm); }
+.extension-history > summary { cursor: pointer; font: 15px var(--font-hand); color: var(--graphite); }
+.extension-core { margin: 10px 0 0; padding-top: 6px; font-size: var(--fs-sm); }
+.extension-core > summary { cursor: pointer; font: 15px var(--font-hand); color: var(--graphite); }
 .plugin-skills .plugin-skill-name { font: 14px var(--font-body); }
 .extension-row > details > summary strong::before, .plugin-skills summary .plugin-skill-name::before { content: '›'; display: inline-block; margin-right: 6px; }
 .extension-row > details[open] > summary strong::before, .plugin-skills details[open] > summary .plugin-skill-name::before { transform: rotate(90deg); }
@@ -315,3 +327,39 @@
 /* 运行包里未启用的可选组件：默认收起，和正在运行的核心组件分开，避免一屏“已停用”。 */
 .extension-core-disabled { margin: 6px 0 0; font-size: var(--fs-sm); }
 .extension-core-disabled > summary { cursor: pointer; color: var(--graphite); }
+
+.artifact-panel { margin-top: 16px; padding-bottom: 14px; border-bottom: 1.5px dashed color-mix(in oklab, var(--pencil) 55%, transparent); }
+.artifact-providers-grid { display: grid; gap: 8px; margin: 8px 0; }
+.artifact-provider { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; color: var(--graphite); font-size: var(--fs-sm); }
+.artifact-provider select { flex: 1 1 210px; max-width: 280px; padding: 4px 8px; font: 14px var(--font-body); color: var(--graphite); background: color-mix(in oklab, var(--paper) 80%, white); border: 1.5px solid color-mix(in oklab, var(--pencil) 75%, transparent); border-radius: 8px 6px 9px 6px; }
+.artifact-card, .artifact-task {
+  margin: 8px 0;
+  padding: 11px 14px;
+  background: color-mix(in oklab, var(--paper) 68%, white 32%);
+  border: 1.5px solid color-mix(in oklab, var(--pencil) 68%, transparent);
+  border-radius: 13px 9px 14px 8px;
+  box-shadow: var(--shadow-card);
+  overflow-wrap: anywhere;
+  font-size: var(--fs-sm);
+}
+.artifact-card-head { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 4px 10px; }
+.artifact-card-head strong { color: var(--ink-her); font-size: 15px; }
+.artifact-card-actions { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.artifact-preview { flex: 1 1 auto; min-width: 0; }
+.artifact-task p { margin: 6px 0 0; line-height: 1.55; color: var(--graphite); }
+.artifact-tasks > summary { cursor: pointer; margin: 8px 0 4px; font: 15px var(--font-hand); color: var(--graphite); }
+.artifact-preview pre {
+  margin: 8px 0 0;
+  padding: 9px 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 240px;
+  overflow: auto;
+  font: 14px/1.6 var(--font-body);
+  color: var(--graphite);
+  background: color-mix(in oklab, var(--lavender-shadow) 13%, var(--paper));
+  border-left: 3px solid var(--lavender-shadow);
+  border-radius: 0 8px 8px 0;
+  user-select: text;
+}
+.artifact-preview img { display: block; max-width: 100%; max-height: 260px; object-fit: contain; margin: 8px auto 0; border-radius: 6px; }

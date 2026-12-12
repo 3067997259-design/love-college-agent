@@ -1,0 +1,67 @@
+{
+  "version": 1,
+  "batch": "WB11",
+  "checkpoint": "face-recovery1",
+  "batchComplete": false,
+  "approvedMaxCalls": 16,
+  "actualCalls": 4,
+  "successfulImageCalls": 3,
+  "unknownCalls": 1,
+  "remainingUnissued": 12,
+  "tool": "builtin-image-gen",
+  "requestId": "face-guided-day-recovery1",
+  "ticket": "b129a324-984b-4cc6-9172-b17b31a39312",
+  "elapsedSeconds": 35.9,
+  "providerResult": "succeeded",
+  "reportedModel": null,
+  "providerRequestId": null,
+  "usage": null,
+  "dollarCost": null,
+  "rawOutput": {
+    "path": "art/retouch/2026-11-10-bookstore-wb11/raw/face-recovery1-provider.png",
+    "sha256": "1d543c15ba59ad6b52e1c388f914387bc7e65ac7b3c62077fa920ac211a5e4af",
+    "bytes": 2543025
+  },
+  "composite": {
+    "path": "composite.png",
+    "sha256": "d9c30b2bea93076ab531ccbca0a476dff1afbd3698ff8465e8ef8ea8d941df19",
+    "bytes": 2900493,
+    "width": 1536,
+    "height": 1024
+  },
+  "rawOutside": {
+    "pixels": 1565739,
+    "changedPixels": 655538,
+    "maxChannelDifference": 129,
+    "meanChannelDifference": 4.697154027586973
+  },
+  "compositeOutside": {
+    "pixels": 1565739,
+    "changedPixels": 0,
+    "maxChannelDifference": 0,
+    "meanChannelDifference": 0.0
+  },
+  "targetDifference": {
+    "pixels": 7125,
+    "changedPixels": 6647,
+    "maxChannelDifference": 134,
+    "meanChannelDifference": 5.077017543859649
+  },
+  "independentVerification": {
+    "method": "Independent NumPy exact RGBA comparison",
+    "outsidePixels": 1565739,
+    "outsideChangedPixels": 0,
+    "targetPixels": 7125,
+    "targetChangedPixels": 6647,
+    "identityVerified": false,
+    "userReview": "这张图我也看了，好消息是图里没有出现任何物理结构错误，坏消息是桃子还是一个样子。这个问题记下来吧，先不阻碍后面的测试了。",
+    "semanticOutcome": "face-correction-not-achieved",
+    "allowedToContinueWorkflowTesting": true,
+    "adopted": false
+  },
+  "semanticOutcome": "not-achieved-user-review",
+  "workflowContinuationAuthorized": true,
+  "canonicalDayBase": "art/retouch/2026-11-10-bookstore-wb11/raw/board-day.png",
+  "adopted": false,
+  "runtimeWrites": 0
+}

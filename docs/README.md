@@ -8,7 +8,19 @@
 | 安装、配置模型、完成第一次工作 | [开始使用](getting-started.md) |
 | 原文发给谁、数据保存与恢复 | [隐私与数据](privacy-and-data.md) |
 | 校园助手、MCP 与本地插件 | [插件与校园助手](plugins.md) |
+| 实验校园 v2：独立后端、书页记录、精确选择、本地制品与只读存档 | [校园 facade 接入](campus-facade.md)、[SH04 回执](research/world-goals/SH04-receipt.md)、[SH05 回执](research/world-goals/SH05-receipt.md) |
+| 通用扩展桥：生命周期、事件、受限原文、决定与日程 | [扩展桥 v1 合同](extension-bridge.md)、[EX03 回执](research/world-goals/EX03-receipt.md)、[EX04 回执](research/world-goals/EX04-receipt.md)、[EX05 回执](research/world-goals/EX05-receipt.md) |
+| 受控制品、供应者选择与任务（合成验收，生产额度默认 0） | [制品与供应者合同与实现](artifact-providers.md)、[IM01 回执](research/world-goals/IM01-receipt.md)、[IM02 回执](research/world-goals/IM02-receipt.md) |
+| 内置地点包、访问与纪念品实例、旧日志兼容 | [地点内容包](place-packs.md)、[可安装世界内容包（PK01–PK02）](content-packs.md)、[PK01 回执](research/world-goals/PK01-receipt.md)、[PK02 回执](research/world-goals/PK02-receipt.md)、[0A 阶段回执](research/world-bubble-0a-receipt-20261110.md)、[0B 事实合同](research/world-bubble-0b-facts-20261110.md)、[0B 阶段回执](research/world-bubble-0b-receipt-20261110.md) |
+| 地点画面合同、事实约束、缓存和人工采用（消费方待接入） | [场景合同](world-scenes.md)、[书店方向与 D2](research/world-bookstore-brief-20261110.md) |
+| 地点分层与有限动画契约（AN01 已定稿，播放器与采用待续） | [动画合同](world-animations.md)、[AN01 回执](research/world-goals/AN01-receipt.md) |
+| 书本实例、真实阅读材料、当前回合权限和实际进度（消费方待接入） | [阅读材料合同](world-reading.md)、[WB12-I1 回执](research/world-goals/WB12-I1-receipt.md) |
+| 地点素材离线制作：预算、单请求归档、合成与裁切审图 | [制作与审图工具](place-art-workflow.md)、[WB10 回执](research/world-goals/WB10-receipt.md) |
+| 扩展总图：内核、DSH、Student Hub、世界泡与花语乡各放在哪（方向） | [扩展总图](research/extension-map-20261109.md) |
+| 世界泡与扩展的串行施工、单批提交与 review（执行排程） | [完整 /goal 路径](research/world-bubble-goal-execution-path-20261109.md)、[世界泡总计划](research/world-bubble-master-plan-20261109.md)、[0A 具体执行计划](research/world-bubble-0a-access-point-20261109.md) |
+| Student Hub 深度集成、可选插件与旧校园数据迁移（提案） | [集成方案](research/student-hub-deep-integration-plan-20261109.md) |
 | 插件是否值得迁入、怎么适配、哪些流程不能随插件改变 | [插件迁入评估规格](plugin-migration-spec.md)、[评审模板](templates/plugin-migration-review.md) |
+| 可插拔插件协议与世界泡生态接入（设计提案） | [通用扩展运行时](research/plugin-world-runtime-proposal-20261109.md)、[Coopanion 与世界泡](research/coopanion-world-bubble-integration-20261109.md) |
 | 从源码运行、实例隔离与打包 | [开发与打包](deployment.md) |
 | 进程、执行、上下文与持久化 | [技术方案](tech-design.md) |
 | 当天撤下对话、记忆失效与重新继续 | [从这里重新继续](recontinue.md) |

@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "kind": "character-board",
+  "id": "rooftop-cp01-board-day-a1",
+  "director": {
+    "tier": "gemini-pro-or-above",
+    "modelId": "gemini-3-pro",
+    "authoredBy": "AfterRain",
+    "critiqueTier": "gemini-pro-or-above"
+  },
+  "canvas": {
+    "width": 1536,
+    "height": 1024
+  },
+  "recommendedModel": "builtin-image-gen",
+  "references": [
+    {
+      "index": 1,
+      "role": "identity-cropped-no-text",
+      "instruction": "Multi-angle close-up facial identity and hairstyle reference ONLY (left: adopted close-up expression; right: profile, three-quarter, and front head studies). Match Taozi's exact eyebrow-grazing wispy peach-pink bangs, soft oval-heart cheek-to-jawline fullness, delicate small chin, wide-set luminous greyish-amber eyes (#9C8C83), and thin dark navy ribbon tied on HER anatomical left with two short straight tails. Ignore the cream indoor cardigan worn in Image 1."
+    },
+    {
+      "index": 2,
+      "role": "style-palette-only",
+      "instruction": "Adopted outdoor outfit AND anime movie keyframe painting style reference. Match the exact outdoor outfit worn by the girl in Image 2 (white rounded-collar long-sleeve blouse, short dark navy capelet covering shoulders to elbows with a small round gold clasp at the neck, pale lavender pleated calf-length skirt, white crew socks, brown leather loafers) and match Image 2's thin warm brown-plum colored lineart, soft pastel watercolor wash, gentle sunlit glow, and luminous anime film atmosphere. Do NOT copy the indoor cafe table, chairs, coffee counter, tree shadows, or seated posture from Image 2."
+    }
+  ],
+  "sceneDescription": "An anime movie keyframe of a quiet, clean high-floor university academic-building rooftop terrace on a bright clear mild afternoon, shot from an oblique three-quarter medium-wide camera positioned along the rooftop railing corridor so the pale warm-grey concrete parapet and light silver-grey metal safety railing recede diagonally in clear 3D depth from left foreground toward right midground. Because this is an upper-floor open-sky rooftop, the entire sky above the railing is completely unobstructed with zero overhanging trees or branches; far beyond the railing across the upper right distance, flat-topped university campus buildings form a calm continuous skyline beneath an expansive luminous pale-blue sky with soft drifting afternoon clouds.",
+  "character": {
+    "outfit": "outdoor-capelet",
+    "bodyTurn": "front-three-quarter-left",
+    "postureMode": "railing-lean",
+    "compositionalPlacement": "Framed in an oblique three-quarter view along the railing corridor near center frame, showing her relaxed diagonal back-lean against the rooftop railing with clean open sky above and pale-grey square rooftop tiles below.",
+    "weightAndStance": "Effortlessly leaning back against the pale concrete parapet and silver metal safety railing in ONE single straight relaxed diagonal incline away from the wall: her upper back and back of hips rest lightly against the parapet and railing while her entire lower body slants smoothly forward away from the wall so both brown leather loafers are planted comfortably one to two foot-lengths forward out on the pale-grey rooftop tiles (weight resting cleanly on her right leg with her left knee softly bent and left foot resting slightly ahead in an easy casual angle, completely eliminating stiff vertical parallel legs and completely eliminating any sideways waist twist).",
+    "handAndPropAction": "Relaxed empty hands resting naturally with the back-lean: her right elbow and forearm hook casually backward along the top silver metal railing bar supporting part of her weight, while her left hand hangs loosely and calmly beside her lavender pleated skirt; zero held props, no book, drink, camera, or phone.",
+    "headAndGaze": "Shoulders and collar clasp sit in an easy relaxed three-quarter turn angled gently toward image left, and her head turns only a natural 15 to 20 degrees in the same comfortable direction (zero neck strain) with soft rounded cheeks, delicate chin, luminous greyish-amber eyes, and quiet serene closed-mouth smile enjoying the clear rooftop breeze."
+  },
+  "spatialReserveProse": [
+    "Keep three crisp, uncrowded environmental details well clear of Taozi's silhouette and cleanly separated from each other:",
+    "at the far left end on the concrete parapet pier ledge well to Taozi's screen-left, one small plain unglazed terracotta clay pot holds a fresh green mint plant with bright young shoots;",
+    "in the lower-right foreground rooftop tile seams well to Taozi's screen-right and far from her shoes, two or three slender natural fallen leaves rest quietly;",
+    "and across the upper-right sky well above the metal railing and far to the right of Taozi's head, the distant flat-topped university campus rooftops form a quiet continuous skyline beneath open sky and soft afternoon clouds."
+  ],
+  "lightingAndStyle": "Luminous anime movie keyframe watercolor aesthetic matching Image 2: thin warm brown-plum colored lineart dissolving into sunlit highlights (never harsh black ink), milky desaturated pastel watercolor and soft cel shading, clear open-sky sunlit bloom with zero overhanging tree shadows, and soft lavender-grey shadow tones (#DCD0E6) across concrete parapet, rooftop tiles, and skirt pleats.",
+  "extraAvoid": [
+    "overhanging tree branches, tall trees, or foliage rising above the parapet or railing",
+    "sideways waist twist, hip jutting sideways, or rubber spine bend",
+    "stiff parallel vertical military-attention legs",
+    "cream indoor cardigan from Image 1",
+    "indoor cafe table, chairs, or coffee counter from Image 2",
+    "open book, notebook, coffee cup, phone, or backpack",
+    "other students, people, birds, or pets",
+    "air-conditioning clutter, messy cables, laundry racks, or trash",
+    "readable text, signs, numbers, logos, or watermarks"
+  ]
+}

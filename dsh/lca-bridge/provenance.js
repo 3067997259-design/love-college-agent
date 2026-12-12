@@ -13,14 +13,33 @@ const surfaceTypes = new Set(['user/message', 'assistant/message', 'tool/result'
 const metadata = (event) => (event.data?.message ?? event.data)?.source?.lcaProvenance
 const validLease = (value) => value && typeof value.authorizationId === 'string' && Array.isArray(value.sources) && value.sources.every((source) => kinds.has(source))
 const validState = (value) => Number.isSafeInteger(value?.turns) && value.turns >= 0 && value.calls && typeof value.calls === 'object'
+  && value.positions && typeof value.positions === 'object' && !Array.isArray(value.positions) && Object.values(value.positions).every(Number.isSafeInteger)
   && Array.isArray(value.entries) && value.entries.every((entry) => Number.isSafeInteger(entry.seq) && Number.isSafeInteger(entry.turn) && validLease(entry) && surfaceTypes.has(entry.type))
+
+// A replacement gets a new log sequence but stays in the first replaced surface
+// position. Only rewritten nodes need this index. Citations outside the replaced
+// span contribute provenance without removing the still-visible cited messages.
+function replaceSpan(state, event) {
+  const { startSeq, endSeq } = event.surfaceOp
+  const position = seq => state.positions[seq] ?? seq
+  const first = position(startSeq), last = position(endSeq)
+  if (first > last) throw new Error('LCA_SOURCE_RANGE_INVALID')
+  const inside = seq => first <= position(seq) && position(seq) <= last
+  const cited = new Set(event.sourceEventSeqs)
+  const inputs = state.entries.filter(entry => inside(entry.seq) || cited.has(entry.seq))
+  const entries = state.entries.filter(entry => !inside(entry.seq))
+  const positions = { ...state.positions }
+  for (const seq of Object.keys(positions)) if (inside(seq)) delete positions[seq]
+  positions[event.seq] = first
+  return { entries, inputs, positions }
+}
 
 /** Replayable provenance follows replacements as well as originals. A summary never cleans its inputs. */
 export function sourceProjection(sourceOf) {
   return {
-    key: SOURCE_KEY, stateVersion: 2,
+    key: SOURCE_KEY, stateVersion: 3,
     stateSchema: { parse(value) { if (!validState(value)) throw new Error('LCA_SOURCE_STATE_INVALID'); return value } },
-    init: () => ({ turns: 0, scope: null, calls: {}, entries: [] }),
+    init: () => ({ turns: 0, scope: null, calls: {}, entries: [], positions: {} }),
     apply(state, event) {
       if (event.type === 'turn/start') return { ...state, turns: state.turns + 1 }
       if (event.type === 'user/message' && event.surfaceOp?.op !== 'replace' && validLease(metadata(event))) state = { ...state, scope: { authorizationId: metadata(event).authorizationId } }
@@ -35,8 +54,10 @@ export function sourceProjection(sourceOf) {
       if (event.type === 'tool/call') return { ...state, calls: { ...state.calls, [String(event.data.callId)]: { ...state.calls[String(event.data.callId)], name: event.data.name, authorizationId: auth, turn: state.turns, sources: present } } }
       if (!surfaceTypes.has(event.type)) return state
       const op = event.surfaceOp, info = metadata(event)
-      const replaced = op?.op === 'replace' ? state.entries.filter((entry) => entry.seq >= op.startSeq && entry.seq <= op.endSeq || event.sourceEventSeqs?.includes(entry.seq)) : []
-      let entries = state.entries.filter((entry) => !replaced.includes(entry)), calls = state.calls
+      const span = op?.op === 'replace' ? replaceSpan(state, event) : null
+      const replaced = span?.inputs ?? []
+      if (span) state = { ...state, positions: span.positions }
+      let entries = span?.entries ?? state.entries, calls = state.calls
       const retiredResult = event.type === 'tool/result' && op?.op === 'replace' && event.data.message.content?.length === 1 && event.data.message.content[0]?.text === SOURCE_RETIRED
       if (info?.retired === true || retiredResult) return { ...state, entries }
       let sources = [], authorizationId = auth, turn = state.turns, reference = false
@@ -72,7 +93,8 @@ export function retireSources(session, state, authorizationId, position) {
   if (position && (!Number.isSafeInteger(position.turn) || position.turn < 1 || !Number.isSafeInteger(position.step) || position.step < 1)) throw new Error('LCA_SOURCE_STEP_INVALID')
   let count = 0
   const nodes = new Set(session.surface.nodes)
-  const stale = state.entries.filter((entry) => nodes.has(entry.seq) && (entry.turn < state.turns || entry.authorizationId !== authorizationId))
+  const stale = state.entries.filter((entry) => entry.turn < state.turns || entry.authorizationId !== authorizationId)
+  if (stale.some(entry => !nodes.has(entry.seq))) throw new Error('LCA_SOURCE_SURFACE_MISMATCH')
   const removedCalls = new Set(stale.filter((entry) => entry.type === 'assistant/message').flatMap((entry) => (entry.data.message.content ?? []).filter((block) => block.type === 'tool-call').map((block) => String(block.id))))
   for (const entry of stale) {
     // DSH V4 requires system/developer replacements inside an open step. Pre-step
@@ -137,6 +159,12 @@ export function createSourceMailbox(file) {
       if (!found.length || found.some((row) => row.root !== scope.rootSessionId || row.project !== scope.project || row.authorizationId !== scope.authorizationId)) return null
       if (recipient && Object.hasOwn(barriers, recipient) && found.some((row) => (row.sequence ?? 0) <= barriers[recipient])) return null
       return { authorizationId: scope.authorizationId, sources: unique(['member', ...found.flatMap((row) => row.sources)]) }
+    },
+    recognizes(sender, kind, body, scope) {
+      // Transport provenance survives source retirement. A late, authentic family delivery is
+      // replaced by prepare() before model input; it must not reject an accompanying new input.
+      const found = records.filter((row) => row.key === key(sender, kind, body))
+      return found.length > 0 && found.every((row) => row.root === scope.rootSessionId && row.project === scope.project)
     },
   }
 }

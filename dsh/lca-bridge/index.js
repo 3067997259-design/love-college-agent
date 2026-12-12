@@ -6,21 +6,25 @@ import { randomUUID } from 'node:crypto'
 import { realpathSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { installModelSelection } from '@deepseek-ai/dsh-agent'
+import { Service } from '@deepseek-ai/cordis'
 import { buildForkSeed, SessionLogOffset } from '@deepseek-ai/dsh-session'
 import { planRecontinue } from './recontinue.js'
+import { contentReply } from './content.js'
 import { SessionPersistenceNotFoundError } from '@deepseek-ai/dsh-session-persistence'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { ReasoningEffortId, createUserMessage } from '@deepseek-ai/dsh-llm'
 import { DELEGATION, HANDOFF_FEEDBACK, TRUST_FEEDBACK, createLineage, gatedWhileDegraded, handoffOf, isRisky, parseRoutes, sameModel, sandboxDenied, sourceOf, subjectOf } from './policy.js'
 import { createFamilySafety } from './family.js'
 import { createExtensionAdapter } from './extensions.js'
+import { createExtensionBridge } from './v2-service.js'
+import { createInputGate } from './input-gate.js'
 import { createSkillCatalog } from './skills.js'
 import { createCollaboration } from './collaboration.js'
 import { validState, stateReply, statePrompt, WORK_CONTINUATION } from './state.js'
 import { captureWorkFile, commandObservation } from './work-evidence.js'
 
 export const name = 'lca-bridge'
-export const inject = ['agents', 'agentDefaultModel', 'sessions', 'systemPrompt', 'tools', 'approval', 'llm', 'sessionProjections', 'pluginManager', 'profileContext', 'skills', 'agentTeams', 'subagents', 'compaction']
+export const inject = ['agents', 'agentDefaultModel', 'sessions', 'systemPrompt', 'tools', 'approval', 'llm', 'sessionProjections', 'pluginManager', 'profileContext', 'skills', 'agentTeams', 'subagents', 'compaction', 'loader']
 
 const CLIP = 4000
 const SOURCES = new Set(['mail', 'document', 'web', 'mcp', 'plugin', 'member'])
@@ -32,6 +36,36 @@ export function apply(ctx) {
   const skills = createSkillCatalog(ctx)
   const lcaSources = new Map() // LCA tool name -> the third-party source its results carry (mail, documents, plugins)
   const live = new Map() // root session id -> { handle, cwd }
+  const inputGate = createInputGate()
+  const extensionCalls = new Map(), artifactCalls = new Map(), serviceCalls = new Map()
+  const extensionBridge = createExtensionBridge(ctx, Service, {
+    affectedSessions: () => live.size,
+    changed: (states) => send({ t: 'extension-lifecycle', states }),
+    serviceCall: (request) => new Promise(done => {
+      if (serviceCalls.size >= 16) { done({ kind: 'error', error: 'busy' }); return }
+      const id = randomUUID(), timer = setTimeout(() => { serviceCalls.delete(id); done({ kind: 'error', error: 'timeout' }) }, 9000)
+      serviceCalls.set(id, value => { clearTimeout(timer); serviceCalls.delete(id); done(value) })
+      send({ t: 'service-port-call', id, request })
+    }),
+    artifactCall: (request) => new Promise(done => {
+      if (artifactCalls.size >= 16) { done({ ok: false, error: 'busy' }); return }
+      const id = randomUUID(), timer = setTimeout(() => { artifactCalls.delete(id); done({ ok: false, error: 'timeout' }) }, 5000)
+      artifactCalls.set(id, value => { clearTimeout(timer); artifactCalls.delete(id); done(value) })
+      send({ t: 'artifact-port-call', id, request })
+    }),
+    call: (request) => new Promise((done) => {
+      if (extensionCalls.size >= 128) { done({ ok: false, error: 'busy' }); return }
+      const id = randomUUID()
+      // IPC watchdog only; no business wake-up is scheduled in DSH.
+      const timer = setTimeout(() => { extensionCalls.delete(id); done({ ok: false, error: 'timeout' }) }, 5000)
+      extensionCalls.set(id, (value) => { clearTimeout(timer); extensionCalls.delete(id); done(value) })
+      send({ t: 'extension-port-call', id, request })
+    }),
+  })
+  const extensionReply = (reply) => ({ ...reply, items: reply.items.map((item) => {
+    const bridge = extensionBridge.stateForPackage(item.name)
+    return bridge ? { ...item, bridge, applied: bridge.phase === 'active' ? 'ready' : bridge.phase === 'failed' ? 'failed' : 'disabled' } : item
+  }) })
   const bindings = new Map() // root id -> main-issued project and runtime binding
   const registered = new Set()
   const registeredRoots = new Map(), rootPolicies = new Map(), rootTools = new Map()
@@ -52,6 +86,16 @@ export function apply(ctx) {
   // A turn LCA opened for an event (pomodoro, mail, her life) is short: capped at EVENT_STEPS unless you join in.
   const EVENT_STEPS = 6
   const eventStarts = new Map() // root session id -> event turns DSH has yet to begin
+  const pendingTurnStarts = new Map() // publish a root turn only after inbox admission
+  const rejectedInputTurns = new Set()
+  const publishTurnStart = (root) => {
+    const start = pendingTurnStarts.get(root)
+    if (!start || rejectedInputTurns.has(root)) return
+    pendingTurnStarts.delete(root)
+    const queued = eventStarts.get(root) ?? 0
+    if (queued > 0) { eventStarts.set(root, queued - 1); eventTurns.set(root, start.turn) } else eventTurns.delete(root)
+    send(start)
+  }
   const eventTurns = new Map() // root session id -> DSH turn number opened by an event
   const eventBudget = new Map() // the entire delegated family shares the autonomous step cap
   // LCA's resource ledger: every step of her family asks LCA first. A turn LCA opened for an event is admitted
@@ -145,7 +189,7 @@ export function apply(ctx) {
   let picked = null
   const pick = async () => { if (routes) picked = { chat: await usable(routes.chat), work: await usable(routes.work) } }
   const selectionOf = (route) => ({ provider: route.provider, model: route.model, ...(route.effort ? { reasoningEffort: ReasoningEffortId(route.effort) } : {}) })
-  const models = new Map() // root session id -> { selection, role: 'chat' | 'work' }
+  const models = new Map() // root session id -> { role: 'chat' | 'work' }
   const foregroundNative = new Set(['ask_user_question', 'read', 'read_image', 'glob', 'grep', 'working_directory', 'web_search', 'web_fetch', 'skill'])
   const states = new Map(), stateRequests = new Map(), stateReplies = new Map(), continued = new Set(), streamText = new Map()
   const choose = (sessionId, role) => {
@@ -154,7 +198,7 @@ export function apply(ctx) {
     const lane = rootPolicies.get(sessionId)?.role
     if (lane) role = lane === 'worker' ? 'work' : 'chat'
     entry.role = role
-    entry.selection.current = selectionOf(picked[role])
+    live.get(sessionId).handle.agent.model.select(selectionOf(picked[role]))
   }
   const updateState = (sessionId, state) => {
     if (!validState(state)) return
@@ -182,7 +226,7 @@ export function apply(ctx) {
       continued.add(root)
       send({ t: 'model', sessionId: root, role: 'work' })
       // A program-authored continuation, not another user authorization or turn.
-      agent.inject(createUserMessage({ content: [{ type: 'text', text: WORK_CONTINUATION }], source: { kind: 'lca-state' } }))
+      agent.inject(inputGate.authorize(root, createUserMessage({ content: [{ type: 'text', text: WORK_CONTINUATION }], source: { kind: 'lca-state' } })))
     }
   }
   let persona = ''
@@ -232,19 +276,16 @@ export function apply(ctx) {
     if (Array.isArray(allowedTools)) rootTools.set(String(id), new Set(allowedTools))
     const resident = live.get(String(id))
     if (resident && canonical(resident.cwd) !== canonical(cwd)) throw new Error('DSH_PROJECT_MISMATCH')
-    const selection = models.get(String(id))?.selection ?? { current: chat, assembled: undefined }
-    selection.current = chat
-    selection.assembled = undefined
     bindings.set(String(id), { protocolVersion: 2, runtimeId: binding.runtimeId, projectId: binding.projectId, cwd: canonical(binding.cwd) })
     safety.bind(String(id), trusted)
     const setup = (agentCtx) => {
-      installModelSelection(agentCtx, selection)
+      installModelSelection(agentCtx)
       if (sessionPersona) agentCtx.systemPrompt.section({ name: 'deployment:persona-prefix', order: ctx.systemPrompt.getSectionOrder('DEPLOYMENT_PERSONA_PREFIX'), text: sessionPersona, interpolate: false })
       if (sessionSuffix) agentCtx.systemPrompt.section({ name: 'deployment:persona-suffix', order: ctx.systemPrompt.getSectionOrder('DEPLOYMENT_PERSONA_SUFFIX'), text: sessionSuffix, interpolate: false })
       agentCtx.systemPrompt.section({ name: 'deployment:lca-state', order: ctx.systemPrompt.getSectionOrder('DEPLOYMENT_PERSONA_SUFFIX') + 1,
         text: () => statePrompt(states.get(String(id)), models.get(String(id))?.role ?? 'chat', rootPolicies.get(String(id))?.role), interpolate: false })
     }
-    const agentOptions = { provider: chat.provider, model: chat.model }
+    const agentOptions = { ...chat }
     let seed
     if (fork) {
       const source = live.get(fork.sourceId)
@@ -272,7 +313,7 @@ export function apply(ctx) {
     if (fork && !await ctx.sessions.flush(handle.agent.session)) { await handle.dispose(); throw new Error('RECONTINUE_NOT_DURABLE') }
     live.set(String(id), { handle, cwd })
     if (!originOf(handle.agent)) { live.delete(String(id)); bindings.delete(String(id)); await handle.dispose(); throw new Error('DSH_PROJECT_MISMATCH') }
-    models.set(String(id), { selection, role: 'chat' })
+    models.set(String(id), { role: 'chat' })
     choose(String(id), 'chat')
     safety.ensure(handle.agent)
     collaboration.notify()
@@ -288,6 +329,8 @@ export function apply(ctx) {
   // Graceful DSH disposal, then drop the IPC channel: an open channel keeps the process alive.
   let closing
   const shutdown = () => closing ??= (async () => {
+    for (const done of extensionCalls.values()) done({ ok: false, error: 'unavailable' })
+    await extensionBridge.close()
     collaboration.close()
     for (const [, entry] of live) await entry.handle.dispose().catch(() => {})
     live.clear()
@@ -380,6 +423,11 @@ export function apply(ctx) {
     const family = lineage.rootOf(payload.agent)
     const origin = originOf(payload.agent)
     if (!family || !origin) return { kind: 'reject' }
+    if (!inputGate.filter(family, payload.messages ?? [], message => safety.acceptsIncoming(payload.agent, message))) {
+      if (isRoot(payload.agent) && pendingTurnStarts.has(family)) rejectedInputTurns.add(family)
+      return { kind: 'reject' }
+    }
+    if (isRoot(payload.agent)) publishTurnStart(family)
     if (rootPolicies.get(family)?.role === 'worker') {
       // pre-step receives the inbox messages claimed for THIS request, before
       // they enter the session surface. A newer IPC update cannot bless an old plan.
@@ -440,13 +488,19 @@ export function apply(ctx) {
     if (frame.type === 'start') streamText.set(root, '')
     if (frame.type === 'chunk' && frame.chunk.type === 'text-delta' && frame.chunk.text) {
       const text = (streamText.get(root) ?? '') + frame.chunk.text; streamText.set(root, text)
-      // Buffer JSON-shaped replies until validated; a broken stream must not reveal control tokens.
-      if (!text.trimStart().startsWith('{')) send({ t: 'delta', sessionId: root, text: frame.chunk.text })
+      // Buffer JSON-shaped replies until validated; a broken stream must not reveal control tokens
+      // or a provider's text-mode block protocol.
+      if (!/^[[{]/.test(text.trimStart())) send({ t: 'delta', sessionId: root, text: frame.chunk.text })
     }
   })
 
   ctx.on('agent/error', ({ agent, error }) => {
-    if (isRoot(agent)) send({ t: 'agent-error', sessionId: lineage.sid(agent), message: error instanceof Error ? error.message : String(error) })
+    if (isRoot(agent)) {
+      const root = lineage.sid(agent)
+      if (rejectedInputTurns.has(root)) return
+      publishTurnStart(root)
+      send({ t: 'agent-error', sessionId: root, message: error instanceof Error ? error.message : String(error) })
+    }
   })
 
   ctx.on('session/event', (session, event) => {
@@ -457,24 +511,33 @@ export function apply(ctx) {
     // Surface replacements (compaction, pruning, retirement) rewrite history; they are not new activity.
     if (event.surfaceOp?.op === 'replace') return
     switch (event.type) {
-      // The door sign chooses the initial route. Native-tool handoff remains a fallback.
+      // Route selection is recorded before followup wakes DSH; session/event observers cannot append.
       case 'turn/start': {
         turns.set(sessionId, data.turn); stateRequests.delete(sessionId); continued.delete(sessionId); streamText.delete(sessionId)
-        const queued = eventStarts.get(sessionId) ?? 0
-        choose(sessionId, queued === 0 && states.get(sessionId)?.mode === 'work' ? 'work' : 'chat')
-        if (queued > 0) { eventStarts.set(sessionId, queued - 1); eventTurns.set(sessionId, data.turn) } else eventTurns.delete(sessionId)
-        send({ t: 'turn-start', sessionId, turn: data.turn, preset: presetOf(session), sourcePolicy: 2 })
+        rejectedInputTurns.delete(sessionId)
+        pendingTurnStarts.set(sessionId, { t: 'turn-start', sessionId, turn: data.turn, preset: presetOf(session), sourcePolicy: 2 })
         // An original you asked to see rides in this turn's opening message: the turn is degraded, and the next one retires it.
         break
       }
       case 'user/message': {
         send({ t: 'user-message', sessionId, kind: data.source?.kind ?? null, eventId: data.source?.lcaEventId ?? null, eventIds: data.source?.lcaEventIds ?? [], chars: texts(data.content).length }); break
       }
-      case 'turn/end': send({ t: 'turn-end', sessionId, turn: data.turn, reason: plain(data.reason) }); break
+      case 'turn/end': {
+        if (!rejectedInputTurns.has(sessionId)) { publishTurnStart(sessionId); send({ t: 'turn-end', sessionId, turn: data.turn, reason: plain(data.reason) }) }
+        pendingTurnStarts.delete(sessionId); rejectedInputTurns.delete(sessionId); break
+      }
       case 'assistant/message': {
         const toolCalls = (data.message.content ?? []).filter((block) => block.type === 'tool-call').map((block) => ({ id: String(block.id), name: block.name }))
         if (data.usage) lastUnits.set(sessionId, unitsOf(data.usage))
-        const reply = stateReply(texts(data.message.content))
+        // A provider that answers in its own block protocol leaves DSH with plain text. Thinking blocks
+        // and text-mode tool calls are not conversation: say so instead of printing them as her words.
+        const content = contentReply(texts(data.message.content))
+        if (content.kind === 'protocol') {
+          send({ t: 'state-notice', sessionId, reason: 'protocol', toolCalls: content.toolCalls })
+          send({ t: 'message', sessionId, turn: data.turn, step: data.step, text: '', toolCalls, usage: plain(data.usage) })
+          break
+        }
+        const reply = stateReply(content.text)
         if (reply.kind !== 'text') {
           const finish = data.stream?.findLast((entry) => entry.type === 'chunk' && entry.chunk.type === 'finish')?.chunk.reason
           if (reply.kind === 'state' && !toolCalls.length && finish?.kind === 'stop' && reply.state.token === states.get(sessionId)?.token) {
@@ -504,14 +567,23 @@ export function apply(ctx) {
           persona = message.persona ?? ''
           suffix = message.suffix ?? ''
           registerLcaTools(message.tools ?? [])
+          await ctx.loader.await()
           send({ t: 'init-ok', tools: ctx.tools.schemas?.().map((tool) => tool.name) ?? null })
           break
         case 'extensions': {
           const input = message.input
-          const value = input.action === 'skills' ? { items: [], skills: await skills.snapshot(input.cwd) }
+          const bridgeReply = input.action === 'bridge' ? await extensionBridge.control(input.input) : null
+          // Internal lifecycle/data replies do not need a plugin-manager inventory.
+          // Its full discovery on every chunk/handshake can exhaust the boot deadline.
+          // Management explicitly requests list after mutations; lifecycle has its own events.
+          const value = bridgeReply ? { items: [], bridge: bridgeReply }
+            : input.action === 'skills' ? { items: [], skills: await skills.snapshot(input.cwd) }
             : input.action === 'skill-inspect' ? { items: [], skills: await skills.inspect(input.directory) } : await extensions.request(input)
-          send({ t: 'extensions', ref: message.ref, value }); break
+          send({ t: 'extensions', ref: message.ref, value: extensionReply(value) }); break
         }
+        case 'extension-port-reply': extensionCalls.get(message.id)?.(message.value); break
+        case 'artifact-port-reply': artifactCalls.get(message.id)?.(message.value); break
+        case 'service-port-reply': serviceCalls.get(message.id)?.(message.value); break
         case 'collaboration': {
           const value = await collaboration.request(message.input)
           send({ t: 'collaboration-reply', ref: message.ref, ...value }); break
@@ -532,7 +604,7 @@ export function apply(ctx) {
           send({ t: 'recontinue-plan', ref: message.ref, sessionId: message.sessionId, plan: planRecontinue(agentOf(message.sessionId).session, message.target) }); break
         case 'release': {
           const root = message.sessionId, entry = live.get(root)
-          compactions.get(root)?.abort(); safety.cancel(root)
+          inputGate.clear(root); pendingTurnStarts.delete(root); rejectedInputTurns.delete(root); compactions.get(root)?.abort(); safety.cancel(root)
           if (entry) await entry.handle.dispose()
           live.delete(root); models.delete(root); rootPolicies.delete(root); rootTools.delete(root); bindings.delete(root)
           for (const [id, family] of registeredRoots) if (family === root) { registeredRoots.delete(id); registered.delete(id) }
@@ -569,8 +641,12 @@ export function apply(ctx) {
           // A third-party original rides in this message (you asked to see it): the turn it opens is degraded.
           const degrade = Array.isArray(message.degrade) ? message.degrade.filter((source) => SOURCES.has(source)) : []
           const event = message.origin === 'event'
+          // DSH 0.2.2 records model selection through agent.model. Choose before it prepares
+          // the first step, outside a session/event callback. Steering keeps the active route.
+          if (message.mode === 'followup') choose(message.sessionId, !event && states.get(message.sessionId)?.mode === 'work' ? 'work' : 'chat')
           const authorizationId = safety.begin(agent, message.mode === 'followup')
           const input = createUserMessage({ content: [...reference, { type: 'text', text: message.text }], source: { kind: event ? 'lca-event' : 'user', lcaProvenance: { authorizationId, sources: degrade }, ...(reference.length ? { lcaReferences: true } : {}), ...(typeof message.eventId === 'string' ? { lcaEventId: message.eventId } : {}), ...(Number.isSafeInteger(message.workRevision) ? { lcaWorkRevision: message.workRevision } : {}), ...(Array.isArray(message.eventIds) ? { lcaEventIds: message.eventIds } : {}) } })
+          inputGate.authorize(message.sessionId, input)
           if (event && message.mode === 'followup') eventStarts.set(message.sessionId, (eventStarts.get(message.sessionId) ?? 0) + 1)
           if (event && message.mode === 'followup') eventBudget.set(message.sessionId, EVENT_STEPS)
           // You joined in: the turn is yours, no event cap.
@@ -579,7 +655,7 @@ export function apply(ctx) {
           if (message.ref) send({ t: 'delivered', ref: message.ref, sessionId: message.sessionId, eventId: message.eventId })
           break
         }
-        case 'cancel': compactions.get(message.sessionId)?.abort(); safety.cancel(message.sessionId); collaboration.notify(); break
+        case 'cancel': inputGate.clear(message.sessionId); compactions.get(message.sessionId)?.abort(); safety.cancel(message.sessionId); collaboration.notify(); break
         case 'state': updateState(message.sessionId, message.state); break
         case 'work-revision': if (Number.isSafeInteger(message.revision)) workVersions.set(message.sessionId, Math.max(workVersions.get(message.sessionId) ?? 0, message.revision)); break
         case 'state-answer': stateReplies.get(message.id)?.(message.ok === true); break
@@ -630,6 +706,6 @@ export function apply(ctx) {
   }
   process.on('message', onMessage)
   process.once('disconnect', () => { void shutdown() })
-  ctx.effect(() => () => { process.off('message', onMessage); for (const dispose of toolDisposers) dispose() })
+  ctx.effect(() => async () => { process.off('message', onMessage); for (const dispose of toolDisposers) dispose(); await extensionBridge.close() })
   send({ t: 'hello', pid: process.pid })
 }

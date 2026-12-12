@@ -1,10 +1,14 @@
 import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron'
-import { IPC_CHANNELS, type AppBridge, type AppEvent } from '../shared'
+import { IPC_CHANNELS, type AppBridge } from '../shared/bridge'
+import type { AppEvent } from '../shared/events'
 
 const bridge: AppBridge = {
   getSnapshot: () => ipcRenderer.invoke(IPC_CHANNELS.snapshot),
   dispatch: (command) => ipcRenderer.invoke(IPC_CHANNELS.command, command),
   readEvidence: (reference) => ipcRenderer.invoke(IPC_CHANNELS.evidence, reference),
+  readExtensionOriginal: (token) => ipcRenderer.invoke(IPC_CHANNELS.extensionOriginal, token),
+  readExtensionAsset: (token) => ipcRenderer.invoke(IPC_CHANNELS.extensionAsset, token),
+  readArtifact: (viewToken, offset) => ipcRenderer.invoke(IPC_CHANNELS.artifact, { viewToken, offset }),
   readSession: (id) => ipcRenderer.invoke(IPC_CHANNELS.session, id),
   readDiagnostics: () => ipcRenderer.invoke(IPC_CHANNELS.diagnostics),
   readDiary: (id) => ipcRenderer.invoke(IPC_CHANNELS.diary, id),

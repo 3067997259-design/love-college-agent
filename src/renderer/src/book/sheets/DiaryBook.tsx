@@ -4,6 +4,8 @@ import copy from '../../voice/book.zh.json'
 import { sendCommand } from '../command'
 import { SettingsIssue } from '../../tools/SettingsIssue'
 import { dayKeyLabel } from '../life/text'
+import { locationLabel } from '../labels'
+import { VisitSceneVignette } from './VisitSceneVignette'
 
 /**
  * 日记（技术方案 §3.16）：她每天写，加密放在自己的文件夹里；写好的那一页会把钥匙夹进书签丝带。
@@ -42,6 +44,10 @@ export function DiaryBook({ snapshot, bridge, focusId, onOpened }: {
   const lines = reading ? reading.text.split('\n') : []
   const body = lines.length > 1 && lines[0].trim().startsWith(copy.diary.subjective) ? lines.slice(1) : lines
 
+  const readingVignettes = (reading?.sceneVisitIds ?? [])
+    .map(visitId => snapshot.worldScenes?.items.find(item => item.visitId === visitId))
+    .filter((item): item is NonNullable<typeof item> => Boolean(item && !item.hidden))
+
   return (
     <section className="page page-right sheet sheet-diary" aria-label={copy.diary.title}>
       <header className="page-head">
@@ -53,6 +59,20 @@ export function DiaryBook({ snapshot, bridge, focusId, onOpened }: {
           <div className="diary-text">
             {body.map((line, index) => <p key={index}>{line}</p>)}
           </div>
+          {readingVignettes.length > 0 && (
+            <div className="diary-vignettes" data-diary-vignettes>
+              {readingVignettes.map(vignette => (
+                <VisitSceneVignette
+                  key={vignette.visitId}
+                  vignette={vignette}
+                  placeLabel={locationLabel(vignette.placeId, snapshot.world, vignette.worldId)}
+                  snapshot={snapshot}
+                  bridge={bridge}
+                  compact
+                />
+              ))}
+            </div>
+          )}
           <div className="card-actions"><button type="button" className="btn btn-ghost btn-small" onClick={() => setReading(null)}>{copy.diary.close}</button></div>
         </div>
       ) : (

@@ -1,0 +1,61 @@
+{
+  "stage": "stopped-after-first-visual-review",
+  "tool": "builtin-image-gen",
+  "model": "not separately selectable or asserted",
+  "maxCalls": 14,
+  "dollarCost": null,
+  "separatelyBilledApiAllowed": false,
+  "failureCounts": true,
+  "unknownCounts": true,
+  "stopOnFirstFailureOrUncertainty": true,
+  "automaticRetry": false,
+  "actualCalls": 1,
+  "reference": {
+    "path": "art/design-sheet/design-sheet-v2.webp",
+    "sha256": "9b66353021a6d872d2efc740011940fd1bceecbb07c5e43553a885a22a9f51b2",
+    "bytes": 2402592,
+    "origin": "Adopted Taozi identity reference, 2026-10-28; no external reference screenshot",
+    "license": "Project-maintained original material; see art/design-sheet/README.md for identity reference provenance",
+    "permissionRef": "Pending D3: docs/research/world-bookstore-production-request-20261110.md"
+  },
+  "manifests": [
+    {
+      "path": "art/prompts/2026-11-10-bookstore/boards-manifest.json",
+      "sha256": "0211adab1e435690adcb4f0cb3c68256179da99facbe88448c3c97cc96cce323",
+      "bytes": 29570,
+      "origin": "WB11 authored production preparation",
+      "license": "Project-maintained original material; see art/design-sheet/README.md for identity reference provenance",
+      "permissionRef": "Pending D3: docs/research/world-bookstore-production-request-20261110.md"
+    },
+    {
+      "path": "art/prompts/2026-11-10-bookstore/items-manifest.json",
+      "sha256": "9692e68dbd30c7811c19e3c73487a01d5d750aba3053f4a42e5a0a82c550c757",
+      "bytes": 5308,
+      "origin": "WB11 authored production preparation",
+      "license": "Project-maintained original material; see art/design-sheet/README.md for identity reference provenance",
+      "permissionRef": "Pending D3: docs/research/world-bookstore-production-request-20261110.md"
+    }
+  ],
+  "requestOrder": [
+    "board-day",
+    "board-evening",
+    "board-night",
+    "detail-window-day",
+    "detail-bookmark-day",
+    "detail-gap-day",
+    "detail-window-evening",
+    "detail-bookmark-evening",
+    "detail-gap-evening",
+    "detail-window-night",
+    "detail-bookmark-night",
+    "detail-gap-night",
+    "souvenir-bookmark",
+    "souvenir-book"
+  ],
+  "approvalAnswer": "批准完整 14 次（推荐）",
+  "approvalRef": "call_be9b389a10cc4c1f80718d74409de691",
+  "approvedAtUtc": "2026-11-10T07:10:28Z",
+  "remainingUnissued": 13,
+  "candidateHash": "3246d160188195e4dc238e0794b30c55d6d408b612e9a580191678a513ef6762",
+  "runtimeAdopted": false
+}

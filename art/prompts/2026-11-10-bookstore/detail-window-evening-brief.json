@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "kind": "place-board",
+  "location": {
+    "worldId": "local",
+    "placeId": "lca.place.bookstore",
+    "packId": "lca.place.bookstore",
+    "packVersion": "1.1.0",
+    "layoutId": "bookstore-main",
+    "layoutVersion": "1.0.0"
+  },
+  "backgroundId": "evening",
+  "daypart": "evening",
+  "layoutHash": "93a703945449eaf416c487f369d18e961b4916e845bba81386da1bfb42850b5b",
+  "promptVersion": "1.0.0",
+  "worldEffect": "none",
+  "variants": [
+    {
+      "slotId": "window",
+      "variantId": "alternate"
+    }
+  ]
+}

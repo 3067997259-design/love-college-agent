@@ -145,7 +145,7 @@ try {
   const denied = await host!.extensions({ action: 'disable', target: currentBase.id, fingerprint: currentBase.source.fingerprint, operationId: randomUUID() })
   assert.equal(denied.operation?.error, 'protected'); receipts.push({ check: 'protected-core-at-runtime-port', outcome: 'refused' })
   chosen = null
-  const evidence = { receipts, approvals: approvals.length, runtime: '0.2.1-rc.2', pnpm: JSON.parse(readFileSync(join(repo, 'dsh/runtime/node_modules/pnpm/package.json'), 'utf8')).version,
+  const evidence = { receipts, approvals: approvals.length, runtime: JSON.parse(readFileSync(join(repo, 'dsh/runtime/node_modules/@deepseek-ai/dsh/package.json'), 'utf8')).version, pnpm: JSON.parse(readFileSync(join(repo, 'dsh/runtime/node_modules/pnpm/package.json'), 'utf8')).version,
     bridgeHash: createHash('sha256').update(readFileSync(join(repo, 'dsh/lca-bridge/extensions.js'))).digest('hex'), modelRequests: 0, electron, systemNodeAndPnpmOnPath: !electron }
   writeFileSync(join(root, 'evidence.json'), JSON.stringify(evidence, null, 2)); console.log(JSON.stringify({ root, checks: receipts.map((entry) => entry.check), approvals: approvals.length, modelRequests: 0, electron, systemNodeAndPnpmOnPath: !electron }, null, 2))
 } finally { clearTimeout(timeout); service.close(); await host?.close() }

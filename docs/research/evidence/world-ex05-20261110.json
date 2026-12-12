@@ -1,0 +1,141 @@
+{
+  "batch": "EX05",
+  "date": "2026-11-10",
+  "status": "accepted-by-execution-model-self-review",
+  "base": "65525e933d99e9445158a65c59b7862a57f89607",
+  "runtime": "0.2.2-rc.1",
+  "sourceHashes": [
+    {
+      "path": "scripts/fixtures/extension-ports-package.mjs",
+      "sha256": "0c627834af2b8bf8cadccf4f4917b76733a6c5946ccbf81f73548439e1b11979"
+    },
+    {
+      "path": "scripts/fixtures/extension-ports-probe.ts",
+      "sha256": "98af0f5e1f3b198865568f509ceee7e1ca082e1ca82f0e4ffedf1920c1316526"
+    },
+    {
+      "path": "scripts/smoke-extension-ports.mjs",
+      "sha256": "4ca8be4a2f2a20a0f98a251f703845b58b36c68a4e84ffd78852e02676b4329a"
+    },
+    {
+      "path": "src/main/bridge/controller.ts",
+      "sha256": "4c75ec43a0d439a0a0e3039eda589e9a079fa43c9437dedf14b998f9acae6582"
+    },
+    {
+      "path": "src/main/bridge/v12-commands.ts",
+      "sha256": "dbf3c2ecd3f805b5aff4932e5e45be91e5eca10135a3913b619b5935ba5d2d53"
+    },
+    {
+      "path": "src/main/dsh/extension-catalog.ts",
+      "sha256": "20c0295c442d96df8e022bb7725e0bf37820d24f8fe6f35884e6d6eb3b98809f"
+    },
+    {
+      "path": "src/main/dsh/extension-package.ts",
+      "sha256": "f21935b2984fa8621e66033a1ade2c11b74b9a7e9660a418a26987082fcb3b5f"
+    },
+    {
+      "path": "src/main/dsh/host.ts",
+      "sha256": "ea83e4fd4486d29beb3b48a3224f2e02a2901175f5c917b476a013746fe54259"
+    },
+    {
+      "path": "src/main/extensions/interactions.ts",
+      "sha256": "d21dfcaa57843a3da3ac4ae56b828e212ce3966fc2756e8cd9073edd69695f4a"
+    },
+    {
+      "path": "src/main/extensions/ledger.ts",
+      "sha256": "8e0a56d14a6bbeb92607d7da396b3e8bde5ab5972cb2ec6561cc5629a7b2e8f6"
+    },
+    {
+      "path": "src/main/extensions/ports.ts",
+      "sha256": "b46b71d6ed7c18528a59eae59855cd9cd52a554a6283fa8c6f18e9550d51d59b"
+    },
+    {
+      "path": "src/main/index.ts",
+      "sha256": "d170e7f88907b5a4a3447f9f69025c99ec4788c5d094f22a1ae10e4f5cbc5e80"
+    },
+    {
+      "path": "src/main/pomodoro/schema.ts",
+      "sha256": "7fadc1255f5b7ba9d6aaa59e1be33335320f181654f1929e78985ce6f235933c"
+    },
+    {
+      "path": "src/main/pomodoro/service.ts",
+      "sha256": "46c9c55b036272df2b39303f9158f6a8e48ae8557fa939e3d14cddd6bee89872"
+    },
+    {
+      "path": "src/renderer/src/book/book.css",
+      "sha256": "88fd982c244e2de87bed7fff34d7ca2f4f2154b9cbfb461f0d401caa7b3c202e"
+    },
+    {
+      "path": "src/renderer/src/book/cards.tsx",
+      "sha256": "dcbf018b218eb0a9c085afafe6119bb963807e4f727953498b1f6a271955086e"
+    },
+    {
+      "path": "src/renderer/src/book/sheets/ExtensionInteractions.tsx",
+      "sha256": "c4787959cea57837a04f5a51e50a91f48a2de96c37f1b97c4f2c4966353fe042"
+    },
+    {
+      "path": "src/renderer/src/book/sheets/ScheduleSheet.tsx",
+      "sha256": "1bee126c02ec3984226359957e4479d9d50e8142503b0fba3f8a0612ea8a6ada"
+    },
+    {
+      "path": "tests/unit/extension-catalog.test.ts",
+      "sha256": "c79a699efa6d0f48f634174732d38e578d66fec1857dba3d18dbbd218a4179a6"
+    },
+    {
+      "path": "tests/unit/extension-interactions.test.ts",
+      "sha256": "154b29e1407de4ed9a706d4f53d387fb2d7817b2cae64a1f035f24a7537ef2bf"
+    },
+    {
+      "path": "tests/unit/pomodoro.test.ts",
+      "sha256": "dca02c0ea85fd051876eb4cb28056625c432e6ff147b528b9d1e535f524719a1"
+    }
+  ],
+  "checks": {
+    "typecheck": "typecheck-final.txt",
+    "lint": [
+      "lint-final.txt",
+      "lint-delta-final.txt"
+    ],
+    "units": {
+      "log": "full-unit-initial.txt",
+      "passed": 1198,
+      "skipped": 8
+    },
+    "finalScheduleDelta": {
+      "log": "schedule-window.txt",
+      "passed": 9
+    },
+    "bridge": {
+      "log": "runtime-fixture-fixed.txt",
+      "checks": 14,
+      "root": "D:\\.lca-cache\\tmp\\lca-extension-ports-runtime-nUcoST",
+      "localModelRequests": 11
+    },
+    "book": {
+      "log": "book-approval-fixed.txt",
+      "checks": 8,
+      "root": "test-results/extension-ports-ui-9eed7209-dd2e-43db-883f-a8d252d558f1"
+    },
+    "lifecycle": {
+      "log": "lifecycle-runtime.txt",
+      "checks": 12,
+      "root": "D:\\.lca-cache\\tmp\\lca-v2-runtime-I8TahQ",
+      "programFiles": 13345
+    },
+    "lifecycleBook": {
+      "log": "lifecycle-book.txt",
+      "checks": 4,
+      "root": "test-results/extension-v2-9b54e2a8-9452-4feb-b552-1d4498112c83"
+    }
+  },
+  "realModelRequests": 0,
+  "externalServiceRequests": 0,
+  "independentReview": null,
+  "limitations": [
+    "Independent extension ledger/config/code not in private-save allowlist",
+    "Shared DSH is not an OS sandbox for hostile JavaScript",
+    "No automatic retries of unknown writes",
+    "Rotated bindings do not reattach historical operations",
+    "No installed-package/upgrade/second-machine/longitudinal evidence"
+  ]
+}

@@ -1,0 +1,88 @@
+{
+  "batch": "WB10",
+  "base": "55cd87203420978a532ea6a6723ccb47218363db",
+  "branch": "codex/world-bookstore",
+  "mode": "offline-fixture",
+  "evidenceRoot": "test-results/place-workflow-fcf74p",
+  "typecheck": "passed",
+  "lint": "passed",
+  "fullUnitTests": {
+    "filesPassed": 172,
+    "passed": 1273,
+    "filesSkipped": 2,
+    "skipped": 8,
+    "seconds": 43.55
+  },
+  "finalTargetedTests": {
+    "file": "tests/unit/place-workflow.test.ts",
+    "passed": 9
+  },
+  "pixels": {
+    "tests": 8,
+    "failures": 0,
+    "errors": 0,
+    "externalCalls": 0
+  },
+  "ledger": {
+    "status": {
+      "manifestHash": "929b0c0b8a12c99313d9830310a56460bd6d0bbe57d83c95d256b5f8a4a12c7c",
+      "authorized": true,
+      "calls": 1,
+      "committedMicros": 0,
+      "maxCalls": 1,
+      "maxCostMicros": 0,
+      "halted": false,
+      "requests": [
+        {
+          "id": "one",
+          "state": "succeeded"
+        }
+      ]
+    },
+    "generatedFixtureCalls": 1,
+    "externalCalls": 0,
+    "derivedHash": "4ae7943a6e2e7e400457703b4b755aa253bce5426a8d47e4e402a850c27e2dd5",
+    "originalHash": "280680513fd0079f4122d255fd68f0f15b419b4802b362bfb18f8e53293936f8",
+    "actualHumanAdoptions": 0,
+    "runtimeWrites": 0
+  },
+  "concurrency": {
+    "codes": [
+      0,
+      1
+    ],
+    "issued": 1,
+    "externalCalls": 0
+  },
+  "comparison": {
+    "compositeOutside": {
+      "pixels": 57000,
+      "changedPixels": 0,
+      "maxChannelDifference": 0,
+      "meanChannelDifference": 0.0
+    },
+    "rawOutside": {
+      "pixels": 57000,
+      "changedPixels": 57000,
+      "maxChannelDifference": 17,
+      "meanChannelDifference": 4.25
+    },
+    "alignedOutside": {
+      "pixels": 57000,
+      "changedPixels": 57000,
+      "maxChannelDifference": 90,
+      "meanChannelDifference": 4.837631578947368
+    }
+  },
+  "previewSheet": {
+    "sha256": "60950c6c19e89b34ddf75dadcf7fa7f2bc008fff37e1dfd77542bd3135824844",
+    "path": "test-results/place-workflow-fcf74p/previews/review-sheet.png"
+  },
+  "failedEvidencePreserved": "test-results/place-workflow-uz0Trl",
+  "externalCalls": 0,
+  "formalCandidates": 0,
+  "actualHumanAdoptions": 0,
+  "runtimeWrites": 0,
+  "independentReview": false,
+  "visualInspection": "Execution model inspected geometric fixtures only; no character recognition evidence"
+}

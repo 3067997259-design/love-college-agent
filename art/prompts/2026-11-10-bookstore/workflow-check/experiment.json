@@ -1,0 +1,22 @@
+{
+  "stage": "prepared-one-call",
+  "purpose": "controlled-bookmark-edit-and-guided-review",
+  "referenceScope": "Only first generated board and fitted region guide already prepared for the approved bookmark request; no new character source and no face edit.",
+  "authorizationBasis": [
+    "User approved full 14 builtin image_gen calls in D3.",
+    "User retained the first board for workflow validation; stiffness may be deferred, face identity is a known failed check.",
+    "User resumed the active serial goal after the minimal review-edit-review recommendation."
+  ],
+  "priorActualCalls": 1,
+  "thisMaxCalls": 1,
+  "overallMaxCalls": 14,
+  "expectedTarget": "One pale-peach blank paper bookmark with subtler rounded corners; same position and perspective.",
+  "engineeringGates": [
+    "Preserve raw provider output and reported metadata.",
+    "Composite only inside fitted paper-bookmark slot; zero changed RGBA pixels outside mask.",
+    "Inspect target closeup before/provider/composite; pixel change is not semantic proof."
+  ],
+  "identityGate": "Known face mismatch remains failed; preserving it does not turn it into an identity pass.",
+  "evidenceTier": "Guided known-target self-review, not independent blind defect discovery.",
+  "stopRules": "One request only; no automatic retry. Unknown or technical failure stops. Human adoption remains separate."
+}

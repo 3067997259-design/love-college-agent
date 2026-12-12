@@ -1,0 +1,5 @@
+References: Image 1 (edit-target-base): Exact rooftop baked-night board (`board-night.png`) — preserve exact camera framing, pixel scale, night lighting, deep cobalt-indigo sky, concrete pier, terracotta clay pot body below y=333, silver metal railing, Taozi's entire silhouette, distant skyline, and lower-right fallen leaves unchanged.
+
+Bounded Slot Edit (mint / night): Output a 1536x1024 PNG at identical framing and scale. Modify ONLY the mint foliage growing strictly ABOVE the terracotta pot rim inside x=[40..232], y=[222..330]: add a few fresh tender young mint shoots and slightly fuller upper leaves rising naturally from the existing mint stems above the pot rim illuminated with the exact quiet cool night-indigo shadows and soft off-camera warm stairwell edge glow of Image 1, matching its thin colored lineart and pastel watercolor brushwork.
+
+Preserve Outside Mask: Keep the terracotta clay pot body, pot rim, concrete pier ledge, silver metal railing, night sky outside the mask, Taozi, distant campus buildings, and lower-right fallen leaves 100 percent unchanged; no lighting shift, no flowers, no insects, no readable text, no labels.

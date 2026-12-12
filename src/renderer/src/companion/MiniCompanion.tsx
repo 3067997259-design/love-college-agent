@@ -1,16 +1,18 @@
 import { useId, useRef, useState } from 'react'
 import type { ActivityView, AppSnapshot } from '../../../shared'
 import { useRootAmbience } from '../book/ambience'
-import { awaySceneSrc, sceneSrc } from '../book/Character'
+import { sceneSrc } from '../book/Character'
 import { resolvePackageScene } from '../book/characterPackage'
 import { resolveCharacterArt } from '../book/characterArt'
-import { resolveAwayArt } from '../book/life/awayArt'
+import { awayArtUrl, resolveAwayArt } from '../book/life/awayArt'
 import { formatRemaining } from '../book/format'
 import { locationLabel } from '../book/labels'
 import { useCountdown } from '../book/useCountdown'
 import { activityText } from '../voice/activity-text'
 import book from '../voice/book.zh.json'
 import { fill } from '../book/life/text'
+import { currentAway } from '../book/life/world'
+import { WorldAnimationLayer } from '../book/animation/WorldAnimationLayer'
 import './mini.css'
 
 /**
@@ -50,7 +52,7 @@ export function MiniCompanion({ snapshot, onExpand, onHover, onMove }: {
   const imported = packageArt?.src
   // 她出门时小窗也显示同一张外景（体验设计 §6）；自定义角色包优先用包内素材，缺了才回退
   const awayArt = companion.locationId !== 'room' && !imported ? resolveAwayArt(companion) : null
-  const src = imported ?? (awayArt ? awaySceneSrc(awayArt.key) : undefined) ?? sceneSrc(art.key)
+  const src = imported ?? awayArtUrl(awayArt) ?? sceneSrc(art.key)
   const lighting = awayArt ? awayArt.lighting : packageArt?.lighting ?? art.lighting
   const onBreak = pomodoro.phase === 'short-break' || pomodoro.phase === 'long-break'
   const away = companion.locationId !== 'room'
@@ -99,6 +101,17 @@ export function MiniCompanion({ snapshot, onExpand, onHover, onMove }: {
               {src && (awayArt
                 ? <image href={src} x={0} y={0} width={VIEW} height={VIEW} preserveAspectRatio={`${awayArt.align} slice`} />
                 : <image href={src} x={IMAGE.x} y={IMAGE.y} width={IMAGE.size} height={IMAGE.size} preserveAspectRatio="xMidYMid slice" />)}
+              {awayArt && companion.awayAnimation && (
+                <foreignObject x={0} y={0} width={VIEW} height={VIEW} pointerEvents="none">
+                  <WorldAnimationLayer
+                    animation={companion.awayAnimation}
+                    surface="mini"
+                    snapshot={snapshot}
+                    objectPosition={awayArt.align === 'xMinYMid' ? '0% 50%' : awayArt.align === 'xMaxYMid' ? '100% 50%' : '50% 50%'}
+                    className="mini-animation"
+                  />
+                </foreignObject>
+              )}
               {/* 没有画内夜光的姿势，时段光和熄灯跟书本一样用调色叠上去 */}
               {lighting === 'ambient' && <rect className="mini-tint" width={VIEW} height={VIEW} />}
             </g>
@@ -122,7 +135,7 @@ export function MiniCompanion({ snapshot, onExpand, onHover, onMove }: {
         {companion.lightsOut ? '熄灯中'
           : pomodoro.phase === 'focus' ? <>{pomodoro.status === 'paused' ? '暂停' : '专注'} <span className="mini-time">{formatRemaining(remaining)}</span></>
             : onBreak ? <>休息 <span className="mini-time">{formatRemaining(remaining)}</span></>
-              : away ? `她去${locationLabel(companion.locationId)}了` : companion.pose === 'sleeping' ? '她睡着了' : '在书桌前'}
+              : away ? `她去${locationLabel(companion.locationId, snapshot.world, currentAway(snapshot.life?.outings, companion.locationId)?.worldId)}了` : companion.pose === 'sleeping' ? '她睡着了' : '在书桌前'}
       </p>
       <p className="mini-note" aria-live="polite" data-status={approval ? 'approval' : doing ? doing.status : work ? 'running' : undefined}>{note}</p>
     </div>

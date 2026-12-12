@@ -1,0 +1,105 @@
+{
+  "id": "lca.place.store",
+  "name": {
+    "zh": "便利店"
+  },
+  "note": {
+    "zh": "去便利店买点东西"
+  },
+  "walk": true,
+  "souvenirs": [],
+  "content": {
+    "schemaVersion": 1,
+    "details": [
+      {
+        "id": "lca.place.store.detail.1",
+        "text": {
+          "zh": "便利店的玻璃门边放着一只空纸盒。"
+        },
+        "weight": 1,
+        "cooldownVisits": 2
+      },
+      {
+        "id": "lca.place.store.detail.2",
+        "text": {
+          "zh": "靠窗的台面映着整齐的灯光。"
+        },
+        "weight": 1,
+        "cooldownVisits": 2
+      },
+      {
+        "id": "lca.place.store.detail.3",
+        "text": {
+          "zh": "货架尽头留着一条安静的小过道。"
+        },
+        "weight": 1,
+        "cooldownVisits": 2
+      }
+    ],
+    "events": [
+      {
+        "id": "lca.place.store.event.1",
+        "text": {
+          "zh": "沿货架慢慢走了一圈，没有买东西。"
+        },
+        "weight": 1,
+        "cooldownVisits": 2,
+        "detailIds": [],
+        "dayparts": [],
+        "souvenirId": null
+      },
+      {
+        "id": "lca.place.store.event.2",
+        "text": {
+          "zh": "在靠窗的台面旁停了一会儿。"
+        },
+        "weight": 1,
+        "cooldownVisits": 2,
+        "detailIds": [],
+        "dayparts": [],
+        "souvenirId": null
+      },
+      {
+        "id": "lca.place.store.event.3",
+        "text": {
+          "zh": "从自取区拿了一张空白留言纸。"
+        },
+        "weight": 1,
+        "cooldownVisits": 2,
+        "detailIds": [],
+        "dayparts": [],
+        "souvenirId": "lca.place.store.note-paper"
+      },
+      {
+        "id": "lca.place.store.event.4",
+        "text": {
+          "zh": "看了一会儿门外的街道，便沿原路回去。"
+        },
+        "weight": 1,
+        "cooldownVisits": 2,
+        "detailIds": [],
+        "dayparts": [],
+        "souvenirId": null
+      }
+    ],
+    "souvenirs": [
+      {
+        "id": "lca.place.store.note-paper",
+        "name": {
+          "zh": "便利店的留言纸"
+        },
+        "appearances": [
+          {
+            "zh": "小方纸是淡黄色的，边角十分平整。"
+          },
+          {
+            "zh": "浅蓝色纸面没有字，一角轻轻卷起。"
+          },
+          {
+            "zh": "米白色的小纸片，中间有一道浅浅的折线。"
+          }
+        ]
+      }
+    ]
+  }
+}

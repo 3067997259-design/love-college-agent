@@ -16,6 +16,10 @@ import { validateDeskChanges } from '../legacy-flow/changes'
 import { workRecords } from '../life/work/records'
 import { validateOpticalRecords } from '../optical/records'
 import { inspectContinuity, validContinuityPath, type ContinuityArchive } from './continuity'
+import { historyExportBudget, inspectExtensionHistory, validExtensionHistoryPath } from '../extensions/history'
+import { inspectWorldReadingHistory, validReadingHistoryPath } from '../world/reading-history'
+import { inspectWorldScenesHistory, validScenesHistoryPath } from '../world/scenes-history'
+import { inspectContentPackHistory, validContentPackHistoryPath } from '../world/content-pack-history'
 
 export const sha256 = (value: Uint8Array | string) => createHash('sha256').update(value).digest('hex')
 const ownerKey = (owner: SaveManifest['owner']) => sha256(JSON.stringify([owner.userId, owner.characterId]))
@@ -85,51 +89,82 @@ function inspectZip(bytes: Buffer) {
   if (offset !== end || !names.has('manifest.json')) throw new BackupFailure('backup-invalid')
   return names
 }
-export async function exportPrivateSave(options: { root: string; store: SessionStore; clock: Clock; source: 'real' | 'fake'; fileFilteringEnabled: boolean; credentials?: readonly string[]; onboarding?: OnboardingView; continuity?(): Promise<ContinuityArchive> }) {
+export async function exportPrivateSave(options: { root: string; store: SessionStore; clock: Clock; source: 'real' | 'fake'; fileFilteringEnabled: boolean; credentials?: readonly string[]; onboarding?: OnboardingView; continuity?(remainingBytes?: number): Promise<ContinuityArchive>; extensionHistory?(remainingBytes?: number): Map<string, Buffer>; readingHistory?(remainingBytes?: number): Map<string, Buffer>; scenesHistory?(remainingBytes?: number): Map<string, Buffer>; contentPackHistory?(remainingBytes?: number): Map<string, Buffer> }) {
   const { root, store, clock } = options; const archiveId = randomUUID(); const stage = directory(root, join(root, '.backup-staging', archiveId))
   const owner = { userId: store.scope.userId, characterId: store.scope.characterId }; const key = ownerKey(owner)
   const files = new Map<string, Buffer>(); const allRecords = store.history?.() ?? store.records()
+  let total = 0
+  const addFile = (path: string, bytes: Buffer) => {
+    total += bytes.length - (files.get(path)?.length ?? 0)
+    if (total > MAX_UNPACKED_BYTES) throw new BackupFailure('file-too-large')
+    noCredentials(bytes, options.credentials ?? [])
+    files.set(path, bytes)
+  }
+  const historyFiles = (callback?: (remainingBytes?: number) => Map<string, Buffer>) => {
+    const remaining = MAX_UNPACKED_BYTES - total
+    return callback ? historyExportBudget.run(remaining, callback, remaining) : []
+  }
   validateDeskChanges(allRecords)
   workRecords(allRecords)
   validateOpticalRecords(allRecords)
   const folder = journalLocation(root, owner, clock).folder
   const activeDayKey = store.dayKey?.() ?? journalLocation(root, owner, clock).dayKey
   for (const name of readdirSync(folder).filter((name) => /^\d{4}-\d{2}-\d{2}\.jsonl$/.test(name) && name <= activeDayKey + '.jsonl').sort()) {
-    const path = regular(root, join(folder, name), 128 * 1024 * 1024); const bytes = readFileSync(path); parseJournalContent(bytes.toString('utf8'), owner); files.set('journals/' + key + '/' + name, bytes)
+    const path = regular(root, join(folder, name), 128 * 1024 * 1024); const bytes = readFileSync(path); parseJournalContent(bytes.toString('utf8'), owner); addFile('journals/' + key + '/' + name, bytes)
   }
   const artifacts = allRecords.flatMap((row) => row.type === 'campus/exported' ? row.artifacts : row.type === 'document/completed' ? [row.artifact] : [])
   for (const row of allRecords) if (row.type === 'asset/stored' || row.type === 'flow/computer-frame') {
     const path = assetPath(row.asset); const bytes = readFileSync(regular(root, join(root, path), 32 * 1024 * 1024))
-    if (bytes.length !== row.asset.byteLength || sha256(bytes) !== row.asset.sha256) throw new BackupFailure('backup-invalid'); files.set(path, bytes)
+    if (bytes.length !== row.asset.byteLength || sha256(bytes) !== row.asset.sha256) throw new BackupFailure('backup-invalid'); addFile(path, bytes)
   }
   for (const artifact of artifacts) {
     if (!validPath(artifact.relativePath, key)) throw new BackupFailure('backup-invalid')
     const bytes = readFileSync(regular(root, join(root, artifact.relativePath), 32 * 1024 * 1024))
-    if (sha256(bytes) !== artifact.sha256) throw new BackupFailure('backup-invalid'); files.set(artifact.relativePath, bytes)
+    if (sha256(bytes) !== artifact.sha256) throw new BackupFailure('backup-invalid'); addFile(artifact.relativePath, bytes)
   }
   for (const name of DATABASES) {
     const path = join(root, name); if (!existsSync(path)) continue
     regular(root, path, 128 * 1024 * 1024); const destination = join(stage, name)
     const db = new Database(path, { readonly: true, fileMustExist: true })
     try { await db.backup(destination) } finally { db.close() }
-    checkDatabase(destination, name, owner, true); files.set(name, readFileSync(destination))
+    checkDatabase(destination, name, owner, true); addFile(name, readFileSync(destination))
   }
-  const continuity = await options.continuity?.()
+  const continuity = await options.continuity?.(MAX_UNPACKED_BYTES - total)
   if (continuity) {
     inspectContinuity(continuity, owner)
-    for (const [path, bytes] of continuity.files) files.set(path, bytes)
+    for (const [path, bytes] of continuity.files) addFile(path, bytes)
   }
-  let total = 0
-  for (const bytes of files.values()) { total += bytes.length; if (total > MAX_UNPACKED_BYTES) throw new BackupFailure('file-too-large'); noCredentials(bytes, options.credentials ?? []) }
+  for (const [path, bytes] of historyFiles(options.extensionHistory)) {
+    if (!validExtensionHistoryPath(path, owner) || files.has(path)) throw new BackupFailure('export-failed')
+    addFile(path, bytes)
+  }
+  const extensionHistory = inspectExtensionHistory(files, owner)
+  for (const [path, bytes] of historyFiles(options.readingHistory)) {
+    if (!validReadingHistoryPath(path, owner) || files.has(path)) throw new BackupFailure('export-failed')
+    addFile(path, bytes)
+  }
+  inspectWorldReadingHistory(files, owner)
+  for (const [path, bytes] of historyFiles(options.scenesHistory)) {
+    if (!validScenesHistoryPath(path, owner) || files.has(path)) throw new BackupFailure('export-failed')
+    addFile(path, bytes)
+  }
+  inspectWorldScenesHistory(files, owner)
+  for (const [path, bytes] of historyFiles(options.contentPackHistory)) {
+    if (!validContentPackHistoryPath(path, owner) || files.has(path)) throw new BackupFailure('export-failed')
+    addFile(path, bytes)
+  }
+  inspectContentPackHistory(files, owner)
   const manifest = manifestSchema.parse({ formatVersion: continuity ? 2 : 1, continuity: continuity?.metadata, kind: 'lca-private-save', archiveId, savedAtMs: clock.nowMs(), owner, source: options.source,
     activeDayKey, activeSessionId: store.scope.sessionId,
     pomodoro: (() => { const view = store.projection().pomodoro; if (view.status === 'running' && view.endsAtMs !== null) view.remainingMs = Math.max(0, view.endsAtMs - clock.nowMs()); return view })(),
     pomodoroPause: store.projection().pomodoroPause, fileFilteringEnabled: options.fileFilteringEnabled, onboarding: options.onboarding ?? store.projection().onboarding,
     counts: { pageCount: [...files.keys()].filter((path) => path.startsWith('journals/')).length, messageCount: allRecords.filter((row) => row.type === 'user/message' || row.type === 'narrator/failure' || row.type === 'assistant/message' && row.text).length,
-      memoryCount: continuity ? continuity.metadata.memoryCount + projectMemory(allRecords).items.filter(item => item.kind === 'experience').length : projectMemory(allRecords).items.length, deliveryCount: new Set(artifacts.map((artifact) => artifact.view.id)).size },
+      memoryCount: continuity ? continuity.metadata.memoryCount + projectMemory(allRecords).items.filter(item => item.kind === 'experience').length : projectMemory(allRecords).items.length, deliveryCount: new Set([...artifacts.map((artifact) => artifact.view.id), ...extensionHistory.artifacts.map(row => row.descriptor.ref.id)]).size },
     files: [...files].map(([path, bytes]) => ({ path, bytes: bytes.length, sha256: sha256(bytes) })),
   })
-  const zip = new JSZip(); zip.file('manifest.json', JSON.stringify(manifest), { createFolders: false })
+  const manifestJson = JSON.stringify(manifest)
+  if (total + Buffer.byteLength(manifestJson) > MAX_UNPACKED_BYTES) throw new BackupFailure('file-too-large')
+  const zip = new JSZip(); zip.file('manifest.json', manifestJson, { createFolders: false })
   for (const [path, bytes] of files) zip.file(path, bytes, { createFolders: false })
   const bytes = await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE', compressionOptions: { level: 6 } })
   if (bytes.length > MAX_ARCHIVE_BYTES) throw new BackupFailure('file-too-large')
@@ -144,12 +179,16 @@ export async function validatePrivateSave(bytes: Buffer, owner: SaveManifest['ow
     if (manifest.owner.userId !== owner.userId || manifest.owner.characterId !== owner.characterId || manifest.source !== source) throw new BackupFailure('backup-scope-mismatch')
     const key = ownerKey(owner); const paths = new Set<string>(); const files = new Map<string, Buffer>()
     for (const file of manifest.files) {
-      if (paths.has(file.path) || !(validPath(file.path, key) || manifest.formatVersion === 2 && validContinuityPath(file.path)) || !names.has(file.path)) throw new BackupFailure('backup-invalid'); paths.add(file.path)
+      if (paths.has(file.path) || !(validPath(file.path, key) || manifest.formatVersion === 2 && validContinuityPath(file.path) || validExtensionHistoryPath(file.path, owner) || validReadingHistoryPath(file.path, owner) || validScenesHistoryPath(file.path, owner) || validContentPackHistoryPath(file.path, owner)) || !names.has(file.path)) throw new BackupFailure('backup-invalid'); paths.add(file.path)
       const entry = zip.file(file.path); if (!entry || entry.unsafeOriginalName !== file.path) throw new BackupFailure('backup-invalid')
       const data = await entry.async('nodebuffer'); if (data.length !== file.bytes || sha256(data) !== file.sha256) throw new BackupFailure('backup-invalid'); files.set(file.path, data)
     }
     if (names.size !== paths.size + 1) throw new BackupFailure('backup-invalid')
     if (DATABASES.some((name) => !files.has(name))) throw new BackupFailure('backup-invalid')
+    const extensionHistory = inspectExtensionHistory(files, owner)
+    inspectWorldReadingHistory(files, owner)
+    inspectWorldScenesHistory(files, owner)
+    inspectContentPackHistory(files, owner)
     if (manifest.continuity) inspectContinuity({ metadata: manifest.continuity, files: new Map([...files].filter(([path]) => path.startsWith('continuity/'))) }, owner)
     const records = [...files].filter(([path]) => path.startsWith('journals/')).sort(([a], [b]) => a.localeCompare(b)).flatMap(([, data]) => parseJournalContent(data.toString('utf8'), owner))
     validateDeskChanges(records)
@@ -160,7 +199,7 @@ export async function validatePrivateSave(bytes: Buffer, owner: SaveManifest['ow
     const memoryCount = manifest.continuity ? manifest.continuity.memoryCount + projectMemory(records).items.filter(item => item.kind === 'experience').length : projectMemory(records).items.length
     if (manifest.counts.pageCount !== [...files.keys()].filter((path) => path.startsWith('journals/')).length || manifest.counts.messageCount !== records.filter((row) => row.type === 'user/message' || row.type === 'narrator/failure' || row.type === 'assistant/message' && row.text).length || manifest.counts.memoryCount !== memoryCount) throw new BackupFailure('backup-invalid')
     const artifacts = records.flatMap((row) => row.type === 'campus/exported' ? row.artifacts : row.type === 'document/completed' ? [row.artifact] : [])
-    if (manifest.counts.deliveryCount !== new Set(artifacts.map((artifact) => artifact.view.id)).size) throw new BackupFailure('backup-invalid')
+    if (manifest.counts.deliveryCount !== new Set([...artifacts.map((artifact) => artifact.view.id), ...extensionHistory.artifacts.map(row => row.descriptor.ref.id)]).size) throw new BackupFailure('backup-invalid')
     for (const artifact of artifacts) if (sha256(files.get(artifact.relativePath) ?? Buffer.alloc(0)) !== artifact.sha256) throw new BackupFailure('backup-invalid')
     for (const row of records) if (row.type === 'asset/stored' || row.type === 'flow/computer-frame') { const bytes = files.get(assetPath(row.asset)); if (!bytes || bytes.length !== row.asset.byteLength || sha256(bytes) !== row.asset.sha256) throw new BackupFailure('backup-invalid'); if (row.asset.format === 'glb') validateGlb(bytes); if (row.type === 'flow/computer-frame' && (bytes.length < 33 || bytes.subarray(0, 8).toString('hex') !== '89504e470d0a1a0a' || bytes.readUInt32BE(16) !== 800 || bytes.readUInt32BE(20) !== 600)) throw new BackupFailure('backup-invalid') }
     for (const [path, data] of files) if (path.startsWith('journals/')) {

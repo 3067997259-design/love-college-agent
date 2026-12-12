@@ -1,0 +1,38 @@
+{
+  "stage": "awaiting-D3-amendment",
+  "priorApprovedMaxCalls": 14,
+  "priorActualCalls": 1,
+  "additionalMaxCalls": 13,
+  "totalMaxCalls": 14,
+  "actualAdditionalCalls": 0,
+  "tool": "builtin-image-gen",
+  "dollarCost": null,
+  "automaticRetry": false,
+  "stopOnFirstFailureOrUncertainty": true,
+  "carryForward": {
+    "path": "art/retouch/2026-11-10-bookstore-wb11/raw/board-day.png",
+    "sha256": "3246d160188195e4dc238e0794b30c55d6d408b612e9a580191678a513ef6762",
+    "originBatch": "bookstore-boards-20261110",
+    "originRequestId": "board-day",
+    "status": "candidate, not runtime adopted"
+  },
+  "manifests": [
+    {
+      "path": "art/prompts/2026-11-10-bookstore/revision-1/boards-manifest.json",
+      "sha256": "577228aef83ca295b7bb45a6d7e9cb1b9bebb653f389296ed86e12107d1a2168",
+      "bytes": 29615,
+      "origin": "WB11 revision 1 authored preparation",
+      "license": "Project candidate/authoring source; WB11 attempt 1 provenance retained",
+      "permissionRef": "Pending D3 amendment: docs/research/world-bookstore-layout-revision-20261110.md"
+    },
+    {
+      "path": "art/prompts/2026-11-10-bookstore/revision-1/items-manifest.json",
+      "sha256": "9f75c483f1c5183c4339bd7a9fdbdc04c17b68b0ae199f333b3dfa84ead4ee63",
+      "bytes": 5309,
+      "origin": "WB11 revision 1 authored preparation",
+      "license": "Project candidate/authoring source; WB11 attempt 1 provenance retained",
+      "permissionRef": "Pending D3 amendment: docs/research/world-bookstore-layout-revision-20261110.md"
+    }
+  ],
+  "changes": "Keep exact first image; relocate blueprint/protection and masks only; no re-generation of board-day."
+}

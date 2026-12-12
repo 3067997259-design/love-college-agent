@@ -8,6 +8,7 @@ Love, College & Agent 的许可证见 [LICENSE](LICENSE)。第三方包、字体
 | --- | --- | --- |
 | Electron、React、React DOM | MIT | 桌面运行时与界面 |
 | Zustand、Zod | MIT | 状态与结构校验 |
+| yaml (2.9.1) | ISC | 扩展配置与 Cordis 补丁解析 |
 | better-sqlite3、imapflow、mailparser | MIT | 本地存储与邮箱 |
 | @duckdb/node-api、valibot | MIT | 实验分支完整记忆的原生仓储与原契约校验 |
 | drizzle-orm、postgres | Apache-2.0、Unlicense | AIRI 记忆的 pgvector 镜像仓储 |

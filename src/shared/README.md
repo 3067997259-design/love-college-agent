@@ -17,6 +17,8 @@
 
 capabilities 的 fake 仅用于明确标记的合成场景，不代表真实调用成功。未知或未实现的命令明确拒绝，不返回占位成功。共享接口变更先单独提交，再更新消费方。
 
+IM01 的 `artifact-providers.ts` 声明受控制品、供应者注册 / 选择、额度、任务、私有字节与恢复合同，详见[制品与供应者](../../docs/artifact-providers.md)。IM02 已消费可选 `artifactProviders` 快照、`readArtifact` 和书页控制命令，并接 IM02-I1 的独立私有封套；默认生产额度为 0，没有 renderer prompt / 预算写入命令。旧礼物 / 语音协议不迁移。元数据和 accepted 不等于已有制品，表现性结果固定不能改变世界事实；预留 MIME 不全等于宿主已开放格式。
+
 ## 显示与时间
 
 表情 / 姿势枚举及默认值由共享导出提供，角色包缺素材时回退；时段、睡眠、外出与计时由主进程投影，界面不独立推断。
@@ -48,6 +50,8 @@ onboarding 的状态与名字归主进程；修改名字不是共同经历。res
 ## 扩展、工作与礼物
 
 1.2 的 `extensions.ts` / `collaboration.ts` 定义安全投影和有限命令。P3 接入扩展快照和窄命令，P4 接入插件书签；协作适配器未接入时字段缺省、命令明确拒绝。扩展安装先由原生入口生成提案，再按提案 ID 与 fingerprint 确认；启停与移除检查显示版本。operation 的 accepted、cancelling、unknown 不表示已生效或已撤销。
+
+`extension-views.ts` 与 `hostApi 1.1`（兼容 `minimumMinor: 0`）补齐类 Modloader 契约：包内静态图片只开放经 SHA-256 与尺寸校验的 `image/png`、`image/webp`（通过受限于书页客户端的 `readExtensionAsset` 读取，禁止任意 SVG/HTML 与磁盘路径），纪念物落盘携带 `tombstone` 铭牌以支持缺包降级；`session` 区分 `none`、`attached-main` 与硬剥离私人资料的 `isolated-world`；`commands` 与 `views.sheets` 由插件包声明按钮与独立书签附页，写确认动作须携带主进程签发的当前界面选择证明；`world.*` 运行态报文将远端在场状态、观察事件与本地纪念投影同本地 `locationId` 分开，权威由主进程按租约盖章。
 
 `skills.ts` 只投影名称、描述、来源、覆盖 / 解析状态与调用开关，不传正文和绝对文件位置。`skills.import` 只接受项目 / 存档作用域，由原生窗口选择；移除绑定目录归属、projectKey 和 fingerprint。`skills.*` 与 `extension.*` 均限书页，诊断 / 迷你窗和任意路径字段被拒绝。导入与移除逐次审批；旧允许在取消、关闭和项目切换后失效。
 

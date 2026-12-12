@@ -1,0 +1,24 @@
+{
+  "state": "prepared-not-approved",
+  "priorActualCalls": 2,
+  "maxAdditionalCalls": 1,
+  "overallMaxCalls": 14,
+  "proposedReplacesRequest": "detail-gap-night",
+  "originalListChangedOnlyIfUserApproves": true,
+  "remainingAfterIfOneIssued": 11,
+  "sourceScope": "Existing v2, original board, new region guide only; no close expression image uploaded.",
+  "notProductionLayout": true,
+  "knownDefect": "User-reported face mismatch; guided test, not blind independent defect discovery.",
+  "gates": [
+    "Compare jaw/cheek and feature proportions to v2 at matched visual scale; unknown remains unknown.",
+    "Check local boundary and neck connection; no obvious hard seam.",
+    "Composite and verify every outside-mask RGBA byte, including pose and ribbon, unchanged.",
+    "Stop after this call for review; failure or unknown consumes the call and is not retried."
+  ],
+  "notImplied": [
+    "Runtime adoption",
+    "Complete WB11 candidate batch",
+    "Reliable independent character identification",
+    "Extra calls above 14"
+  ]
+}

@@ -22,7 +22,11 @@ export function createFamilySafety(ctx, { originOf, send, sourceOf, onWaiting = 
     const presets = ctx.get('permissionPresets')
     if (!presets) throw new Error('LCA_PERMISSION_SERVICE_UNAVAILABLE')
     // set also repairs a delegated `never` override even if the preset name already matches.
-    presets.set(agent.session, root.trusted ? 'lca-trusted' : 'workspace-write')
+    const expected = root.trusted ? 'lca-trusted' : 'workspace-write'
+    presets.set(agent.session, expected)
+    const spec = presets.resolve(expected)
+    if (presets.current(agent.session) !== expected || spec.approval !== 'ask' ||
+      spec.sandbox !== (root.trusted ? 'danger-full-access' : 'workspace-write')) throw new Error('LCA_PERMISSION_POLICY_MISMATCH')
   }
   const ensure = (agent, resumed = false) => {
     if (!mailbox) throw new Error('LCA_SOURCE_MAILBOX_UNAVAILABLE')
@@ -57,6 +61,9 @@ export function createFamilySafety(ctx, { originOf, send, sourceOf, onWaiting = 
     if (message.source?.lcaProvenance?.retired) return message
     const incoming = incomingBody(message)
     if (incoming) {
+      // DSH can omit a closing body after a relay. That control notice carries no fresh
+      // source text, and must not let an arbitrary caller-supplied heading into the model.
+      if (incoming.kind === 'settled' && !incoming.body) return retiredMessage(message)
       const lease = mailbox.lookup(incoming.sender, incoming.kind, incoming.body, { ...member.scope, authorizationId: root.authorizationId }, member.origin.sessionId)
       if (!lease) return retiredMessage(message)
       if (member.stopped && (!member.resume || member.resume.sender !== incoming.sender || member.resume.body !== incoming.body)) return retiredMessage(message)
@@ -124,6 +131,7 @@ export function createFamilySafety(ctx, { originOf, send, sourceOf, onWaiting = 
       const text = (event.data.message.content ?? []).filter((block) => block.type === 'text').map((block) => block.text).join('')
       if (text) mailbox.publish(member.origin.sessionId, 'settled', text, member.scope, sources(member.agent))
     }
+    if (event.type === 'turn/end') mailbox.publish(member.origin.sessionId, 'settled', '', member.scope, [])
     if (['user/message', 'tool/result'].includes(event.type)) {
       const current = sources(member.agent)
       const key = [...current].sort().join(',')
@@ -138,6 +146,13 @@ export function createFamilySafety(ctx, { originOf, send, sourceOf, onWaiting = 
       cancelApprovals(rootId); roots.set(rootId, { trusted: trusted === true, revision: 0, stopped: false, authorizationId: randomUUID() })
     },
     ensure, sources, request, setTrust, recordSource,
+    acceptsIncoming(agent, message) {
+      const { member, root } = ensure(agent), incoming = incomingBody(message)
+      // A new DSH delegated member receives its initial task from its registered parent.
+      // Subsequent direct user-shaped injections must use the main gate or the authenticated mailbox.
+      if (!member.initialized && member.origin.parentSessionId && !member.stopped && !root.stopped && member.scope.authorizationId === root.authorizationId && message.source?.kind === 'user') return true
+      return !!incoming && !root.stopped && mailbox.recognizes(incoming.sender, incoming.kind, incoming.body, member.scope)
+    },
     /** Read-only observers can reconstruct current source restrictions without activating a cold member. */
     sourcesFromEvents(events) {
       const projection = sourceProjection(sourceOf)

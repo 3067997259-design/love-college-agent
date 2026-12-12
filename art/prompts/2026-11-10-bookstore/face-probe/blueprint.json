@@ -1,0 +1,223 @@
+{
+  "stage": "blueprint",
+  "schemaVersion": 1,
+  "location": {
+    "worldId": "local",
+    "placeId": "lca.place.bookstore",
+    "packId": "lca.place.bookstore",
+    "packVersion": "1.1.0",
+    "layoutId": "bookstore-face-probe",
+    "layoutVersion": "1.0.0"
+  },
+  "canvas": {
+    "width": 1536,
+    "height": 1024
+  },
+  "camera": {
+    "id": "main",
+    "frame": "medium-wide",
+    "angle": "three-quarter-left",
+    "elevation": "eye-level"
+  },
+  "anchors": [
+    {
+      "id": "taozi",
+      "role": "character",
+      "region": {
+        "x": 0.495,
+        "y": 0.065,
+        "width": 0.19,
+        "height": 0.825
+      }
+    },
+    {
+      "id": "window",
+      "role": "detail",
+      "region": {
+        "x": 0.36,
+        "y": 0.255,
+        "width": 0.13,
+        "height": 0.13
+      }
+    },
+    {
+      "id": "bookmark",
+      "role": "detail",
+      "region": {
+        "x": 0.245,
+        "y": 0.755,
+        "width": 0.125,
+        "height": 0.1
+      }
+    },
+    {
+      "id": "gap",
+      "role": "detail",
+      "region": {
+        "x": 0.765,
+        "y": 0.52,
+        "width": 0.085,
+        "height": 0.145
+      }
+    },
+    {
+      "id": "face-repair",
+      "role": "detail",
+      "region": {
+        "x": 0.546875,
+        "y": 0.125,
+        "width": 0.0703125,
+        "height": 0.109375
+      }
+    }
+  ],
+  "protectedRegions": [
+    {
+      "id": "above-face",
+      "region": {
+        "x": 0.0,
+        "y": 0.0,
+        "width": 1.0,
+        "height": 0.125
+      },
+      "reason": "structure"
+    },
+    {
+      "id": "left-of-face",
+      "region": {
+        "x": 0.0,
+        "y": 0.125,
+        "width": 0.546875,
+        "height": 0.109375
+      },
+      "reason": "structure"
+    },
+    {
+      "id": "right-of-face",
+      "region": {
+        "x": 0.6171875,
+        "y": 0.125,
+        "width": 0.3828125,
+        "height": 0.109375
+      },
+      "reason": "ribbon"
+    },
+    {
+      "id": "below-face",
+      "region": {
+        "x": 0.0,
+        "y": 0.234375,
+        "width": 1.0,
+        "height": 0.765625
+      },
+      "reason": "clothes"
+    }
+  ],
+  "layers": [
+    {
+      "id": "base",
+      "order": 0,
+      "occludes": []
+    },
+    {
+      "id": "details",
+      "order": 1,
+      "occludes": []
+    }
+  ],
+  "views": [
+    {
+      "id": "book",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 1,
+        "height": 1
+      },
+      "width": 640,
+      "height": 800,
+      "fit": "contain",
+      "safeAnchorIds": [
+        "taozi",
+        "window",
+        "bookmark",
+        "gap"
+      ]
+    },
+    {
+      "id": "mini",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 1,
+        "height": 1
+      },
+      "width": 360,
+      "height": 360,
+      "fit": "contain",
+      "safeAnchorIds": [
+        "taozi",
+        "window",
+        "bookmark",
+        "gap"
+      ]
+    },
+    {
+      "id": "history",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 1,
+        "height": 1
+      },
+      "width": 480,
+      "height": 320,
+      "fit": "contain",
+      "safeAnchorIds": [
+        "taozi",
+        "window",
+        "bookmark",
+        "gap"
+      ]
+    }
+  ],
+  "backgrounds": [
+    {
+      "id": "day",
+      "daypart": "day",
+      "lighting": "ambient",
+      "depictsCharacter": true
+    },
+    {
+      "id": "evening",
+      "daypart": "evening",
+      "lighting": "ambient",
+      "depictsCharacter": true
+    },
+    {
+      "id": "night",
+      "daypart": "night",
+      "lighting": "baked-night",
+      "depictsCharacter": true
+    }
+  ],
+  "detailSlots": [
+    {
+      "id": "face-repair",
+      "anchorId": "face-repair",
+      "region": {
+        "x": 0.546875,
+        "y": 0.125,
+        "width": 0.0703125,
+        "height": 0.109375
+      },
+      "layerId": "details",
+      "variants": [
+        {
+          "id": "repaired",
+          "detailTemplateId": "lca.place.bookstore.probe.face"
+        }
+      ]
+    }
+  ]
+}

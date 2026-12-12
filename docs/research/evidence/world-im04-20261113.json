@@ -1,0 +1,31 @@
+{
+  "ok": true,
+  "goal": "IM04",
+  "date": "2026-11-13",
+  "realProvider": false,
+  "paidCalls": 0,
+  "installedPackage": false,
+  "checks": [
+    "d5-default-off-static-fallback",
+    "settings-image-card-and-d5-enable-ui",
+    "generated-vignette-sanitized-and-rendered",
+    "diary-read-only-scene-vignette",
+    "artifact-hide-and-show",
+    "regenerate-preserves-prior-blob",
+    "upstream-failure-falls-back-without-mutating-facts",
+    "lca-save-restores-read-only-scene-vignette"
+  ],
+  "screenshots": [
+    "D:\\love, college&agent\\test-results\\world-goals\\IM04\\electron\\01-schedule-default-off.png",
+    "D:\\love, college&agent\\test-results\\world-goals\\IM04\\electron\\02-schedule-generated.png",
+    "D:\\love, college&agent\\test-results\\world-goals\\IM04\\electron\\03-diary-vignette.png",
+    "D:\\love, college&agent\\test-results\\world-goals\\IM04\\electron\\05-schedule-hidden.png",
+    "D:\\love, college&agent\\test-results\\world-goals\\IM04\\electron\\06-schedule-regenerated.png",
+    "D:\\love, college&agent\\test-results\\world-goals\\IM04\\electron\\07-restored-historical.png"
+  ],
+  "errors": [],
+  "imageCalls": 5,
+  "chatCalls": 2,
+  "shaFirst": "a2f1df0cacb7cad2094be4716ad6ce4a6a69dac0feb3cd1f1cee1d17fb1dd6c1",
+  "shaSaved": "468c1359094e5b1f65102798d8f349b895b69975de782e72609b5f6a6adc2887"
+}

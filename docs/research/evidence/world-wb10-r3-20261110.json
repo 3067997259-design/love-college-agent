@@ -1,0 +1,203 @@
+{
+  "version": 1,
+  "batch": "WB10-R3",
+  "state": "offline-tool-and-single-day-review-complete",
+  "baseCommit": "f084628771eb309e4cd0a06833d6cb08fd74be9a",
+  "wb11Complete": false,
+  "additionalRealCalls": 0,
+  "wb11ActualCalls": 2,
+  "wb11ApprovedMaxCalls": 14,
+  "previews": {
+    "before": {
+      "job": {
+        "path": "art/retouch/2026-11-10-bookstore-wb11/day-preview-check/before-job.json",
+        "sha256": "a783218b4619a3da43eddc8a60cb94a390c6a24274a6219b230efdeac6104573",
+        "bytes": 436
+      },
+      "report": {
+        "path": "art/retouch/2026-11-10-bookstore-wb11/day-preview-check/before/report.json",
+        "sha256": "11d1264148bc76ca2a16a8b7eb4409c5a94d8b3dde28c206bbbc39f3e46bbb1a",
+        "bytes": 1694
+      },
+      "source": {
+        "path": "art/retouch/2026-11-10-bookstore-wb11/raw/board-day.png",
+        "sha256": "3246d160188195e4dc238e0794b30c55d6d408b612e9a580191678a513ef6762",
+        "bytes": 2872999
+      },
+      "availableDayparts": [
+        "day"
+      ],
+      "completeDaypartSet": false,
+      "outputs": [
+        {
+          "path": "day-book.png",
+          "sha256": "6ae2e912e216dd07d1f13d9e258d8484ffbcc8d635d1239f7b3e38f246ba778c",
+          "bytes": 523550,
+          "width": 640,
+          "height": 800
+        },
+        {
+          "path": "day-mini.png",
+          "sha256": "21e1def3dce78f531a3ab8ef0df1c27482a9b49266acd955566b6c2ba5291b60",
+          "bytes": 170298,
+          "width": 360,
+          "height": 360
+        },
+        {
+          "path": "day-history.png",
+          "sha256": "47e4b6f804102aebbbe32b72ff7262e795036888bbd5d7e67bb2c236d7c600bc",
+          "bytes": 294625,
+          "width": 480,
+          "height": 320
+        },
+        {
+          "path": "review-sheet.png",
+          "sha256": "4407f67134838352a6eca6a53267d810107e5dc9bffca267a9fa9ae307e30be8",
+          "bytes": 198277,
+          "width": 900,
+          "height": 230
+        }
+      ]
+    },
+    "after": {
+      "job": {
+        "path": "art/retouch/2026-11-10-bookstore-wb11/day-preview-check/after-job.json",
+        "sha256": "c74fecfb40872d26a6b30299e7bf48e56b40ffca15d0e762d40fdef8168957c8",
+        "bytes": 451
+      },
+      "report": {
+        "path": "art/retouch/2026-11-10-bookstore-wb11/day-preview-check/after/report.json",
+        "sha256": "8c5c1daca8642aee6a788fa9ae44e1845deed30f28e1d88f627fe0a5d6b80aa0",
+        "bytes": 1709
+      },
+      "source": {
+        "path": "art/retouch/2026-11-10-bookstore-wb11/bookmark-composite/composite.png",
+        "sha256": "c9fc6975b02b865874adaaeb24757866267f8cf34a2d686fa20a5d1f27059040",
+        "bytes": 2899135
+      },
+      "availableDayparts": [
+        "day"
+      ],
+      "completeDaypartSet": false,
+      "outputs": [
+        {
+          "path": "day-book.png",
+          "sha256": "e6fc0c42f04c2413c18c7a743432de411825eb1c07787365e7702b50abef45e0",
+          "bytes": 523342,
+          "width": 640,
+          "height": 800
+        },
+        {
+          "path": "day-mini.png",
+          "sha256": "6505b05a4a187cf2c9bb2b32d9e82c50676b52f0df2bf650cf1ba3416b004cd3",
+          "bytes": 170283,
+          "width": 360,
+          "height": 360
+        },
+        {
+          "path": "day-history.png",
+          "sha256": "bc6655c220065cebd84b110ca42a182089777f7f12109a55388f6f22358443fb",
+          "bytes": 294616,
+          "width": 480,
+          "height": 320
+        },
+        {
+          "path": "review-sheet.png",
+          "sha256": "1e7ae0fd663d5b27c1d65dfc0a79304095e5dec7f87b9acf72e0bbaed73a5ef2",
+          "bytes": 198250,
+          "width": 900,
+          "height": 230
+        }
+      ]
+    }
+  },
+  "nativeComparison": {
+    "daypart": "day",
+    "completeDaypartSet": false,
+    "nativePixelScale": true,
+    "views": [
+      {
+        "view": "book",
+        "width": 640,
+        "height": 800,
+        "changedPixels": 3629,
+        "differenceBoundsPx": [
+          154,
+          506,
+          239,
+          554
+        ],
+        "nativeComparison": {
+          "path": "art/retouch/2026-11-10-bookstore-wb11/day-preview-check/book-native-comparison.png",
+          "sha256": "e73c8c7c2392fc731240a08eaa8f5ec7d571a7f1b3adee1b20edc035131b7598",
+          "bytes": 558789
+        }
+      },
+      {
+        "view": "mini",
+        "width": 360,
+        "height": 360,
+        "changedPixels": 1196,
+        "differenceBoundsPx": [
+          86,
+          239,
+          136,
+          268
+        ],
+        "nativeComparison": {
+          "path": "art/retouch/2026-11-10-bookstore-wb11/day-preview-check/mini-native-comparison.png",
+          "sha256": "e5b00f0943a68804f3f0c8e89841ef93a174092863bd5a789c3ee66c4362a942",
+          "bytes": 183395
+        }
+      },
+      {
+        "view": "history",
+        "width": 480,
+        "height": 320,
+        "changedPixels": 2089,
+        "differenceBoundsPx": [
+          115,
+          239,
+          180,
+          276
+        ],
+        "nativeComparison": {
+          "path": "art/retouch/2026-11-10-bookstore-wb11/day-preview-check/history-native-comparison.png",
+          "sha256": "2c045a7a860132c4c7b2db58632e76cb9401185b78c459500cb0e39ea0b4a67c",
+          "bytes": 314839
+        }
+      }
+    ]
+  },
+  "visualReview": {
+    "observer": "execution-model guided side-by-side review, not independent or human adoption",
+    "book": "Color change visible; no obvious hard seam or cut safe anchors.",
+    "mini": "Known-target color change remains visible; corner rounding too subtle to be the only semantic criterion.",
+    "history": "Color change visible; no obvious compositing seam or new character change.",
+    "identity": "Known face mismatch remains failed; no face edit performed.",
+    "runtimeUiAcceptance": false
+  },
+  "validation": {
+    "placeArt": {
+      "command": "pnpm test:place-art",
+      "exitCode": 0,
+      "evidenceRoot": "test-results/place-workflow-jnmgKt",
+      "pixelChecks": {
+        "tests": 9,
+        "failures": 0,
+        "errors": 0,
+        "externalCalls": 0
+      },
+      "complete": {
+        "completed": true,
+        "externalCalls": 0,
+        "formalArt": false,
+        "actualHumanAdoptions": 0
+      }
+    },
+    "nodeTypecheckExitCode": 0,
+    "relatedLintExitCode": 0
+  },
+  "adopted": false,
+  "runtimeWrites": 0
+}

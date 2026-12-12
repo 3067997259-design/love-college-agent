@@ -1,0 +1,232 @@
+{
+  "schemaVersion": 1,
+  "placeId": "lca.place.bookstore",
+  "packVersion": "1.2.0",
+  "reviewerAlias": "afterrain",
+  "adoptedAtMs": 1794457722000,
+  "adoptedAtIso": "2026-11-12T12:28:42+08:00",
+  "budgetSummary": {
+    "maxCalls": 25,
+    "actualCalls": 25,
+    "succeededCalls": 19,
+    "unknownTransportCalls": 6,
+    "maxCostUsd": 2.5,
+    "actualBilledUsd": 1.1933
+  },
+  "archivedInputs": [
+    {
+      "file": "board-day-v2c-unified.txt",
+      "source": "art/retouch/2026-11-12-bookstore-v2-gate1-v2c/inputs/board-day-v2c-unified.txt",
+      "sha256": "ab767fa50f07e30933e9759a743eaaa21f25d979d3995926a3401b37cfe72b9c",
+      "bytes": 5319
+    },
+    {
+      "file": "board-evening.txt",
+      "source": "art/retouch/2026-11-12-bookstore-v2-gate2/inputs/board-evening.txt",
+      "sha256": "cfa672335b37832f6dc9d6d14617f75517fc7b4ae4a551f3dc8addef2cc145fd",
+      "bytes": 2138
+    },
+    {
+      "file": "board-night.txt",
+      "source": "art/retouch/2026-11-12-bookstore-v2-gate2/r2/inputs/board-night.txt",
+      "sha256": "9858f687bbd46c9fccaa3f9f61c93184f0264977e68f90b8d8dd3aa2e03f0eb4",
+      "bytes": 2212
+    },
+    {
+      "file": "detail-window-day.txt",
+      "source": "art/retouch/2026-11-12-bookstore-v2-gate2/r4/inputs/detail-window-day.txt",
+      "sha256": "f5f61b566a2f8bad11aa43ec9a3f1e510878f328102af2e9a433937fcfbd3798",
+      "bytes": 1472
+    },
+    {
+      "file": "detail-window-evening.txt",
+      "source": "art/retouch/2026-11-12-bookstore-v2-gate2/r4/inputs/detail-window-evening.txt",
+      "sha256": "0bd2222f0ee14afecdea121cff92528fd02abc8db74d791a33619917918b779c",
+      "bytes": 1492
+    },
+    {
+      "file": "detail-window-night.txt",
+      "source": "art/retouch/2026-11-12-bookstore-v2-gate2/r4/inputs/detail-window-night.txt",
+      "sha256": "7be9d29852911507fea24acd6216726ad4c8c5f3429650ee0b8ac941de9dadc3",
+      "bytes": 1486
+    },
+    {
+      "file": "detail-bookmark-day.txt",
+      "source": "art/retouch/2026-11-12-bookstore-v2-gate2/r4/inputs/detail-bookmark-day.txt",
+      "sha256": "45d7aa630be1d4b9b2e12aee8ecc208c0a6e09745424f752fa8c6411e36357af",
+      "bytes": 1482
+    },
+    {
+      "file": "detail-bookmark-evening.txt",
+      "source": "art/retouch/2026-11-12-bookstore-v2-gate2/r4/inputs/detail-bookmark-evening.txt",
+      "sha256": "7c56a4ab05ffab2d5c97081b3fd9d08dd315c86f2351ce143e8568db805862a0",
+      "bytes": 1502
+    },
+    {
+      "file": "detail-bookmark-night.txt",
+      "source": "art/retouch/2026-11-12-bookstore-v2-gate2/r5/inputs/detail-bookmark-night.txt",
+      "sha256": "4f429b545920b364a5cdb8a27107191ce355bc1eeb72741b55794592651805f6",
+      "bytes": 1496
+    },
+    {
+      "file": "detail-gap-day.txt",
+      "source": "art/retouch/2026-11-12-bookstore-v2-gate2/r4/inputs/detail-gap-day.txt",
+      "sha256": "436970480702f306dc6794598547482724db55724c7e1e4c437f8fed964d2384",
+      "bytes": 1475
+    },
+    {
+      "file": "detail-gap-evening.txt",
+      "source": "art/retouch/2026-11-12-bookstore-v2-gate2/r4/inputs/detail-gap-evening.txt",
+      "sha256": "d92eb1b3fc557c5d953b068a272b862299400051cfc09983d08e809569ccf48f",
+      "bytes": 1495
+    },
+    {
+      "file": "detail-gap-night.txt",
+      "source": "art/retouch/2026-11-12-bookstore-v2-gate2/r5/inputs/detail-gap-night.txt",
+      "sha256": "b7650d825df559494ebedd4e33ad0c6190dd8572bd3d3999b3c859ec3d54247e",
+      "bytes": 1489
+    },
+    {
+      "file": "souvenir-bookmark.txt",
+      "source": "art/retouch/2026-11-12-bookstore-v2-gate2/inputs/souvenir-bookmark.txt",
+      "sha256": "916431d59c26d5923e8437a21c1606ab856dcdec315c4f259c8298be9813d715",
+      "bytes": 1177
+    },
+    {
+      "file": "souvenir-book.txt",
+      "source": "art/retouch/2026-11-12-bookstore-v2-gate2/items-r3/inputs/souvenir-book.txt",
+      "sha256": "f064b0cef85e9d9c9b6307e62d770f48e5b95bc12a2f0b315dbd61e9f67179b9",
+      "bytes": 1890
+    },
+    {
+      "file": "boards-blueprint.json",
+      "source": "art/retouch/2026-11-12-bookstore-v2-gate2/r5/inputs/boards-blueprint.json",
+      "sha256": "feee7b43c70e2a8caa20c4d04b4f7117054381f03727092905e76a3332496779",
+      "bytes": 4782
+    },
+    {
+      "file": "items-blueprint.json",
+      "source": "art/retouch/2026-11-12-bookstore-v2-gate2/items-r3/inputs/items-blueprint.json",
+      "sha256": "bc7472ea27409ea71e3f2663f08661660f2166d4d93ccc818b7ec0410e7dd7b1",
+      "bytes": 2023
+    }
+  ],
+  "runtimeAssets": {
+    "away": [
+      {
+        "runtime": "bookstore-day.png",
+        "from": "art/retouch/2026-11-12-bookstore-v2-gate1-v2c/raw/board-day-v2c-unified-composite.png",
+        "sha256": "358f09c1482f9814037c5f5a63ea6f3444b4b833a249517bf3b5090d341ebac2",
+        "bytes": 2882376,
+        "width": 1536,
+        "height": 1024
+      },
+      {
+        "runtime": "bookstore-evening.png",
+        "from": "art/retouch/2026-11-12-bookstore-v2-gate2/raw/board-evening.png",
+        "sha256": "52c18761de844dc8a2f65cb86fbf9b9d2b8a18e6e920a4e6fba84bc45f34141c",
+        "bytes": 2537461,
+        "width": 1536,
+        "height": 1024
+      },
+      {
+        "runtime": "bookstore-night.png",
+        "from": "art/retouch/2026-11-12-bookstore-v2-gate2/r2/raw/board-night.png",
+        "sha256": "1235ead29ec6012a77aed762b6b389124c04b6e44c7c78de0f5117ba59a4eb64",
+        "bytes": 2543804,
+        "width": 1536,
+        "height": 1024
+      },
+      {
+        "runtime": "bookstore-window-day.png",
+        "from": "art/retouch/2026-11-12-bookstore-v2-gate2/r4/qa/compose-detail-window-day/composite.png",
+        "sha256": "a48fbcd137d8f5906d466f1bf9ee5037d6219e98e5b1e80ca748e69426fa12f8",
+        "bytes": 2874931,
+        "width": 1536,
+        "height": 1024
+      },
+      {
+        "runtime": "bookstore-window-evening.png",
+        "from": "art/retouch/2026-11-12-bookstore-v2-gate2/r4/qa/compose-detail-window-evening/composite.png",
+        "sha256": "f88ff1d8e2c19e75c5e6397bc6be69763137c12120c040791ec7b4528a992d0b",
+        "bytes": 2842280,
+        "width": 1536,
+        "height": 1024
+      },
+      {
+        "runtime": "bookstore-window-night.png",
+        "from": "art/retouch/2026-11-12-bookstore-v2-gate2/r4/qa/compose-detail-window-night/composite.png",
+        "sha256": "c95c076227adf53a29abf6197a81384b6ff092e27e4a01befcb760b9ef8a7fa5",
+        "bytes": 2791643,
+        "width": 1536,
+        "height": 1024
+      },
+      {
+        "runtime": "bookstore-bookmark-day.png",
+        "from": "art/retouch/2026-11-12-bookstore-v2-gate2/r4/qa/compose-wide-bookmark-day/composite.png",
+        "sha256": "8f3b05436986a8b0114a6049ef9190c0fc3b192ff9970d1492ebbc64e942b64f",
+        "bytes": 2882675,
+        "width": 1536,
+        "height": 1024
+      },
+      {
+        "runtime": "bookstore-bookmark-evening.png",
+        "from": "art/retouch/2026-11-12-bookstore-v2-gate2/r4/qa/compose-wide-bookmark-evening/composite.png",
+        "sha256": "0a74ec36bfba809c6e231a857104afc571b64a45ea241fab859f37449fc53b18",
+        "bytes": 2847511,
+        "width": 1536,
+        "height": 1024
+      },
+      {
+        "runtime": "bookstore-bookmark-night.png",
+        "from": "art/retouch/2026-11-12-bookstore-v2-gate2/r5/qa/compose-detail-bookmark-night/composite.png",
+        "sha256": "01c0bc6b070ab66d501aeaa439fc92ed109d42adf71831cf5d239b5481d91376",
+        "bytes": 2794121,
+        "width": 1536,
+        "height": 1024
+      },
+      {
+        "runtime": "bookstore-gap-day.png",
+        "from": "art/retouch/2026-11-12-bookstore-v2-gate2/r4/qa/compose-detail-gap-day/composite.png",
+        "sha256": "3821b177c6daf87b66e9cd0d62eb6a49addc8ce530266dd334e21e312bc9398e",
+        "bytes": 2879345,
+        "width": 1536,
+        "height": 1024
+      },
+      {
+        "runtime": "bookstore-gap-evening.png",
+        "from": "art/retouch/2026-11-12-bookstore-v2-gate2/r4/qa/compose-detail-gap-evening/composite.png",
+        "sha256": "44deb2794f476bd60086875ea85c252c9f26bc77c3c885f7c0f88153b15bf0cb",
+        "bytes": 2845778,
+        "width": 1536,
+        "height": 1024
+      },
+      {
+        "runtime": "bookstore-gap-night.png",
+        "from": "art/retouch/2026-11-12-bookstore-v2-gate2/r5/qa/compose-detail-gap-night/composite.png",
+        "sha256": "22f6e00be39cd0ec74ec037b5119fd1ec333678a722a2955464a3f904ab4ebf8",
+        "bytes": 2792264,
+        "width": 1536,
+        "height": 1024
+      }
+    ],
+    "souvenirs": [
+      {
+        "runtime": "lca.place.bookstore.bookmark.png",
+        "from": "art/retouch/2026-11-12-bookstore-v2-gate2/qa/normalize-souvenir-bookmark/normalized.png",
+        "sha256": "796227a7aff6ec88b2bd72771e4c7c8aad5e987ad2dd8e444e318f0017ff74b9",
+        "bytes": 281583,
+        "width": 1024,
+        "height": 1024
+      },
+      {
+        "runtime": "lca.place.bookstore.book.png",
+        "from": "art/retouch/2026-11-12-bookstore-v2-gate2/items-r3/qa/normalize-souvenir-book/normalized.png",
+        "sha256": "497685ebe82074690cab8ed28af1c035479aaad6116f4936fa1ede11f565d98d",
+        "bytes": 736195,
+        "width": 1024,
+        "height": 1024
+      }
+    ]
+  }
+}

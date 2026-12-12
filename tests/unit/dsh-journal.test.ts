@@ -37,8 +37,11 @@ function setup(dataDir?: string, admit?: (input: { bucket: 'work' | 'autonomous'
   const store: SessionStore = { get scope() { return currentScope }, records: journal.records, projection: () => projectJournal(journal.records()), append: journal.append, close: journal.close }
   const asked: { question: string; choices: string[] }[] = []
   let project = join(root, 'project')
+  let personaText = '', suffixText = ''
   let answer: (choices: string[]) => string | null | Promise<string | null> = (choices) => choices[0]
-  const host = { states: [] as DshConversationState[], options: undefined as DshHostOptions | undefined, opening: undefined as Promise<void> | undefined, onOpen: undefined as (() => void) | undefined, opened: [] as unknown[][], sent: [] as string[], references: [] as (string | null)[], modes: [] as string[], origins: [] as string[], degrades: [] as string[][], trusted: [] as string[], current: 'dsh-1' }
+  const host = {
+    destinations: [] as string[], released: [] as string[], onRelease: undefined as ((id: string) => void) | undefined,
+    rejectUntrust: '', revoked: [] as { id: string; messagesSent: number }[], states: [] as DshConversationState[], options: undefined as DshHostOptions | undefined, opening: undefined as Promise<void> | undefined, onOpen: undefined as (() => void) | undefined, opened: [] as unknown[][], sent: [] as string[], references: [] as (string | null)[], modes: [] as string[], origins: [] as string[], degrades: [] as string[][], trusted: [] as string[], current: 'dsh-1' }
   let runtimeRestarts = 0
   const referenceAsks: boolean[] = []
   const startedTurns: { turnId: string; requestId: string }[] = []
@@ -49,12 +52,13 @@ function setup(dataDir?: string, admit?: (input: { bucket: 'work' | 'autonomous'
     return { started: Promise.resolve(), open: async (...args: unknown[]) => { host.opened.push(args); host.onOpen?.(); if (host.opening) await host.opening; const id = typeof args[1] === 'string' ? args[1] : `dsh-${host.opened.length}`; host.current = id; return id }, trust: (id: string) => { host.trusted.push(id) },
       collaboration: async () => ({ view: { status: 'ready', runtimeId: 'test-runtime', projectId: 'test-project', members: [], tasks: [] } }),
       state: (id: string, state: DshConversationState) => { if (!id) throw new Error('DSH_ROOT_UNAVAILABLE'); host.states.push(state) },
-      send: (_id: string, text: string, mode = 'followup', reference: string | null = null, origin = 'user', degrade: string[] = []) => { host.sent.push(text); host.references.push(reference); host.modes.push(mode); host.origins.push(origin); host.degrades.push(degrade) }, cancel: (id: string) => { if (!id) throw new Error('DSH_ROOT_UNAVAILABLE') }, release: async () => {}, untrust: () => {}, close: async () => null }
+      tools: () => {}, send: (id: string, text: string, mode = 'followup', reference: string | null = null, origin = 'user', degrade: string[] = []) => { host.destinations.push(id); host.sent.push(text); host.references.push(reference); host.modes.push(mode); host.origins.push(origin); host.degrades.push(degrade); return true }, cancel: (id: string) => { if (!id) throw new Error('DSH_ROOT_UNAVAILABLE') }, release: async (id: string) => { host.released.push(id); host.onRelease?.(id) },
+      untrust: (id: string) => { host.revoked.push({ id, messagesSent: host.sent.length }); return id !== host.rejectUntrust }, close: async () => null }
   }) as unknown as typeof startDshHost
   // Her questions go to the book's question card (questions/service.ts), as in index.ts.
   const questions = createQuestions({ store, clock, changed: () => {}, safeText: (text) => text })
   const execution = createDshExecution({ store, clock, dataDir: root, dshRoot: 'unused', bridge: 'unused', routes: { env: {}, chat: { provider: 'deepseek-official', model: 'deepseek-flash' }, work: { provider: 'deepseek-official', model: 'deepseek-flash' } }, guardedRoots: [],
-    project: () => project, persona: () => '', suffix: () => '', tools: () => [mailTool, fileTool, opticalTool], restartHost: async () => { runtimeRestarts++ },
+    project: () => project, persona: () => personaText, suffix: () => suffixText, tools: () => [mailTool, fileTool, opticalTool], restartHost: async () => { runtimeRestarts++ },
     ask: async (question, choices) => { asked.push({ question, choices }); return answer(choices) }, changed: () => {}, launch, admit, revealed, started: (input) => { startedTurns.push(input) }, answered: (input) => { answeredCalls.push(input); questions.commit(input.turnId, [input.callId]) },
     question: (items, context) => questions.ask(items, { clock, store, ...context }).then((result) => result.raw as { status?: unknown; answers?: unknown; answerMessageId?: unknown }),
     foreground: () => { hooks.push('foreground') }, userWork: () => { hooks.push('userWork') }, settled: () => { hooks.push('settled') },
@@ -65,8 +69,43 @@ function setup(dataDir?: string, admit?: (input: { bucket: 'work' | 'autonomous'
   const opened = () => execution.prepared()
   const question = (questions: unknown, callId = 'call-ask') => host.options!.onQuestion!({ sessionId: host.current, callId, questions, signal: new AbortController().signal })
   const command = (body: Record<string, unknown>) => ({ protocolVersion: 1, epoch: 'test', requestId: 'answer-' + body.type, ...body }) as AppCommand
-  return { root, clock, journal, store, execution, host, emit, approval, asked, opened, questions, question, command, referenceAsks, startedTurns, answeredCalls, hooks, get runtimeRestarts() { return runtimeRestarts }, setProject: (next: string) => { project = next }, nextDay: () => { currentScope = { ...currentScope, sessionId: 'next-day' } }, setAnswer: (next: typeof answer) => { answer = next } }
+  return { root, clock, journal, store, execution, host, emit, approval, asked, opened, questions, question, command, referenceAsks, startedTurns, answeredCalls, hooks, get runtimeRestarts() { return runtimeRestarts }, setProject: (next: string) => { project = next }, setPersona: (next: string, suffix = '') => { personaText = next; suffixText = suffix }, nextDay: () => { currentScope = { ...currentScope, sessionId: 'next-day' } }, setAnswer: (next: typeof answer) => { answer = next } }
 }
+
+it.each(['cancelled', 'error', 'completed'])('admits a user after an extension ends before its first reply: %s', async (kind) => {
+  const f = setup(); let valid = true
+  try {
+    expect(await f.execution.deliverExtension({ id: 'extension-test', text: 'bounded fixture', valid: () => valid })).toBe(true)
+    f.emit({ t: 'turn-start' })
+    f.store.append({ type: 'companion/mode', mode: 'quiet', requestId: 'quiet', commandHash: 'quiet' })
+    f.execution.stateChanged()
+    f.emit({ t: 'turn-end', reason: { kind } }); valid = false
+    f.execution.send('next user message', 'next', 'next'); await f.opened()
+    f.emit({ t: 'turn-start' })
+    expect(await f.host.options!.onAdmit!({ sessionId: f.host.current, bucket: 'work', role: 'chat', units: 1 })).toBe(true)
+    f.emit({ t: 'message', text: 'user reply' }); f.emit({ t: 'turn-end', reason: { kind: 'completed' } })
+  } finally { await f.execution.close(); f.store.close() }
+})
+
+it.each(['before', 'during'])('reconciles project trust revoked %s a cold session open before sending any text', async when => {
+  const first = setup(), project = resolve(first.root, 'project')
+  writeFileSync(join(first.root, 'dsh-approvals.json'), JSON.stringify([{ project, tool: 'pwsh', prefix: null }]))
+  try {
+    first.execution.send('first', 'r1', 'h1'); await first.opened()
+    expect(first.host.opened[0][2]).toBe(true)
+    first.emit({ t: 'turn-start' }); first.emit({ t: 'turn-end', reason: { kind: 'completed' } })
+  } finally { await first.execution.close(); first.store.close() }
+  const next = setup(first.root)
+  try {
+    if (when === 'before') next.execution.untrust(project)
+    else next.host.onOpen = () => next.execution.untrust(project)
+    next.execution.send('second', 'r2', 'h2'); await next.opened()
+    expect(next.execution.trusted(project)).toBe(false)
+    expect(next.host.opened[0].slice(0, 3)).toEqual([project, 'dsh-1', when === 'during'])
+    expect(next.host.revoked).toEqual(when === 'during' ? [{ id: 'dsh-1', messagesSent: 0 }] : [])
+    expect(next.host.sent).toEqual(['second'])
+  } finally { await next.execution.close(); next.store.close() }
+})
 
 it('keeps state changes local until opening registers a root, then sends the latest state', async () => {
   const f = setup()
@@ -117,7 +156,7 @@ it('recovers the committed root over stale caches and retires another project\'s
   } finally { g.journal.close() }
 })
 
-it('undoes a recontinue by reopening the old root and appending the undo receipt', async () => {
+async function forkForUndo() {
   const f = setup()
   for (const [index, text] of ['SAFE_PREFIX', 'WITHDRAWN_POISON'].entries()) {
     f.execution.send(text, 'u-' + index, 'h'); await f.opened()
@@ -133,10 +172,67 @@ it('undoes a recontinue by reopening the old root and appending the undo receipt
   expect(f.store.projection().messages.some(row => row.text === 'WITHDRAWN_POISON')).toBe(false)
   const commit = f.store.records().find(row => row.type === 'conversation/recontinued' && row.operationId === 'cut-undo')!
   if (commit.type !== 'conversation/recontinued') throw new Error('missing recontinue commit')
-  await f.execution.undoRecontinue(commit, () => f.store.append({ type: 'conversation/recontinue-undone', operationId: 'cut-undo' }))
-  expect(f.host.opened.at(-1)?.[1]).toBe(f.host.current)
-  expect(f.store.projection().messages.some(row => row.text === 'WITHDRAWN_POISON')).toBe(true)
-  expect(f.store.records().some(row => row.type === 'conversation/recontinue-undone' && row.operationId === 'cut-undo')).toBe(true)
+  const appendUndo = () => f.store.append({ type: 'conversation/recontinue-undone', operationId: commit.operationId })
+  f.host.released.length = 0
+  return { f, commit, appendUndo }
+}
+
+async function checkUndoRoute(f: ReturnType<typeof setup>, expectedId: string, undone: boolean) {
+  expect(f.store.records().filter(row => row.type === 'conversation/recontinue-undone' && row.operationId === 'cut-undo')).toHaveLength(undone ? 1 : 0)
+  expect(f.store.projection().messages.some(row => row.text === 'WITHDRAWN_POISON')).toBe(undone)
+  f.execution.send('AFTER_UNDO', 'after', 'hash'); await f.opened()
+  expect(f.host.sent.at(-1)).toBe('AFTER_UNDO')
+  expect(f.host.destinations.at(-1)).toBe(expectedId)
+}
+
+it.each(['ok', 'release rejected', 'lost reply', 'late revoke', 'append threw after writing', 'stale cache'])(
+  'routes by the committed undo before and after restart: %s', async fault => {
+    const { f, commit, appendUndo } = await forkForUndo()
+    const cache = join(f.root, 'dsh-sessions.json'), oldCache = readFileSync(cache)
+    try {
+      f.host.onRelease = id => {
+        if (id !== commit.nextRootId) return
+        if (fault === 'release rejected' || fault === 'lost reply') throw new Error(fault === 'lost reply' ? 'DSH_TIMEOUT' : 'DSH_RELEASE_FAILED')
+        if (fault === 'late revoke') f.execution.untrust(commit.cwd)
+      }
+      await f.execution.undoRecontinue(commit, () => {
+        appendUndo()
+        if (fault === 'append threw after writing') throw new Error('AFTER_APPEND')
+      })
+      expect(f.host.released).toEqual([commit.nextRootId])
+      if (fault === 'late revoke') expect(f.host.revoked.at(-1)?.id).toBe(commit.sourceRootId)
+      await checkUndoRoute(f, commit.sourceRootId, true)
+    } finally { await f.execution.close(); f.store.close() }
+    if (fault === 'stale cache') writeFileSync(cache, oldCache)
+    const restarted = setup(f.root)
+    try {
+      await checkUndoRoute(restarted, commit.sourceRootId, true)
+      // A fresh session can coincidentally receive the same synthetic ID.
+      expect(restarted.host.opened[0][1]).toBe(commit.sourceRootId)
+    } finally { await restarted.execution.close(); restarted.store.close() }
+  })
+
+it.each(['untrust', 'journal', 'scope'])('keeps the fork authoritative if undo fails before appending: %s', async fault => {
+  const { f, commit, appendUndo } = await forkForUndo()
+  try {
+    if (fault === 'untrust') {
+      writeFileSync(join(f.root, 'dsh-approvals.json'), JSON.stringify([{ project: commit.cwd, tool: 'pwsh', prefix: null }]))
+      f.host.rejectUntrust = commit.sourceRootId
+      f.host.onOpen = () => f.execution.untrust(commit.cwd)
+    }
+    if (fault === 'scope') f.host.onOpen = () => f.setProject(join(f.root, 'other'))
+    await expect(f.execution.undoRecontinue(commit, () => {
+      if (fault === 'journal') throw new Error('WRITE_FAILED')
+      appendUndo()
+    })).rejects.toThrow({ untrust: 'DSH_TRUST_REVOKE_FAILED', journal: 'WRITE_FAILED', scope: 'RECONTINUE_STALE' }[fault])
+    f.host.onOpen = undefined
+    f.setProject(commit.cwd)
+    expect(f.host.released).toEqual([commit.sourceRootId])
+    await checkUndoRoute(f, commit.nextRootId, false)
+  } finally { await f.execution.close(); f.store.close() }
+  const restarted = setup(f.root)
+  try { await checkUndoRoute(restarted, commit.nextRootId, false) }
+  finally { await restarted.execution.close(); restarted.store.close() }
 })
 
 
@@ -676,6 +772,22 @@ describe('DSH work in the LCA journal', () => {
     f.journal.close()
   })
 
+  it('says a provider block protocol was not her words, and records no assistant message for it', async () => {
+    const f = setup()
+    f.execution.send('把日程改成休息', 'r-1', 'h-1')
+    await f.opened()
+    f.emit({ t: 'turn-start', turn: 1, preset: 'workspace-write' })
+    f.emit({ t: 'state-notice', reason: 'protocol', toolCalls: 1 } as unknown as DshEvent)
+    f.emit({ t: 'message', text: '', toolCalls: [] })
+    f.emit({ t: 'turn-end', turn: 1, reason: { kind: 'completed' } })
+    const rows = f.store.records()
+    expect(rows.some((row) => row.type === 'assistant/message')).toBe(false)
+    const narrator = rows.findLast((row) => row.type === 'narrator/failure')
+    expect(narrator?.type === 'narrator/failure' ? narrator.text : '').toContain('模型自己的内部格式')
+    expect(narrator?.type === 'narrator/failure' ? narrator.failure.code : '').toBe('invalid-model-output')
+    f.journal.close()
+  })
+
   it('names your request, not your answer to her question, as the message to send again after a failure', async () => {
     const f = setup()
     f.execution.send('PARENT_REQUEST', 'r-1', 'h-1')
@@ -797,6 +909,24 @@ describe('DSH work in the LCA journal', () => {
     again.journal.close()
   })
 
+  it('opens a new root after the persona changes and brings today\'s earlier lines along', async () => {
+    const f = setup()
+    f.execution.send('第一句', 'r-1', 'h-1')
+    await f.opened()
+    f.emit({ t: 'turn-start', turn: 1, preset: 'workspace-write' })
+    f.emit({ t: 'message', text: '第一句的回复', toolCalls: [] })
+    f.emit({ t: 'turn-end', turn: 1, reason: { kind: 'completed' } })
+    f.setPersona('新的角色卡', '新的尾置提醒')
+    f.execution.send('第二句', 'r-2', 'h-2')
+    await f.opened()
+    expect(f.host.opened).toHaveLength(2)
+    expect(f.host.opened[1]?.[1]).toBeUndefined()
+    const reference = JSON.parse(f.host.references.at(-1)!)
+    expect(reference.earlierToday).toEqual([{ who: 'user', text: '第一句' }, { who: 'her', text: '第一句的回复' }])
+    expect(JSON.parse(readFileSync(join(f.root, 'dsh-sessions.json'), 'utf8'))[f.store.scope.sessionId][0].persona).toMatch(/^[a-f0-9]{64}$/)
+    f.journal.close()
+  })
+
   it('reads the single-session-per-day file written by 1.0.x', async () => {
     const f = setup()
     f.journal.close()
@@ -805,11 +935,36 @@ describe('DSH work in the LCA journal', () => {
     const again = setup(f.root)
     again.execution.send('继续', 'r-2', 'h-2')
     await again.opened()
-    expect(again.host.opened[0]?.slice(1, 4)).toEqual(['dsh-old', false, ['web']])
+    // No persona key in the old file: read it, but open a fresh root instead of carrying the old prompt.
+    expect(again.host.opened[0]?.slice(1, 4)).toEqual([undefined, false, []])
     again.journal.close()
   })
 })
 
+
+it('excludes only the exact current user chat turn from a host-issued life busy query', async () => {
+  const f = setup()
+  try {
+    f.execution.send('go for a walk', 'life-request', 'hash'); await f.opened()
+    f.emit({ t: 'turn-start', turn: 1, preset: null })
+    const turnId = f.store.projection().task!.id
+    expect(f.execution.busy()).toBe(true)
+    expect(f.execution.busy({ turnId: 'another-turn' })).toBe(true)
+    expect(f.execution.busy({ turnId })).toBe(false)
+    expect(await f.host.options!.onAdmit!({ sessionId: f.host.current, bucket: 'work', role: 'work', units: 1 })).toBe(true)
+    expect(f.execution.busy({ turnId })).toBe(true)
+    f.emit({ t: 'turn-end', reason: { kind: 'completed' } })
+    f.execution.postEvent('autonomous', 'A fictional visit ended.', 'autonomous-life'); await f.opened()
+    f.emit({ t: 'turn-start', turn: 2, preset: null })
+    expect(f.execution.busy({ turnId: f.store.projection().task!.id })).toBe(true)
+    f.emit({ t: 'turn-end', reason: { kind: 'completed' } })
+    let release!: () => void
+    const gate = new Promise<void>((done) => { release = done })
+    const maintenance = f.execution.withExtensions(async () => { await gate })
+    expect(f.execution.busy({ turnId })).toBe(true)
+    release(); await maintenance
+  } finally { await f.execution.close(); f.store.close() }
+})
 
 it('serializes extension maintenance against new work and resumes after release', async () => {
   const f = setup()

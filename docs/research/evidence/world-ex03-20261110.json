@@ -1,0 +1,141 @@
+{
+  "batch": "EX03",
+  "date": "2026-11-10",
+  "status": "accepted-by-execution-model-self-review",
+  "base": "3cf5726f243935b16c27a36490194a273d1a313c",
+  "runtime": "0.2.2-rc.1",
+  "sourceHashes": [
+    {
+      "path": "dsh/lca-bridge/index.js",
+      "sha256": "9c3a8bfd4c410d26d98c644921e464a835468ca0f1acae1a5ad57dec82bba0d2"
+    },
+    {
+      "path": "dsh/lca-bridge/extensions.js",
+      "sha256": "a225df5a7820c0cdfd2984f55529e6803c7a0ad1d333e47814edc802531c0318"
+    },
+    {
+      "path": "dsh/lca-bridge/profile.js",
+      "sha256": "c2861273ed64d5b2a8f765866fbae40afbf9b1f4827070f290d04d79a61e1433"
+    },
+    {
+      "path": "dsh/lca-bridge/v2-files.js",
+      "sha256": "5901ed9ead1aea9e67ad6aa8b76f72e9a4232396bfc4c2d5dbaa4b63a091532e"
+    },
+    {
+      "path": "dsh/lca-bridge/v2-service.js",
+      "sha256": "0fc763caf945893579019af83279ee638af564c26a3e6225f9ae850981870a9b"
+    },
+    {
+      "path": "src/main/dsh/extension-package.ts",
+      "sha256": "2bc2a8bea7b6e86859a3ed371e4740e825fec40975da2f91d8c995483cf87145"
+    },
+    {
+      "path": "src/main/dsh/extension-catalog.ts",
+      "sha256": "ce4b3b1ba278d8370d48aa503d2bea3ad59992dd45bc46788f44c0e04a1e7c41"
+    },
+    {
+      "path": "src/main/dsh/extensions.ts",
+      "sha256": "c57030309568232548e40d50610f0c1e60efdfe684f314cdc10270e6ef1c79cc"
+    },
+    {
+      "path": "src/main/dsh/host.ts",
+      "sha256": "7e044983d1933341868aa8429e396113570d666a2d7f7d32e99648186c1a0e4d"
+    },
+    {
+      "path": "src/main/dsh/execution.ts",
+      "sha256": "4bf3e8e917bf1cfbfaee55788c3022fe502c5385da057e22ebd06f04d8330e0f"
+    },
+    {
+      "path": "src/main/index.ts",
+      "sha256": "0742bc5139be7bcec785e97b2289239b73ed76af51fc53b1b6379948b04381b9"
+    },
+    {
+      "path": "src/main/bridge/v12-commands.ts",
+      "sha256": "1cf17f74dbe17cf0e3c42fe1e79747f0a071b1a2080401431d6110aab4b5c1bf"
+    },
+    {
+      "path": "src/renderer/src/plugins/ExtensionPanel.tsx",
+      "sha256": "2714ad72034ed3fd159af7844bfd8b6b2e233e1127bc14910e9fe3119443bd45"
+    },
+    {
+      "path": "scripts/extension-runtime-check.mjs",
+      "sha256": "9cc8f9ff999dffa9d1f4694f887964a984ba02a5703c22c52cc19a162565f51a"
+    },
+    {
+      "path": "scripts/fixtures/extension-runtime-probe.ts",
+      "sha256": "c2edeab86f8243e8a39990cfd65d8ba713a2c15b0a527ed9b00db0f09d73a7d6"
+    },
+    {
+      "path": "scripts/extension-cordis-check.mjs",
+      "sha256": "595e7890299308f511aa78e77e2955dad475f9934d19adaeb34a854320fb2728"
+    },
+    {
+      "path": "scripts/smoke-extension-v2.mjs",
+      "sha256": "8e827849f66bde72e70453808813f4e4f65cb8607e00e3a71c2754ef012eb455"
+    },
+    {
+      "path": "package.json",
+      "sha256": "d0e99931ac66360c66150dce850100bbae50b96970757b1c8a6c102e784d8429"
+    },
+    {
+      "path": "pnpm-lock.yaml",
+      "sha256": "d197470448c722640056b61e07d531851aca7b177dcefb9870c0e673ecdac236"
+    }
+  ],
+  "checks": {
+    "typecheck": "passed",
+    "lint": "passed",
+    "unitFiles": 9,
+    "unitTests": 64,
+    "cordisChecks": 5,
+    "nativeChecks": [
+      "two-packages-installed-offline-disabled-without-execution",
+      "missing-config-and-dependency-refused-before-code",
+      "lost-enable-receipt-reconciles-intent-without-replay",
+      "actual-cordis-contributions-dependency-order-and-private-config",
+      "duplicate-enable-does-not-register-again",
+      "dependent-consumers-disposed-before-provider",
+      "partial-activation-rolls-back-real-tools",
+      "failed-startup-quarantine-does-not-retry",
+      "cold-restart-rejects-old-generation",
+      "uncertain-cleanup-recovers-by-recycling-shared-dsh",
+      "disabled-package-upgrade-through-official-manager",
+      "uninstall-preserves-all-lca-and-dsh-program-bytes"
+    ],
+    "legacyNativeChecks": 11,
+    "bookChecks": 4,
+    "coreSyntheticScenarios": [
+      "reference",
+      "allowance",
+      "state-foreground"
+    ],
+    "localScriptedModelRequests": 4,
+    "realModelRequests": 0,
+    "realExternalServiceRequests": 0
+  },
+  "programIntegrity": {
+    "root": "D:\\.lca-cache\\tmp\\lca-v2-runtime-48jpFD",
+    "recordCount": 13337,
+    "beforeManifestSha256": "0dd2adbc8dc21774f578b6b90b9d8a20a0c84c7f86241e5277d548075aa1b955",
+    "afterManifestSha256": "0dd2adbc8dc21774f578b6b90b9d8a20a0c84c7f86241e5277d548075aa1b955",
+    "unchanged": true
+  },
+  "artifacts": {
+    "logs": "test-results/world-goals/EX03",
+    "cordis": "D:\\.lca-cache\\tmp\\lca-v2-cordis-cDRvNd",
+    "native": "D:\\.lca-cache\\tmp\\lca-v2-runtime-48jpFD",
+    "legacy": "D:\\.lca-cache\\tmp\\lca-extension-probe-MWBQMf",
+    "book": "test-results/extension-v2-723b9708-69fc-400b-a07f-744e1d6153f1",
+    "failedNativeRecovery": "D:\\.lca-cache\\tmp\\lca-v2-runtime-XaG2hH",
+    "failedBook": [
+      "test-results/extension-v2-0c6afb37-a492-4fc5-8e9a-e51f21ac7347",
+      "test-results/extension-v2-06058890-036c-4eb6-8d33-6e9a785be7d0"
+    ]
+  },
+  "limitations": [
+    "tools capability only; domain ports remain disabled",
+    "trusted DSH code with registered resource cleanup; no per-plugin process sandbox",
+    "source Electron and synthetic services only; no Windows application installation, publication, second-machine or longitudinal acceptance"
+  ],
+  "independentReview": null
+}

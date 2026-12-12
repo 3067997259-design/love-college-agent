@@ -37,10 +37,6 @@
     "sakura": "印着樱花的",
     "stars": "印着星星的"
   },
-  "places": {
-    "coast": "海岸",
-    "swing": "秋千"
-  },
   "shelf": {
     "title": "礼物架",
     "lead": "她送你的，和她出门带回来的。",
@@ -48,6 +44,8 @@
     "brought": "她带回来的",
     "empty": "架子还空着。",
     "broughtEmpty": "她还没出过门。",
+    "unknownSouvenir": "纪念品",
+    "kept": "收着",
     "quillNote": "第一件礼物。以后的私人存档，都从这支笔导出。",
     "givenOn": "{date}送你的",
     "from": "来自：{text}",
@@ -67,7 +65,35 @@
     "inDrawer": "收在抽屉里",
     "broughtOn": "{date}，从{place}带回来",
     "card": "她送你的",
-    "toShelf": "放在礼物架上了"
+    "toShelf": "放在礼物架上了",
+    "reading": {
+      "state": {
+        "needs-material": "还没附上要读的字页",
+        "needs-authorization": "换了阅读线路，需重新附上字页",
+        "ready": "可以接着读",
+        "revoked": "已撤回本地字页",
+        "unavailable": "原字页暂不可读（文件变动、未接隐私模型或来自存档）"
+      },
+      "running": "她在安静读这一段……",
+      "privacyTag": "隐私隔离",
+      "rightsLabel": "字页来源依据",
+      "rights": {
+        "user-authored": "我自己写的",
+        "public-domain": "公版书",
+        "licensed": "已获授权文本"
+      },
+      "progress": {
+        "unread": "还没翻开（共 {total} 字）",
+        "partial": "读了 {done}／{total} 字",
+        "complete": "整本读完了（{done}／{total} 字）",
+        "excerptComplete": "节选读完了（{done}／{total} 字，非整本）"
+      },
+      "bindComplete": "附上全文",
+      "bindExcerpt": "附上节选",
+      "readStep": "请她读一段",
+      "openNote": "翻看随笔",
+      "revoke": "撤回字页"
+    }
   },
   "diary": {
     "title": "日记",
@@ -141,7 +167,6 @@
   },
   "note": {
     "_说明": "她出门前留在桌上的纸条，是她的笔迹。地点和回来的时间由主进程定，这里只是措辞。",
-    "went": { "coast": "去海边走走", "swing": "去秋千那儿坐坐", "bookstore": "去旧书店翻两本书", "cafe": "去咖啡馆坐一会儿", "rooftop": "去天台吹吹风", "store": "去便利店买点东西" },
     "wentOther": "去{place}了",
     "back": "{time} 回来",
     "title": "纸条：她去{place}了",
@@ -238,6 +263,36 @@
     "more": "等",
     "failed": "，{count} 步没成",
     "earlier": "前面 {count} 步"
+  },
+  "visit": {
+    "observations": "在{place}看到的小事",
+    "discussLater": "可以等到{date} {time}再商量。"
+  },
+  "scenes": {
+    "controlsTitle": "出游场景小图",
+    "controlsNote": "只画当时地方的空镜，不带她和私人对话。关闭时保留常设底图。",
+    "enable": "为观测过的出游生成场景小图",
+    "target": "生图通道",
+    "noTarget": "还没有可用的生图通道",
+    "limitMode": "每日限额",
+    "modeCount": "按每日张数",
+    "modeCost": "按每日金额",
+    "modeUnlimited": "不限每日上限",
+    "dailyCalls": "每日张数上限",
+    "dailyBudgetUsd": "每日上限（微美元，USD）",
+    "costPerImageUsd": "单张预算（微美元，USD）",
+    "usageToday": "今日已计 {calls} 次",
+    "usageCost": " · {micros} 微美元",
+    "save": "保存小图设置",
+    "saved": "小图设置已生效。",
+    "generating": "正在描绘景致……",
+    "historical": "存档记录 · 仅供翻看",
+    "hiddenNote": "已收起这张场景小图。",
+    "hide": "隐藏小图",
+    "show": "重新显示",
+    "regenerate": "重新生成",
+    "staticFallback": "常设景致",
+    "readError": "小图一时打不开，先看常设景致。"
   },
   "mailMoment": {
     "_说明": "左页页角那张小快照：有新邮件时出现。数量来自主进程快照，邮箱没连通时不出现。",

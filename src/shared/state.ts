@@ -2,7 +2,9 @@
 import type { CollaborationView } from './collaboration'
 import type { ContinuousWorksView } from './continuity'
 import type { ExtensionsView } from './extensions'
+import type { ExtensionFocusLink } from './extension-ports'
 import type { SkillsView } from './skills'
+import type { WorldAwayArt, WorldLifeView, WorldOutingRecord, WorldPlaceId, WorldView } from './world'
 import type { MemoryEngineStatus, MemoryFactView, MemoryReviewView, MemorySettingsView, RootCompactionOutcome } from './continuity'
 export const PROTOCOL_VERSION = 1 as const
 export const EXPRESSION_IDS = ['calm', 'smile', 'think', 'worried'] as const
@@ -46,6 +48,10 @@ export interface CompanionView {
   pose: string
   expression: string
   daypart: Daypart
+  /** Main-owned world projection. Absent on older fixtures; null means no outside art. */
+  awayArt?: WorldAwayArt | null
+  /** Main-owned finite scene animation projection. Absent on older fixtures; null means static away art only. */
+  awayAnimation?: import('./world-animations').WorldSceneAnimationView | null
   /** Meaningful only while the mail capability is ready. Failure is not zero new mail. */
   mailboxUnseen: number
 }
@@ -87,6 +93,8 @@ export interface PomodoroPlanView extends PomodoroPlanInput {
   createdAtMs: number
   status: 'proposed' | 'confirmed' | 'finished'
   source: 'user' | 'assistant'
+  /** Main-bound immutable schedule snapshot. Not accepted in user/model plan input or an external write grant. */
+  external?: ExtensionFocusLink
 }
 export interface PluginView {
   id: string
@@ -167,6 +175,8 @@ export interface ActivityView {
   startedAtMs?: number
 }
 export interface CandidateView {
+  /** Host projection only. Historical records stay readable without accepting new decisions/exports. */
+  readOnly?: boolean
   urgency?: 'normal' | 'reply-today' | 'location-change'
   id: string
   createdAtMs: number
@@ -441,7 +451,9 @@ export interface ModelSettingsView {
   /** Latest user-requested connection test. `detail` carries no address, provider text or key. */
   probe?: { slot: ModelProviderSlot; status: 'testing' | 'ok' | 'failed'; code?: PublicErrorCode; detail?: ConnectionProbeDetail; atMs: number }
   /** Presence only: never URLs, mail user, voices or keys. */
-  services?: { tts: boolean; rodin: boolean; mail: boolean }
+  services?: { tts: boolean; rodin: boolean; mail: boolean; image?: boolean }
+  /** Masked display metadata for the configured image generation service; never a key or full URL. */
+  imageService?: { vendor: string | null; host: string; model: string }
   error?: PublicError
 }
 export interface WindowsView {
@@ -493,6 +505,8 @@ export interface AppSnapshot {
   recontinue?: import('./recontinue').RecontinueView
   /** Absent until the 1.2 adapters are available; absence never means an empty ready catalog. */
   extensions?: ExtensionsView
+  /** Generic extension content; absent until the host ports are enabled. No original bodies. */
+  extensionPorts?: import('./extension-ports').ExtensionPortsView
   skills?: SkillsView
   collaboration?: CollaborationView
   continuousWorks?: ContinuousWorksView
@@ -500,6 +514,10 @@ export interface AppSnapshot {
   notifications?: NotificationsView
   diary?: DiaryView
   life?: LifeView
+  /** Registered safe metadata; never pack paths, hashes or executable definitions. */
+  world?: WorldView
+  /** Installable local content pack lifecycle, pending fingerprint proposal & missing historical pack state. */
+  contentPacks?: import('./content-packs').ContentPacksView
   /** Old heart-flow sessions, readable as history (the user settings page). */
   legacyFlows?: readonly LegacyFlowSessionView[]
   protocolVersion: typeof PROTOCOL_VERSION
@@ -549,6 +567,10 @@ export interface AppSnapshot {
   /** Main-owned, persisted per private profile/owner. Booth always projects completed. */
   onboarding?: OnboardingView
   gifts?: GiftsView
+  /** Optional until IM02: bounded metadata only; no input text, output bytes, paths or credentials. */
+  artifactProviders?: import('./artifact-providers').ArtifactProvidersView
+  /** Optional until IM03: safe scene vignette projections and D5 runtime settings. */
+  worldScenes?: import('./world-scenes').WorldScenesView
 }
 export interface CharacterPackView {
   activeId: string
@@ -564,23 +586,11 @@ export interface NotificationRule { id: string; sourceRole: 'any' | 'teaching-as
 export interface NotificationsView { rules: readonly NotificationRule[]; proposal?: NotificationRule; pendingCount: number; sentLastHour: number; delivery: 'native' | 'synthetic' }
 export interface DiaryView { status: 'idle' | 'writing' | 'failed' | 'unconfigured'; source: 'real' | 'fake' | 'none'; entries: readonly { id: string; dayKey: string; createdAtMs: number; unlocked: boolean; clue: 'next-bookmark'; source: 'real' | 'fake' }[] }
 /** Explicit user-only read, absent from snapshots, debug MCP, model contexts and memory. */
-export interface DiaryRead { id: string; dayKey: string; text: string; key: string; subjective: true }
-/** Where she may go. Coast and swing have their own art; other places use the empty room plus her handwritten note. */
-export type OutingPlace = 'coast' | 'swing' | 'bookstore' | 'cafe' | 'rooftop' | 'store'
-export const OUTING_PLACES: readonly OutingPlace[] = ['coast', 'swing', 'bookstore', 'cafe', 'rooftop', 'store']
-export interface OutingView { id: string; place: OutingPlace; startsAtMs: number; returnsAtMs: number; acquiredAtMs: number; /** The souvenir this trip may bring; null for a place she visits only to breathe. */ item: 'shell' | 'leaf' | null; status: 'proposed' | 'away' | 'returned' | 'cut_short' | 'cancelled'; settledAtMs: number | null; offline: boolean }
-export interface LifeView {
-  dayKey: string
-  userSchedule: 'auto' | 'work' | 'rest'
-  locationId: 'room' | OutingPlace
-  settledUntilMs: number
-  /** Fictional plans and occurrences. Never proof of real work while the app was closed. */
-  agenda: readonly { kind: 'read' | 'write' | 'walk'; atMs: number; state: 'planned' | 'settled' | 'skipped' }[]
-  outings: readonly OutingView[]
-  items: readonly { id: string; outingId: string; dayKey: string; place: OutingPlace; kind: 'shell' | 'leaf'; acquiredAtMs: number; display: 'desk' | 'drawer' }[]
-  /** Actual online work, separate from fictional outings. Text stays in the private journal/desk. */
-  work?: LifeWorkView
-}
+export interface DiaryRead { id: string; dayKey: string; text: string; key: string; subjective: true; sceneVisitIds?: readonly string[] }
+/** Active consumers use the world contracts introduced by WB01. Legacy journal input stays separate. */
+export type OutingPlace = WorldPlaceId
+export type OutingView = WorldOutingRecord
+export type LifeView = WorldLifeView
 export type LifeWorkKind = 'read' | 'write'
 export interface LifeWorkItem {
   id: string

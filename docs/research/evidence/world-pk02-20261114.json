@@ -1,0 +1,50 @@
+{
+  "ok": true,
+  "goal": "PK02",
+  "date": "2026-11-14",
+  "realProvider": false,
+  "paidCalls": 0,
+  "installedPackage": false,
+  "visuallyReviewed": true,
+  "cspViolations": 0,
+  "pageErrors": 0,
+  "checks": [
+    "ui-proposal-and-v100-activation",
+    "upgrade-and-cached-version-switch",
+    "second-external-pack-no-core-edits",
+    "live-external-away-lca-media-640x420",
+    "external-souvenir-decoded-128x128",
+    "missing-pack-panel-retained-vs-tombstone",
+    "retained-media-survives-removal-while-text-only-tombstones",
+    "private-save-export-verified-blobs-and-no-source-path",
+    "cold-save-restore-preserves-missing-packs-and-retained-media",
+    "reinstall-exits-missing-packs"
+  ],
+  "screenshots": [
+    {
+      "file": "01-proposal-review.png",
+      "sha256": "31f0bf08f15cba78d94420c1c32229aa00194859f574582664bb44174f9a10e3",
+      "bytes": 857530
+    },
+    {
+      "file": "02-external-away-scene.png",
+      "sha256": "1cfa699f3f9bd99917500b061383683f04a6f107a6cbb841d2252aeea0ab531a",
+      "bytes": 484267
+    },
+    {
+      "file": "03-external-souvenir.png",
+      "sha256": "bbe633b68de9e6ec9a7a2e0db44feec8173e349bb286e600c50bab28d85cc80e",
+      "bytes": 707284
+    },
+    {
+      "file": "04-missing-pack-panel.png",
+      "sha256": "6d69d60ff8ac5af534a19b8d67eaa5c6fc5ca85d855c9995dc66f24073627837",
+      "bytes": 869313
+    },
+    {
+      "file": "05-retained-souvenir-recovery.png",
+      "sha256": "21b390c508ab67a5b06ce35a8a579589bcda9524e2eeb4df9a57df06be717080",
+      "bytes": 712513
+    }
+  ]
+}

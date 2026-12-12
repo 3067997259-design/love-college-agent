@@ -24,6 +24,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { prepareDshProfile } from '../dsh/profile.mjs'
 
 const repo = resolve(import.meta.dirname, '..')
@@ -35,6 +36,49 @@ const resultOf = (seen, id) => seen.results.find((result) => result.callId === i
 const write = (id, content) => ({ tool: 'write', id, args: { file_path: 'note.txt', content } })
 
 const SCENARIOS = {
+  'prune-source': {
+    trusted: true, policyProbe: true, answer: 'allowed-once',
+    turns: ['[[T1]] read long notes and run a command', '[[T2]] check after source expiry'],
+    script({ turn, lastTool, messages, notes }) {
+      if (turn === 1 && !lastTool) return { tool: 'mcp__fixture__notes', id: 'prune-source', args: {} }
+      const result = messages.find(row => row.role === 'tool' && row.tool_call_id === 'prune-source')
+      const content = textOf(result?.content)
+      if (turn === 1 && lastTool === 'prune-source') {
+        notes.clipped = content.includes('PRUNE_HEAD') && content.includes('PRUNE_TAIL') && content.length <= 8192
+        return pwsh('after-prune', 'Write-Output 41')
+      }
+      if (turn === 2 && !lastTool) {
+        notes.clean = content.includes('LCA retired') && !/PRUNE_HEAD|PRUNE_TAIL/.test(JSON.stringify(messages))
+        return pwsh('after-retire', 'Write-Output 42')
+      }
+      return { text: 'done' }
+    },
+    check: (seen, notes) => ({
+      completed: seen.turnEnds.length === 2 && seen.turnEnds.every(kind => kind === 'completed'),
+      pruned: seen.prunes.length === 1 && seen.prunes[0].callId === 'prune-source' && seen.prunes[0].replacementSeq > seen.prunes[0].originalSeq,
+      restricted: notes.clipped === true && seen.approvals.length === 1 && seen.approvals[0].turn === 1 &&
+        seen.approvals[0].kind === 'degraded' && seen.approvals[0].degraded.includes('mcp'),
+      expired: notes.clean === true && seen.retired.some(row => row.turn === 2 && row.count > 0),
+      commandsCompleted: ['after-prune', 'after-retire'].every(id => resultOf(seen, id)?.isError === false),
+    }),
+  },
+  get 'prune-source-restart'() { return { ...this['prune-source'], restart: true } },
+  'revoke-before-resume': {
+    trusted: true, trustedOnResume: false, restart: true, policyProbe: true, answer: 'rejected',
+    turns: ['[[T1]] before restart', '[[T2]] trust withdrawn before first chat'],
+    script({ turn, lastTool }) {
+      return lastTool ? { text: 'done' } : pwsh('policy-' + turn, 'Write-Output 41')
+    },
+    check: seen => ({
+      restarted: seen.restarted === 0 && seen.turnEnds.length === 2 && seen.turnEnds.every(kind => kind === 'completed'),
+      sameSession: seen.opens.length === 2 && seen.opens.every(row => row.id === seen.root) && seen.policyProbes.every(row => row.sessionId === seen.root),
+      before: seen.opens[0]?.preset === 'lca-trusted' && seen.policyProbes.some(row => row.callId === 'policy-1' &&
+        row.preset === 'lca-trusted' && row.sandbox === 'danger-full-access' && row.approval === 'ask'),
+      after: seen.opens[1]?.preset === 'workspace-write' && seen.policyProbes.some(row => row.callId === 'policy-2' &&
+        row.preset === 'workspace-write' && row.sandbox === 'workspace-write' && row.approval === 'ask'),
+      noGrantRestored: seen.trusted.length === 0 && !!resultOf(seen, 'policy-2'),
+    }),
+  },
   recontinue: {
     trusted: false, answer: 'rejected', forkAfter: 2, target: 1,
     turns: ['[[T1]] SAFE_PREFIX ' + 'Safe history. '.repeat(1400), '[[T2]] WITHDRAWN_POISON ' + 'Bad example. '.repeat(1000), '[[T3]] CLEAN_CONTINUATION'],
@@ -146,6 +190,28 @@ const SCENARIOS = {
     trusted: true, work: 'mock-work', state: { mode: 'quiet', token: 'length-token' }, turns: ['[[T1]] write a note'],
     script({ model, notes }) { notes.models.push(model); return { finish: 'length', text: '{"lca_state":{"mode":"work","token":"length-token"},"reply":"稍等。"}' } },
     check: (seen, notes) => ({ noSwitch: notes.models.join() === 'mock-chat' && seen.states.length === 0, warned: seen.stateNotices.length === 1, noRetry: notes.requests === 1 }),
+  },
+  // Some providers answer in their own block protocol instead of native function calling. DSH reads that
+  // as plain text, so the book must not print it as her words and never claim the tool ran.
+  'content-protocol': {
+    trusted: true, answer: 'allowed-once', turns: ['[[T1]] set my schedule to rest'],
+    script() { return { text: JSON.stringify([{ type: 'thought', thought: '' }, { type: 'tool_call', id: 'call_protocol', name: 'lca_get_timer', args: {} }]) } },
+    check: (seen) => ({
+      noticedAsProtocol: seen.stateNotices.join() === 'protocol',
+      nothingShown: seen.messages.every((text) => !text || (!text.includes('tool_call') && !text.includes('thought'))),
+      toolCallNotExecuted: resultOf(seen, 'call_protocol') === undefined,
+      turnCompleted: seen.turnEnds.join() === 'completed',
+    }),
+  },
+  'content-speech': {
+    trusted: true, answer: 'allowed-once', turns: ['[[T1]] set my schedule to rest'],
+    script() { return { text: JSON.stringify([{ type: 'thought', thought: '' }, { type: 'text', text: '已经把今天的作息改成休息了。' }]) } },
+    check: (seen) => ({
+      spokeOnlyTheText: seen.messages.filter(Boolean).join() === '已经把今天的作息改成休息了。',
+      thinkingHidden: seen.messages.every((text) => !text.includes('thought')),
+      noProtocolNotice: seen.stateNotices.length === 0,
+      turnCompleted: seen.turnEnds.join() === 'completed',
+    }),
   },
   'state-degraded': {
     trusted: true, answer: 'allowed-once', work: 'mock-work', state: { mode: 'quiet', token: 'degraded-token' }, turns: ['[[T1]] read the page and run a command'],
@@ -381,8 +447,12 @@ async function run(name) {
   // A separate fixture profile keeps pressure overrides from affecting another scenario.
   const { home, cli, profile } = prepareDshProfile({ dshRoot, dataDir: join(dataDir, name), bridge: join(repo, 'dsh', 'lca-bridge') })
   if (scenario.compaction) writeFileSync(join(profile, 'cordis.patch.yml'), JSON.stringify([{ id: 'compaction-basic', config: scenario.compaction }]))
+  if (scenario.policyProbe) writeFileSync(join(profile, 'cordis.patch.yml'), JSON.stringify([{ insert: [
+    { id: 'policy-probe', name: pathToFileURL(join(repo, 'scripts', 'fixtures', 'dsh-policy-probe.mjs')).href },
+  ] }]))
   let stderr = ''
   const seen = { states: [], stateNotices: [], messages: [], approvals: [], degraded: [], retired: [], trusted: [], results: [], turnEnds: [], handoffs: [], switched: [], admits: [], probed: {} }
+  seen.opens = []; seen.policyProbes = []; seen.prunes = []
   let sessionId
   let restarting = false
   let child
@@ -405,7 +475,9 @@ async function run(name) {
       case 'init-ok':
         if (scenario.probe) for (const role of scenario.probe) child.send({ t: 'probe', ref: `probe-${role}`, role })
         else if (scenario.describe) child.send({ t: 'describe', ref: 'levels' })
-        else child.send({ t: 'open', ref: 'check', cwd: work, trusted: scenario.trusted, binding: { protocolVersion: 2, runtimeId: 'bridge-check', projectId: 'bridge-project', cwd: work }, ...(scenario.policy ? { policy: scenario.policy } : {}), ...(sessionId ? { sessionId } : {}) })
+        else child.send({ t: 'open', ref: 'check', cwd: work, trusted: sessionId ? scenario.trustedOnResume ?? scenario.trusted : scenario.trusted,
+          binding: { protocolVersion: 2, runtimeId: 'bridge-check', projectId: 'bridge-project', cwd: work }, ...(scenario.policy ? { policy: scenario.policy } : {}),
+          ...(sessionId ? { sessionId, required: true } : {}) })
         break
       case 'described': seen.described = { chat: message.chat, work: message.work }; child.send({ t: 'shutdown' }); break
       case 'probed':
@@ -415,6 +487,7 @@ async function run(name) {
       case 'session': {
         const resumed = !!sessionId
         sessionId = message.sessionId
+        seen.opens.push({ id: sessionId, preset: message.preset })
         seen.root = sessionId
         if (message.ref === 'fork') {
           seen.forked = sessionId
@@ -424,6 +497,8 @@ async function run(name) {
         else child.send({ t: 'send', sessionId, text: scenario.turns[0], mode: 'followup', eventId: 'fixture-0', ...(scenario.state ? { state: scenario.state } : {}), ...(scenario.policy?.work ? { workRevision: scenario.policy.work.objectiveRevision } : {}), ...(scenario.reference ? { reference: scenario.reference } : {}), ...(scenario.origin ? { origin: scenario.origin } : {}) })
         break
       }
+      case 'policy-probe': seen.policyProbes.push(message); break
+      case 'prune-probe': seen.prunes.push(message); break
       case 'approval':
         seen.approvals.push({ turn, kind: message.kind, toolName: message.toolName, degraded: message.degraded })
         child.send({ t: 'approval-answer', id: message.id, outcome: scenario.answer }); break
@@ -476,7 +551,9 @@ async function run(name) {
   clearTimeout(timer); server.close()
   if (scenario.skip?.(seen)) return { name, ok: true, skipped: 'the OS sandbox ran the command here', seen }
   notes.requests = requests
-  const checks = scenario.check(seen, notes, work)
+  let checks
+  try { checks = scenario.check(seen, notes, work) }
+  catch (error) { checks = { verifierCompleted: false }; seen.checkError = String(error) }
   const ok = Object.values(checks).every(Boolean) && !seen.timeout && !seen.error
   if (!ok && stderr) seen.stderr = stderr.split('\n').filter((line) => /error|warn/i.test(line)).slice(-20)
   return { name, ok, checks, ...(ok ? {} : { seen, notes }), ...(scenario.probe ? { probed: seen.probed } : {}), modelRequests: requests, exitCode: code }
@@ -487,6 +564,7 @@ const reports = []
 for (const name of names) {
   if (!SCENARIOS[name]) throw new Error(`unknown scenario ${name}`)
   reports.push(await run(name))
+  writeFileSync(join(dataDir, 'report.json'), JSON.stringify(reports, null, 2))
 }
 console.log(JSON.stringify(reports, null, 2))
 writeFileSync(join(dataDir, 'report.json'), JSON.stringify(reports, null, 2))

@@ -1,5 +1,31 @@
 # 更新记录
 
+## 修复：测试连接通过但聊天全失败（未发布）
+
+- 某些供应商（把 OpenAI 兼容请求转成 Gemini 的那类）要求工具参数里每个字段显式声明 `type`，只写 `enum` 会让整轮请求被拒。此前“设置里测试连接通过、发消息全失败”就是这个原因：测试连接只发一条纯文本、不带工具，真实回合要带 59 个工具。`propose_gift` 的 `objectId`、`motif` 已补上 `type: 'string'`。
+- 新增工具 schema 兜底：交给模型前复制一份参数并补全缺失的 `type`（按 `enum` 实际取值与 `properties`/`items` 推断，已声明的不覆盖），插件和 Student Hub 这类第三方工具带来的同类问题也不会再整轮失败。新增单元测试递归校验仓库内所有声明式工具 schema。
+- 验证：类型检查、lint、148 个测试文件 1039 项通过（8 项跳过）；`scripts/smoke-real-model.mjs` 在源码版和**安装版**上各通过一次真实模型回合（带全部工具）。
+- 安装包 `1.2.0-recontinue.7`：安装器 315,515,389 字节，SHA-256 `9e5fb31d0be84dea24c58b23f10c91886846c88788936bd63ae0ffb4bf7a055d`，asar `5945b648ce2ee0d65481f116c7057b4259e98523463855ca48f295994d23007a`，源码 `f6f6d13`，工作区干净；已静默覆盖安装并启动。
+
+## 修复：模型的块协议被当成她的话显示（未发布）
+
+- 某些供应商不用原生 function calling，而是按自己的块协议回复：一段 JSON 数组，里面是 `thought`（思考）和 `tool_call`（工具调用），DSH 只把它当普通文本，于是书页把她“说的是”：`[{"type":"thought",...},{"type":"tool_call","name":"lca_life_schedule",...}]`。
+- 新增 [content.js](dsh/lca-bridge/content.js)：在 bridge 里解析这种块数组——`text` 块当作她真正说的话，`thought`/`thinking`/`reasoning` 一律不显示；整条回复只有思考或工具指令时不算她开口，改为一条旁白“这次的返回是模型自己的内部格式，没有当成她的话显示。可以重试上一条”，并且**不会**声称工具执行过（DSH 收到的是文本，工具确实没有运行）。流式增量也一并延后，不再先漏一段 JSON。普通对话和引用的 JSON 不受影响。
+- 修 `state-notice` 的 `protocol` 分支：记录 `invalid-model-output` 的旁白并保留重试入口，不再套用门牌那句文案。
+- 验证：`pnpm typecheck`、`pnpm lint`、149 个测试文件 1046 项通过（8 项跳过）；新增 `dsh-bridge-check.mjs` 的 `content-protocol`、`content-speech` 两个真实 DSH 场景，分别验证“协议不显示、不假称执行”和“只显示 text 块、思考隐藏”。
+- 安装包 `1.2.0-recontinue.8`：安装器 315,516,844 字节，SHA-256 `62d7c62d6d93e6871cdae2094ad01ef4d282c5d97d38bda8212481d223cefb8c`，asar `8ecee7d2f646766aa8370f68b9d166d6dc8d2a14f7f61255e264a6133c49bd02`，源码 `53b55aa`，工作区干净；已静默覆盖安装（退出码 0，约 120 秒），注册表与安装目录 asar 一致，`resources/lca-bridge` 里带 `content.js`；应用已启动。
+- 待定：这类文本格式的工具调用目前只屏蔽、不执行。这台机器上该供应商的历史会话里**一次原生工具调用都没有出现过**，所以“她能不能真的用工具”还需要单独验证；若要让她真正执行，需要在 bridge 里把文本工具调用改成一次受上限约束的“重新用工具接口发起”的纠正回合，属于行为改变，等维护者定。
+- 后续追查（详见[实施记录第 17 节](docs/research/experience-polish-implementation-20261105.md)）：LCA 的 chat 槽位指向 `api.omniakey.com`，而 DSH 桌面端这一轮用的是另一家中转 `pro.gemai.cc`，只是模型同名。给竞技场补上工具模式后实测：`api.omniakey.com` 的原生工具调用是**通的**——3 个工具、真会话里的 27 个 `lca_*` 工具，甚至裸系统提示，都能正常调用并拿到结果。所以“这个供应商不会用工具”的判断是错的，那一轮属于中转偶发把 Gemini 的 `thought` + `functionCall` 部件序列化成文本。屏蔽仍然必要，但它不是她能不能干活的前提。
+- 抓包取证（详见[实施记录第 18 节](docs/research/experience-polish-implementation-20261105.md)）：新增只读监听代理 `scripts/wire-forensics.mjs`，排在 DSH 与中转之间记录流的结构（字段名、`content` 是字符串还是数组、有无 `tool_calls`、`finish_reason`），不落正文与密钥。三次取证共 5 次上游请求：正常时上游确实按 OpenAI 规范返回 `tool_calls`，适配层也接住了；把 thinking 档位开到 high 时中转变得不稳（一次响应拖到 154 秒并返回错误帧，DSH 自动重试后正常）。四次尝试都没能复现那次块协议泄漏，`content` 从没出现过块数组——判定为第三方偶发，无法按需触发。竞技场因此新增 `--wire` / `--effort`，下次再出现可以现场抓。
+
+## 人设与提示词精修 — 未发布
+
+- 角色卡去掉照抄真实对话的整段正反示例，并经 `scripts/text-arena.mjs` 多轮真实模型（`gemini-4-argon`）盲测迭代定稿为“清冷书卷气 + 暗炭余温”版：保留十九岁文学少女的清澈质地（如雨夜隔着半张书桌的轻声交谈），不用粗糙江湖俗语，不写“先让步、再转折、排比举例、最后升华”的四段式议论文，也不每轮拿“没肉体、没手”当口头禅玩梗；平时微凉克制，在对方真正流露孤单、脆弱或深层迷茫时，不经意流露出底下的柔和、护短与偏心。顺手提过的见闻或屋里物件下一轮立刻翻篇，绝不跨轮复读；如果当前对话和微距结构描述相似，不要回头重答或补交标准答案。
+- DSH 会话增加人设指纹：`dsh-sessions.json` 记录角色卡、档案层与尾置提醒的 SHA-256；启动或下一次发送时发现指纹和缓存不符，旧 root 不再恢复，直接新开根，避免旧 system prompt 留在会话头部；今天已发生的对话以 `earlierToday` 引用带进新根。旧版本没有指纹的会话会一次性新开。
+- 验证：类型检查、lint、构建通过；单元 1035 通过、8 跳过；`smoke-recontinue`、`smoke-state-routing`、`smoke-onboarding` 通过。
+- 安装包 `1.2.0-recontinue.5`：安装器 315,515,423 字节，SHA-256 `e331b9c3363c959955e4b4cabae51c46d4945774bae6056f882ce5a892b4e4d1`，asar `04e1de336684c9863bd665304ddb627278ec28b496ff8afb5a6a6465fb9992ce`，源码 `96dd750`，工作区干净。已覆盖安装并启动，注册表版本和安装目录 asar 与回执一致。打包脚本改为先在盘符根目录的 `.lca-package` 生成，再复制回 `release`，避开 checkout 路径下 NSIS 报“Error writing temporary file”；本 checkout 的 `release` 内安装器仍受目录 ACL 影响，需要复制到短路径再运行。
+- 安装包 `1.2.0-recontinue.6`（人设定稿版）：安装器 315,515,519 字节，SHA-256 `199447b7c88c126f054b096434523657697258a058942ec0827af4441999f8cc`，asar `d64c432643afceea64a16a74461cdff5ae5b696b0a564a396b87fed1bfcb9add`，源码 `6f4037e`，工作区干净。已用 `/S /currentuser` 静默覆盖安装（退出码 0，约 132 秒），注册表为 `1.2.0-recontinue.6`，安装目录 asar 与回执一致，asar 内为定稿人设；应用已启动。注意本机 shell 会带 `ELECTRON_RUN_AS_NODE=1`，直接启动安装版会被当成纯 Node 立即退出，需先清掉该变量。
+
 ## 当天从这里重新继续 — 未发布
 
 - 当天普通用户消息可预览并确认重新继续；撤下目标及后续内容，保留历史，把原文放回输入框，不自动发送。04:00 换日、旧版本、审批回答和无法验证的回合切点拒绝。
@@ -178,3 +204,5 @@
 - 工具编号复用、资料时限与失败分类修复。
 
 [版本详情与验证范围](docs/releases/0.1.10.md) · [全部 Releases](https://github.com/3067997259-design/love-college-agent/releases)
+
+

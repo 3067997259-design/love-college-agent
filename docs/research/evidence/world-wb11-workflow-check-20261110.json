@@ -1,0 +1,145 @@
+{
+  "version": 1,
+  "batch": "WB11",
+  "checkpoint": "one-bookmark-workflow-check",
+  "batchComplete": false,
+  "actualCalls": 2,
+  "approvedMaxCalls": 14,
+  "remainingUnissued": 12,
+  "thisExperimentCalls": 1,
+  "externalApiCalls": 0,
+  "separateObservationCalls": 0,
+  "dollarCost": null,
+  "manifestHash": "0e1a132426a00cc0ef44ef8a728b257a010e2b1707dc26f5f86ee090428a8c85",
+  "requestId": "detail-bookmark-day",
+  "ticket": "dc9f6780-da79-494f-8ae3-9a68a250dda9",
+  "tool": "builtin-image-gen",
+  "receipt": {
+    "evidenceRef": "builtin image_gen response exec-ee4beaa8-29e5-4010-a82b-0d3245fc61e9.png; model/version/usage not reported",
+    "providerRequestId": null,
+    "reportedModel": null,
+    "usage": {
+      "costMicros": null,
+      "inputTokens": null,
+      "outputTokens": null
+    }
+  },
+  "providerOutcome": "succeeded",
+  "rawOutput": {
+    "path": "art/retouch/2026-11-10-bookstore-wb11/raw/bookmark-day-provider.png",
+    "sha256": "b37f82a61988377052c9c8bd3ac26f4c703604da35bed95f051a4456e1a0d949",
+    "bytes": 2553483
+  },
+  "base": {
+    "path": "art/retouch/2026-11-10-bookstore-wb11/raw/board-day.png",
+    "sha256": "3246d160188195e4dc238e0794b30c55d6d408b612e9a580191678a513ef6762",
+    "bytes": 2872999
+  },
+  "mask": {
+    "path": "art/prompts/2026-11-10-bookstore/revision-1/bookmark-mask.png",
+    "sha256": "b6b0792b5e7f8741c7ab34c6507654a16daa48650df93a84e780ba93f6a9351b",
+    "bytes": 1827
+  },
+  "derived": {
+    "bytes": 2899135,
+    "imageHash": "c9fc6975b02b865874adaaeb24757866267f8cf34a2d686fa20a5d1f27059040",
+    "kind": "derived",
+    "recipeHash": "743df793f8537db2b34b58c823919158e6186f3620f8b7713298f67953f52afc",
+    "reportHash": "17cbf89584ddbc198bc8d11420bcdc972f764d43d084ed9df0ca73ee2b50d581",
+    "requestId": "detail-bookmark-day",
+    "sourceHash": "b37f82a61988377052c9c8bd3ac26f4c703604da35bed95f051a4456e1a0d949"
+  },
+  "rawOutside": {
+    "pixels": 1553573,
+    "changedPixels": 346719,
+    "maxChannelDifference": 120,
+    "meanChannelDifference": 3.604424767938166
+  },
+  "compositeOutside": {
+    "pixels": 1553573,
+    "changedPixels": 0,
+    "maxChannelDifference": 0,
+    "meanChannelDifference": 0.0
+  },
+  "targetDifference": {
+    "pixels": 19291,
+    "changedPixels": 19270,
+    "maxChannelDifference": 107,
+    "meanChannelDifference": 5.607303924109688
+  },
+  "independentProtectedCheck": [
+    {
+      "id": "taozi-body",
+      "boundsPx": [
+        760,
+        66,
+        1053,
+        912
+      ],
+      "pixels": 247878,
+      "changedPixels": 0
+    },
+    {
+      "id": "face-ribbon",
+      "boundsPx": [
+        821,
+        66,
+        984,
+        272
+      ],
+      "pixels": 33578,
+      "changedPixels": 0
+    }
+  ],
+  "visualReview": {
+    "observer": "execution-model guided known-target self-review, not human adoption",
+    "target": "Pale-peach rounded blank bookmark visible; single bookmark and cord remain in the same main position and perspective.",
+    "boundary": "No obvious hard seam seen at inspected native-size closeup and whole-board view; not all display scales tested.",
+    "face": "Known mismatch remains failed; unchanged pixels do not establish correct identity.",
+    "pose": "Retained for workflow testing; stiffness polishing deferred per user feedback.",
+    "independentDetectionValidated": false,
+    "characterCorrectionValidated": false
+  },
+  "artifacts": [
+    {
+      "path": "art/retouch/2026-11-10-bookstore-wb11/bookmark-composite/report.json",
+      "sha256": "17cbf89584ddbc198bc8d11420bcdc972f764d43d084ed9df0ca73ee2b50d581",
+      "bytes": 3034
+    },
+    {
+      "path": "art/retouch/2026-11-10-bookstore-wb11/bookmark-composite/target-review.png",
+      "sha256": "6f4a99d988f4fa01602de593e8fabb2462dd85c4442af67ceec30ac550d3b393",
+      "bytes": 128652
+    },
+    {
+      "path": "art/retouch/2026-11-10-bookstore-wb11/bookmark-composite/composite.png",
+      "sha256": "c9fc6975b02b865874adaaeb24757866267f8cf34a2d686fa20a5d1f27059040",
+      "bytes": 2899135
+    },
+    {
+      "path": "art/retouch/2026-11-10-bookstore-wb11/review/bookmark-verification.json",
+      "sha256": "3c797f21266791e1789279bee5d8cc65dcdd69b0e58f2600d14bdb51b48a6988",
+      "bytes": 1566
+    }
+  ],
+  "validation": {
+    "command": "pnpm test:place-art",
+    "exitCode": 0,
+    "evidenceRoot": "test-results/place-workflow-50d8Uu",
+    "pixelChecks": {
+      "tests": 8,
+      "failures": 0,
+      "errors": 0,
+      "externalCalls": 0
+    },
+    "complete": {
+      "completed": true,
+      "externalCalls": 0,
+      "formalArt": false,
+      "actualHumanAdoptions": 0
+    }
+  },
+  "adopted": false,
+  "runtimeWrites": 0,
+  "retryIssued": false
+}

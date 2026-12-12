@@ -1,0 +1,110 @@
+{
+  "stage": "blueprint",
+  "schemaVersion": 1,
+  "location": {
+    "worldId": "local",
+    "placeId": "lca.place.cafe",
+    "packId": "lca.place.cafe",
+    "packVersion": "1.1.0",
+    "layoutId": "cafe-souvenirs",
+    "layoutVersion": "1.0.0"
+  },
+  "canvas": {
+    "width": 1024,
+    "height": 1024
+  },
+  "camera": {
+    "id": "object",
+    "frame": "medium",
+    "angle": "three-quarter-left",
+    "elevation": "raised"
+  },
+  "anchors": [
+    {
+      "id": "object",
+      "role": "object",
+      "region": {
+        "x": 0.15,
+        "y": 0.15,
+        "width": 0.7,
+        "height": 0.7
+      }
+    }
+  ],
+  "protectedRegions": [],
+  "layers": [
+    {
+      "id": "base",
+      "order": 0,
+      "occludes": []
+    }
+  ],
+  "views": [
+    {
+      "id": "book",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 1,
+        "height": 1
+      },
+      "width": 320,
+      "height": 320,
+      "fit": "contain",
+      "safeAnchorIds": [
+        "object"
+      ]
+    },
+    {
+      "id": "mini",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 1,
+        "height": 1
+      },
+      "width": 128,
+      "height": 128,
+      "fit": "contain",
+      "safeAnchorIds": [
+        "object"
+      ]
+    },
+    {
+      "id": "history",
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 1,
+        "height": 1
+      },
+      "width": 256,
+      "height": 256,
+      "fit": "contain",
+      "safeAnchorIds": [
+        "object"
+      ]
+    }
+  ],
+  "backgrounds": [
+    {
+      "id": "day",
+      "daypart": "day",
+      "lighting": "ambient",
+      "depictsCharacter": false
+    },
+    {
+      "id": "evening",
+      "daypart": "evening",
+      "lighting": "ambient",
+      "depictsCharacter": false
+    },
+    {
+      "id": "night",
+      "daypart": "night",
+      "lighting": "baked-night",
+      "depictsCharacter": false
+    }
+  ],
+  "detailSlots": []
+}

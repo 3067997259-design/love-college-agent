@@ -23,19 +23,46 @@ function fixture() {
   return { clock, store, life, tools, context }
 }
 
-it('lets her take a small trip the book has no picture for, and bring nothing back', async () => {
+it('lets her take a small trip the book has no picture for, and keeps the sill empty', async () => {
   const f = fixture()
   const outing = f.tools.get('life.outing')!
-  const proposed = await outing.run({ action: 'propose', place: 'bookstore' }, f.context)
+  const proposed = await outing.run({ action: 'propose', place: 'rooftop' }, f.context)
   expect(proposed.ok).toBe(true)
-  expect(f.life.view().outings).toMatchObject([{ place: 'bookstore', status: 'proposed', item: null, offline: false }])
+  expect(f.life.view().outings).toMatchObject([{ place: 'lca.place.rooftop', status: 'proposed', item: null, offline: false }])
   const departed = await outing.run({ action: 'depart' }, f.context)
-  expect(departed.ok).toBe(true); expect(f.life.view().locationId).toBe('bookstore')
+  expect(departed.ok).toBe(true); expect(f.life.view().locationId).toBe('lca.place.rooftop')
   f.clock.advanceBy(60 * 60000); f.life.reconcile()
   expect(f.life.view().locationId).toBe('room')
   expect(f.life.view().outings[0].status).toBe('returned')
-  // A bookstore visit is only fresh air: nothing is added to the window sill.
-  expect(f.life.view().items).toHaveLength(0)
+  // Rooftop has no visual sill souvenir, so nothing is placed on the desk/sill.
+  expect(f.life.view().items.filter((item) => item.display === 'desk')).toHaveLength(0)
+})
+
+it('acquires an adopted bookstore souvenir onto the sill through the same tool', async () => {
+  const f = fixture()
+  const outing = f.tools.get('life.outing')!
+  await outing.run({ action: 'propose', place: 'bookstore' }, f.context)
+  await outing.run({ action: 'depart' }, f.context)
+  expect(f.life.view().locationId).toBe('lca.place.bookstore')
+  f.clock.advanceBy(60 * 60000); f.life.reconcile()
+  expect(f.life.view().outings[0].status).toBe('returned')
+  expect(f.life.view().items).toMatchObject([{ place: 'lca.place.bookstore', kind: 'lca.place.bookstore.book', display: 'desk' }])
+})
+
+it('acquires an adopted cafe souvenir onto the sill through the same tool without core enum edits', async () => {
+  const f = fixture()
+  const outing = f.tools.get('life.outing')!
+  for (let i = 0; i < 6; i++) {
+    await outing.run({ action: 'propose', place: 'cafe' }, f.context)
+    await outing.run({ action: 'depart' }, f.context)
+    expect(f.life.view().locationId).toBe('lca.place.cafe')
+    f.clock.advanceBy(60 * 60000); f.life.reconcile()
+    f.clock.advanceBy(23 * 3600000); f.life.reconcile()
+  }
+  const cafeItems = f.life.view().items.filter((item) => item.place === 'lca.place.cafe')
+  expect(cafeItems.length).toBeGreaterThan(0)
+  expect(cafeItems.every((item) => item.display === 'desk' || item.display === 'drawer')).toBe(true)
+  expect(cafeItems.some((item) => item.display === 'desk' && (item.kind === 'lca.place.cafe.coaster' || item.kind === 'lca.place.cafe.sleeve'))).toBe(true)
 })
 
 it('returns early when asked, and refuses a second outing while one is pending', async () => {

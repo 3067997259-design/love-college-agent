@@ -1,0 +1,105 @@
+{
+  "id": "lca.place.rooftop",
+  "name": {
+    "zh": "天台"
+  },
+  "note": {
+    "zh": "去天台吹吹风"
+  },
+  "walk": true,
+  "souvenirs": [],
+  "content": {
+    "schemaVersion": 1,
+    "details": [
+      {
+        "id": "lca.place.rooftop.detail.1",
+        "text": {
+          "zh": "栏杆旁的一盆薄荷长出了浅色的新叶。"
+        },
+        "weight": 1,
+        "cooldownVisits": 2
+      },
+      {
+        "id": "lca.place.rooftop.detail.2",
+        "text": {
+          "zh": "墙边的地砖接缝里落着几片细叶。"
+        },
+        "weight": 1,
+        "cooldownVisits": 2
+      },
+      {
+        "id": "lca.place.rooftop.detail.3",
+        "text": {
+          "zh": "远处楼顶的轮廓在天空下面连成一条线。"
+        },
+        "weight": 1,
+        "cooldownVisits": 2
+      }
+    ],
+    "events": [
+      {
+        "id": "lca.place.rooftop.event.1",
+        "text": {
+          "zh": "站在栏杆内侧看了一会儿远处的楼顶。"
+        },
+        "weight": 1,
+        "cooldownVisits": 2,
+        "detailIds": [],
+        "dayparts": [],
+        "souvenirId": null
+      },
+      {
+        "id": "lca.place.rooftop.event.2",
+        "text": {
+          "zh": "闻到薄荷的气味，停下来深呼吸了一次。"
+        },
+        "weight": 1,
+        "cooldownVisits": 2,
+        "detailIds": [],
+        "dayparts": [],
+        "souvenirId": null
+      },
+      {
+        "id": "lca.place.rooftop.event.3",
+        "text": {
+          "zh": "从地砖旁拾起一片自然落下的叶子。"
+        },
+        "weight": 1,
+        "cooldownVisits": 2,
+        "detailIds": [],
+        "dayparts": [],
+        "souvenirId": "lca.place.rooftop.fallen-leaf"
+      },
+      {
+        "id": "lca.place.rooftop.event.4",
+        "text": {
+          "zh": "看着云缓缓移过楼顶，没有带走东西。"
+        },
+        "weight": 1,
+        "cooldownVisits": 2,
+        "detailIds": [],
+        "dayparts": [],
+        "souvenirId": null
+      }
+    ],
+    "souvenirs": [
+      {
+        "id": "lca.place.rooftop.fallen-leaf",
+        "name": {
+          "zh": "天台的落叶"
+        },
+        "appearances": [
+          {
+            "zh": "叶子小而窄，浅褐色边缘自然卷起。"
+          },
+          {
+            "zh": "淡绿色已经褪去一些，中间留着细细的叶脉。"
+          },
+          {
+            "zh": "叶尖有一小块干燥的浅黄，背面很平整。"
+          }
+        ]
+      }
+    ]
+  }
+}

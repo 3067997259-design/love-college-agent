@@ -1,10 +1,11 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 import type { AppEvent, PublicErrorCode } from '../../shared'
 import { readClock, type Clock } from '../clock'
 import { failureNarration } from '../harness/failure'
 import type { HarnessTool } from '../harness/tools'
+import { typedToolSchema } from '../harness/tool-schema'
 import { authoredUserMessage } from '../questions/authored'
 import type { JournalInput } from '../journal/schema'
 import type { SessionStore } from '../store/session'
@@ -24,6 +25,9 @@ import { composeContext, ContextBudgetFailure } from '../context/composer'
 import type { ResolvedModelCapabilities } from '../../shared/model-capabilities'
 import type { RecontinueCandidateView, RecontinueFork } from '../../shared/recontinue'
 import { continuationPolicy } from '../recontinue/policy'
+import type { WorldLifeActionContext } from '../../shared/world-visits'
+import type { ExtensionHostRequest } from '../../shared/extension-ports'
+import type { ArtifactHostRequest } from '../../shared/artifact-providers'
 
 /**
  * `seen`: the conversation of this turn, in order, as she saw it: your lines and her replies, never tool traffic.
@@ -41,9 +45,9 @@ type Rule = { project: string; tool: string; prefix: string | null }
  * switching never widens permissions. `seenSeq`: journal position up to which that session has the conversation.
  * Older files hold a single session per day.
  */
-type SavedSession = { id: string; cwd: string; degraded?: DshSource[]; seenSeq?: number; revision?: string }
+type SavedSession = { id: string; cwd: string; degraded?: DshSource[]; seenSeq?: number; revision?: string; persona?: string }
 type Saved = Record<string, SavedSession | SavedSession[]>
-type Live = { id: string; cwd: string; day: string; fresh?: boolean; seenSeq: number }
+type Live = { id: string; cwd: string; day: string; fresh?: boolean; seenSeq: number; persona: string }
 const daySessions = (saved: Saved, day: string): SavedSession[] => { const value = saved[day]; return Array.isArray(value) ? value : value ? [value] : [] }
 /** Conversation she missed in this session, newest kept: at most 40 lines and about 12k characters. */
 const EARLIER_LINES = 40
@@ -53,7 +57,7 @@ const clip = (text: string, max: number) => (text.length > max ? text.slice(0, m
 const parsed = (raw: string): Record<string, unknown> => { try { const value: unknown = JSON.parse(raw); return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {} } catch { return {} } }
 // LCA tools that hand her third-party originals, as in D2 (index.ts thirdPartySources).
 const sourceOf = (templateId: string): DshSource | null => templateId.startsWith('mail.') ? 'mail' : templateId.startsWith('document.') ? 'document'
-  : templateId.startsWith('student-hub.') ? 'plugin' : templateId.startsWith('mcp.') ? 'mcp' : null
+  : templateId.startsWith('student-hub.') || templateId.startsWith('extension.') ? 'plugin' : templateId.startsWith('mcp.') ? 'mcp' : null
 const line = (value: unknown) => typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : ''
 /** DSH's ask_user_question as the book shows it: one line per text, a short header, options as given. Null when it cannot be shown. */
 const itemsOf = (questions: unknown): QuestionItem[] | null => {
@@ -146,6 +150,11 @@ export function createDshExecution(options: {
   /** Resource ledger for one model step: null lets it run; a code stops the turn and says why (allowance used up, ledger unreadable). */
   admit?(input: { bucket: 'work' | 'autonomous'; units: number }): PublicErrorCode | null
   disconnected?(): void
+  extensionChanged?: DshHostOptions['onExtensionChanged']
+  extensionActivated?: DshHostOptions['onExtensionActivated']
+  extensionCall?: DshHostOptions['onExtensionCall']
+  artifactCall?: DshHostOptions['onArtifactCall']
+  serviceInputs?: DshHostOptions['serviceInputs']
   changed(reason: AppEvent['reason']): void
   /**
    * Real time for watching the DSH process (killing it when a shutdown stalls). The business clock may be frozen in
@@ -170,6 +179,8 @@ export function createDshExecution(options: {
   let workRevision = options.rootPolicy?.work?.objectiveRevision ?? 0
   const observations = new Map<string, WorkEvidence>()
   const read = <T>(file: string, fallback: T): T => { try { return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) as T : fallback } catch { return fallback } }
+  /** A changed card, profile layer or suffix opens a new DSH root instead of carrying the old system prompt into this one. */
+  const personaKey = () => createHash('sha256').update(JSON.stringify([options.persona(), options.suffix()])).digest('hex')
   // Once closed (the app quitting, a model change) nothing more is recorded: the journal may already be closed, and
   // a turn DSH ends after this point is closed at the next start.
   let maintaining = false
@@ -212,16 +223,34 @@ export function createDshExecution(options: {
   const lcaTools = () => new Map(options.tools().map((tool) => [LCA_PREFIX + tool.definition.name, tool]))
   let host: DshHost | undefined
   const residentRoots = new Set<string>()
+  // A rejected or lost release receipt leaves the cancelled family owned by
+  // this lease for disposal at the next fork or shutdown. Never reactivate it.
+  const releaseInactiveRoot = async (running: DshHost, id: string) => {
+    try { await running.release(id); residentRoots.delete(id) }
+    catch { residentRoots.add(id) }
+  }
   let session: Live | undefined
   const currentScope = () => !!session && session.day === store.scope.sessionId && session.cwd === resolve(options.project())
+  const cachedSession = (sessions: SavedSession[], cwd: string, policy: ReturnType<typeof continuationPolicy>): SavedSession | undefined => {
+    const saved = sessions.find(item => item.cwd === cwd && (item.revision ?? 'initial') === policy.revision)
+    if (saved || store.restored?.()) return saved
+    // A crash can leave the day cache pointing at the fork after the journal
+    // already restored its parent. Only repair that exact project/fork binding.
+    const fork = sessions.find(item => item.cwd === cwd && item.revision && policy.undone.has(item.revision))
+    if (!fork) return
+    const undo = policy.allCommits.find(row => row.operationId === fork.revision && row.cwd === cwd &&
+      row.nextRootId === fork.id && row.parentRevision === policy.revision)
+    if (undo) return { id: undo.sourceRootId, cwd, revision: policy.revision, persona: fork.persona, seenSeq: undo.seq }
+  }
   /** A sync root identity for menu eligibility before a session is opened. It never calls DSH. */
   const candidateRoot = () => {
     const day = store.scope.sessionId, cwd = resolve(options.project())
     if (session?.day === day && session.cwd === cwd) return session.id
     if (store.restored?.()) return undefined
     const policy = continuationPolicy(store.records()), commit = policy.commits.at(-1)
-    return daySessions(read<Saved>(sessionsFile, {}), day).find(item => item.cwd === cwd && (item.revision ?? 'initial') === policy.revision)?.id
-      ?? (commit?.cwd === cwd ? commit.nextRootId : undefined)
+    const saved = cachedSession(daySessions(read<Saved>(sessionsFile, {}), day), cwd, policy)
+    if (saved) return saved.persona === personaKey() ? saved.id : undefined
+    return commit?.cwd === cwd ? commit.nextRootId : undefined
   }
   const candidateAncestors = (currentId: string) => {
     const ancestors = new Set([currentId])
@@ -259,6 +288,10 @@ export function createDshExecution(options: {
     return candidate(target, ancestors).available ? target : undefined
   }
   let turn: Turn | undefined
+  let extensionTurn = false
+  let extensionSourceUsed = false
+  const extensionInputs = new Map<string, () => boolean>()
+  const clearExtensionTurn = () => { extensionInputs.clear(); extensionTurn = false; extensionSourceUsed = false }
   let modeState: DshConversationState | undefined
   let modeSignature = ''
   let stateChanges = 0
@@ -353,10 +386,16 @@ export function createDshExecution(options: {
     turn?.asks.abort()
     record({ type: 'turn/end', turnId: lcaTurnId, reason: 'error', error: { code, retryable: code === 'connection-failed' || code === 'upstream-busy' } })
     record({ ...failureNarration(store, lcaTurnId, code, turn?.toolsExecuted ?? false, httpStatus), ...hold })
-    turn = undefined; options.changed('message'); options.settled?.()
+    turn = undefined; clearExtensionTurn(); options.changed('message'); options.settled?.()
   }
 
   const policyVersions = new Map<string, number>()
+  const projectTrusted = (cwd: string) => read<Rule[]>(rulesFile, []).some(rule => rule.project === cwd && rule.prefix === null)
+  // Untrust is allowed even while DSH is opening a root. During that wait there is
+  // no live ID to revoke. Queue revocation before making the opened ID usable.
+  const reconcileTrust = (running: DshHost, id: string, cwd: string, openedTrusted: boolean) => {
+    if (openedTrusted && !projectTrusted(cwd) && !running.untrust(id)) throw new Error('DSH_TRUST_REVOKE_FAILED')
+  }
   const approveOne = async (request: DshApproval): Promise<'allowed-once' | 'rejected'> => {
     if (closed || request.signal.aborted || !session || !currentScope() || request.sessionId !== session.id) return 'rejected'
     const project = session?.cwd ?? resolve(options.project())
@@ -422,7 +461,8 @@ export function createDshExecution(options: {
     const input = args && typeof args === 'object' && !Array.isArray(args) ? args as Record<string, unknown> : {}
     if (!tool.validate(input)) throw new Error('invalid-tool-arguments: one JSON object matching the tool schema')
     if (tool.templateId === 'memory.optical') current.impressions = true
-    if (tool.templateId.startsWith('memory.') || tool.templateId.startsWith('history.') || tool.templateId.startsWith('work.')) current.memoryDerived = true
+    if (tool.templateId.startsWith('memory.') || tool.templateId.startsWith('history.') || tool.templateId.startsWith('work.') || tool.templateId.startsWith('extension.')) current.memoryDerived = true
+    if (tool.templateId === 'extension.extract') extensionSourceUsed = true
     const userMessageIds = current.seen.flatMap(message => message.role === 'user' && message.originalEventId
       && store.records().some(row => row.type === 'user/message' && row.id === message.originalEventId) ? [message.originalEventId] : [])
     const result = await tool.run(input, { clock, store, turnId: current.lcaTurnId, callId, signal: current.asks.signal, userMessageId: userMessageIds.at(-1), userMessageIds })
@@ -452,13 +492,15 @@ export function createDshExecution(options: {
 
   const onEvent = (event: DshEvent) => {
     if (closed) return
-    if (event.t === 'host-unavailable') { resetCollaboration(true); if (turn) fail('connection-failed'); options.disconnected?.(); return }
+    if (event.t === 'host-unavailable') { resetCollaboration(true); if (turn) fail('connection-failed'); clearExtensionTurn(); options.disconnected?.(); return }
     if (!session || !currentScope() || (event.sessionId && event.sessionId !== session.id)) return
     switch (event.t) {
       case 'collaboration':
       case 'collaboration-reply': if (currentScope()) collaboration.accept(focus.accept(event.view as CollaborationView)); break
       case 'turn-start': {
         pendingWorkSettlement = false
+        extensionTurn = extensionInputs.size > 0
+        extensionSourceUsed = false
         stateChanges = 0
         const start = starts.shift()
         turn = { memoryDerived: start?.memoryDerived, lcaTurnId: randomUUID(), trigger: start?.trigger ?? 'user', attempts: 0, role: 'chat', partial: '', toolsExecuted: false, calls: new Map(), asks: new AbortController(), seen: [], inputEvents: new Set() }
@@ -474,19 +516,26 @@ export function createDshExecution(options: {
       case 'retry': if (turn) turn.partial = ''; break
       case 'state-notice': {
         if (!turn || turn.asks.signal.aborted) break
+        // A provider answered in its own block protocol (thinking / text-mode tool call): DSH read it as
+        // ordinary text, so nothing she said exists and the tool call was never executed. Never show it.
+        if (event.reason === 'protocol') {
+          record({ ...failureNarration(store, turn.lcaTurnId, 'invalid-model-output', turn.toolsExecuted),
+            text: '这次的返回是模型自己的内部格式，没有当成她的话显示。可以重试上一条。' })
+          options.changed('message'); break
+        }
         record({ ...failureNarration(store, turn.lcaTurnId, 'invalid-model-output', turn.toolsExecuted),
           text: event.reason === 'invalid' ? '这次状态指令格式不完整或已失效，门牌没有改变。可以手动切换后再发送任务。' : '这次状态切换没有生效；保留了当前门牌、专注计时和权限。可以手动切换。' })
         options.changed('message'); break
       }
       case 'user-message':
-        if (turn) { if (pending.some((id) => !eventIds.has(id))) turn.trigger = 'user'; drain() }
+        if (turn) { if (pending.some((id) => !eventIds.has(id))) { turn.trigger = 'user'; extensionTurn = false } drain() }
         if (typeof event.eventId === 'string') { turn?.inputEvents.add(event.eventId); options.consumed?.(event.eventId) }
         if (Array.isArray(event.eventIds)) for (const id of event.eventIds) if (typeof id === 'string') { turn?.inputEvents.add(id); options.consumed?.(id) }
         break
       // Her words are conversation and stay in the journal; the tool calls beside them are DSH's.
       case 'message': {
         if (!turn) break
-        if (turn.inputEvents.size) { options.successfulInputs?.([...turn.inputEvents]); turn.inputEvents.clear() }
+        if (turn.inputEvents.size) { options.successfulInputs?.([...turn.inputEvents]); for (const id of turn.inputEvents) extensionInputs.delete(id); turn.inputEvents.clear() }
         const text = typeof event.text === 'string' ? event.text : ''
         turn.partial = ''
         if (!text.trim()) { recordUsage(turn, event.usage); break }
@@ -539,6 +588,7 @@ export function createDshExecution(options: {
         if (typeof event.preset === 'string' && event.preset.length <= 64) record({ type: 'work/trust', sessionId: session.id, project: session.cwd, preset: event.preset })
         break
       case 'turn-end': {
+        clearExtensionTurn()
         if (!turn) break
         const reason = event.reason as { kind?: string } | null
         if (reason?.kind === 'error') { const failure = failureOf(reason); fail(failure.code, failure.httpStatus); break }
@@ -560,7 +610,9 @@ export function createDshExecution(options: {
   }
 
   // `source`: the third-party source her results carry, so the bridge can retire them after a restart too.
-  const toolSchemas = () => [...lcaTools()].map(([name, tool]) => ({ name, description: tool.definition.description, parameters: tool.definition.parameters as Record<string, unknown>, source: sourceOf(tool.templateId) }))
+  // Parameters are copied with any inferable `type` filled in: a provider that requires it refuses the whole
+  // turn otherwise, and plugin/MCP schemas arrive as their authors wrote them (harness/tool-schema.ts).
+  const toolSchemas = () => [...lcaTools()].map(([name, tool]) => ({ name, description: tool.definition.description, parameters: typedToolSchema(tool.definition.parameters as Record<string, unknown>), source: sourceOf(tool.templateId) }))
   // Plugins can be enabled or disabled while DSH runs: the tool list she sees follows before each new turn.
   let toolsSent = ''
   const syncTools = () => {
@@ -571,6 +623,7 @@ export function createDshExecution(options: {
   /** Each DSH step as a model attempt in the journal: reservation first, the usage DSH reports once it answers. */
   const admitStep = (input: { sessionId: string; bucket: 'work' | 'autonomous'; role: 'chat' | 'work'; units: number }) => {
     if (closed || !session || !currentScope() || input.sessionId !== session.id) return false
+    if (store.projection().lightsOut || store.projection().sleeping || extensionTurn && quiet() || [...extensionInputs.values()].some(valid => !valid())) return false
     const current = turn
     const refused = options.admit?.({ bucket: input.bucket, units: input.units }) ?? null; const ok = refused === null
     // A child may outlive the root turn. It still reserves resources; only the root's conversation
@@ -590,6 +643,13 @@ export function createDshExecution(options: {
       ...(input !== undefined ? { inputTokens: input } : {}), ...(output !== undefined ? { outputTokens: output } : {}), ...(cached !== undefined ? { cachedInputTokens: cached } : {}) })
   }
   const ensureHost = (cwd: string) => host ??= (options.launch ?? startDshHost)({ clock: options.processClock ?? clock, dshRoot: options.dshRoot, dataDir: options.dataDir, bridge: options.bridge, workspace: cwd, routes: options.routes, guardedRoots: options.guardedRoots,
+    extensionOwner: { userId: store.scope.userId, characterId: store.scope.characterId },
+    onExtensionChanged: options.extensionChanged,
+    onExtensionActivated: options.extensionActivated,
+    onExtensionCall: options.extensionCall,
+    onArtifactCall: options.artifactCall,
+    serviceConversation: () => ({ sessionId: store.scope.sessionId, revision: continuationPolicy(store.records()).revision, turnId: turn?.lcaTurnId ?? 'idle' }),
+    serviceInputs: options.serviceInputs,
     persona: options.persona(), suffix: options.suffix(), tools: (() => { const schemas = toolSchemas(); toolsSent = JSON.stringify(schemas); return schemas })(),
     onEvent, onCall: call, onApproval: approve, onAdmit: admitStep, onQuestion: question, onState: requestState })
   let opening: Promise<Live> | undefined
@@ -624,7 +684,10 @@ export function createDshExecution(options: {
   }
   const ensureSession = () => {
     const day = store.scope.sessionId; const cwd = resolve(options.project())
-    if (session?.id && session.day === day && session.cwd === cwd) return Promise.resolve(session)
+    if (session?.id && session.day === day && session.cwd === cwd) {
+      // Never swap roots under a live turn or maintenance job; the next follow-up will reopen.
+      if (turn || maintaining || session.persona === personaKey()) return Promise.resolve(session)
+    }
     return opening ??= openSession(day, cwd).finally(() => { opening = undefined })
   }
   const writeDay = (day: string, sessions: SavedSession[]) => { const saved = read<Saved>(sessionsFile, {}); writeFileSync(sessionsFile, JSON.stringify({ ...saved, [day]: sessions.slice(-8) }, null, 2)) }
@@ -646,12 +709,16 @@ export function createDshExecution(options: {
     if (session?.id) running.cancel(session.id)
     const sessions = daySessions(read<Saved>(sessionsFile, {}), day)
     const policy = continuationPolicy(store.records()), commit = policy.commits.at(-1)
-    const known = sessions.find((item) => item.cwd === cwd && (item.revision ?? 'initial') === policy.revision)
-      ?? (!store.restored?.() && commit?.cwd === cwd ? { id: commit.nextRootId, cwd, seenSeq: commit.seq, revision: policy.revision } : undefined)
-    const current: Live = { id: '', cwd, day, seenSeq: 0 }
+    const key = personaKey()
+    const saved = cachedSession(sessions, cwd, policy)
+    const known = (saved?.persona === key ? saved : undefined)
+      ?? (!store.restored?.() && commit?.cwd === cwd ? { id: commit.nextRootId, cwd, seenSeq: commit.seq, revision: policy.revision, persona: key } : undefined)
+    const current: Live = { id: '', cwd, day, seenSeq: 0, persona: key }
     session = current
-    const trusted = read<Rule[]>(rulesFile, []).some((rule) => rule.project === cwd && rule.prefix === null)
-    current.id = await running.open(cwd, known?.id, trusted, dshSources(known?.degraded), { persona: options.persona(), suffix: options.suffix(), policy: options.rootPolicy, required: !!known && policy.revision !== 'initial' })
+    const trusted = projectTrusted(cwd)
+    const opened = await running.open(cwd, known?.id, trusted, dshSources(known?.degraded), { persona: options.persona(), suffix: options.suffix(), policy: options.rootPolicy, required: !!known && policy.revision !== 'initial' })
+    reconcileTrust(running, opened, cwd, trusted)
+    current.id = opened
     residentRoots.add(current.id)
     if (closed) throw new Error('DSH_EXECUTION_CLOSED')
     if (workRevision) running.workRevision(current.id, workRevision)
@@ -660,7 +727,7 @@ export function createDshExecution(options: {
     if (!resumed) current.fresh = true
     current.seenSeq = resumed ? known.seenSeq ?? 0 : 0
     const degraded = resumed ? dshSources(known.degraded) : []
-    writeDay(day, [...sessions.filter((item) => item.cwd !== cwd), { id: current.id, cwd, ...(degraded.length ? { degraded } : {}), seenSeq: current.seenSeq, revision: policy.revision }])
+    writeDay(day, [...sessions.filter((item) => item.cwd !== cwd), { id: current.id, cwd, ...(degraded.length ? { degraded } : {}), seenSeq: current.seenSeq, revision: policy.revision, persona: key }])
     return current
   }
   /**
@@ -745,18 +812,19 @@ export function createDshExecution(options: {
         options.foreground?.()
         turn?.asks.abort(); running.cancel(previous.id)
         await sendQueue
-        const trusted = read<Rule[]>(rulesFile, []).some(rule => rule.project === previous.cwd && rule.prefix === null)
+        const trusted = projectTrusted(previous.cwd)
         await running.open(previous.cwd, nextRootId, trusted, [], { persona: options.persona(), suffix: options.suffix(), policy: options.rootPolicy, fork })
         // Disposal acknowledges cancellation of the complete old family before
         // the main journal changes authority. Failed disposal cannot commit.
         for (const id of residentRoots) { await running.release(id); residentRoots.delete(id) }
+        reconcileTrust(running, nextRootId, previous.cwd, trusted)
         commit()
         session = { ...previous, id: nextRootId, fresh: true, seenSeq: store.records().at(-1)!.seq }
         residentRoots.add(nextRootId)
         starts.length = 0; pending.length = 0; pendingText.clear(); eventIds.clear(); held.length = 0; turn = undefined
         resetCollaboration()
         // This is a cache. The committed journal mapping repairs a failed write.
-        try { writeDay(previous.day, [{ id: nextRootId, cwd: previous.cwd, seenSeq: session.seenSeq, revision: continuationPolicy(store.records()).revision }]) } catch { /* replay on next open */ }
+        try { writeDay(previous.day, [{ id: nextRootId, cwd: previous.cwd, seenSeq: session.seenSeq, revision: continuationPolicy(store.records()).revision, persona: session.persona }]) } catch { /* replay on next open */ }
       } catch (error) {
         session = undefined
         try { await running.release(nextRootId) } catch { /* an unacknowledged fork remains an unused archive */ }
@@ -766,27 +834,37 @@ export function createDshExecution(options: {
     undoRecontinue: async (commit: Extract<ReturnType<SessionStore['records']>[number], { type: 'conversation/recontinued' }>, commitUndo: () => void) => {
       if (closed || maintaining) throw new Error('RECONTINUE_STALE')
       maintaining = true
-      let previous: Live | undefined
       try {
-        previous = await ensureSession()
+        const previous = await ensureSession()
         if (!host || previous.id !== commit.nextRootId || !currentScope() || previous.cwd !== commit.cwd) throw new Error('RECONTINUE_STALE')
         const running = host
         options.foreground?.()
         turn?.asks.abort(); running.cancel(previous.id)
         await sendQueue
-        const trusted = read<Rule[]>(rulesFile, []).some(rule => rule.project === commit.cwd && rule.prefix === null)
+        const trusted = projectTrusted(commit.cwd)
         const opened = await running.open(commit.cwd, commit.sourceRootId, trusted, [], { persona: options.persona(), suffix: options.suffix(), policy: options.rootPolicy, required: true })
-        commitUndo()
-        await running.release(previous.id)
-        residentRoots.delete(previous.id)
+        try {
+          if (closed || host !== running || session !== previous || !currentScope() || previous.persona !== personaKey()) throw new Error('RECONTINUE_STALE')
+          reconcileTrust(running, opened, commit.cwd, trusted)
+          // The journal append is the commit point. A later projection failure
+          // cannot undo a receipt already present in the append-only log.
+          const before = store.records().length
+          try { commitUndo() }
+          catch (error) {
+            if (!store.records().slice(before).some(row => row.type === 'conversation/recontinue-undone' && row.operationId === commit.operationId)) throw error
+          }
+        } catch (error) {
+          await releaseInactiveRoot(running, opened)
+          throw error
+        }
+        // Publish the authoritative root synchronously, including for trust
+        // changes that arrive while disposal of the old fork is still pending.
         residentRoots.add(opened)
         session = { ...previous, id: opened, cwd: commit.cwd, fresh: true, seenSeq: store.records().at(-1)!.seq }
         starts.length = 0; pending.length = 0; pendingText.clear(); eventIds.clear(); held.length = 0; turn = undefined
-        resetCollaboration()
-        try { writeDay(previous.day, [{ id: opened, cwd: commit.cwd, seenSeq: session.seenSeq, revision: continuationPolicy(store.records()).revision }]) } catch { /* replay on next open */ }
-      } catch (error) {
-        session = previous ?? session
-        throw error
+        try { writeDay(previous.day, [{ id: opened, cwd: commit.cwd, seenSeq: session.seenSeq, revision: continuationPolicy(store.records()).revision, persona: session.persona }]) } catch { /* replay on next open */ }
+        try { resetCollaboration() }
+        finally { await releaseInactiveRoot(running, previous.id) }
       } finally { maintaining = false; options.changed('message') }
     },
     compact: async (operationId: string): Promise<{ rootSessionId: string; outcome: RootCompactionOutcome }> => {
@@ -849,9 +927,38 @@ export function createDshExecution(options: {
     stateChanged: () => {
       if (closed) return
       syncState()
-      if (session?.id && (store.projection().lightsOut || store.projection().sleeping || !currentScope())) host?.cancel(session.id)
+      if (session?.id && (store.projection().lightsOut || store.projection().sleeping || !currentScope() || extensionTurn && quiet())) host?.cancel(session.id)
       if (!currentScope()) resetCollaboration()
       kick()
+    },
+    extensionConversation: () => ({ sessionId: store.scope.sessionId, revision: continuationPolicy(store.records()).revision, turnId: turn?.lcaTurnId ?? 'idle' }),
+    requestArtifact: async (input: ArtifactHostRequest) => {
+      const result = await ensureHost(resolve(options.project())).extensions({ action: 'bridge', input: { action: 'artifact-request', request: input } })
+      return result.bridge?.artifactReply ?? { kind: 'error' as const, error: result.bridge?.error ?? 'unavailable' as const }
+    },
+    requestExtension: async (input: ExtensionHostRequest) => {
+      const result = await ensureHost(resolve(options.project())).extensions({ action: 'bridge', input: { action: 'request', request: input } })
+      return result.bridge?.reply ?? { kind: 'error' as const, error: result.bridge?.error ?? 'unavailable' as const }
+    },
+    /** The owning durable queue controls TTL and replay. This input is never copied into the legacy inbox. */
+    deliverExtension: async (input: { id: string; text: string; valid(): boolean }) => {
+      if (closed || maintaining || turn || starts.length || opening || preparing || quiet() || store.projection().lightsOut || !input.valid()) return false
+      preparing++
+      try {
+        const current = await ensureSession()
+        if (closed || turn || quiet() || !input.valid()) return false
+        syncTools(); extensionInputs.set(input.id, input.valid)
+        starts.push({ trigger: 'autonomous', requestId: null, memoryDerived: true })
+        const sent = host!.send(current.id, input.text, 'followup', null, 'event', ['plugin'], syncState(true), undefined, undefined, [input.id])
+        if (!sent) { starts.pop(); extensionInputs.delete(input.id) }
+        return sent
+      } finally { preparing-- }
+    },
+    cancelExtension: (id?: string) => {
+      if (id && !extensionInputs.has(id) && !extensionTurn && !extensionSourceUsed) return
+      if (extensionTurn || extensionSourceUsed || extensionInputs.size) { turn?.asks.abort(); if (session) host?.cancel(session.id) }
+      if (id) extensionInputs.delete(id); else extensionInputs.clear()
+      if (!turn && !starts.length) clearExtensionTurn()
     },
     /**
      * An event she may speak about: recorded in the journal, then given to her DSH session.
@@ -864,8 +971,10 @@ export function createDshExecution(options: {
       record({ type: 'inbox/event', id: eventId, source, text })
       held.push({ id: eventId, source, text }); kick(); return true
     },
-    /** A DSH turn is running; the work folder must not change under it. */
-    busy: () => !!turn || !!opening || preparing > 0 || starts.length > 0 || maintaining || collaboration.busy(),
+    /** Default guards keep every turn busy. Life may exclude only its own live user/chat caller. */
+    busy: (lifeCaller?: WorldLifeActionContext) => !!(turn && !(lifeCaller?.turnId === turn.lcaTurnId && turn.role === 'chat' && turn.trigger === 'user' && options.rootPolicy?.role !== 'worker' && !turn.asks.signal.aborted))
+      || !!opening || preparing > 0 || starts.length > 0 || maintaining || collaboration.busy(),
+    turnBusy: () => !!turn || !!opening || preparing > 0 || starts.length > 0 || collaboration.busy(),
     withExtensions: async <T>(job: (runtime: ExtensionRuntime) => Promise<T>): Promise<T> => {
       if (closed || maintaining || turn || opening || preparing || starts.length || collaboration.busy()) throw new Error('DSH_BUSY')
       maintaining = true
@@ -883,7 +992,7 @@ export function createDshExecution(options: {
       }
       finally { maintaining = false; kick() }
     },
-    trusted: (project: string) => read<Rule[]>(rulesFile, []).some((rule) => rule.project === resolve(project) && rule.prefix === null),
+    trusted: (project: string) => projectTrusted(resolve(project)),
     /** Withdraw project-wide grants; a live session on that project goes back to the sandbox preset at once. */
     untrust: (project: string) => {
       if (closed) return
@@ -901,7 +1010,7 @@ export function createDshExecution(options: {
     probe: async (role: 'chat' | 'work') => { if (closed) throw new Error('DSH_EXECUTION_CLOSED'); return ensureHost(resolve(options.project())).probe(role) },
     /** New thinking levels apply from the next step; no restart. */
     efforts: (efforts: { chat?: string; work?: string }) => { if (!closed) host?.efforts(efforts) },
-    close: () => closing ??= (async () => { closed = true; focus.reset(); turn?.asks.abort(); if (session?.id) host?.cancel(session.id); await opening?.catch(() => {}); await host?.close() })(),
+    close: () => closing ??= (async () => { closed = true; clearExtensionTurn(); focus.reset(); turn?.asks.abort(); if (session?.id) host?.cancel(session.id); await opening?.catch(() => {}); await host?.close() })(),
   }
 }
 export type DshExecution = ReturnType<typeof createDshExecution>

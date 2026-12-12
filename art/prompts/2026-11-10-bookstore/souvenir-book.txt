@@ -1,0 +1,5 @@
+Use case: illustration-story
+Asset type: one isolated souvenir icon, 1024 x 1024 PNG with a genuinely transparent background.
+Input images: Image 1 is the adopted character sheet for abstract palette and fine colored linework ONLY; do not depict the character.
+Primary request: one thin small closed old book, muted dusty lavender cloth cover with gently worn corners and visible ivory page edges, slight three-quarter view. No readable title, publisher mark or decorative emblem.
+Keep the whole book inside the central 70 percent with transparent padding. This is an appearance candidate, not evidence of buying or reading a real text. No scene, people, hands, checkerboard, other books, captions or watermark.

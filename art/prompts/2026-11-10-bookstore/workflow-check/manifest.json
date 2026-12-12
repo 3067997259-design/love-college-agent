@@ -1,0 +1,89 @@
+{
+  "version": 1,
+  "id": "bookstore-bookmark-workflow",
+  "mode": "production",
+  "layout": {
+    "path": "art/prompts/2026-11-10-bookstore/revision-1/boards-blueprint.json",
+    "sha256": "a030c7cb501af6fa7971e5842bfc11095b8496097dff93341aab88e8de969321",
+    "bytes": 4601,
+    "origin": "WB11 revision 1 authored preparation",
+    "license": "Project candidate/authoring source; WB11 attempt 1 provenance retained",
+    "permissionRef": "Pending D3 amendment: docs/research/world-bookstore-layout-revision-20261110.md"
+  },
+  "currency": "tool-quota",
+  "maxCalls": 1,
+  "maxCostMicros": null,
+  "failureCounts": true,
+  "unknownCounts": true,
+  "stopOnFailure": true,
+  "retry": "never",
+  "requests": [
+    {
+      "id": "detail-bookmark-day",
+      "kind": "image",
+      "provider": "builtin-image-gen",
+      "requestedModel": null,
+      "prompt": {
+        "path": "art/prompts/2026-11-10-bookstore/revision-1/detail-bookmark-day.txt",
+        "sha256": "c11922135d0ced79759be149781f277b0c4e63102ce4d3bf9ed253b23ba43ad6",
+        "bytes": 835,
+        "origin": "WB11 revision 1 authored preparation",
+        "license": "Project candidate/authoring source; WB11 attempt 1 provenance retained",
+        "permissionRef": "Pending D3 amendment: docs/research/world-bookstore-layout-revision-20261110.md"
+      },
+      "brief": {
+        "path": "art/prompts/2026-11-10-bookstore/revision-1/detail-bookmark-day-brief.json",
+        "sha256": "4d9dc5505027c2cbab7a0fd59e7c3731686956d8224a3ff820f4adae7c49b90e",
+        "bytes": 558,
+        "origin": "WB11 revision 1 authored preparation",
+        "license": "Project candidate/authoring source; WB11 attempt 1 provenance retained",
+        "permissionRef": "Pending D3 amendment: docs/research/world-bookstore-layout-revision-20261110.md"
+      },
+      "reviewPolicy": {
+        "version": "1.0.0",
+        "depictsCharacter": true,
+        "expectedRibbonScreenSide": "right",
+        "expectedFacing": "front",
+        "bookRequired": false
+      },
+      "inputs": [
+        {
+          "role": "edit-target",
+          "source": {
+            "kind": "file",
+            "file": {
+              "path": "art/retouch/2026-11-10-bookstore-wb11/raw/board-day.png",
+              "sha256": "3246d160188195e4dc238e0794b30c55d6d408b612e9a580191678a513ef6762",
+              "bytes": 2872999,
+              "origin": "Exact WB11 board-day output from builtin image_gen; prior response succeeded, geometry review stopped",
+              "license": "Project candidate/authoring source; WB11 attempt 1 provenance retained",
+              "permissionRef": "Pending D3 amendment: docs/research/world-bookstore-layout-revision-20261110.md"
+            }
+          }
+        },
+        {
+          "role": "mask",
+          "source": {
+            "kind": "file",
+            "file": {
+              "path": "art/prompts/2026-11-10-bookstore/revision-1/bookmark-mask.png",
+              "sha256": "b6b0792b5e7f8741c7ab34c6507654a16daa48650df93a84e780ba93f6a9351b",
+              "bytes": 1827,
+              "origin": "WB11 revision 1 authored preparation",
+              "license": "Project candidate/authoring source; WB11 attempt 1 provenance retained",
+              "permissionRef": "Pending D3 amendment: docs/research/world-bookstore-layout-revision-20261110.md"
+            }
+          }
+        }
+      ],
+      "reserveMicros": null,
+      "parameters": {
+        "width": 1536,
+        "height": 1024,
+        "format": "png",
+        "quality": "default",
+        "transparent": false
+      }
+    }
+  ]
+}
