@@ -1,4 +1,15 @@
 import type { AttentionView, InteractionMode } from '../../shared'
+import type { SessionStore } from '../store/session'
+
+/** A pending question yields attention, never ownership of the running turn.
+ * Rollover, cancellation and backup still use the executor's actual busy bit. */
+export function turnAttention(store: SessionStore, busy: boolean, waitingTurnId?: string) {
+  const id = store.projection().task?.id
+  const trigger = busy && id && waitingTurnId !== id
+    ? store.records().findLast(row => row.type === 'turn/start' && row.turnId === id) : undefined
+  return { userTurn: trigger?.type === 'turn/start' && trigger.trigger === 'user',
+    taskComputing: trigger?.type === 'turn/start' && trigger.trigger === 'autonomous' }
+}
 
 export interface AttentionInputs {
   mode: InteractionMode

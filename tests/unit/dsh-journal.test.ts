@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createManualClock } from '../../src/main/clock'
+import { createAttention, turnAttention } from '../../src/main/attention/service'
 import { createDshExecution, failureOf } from '../../src/main/dsh/execution'
 import type { DshApproval, DshEvent, DshHostOptions, startDshHost } from '../../src/main/dsh/host'
 import { builtinTools, type HarnessTool } from '../../src/main/harness/tools'
@@ -720,6 +721,27 @@ describe('DSH work in the LCA journal', () => {
     f.emit({ t: 'retired', count: 1 })
     expect(JSON.parse(readFileSync(join(f.root, 'dsh-sessions.json'), 'utf8'))[f.store.scope.sessionId][0].degraded).toBeUndefined()
     f.journal.close()
+  })
+
+  it('yields life attention only during the active autonomous question, retaining DSH ownership until settlement', async () => {
+    const f = setup()
+    const attention = createAttention({ inputs: () => ({ mode: 'work', lightsOut: false, sleeping: false, focusRunning: true,
+      giftMaking: false, lifeActive: false, ...turnAttention(f.store, f.execution.busy(), f.questions.view()?.taskId) }) })
+    f.execution.postEvent('autonomous', '读完了一章', 'reading')
+    await f.opened()
+    f.emit({ t: 'turn-start', turn: 1, preset: 'workspace-write' })
+    expect(attention.view().kind).toBe('task')
+    const asked = f.question([{ id: 'next', question: '还继续读吗？' }])
+    const waiting = f.questions.view()!
+    expect(waiting.taskId).toBe(f.store.projection().task?.id)
+    expect(f.execution.busy()).toBe(true)
+    expect(turnAttention(f.store, true, 'unrelated').taskComputing).toBe(true)
+    expect(attention.lifeAllowed()).toBe(true)
+    expect(f.questions.dispatch(f.command({ type: 'question.answer', questionId: waiting.id, answers: [{ id: 'next', selected: [], custom: '继续' }] }), 'h')).toBeUndefined()
+    await asked
+    expect(attention.lifeAllowed()).toBe(false)
+    f.emit({ t: 'turn-end', turn: 1, reason: { kind: 'aborted' } })
+    expect(attention.lifeAllowed()).toBe(true)
   })
 
   it('shows her questions in the book and gives her your answers as DSH expects, counted among what she saw', async () => {

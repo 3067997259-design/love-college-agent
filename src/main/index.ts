@@ -71,7 +71,7 @@ import { readVoiceConfig, createSpeechPort, createFakeVoice } from './voice/port
 protocol.registerSchemesAsPrivileged([{ scheme: 'lca-media', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } }])
 import { createAppController } from './bridge/controller'
 import { registerAppBridge } from './bridge/ipc'
-import { createAttention, type AttentionService } from './attention/service'
+import { createAttention, turnAttention, type AttentionService } from './attention/service'
 import { probeSqlite } from './validation/sqlite'
 import { probeRodin } from './validation/rodin'
 import { probeImap } from './mail/probe'
@@ -610,10 +610,9 @@ void app.whenReady().then(async () => {
       preview: (view) => previewArtifact({ id: view.flowId, artifactId: view.flowId, displayName: '心流 · ' + view.section, kind: 'markdown', status: 'ready', createdAtMs: clock.nowMs(), sourceRefs: [], source: prepared.developer ? 'fake' : 'real' }, JSON.stringify(view, null, 2), '用户专用查阅 · 书桌范围 · 每次运行单独审批 · 费用未知时为 null。') }))
     // D3: one place decides what she has in hand. Consumers ask this instead of inspecting each other.
     attention = createAttention({ inputs: () => {
-      const projection = store!.projection(); const runningId = projection.task?.id
-      const trigger = runningId ? store!.records().flatMap((row) => row.type === 'turn/start' && row.turnId === runningId ? [row.trigger] : []).at(-1) ?? null : null
+      const projection = store!.projection()
       return { mode: projection.mode, lightsOut: projection.lightsOut, sleeping: projection.sleeping,
-        userTurn: herBusy() && trigger === 'user', taskComputing: herBusy() && trigger === 'autonomous',
+        ...turnAttention(store!, herBusy(), questions?.view()?.taskId),
         giftMaking: !!gifts?.view().items.some((gift) => gift.status === 'making'), lifeActive: !!lifeWork?.active() || !!worldReading?.activeReading(),
         focusRunning: projection.pomodoro.phase === 'focus' && projection.pomodoro.status === 'running' }
     } })
@@ -856,7 +855,11 @@ void app.whenReady().then(async () => {
     rootHost = createRootHost({ dataDir })
     // The shared book has one question card. Waiting on it never blocks another root's chat.
     let questionQueue: Promise<unknown> = Promise.resolve()
-    const queueQuestion = <T>(action: () => Promise<T>) => { const next = questionQueue.then(action); questionQueue = next.catch(() => {}); return next }
+    const queueQuestion = <T>(action: () => Promise<T>) => {
+      const next = questionQueue.then(action).finally(() => { if (!attention?.lifeAllowed()) lifeWork?.foreground() })
+      questionQueue = next.catch(() => {})
+      return next
+    }
     const workExperiences = workExperience(store, () => scriptedEndpoint ? 'fake' : 'real')
     const createDsh = (worker?: WorkRuntimeContext, executionStore = store!, executionDir = dataDir) => {
       const chat = chatModel()
