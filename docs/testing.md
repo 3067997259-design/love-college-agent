@@ -48,7 +48,7 @@ GitHub `Engineering checks` 在 Windows runner 上执行锁文件安装、类型
 
 | 命令 | 核验重点 |
 | --- | --- |
-| `test:electron`、`probe:sqlite`、`probe:journal` | 原生模块、受限 IPC、日志和重启 |
+| `test:electron`、`probe:sqlite`、`probe:journal` | 原生模块、受限 IPC、日志和重启。另见 `tests/unit/session-carry.test.ts`，覆盖跨日番茄事件在重复投影、无关追加和重新打开日志后只出现一次 |
 | `test:harness`、`test:failure-narrator`、`test:questions` | 工具回合、取消、失败与有界询问 |
 | `test:developer` | 开发者 profile、调试 MCP、脚本模型经本地接口跑在 DSH 上、场景导出与展位拒绝 |
 | `test:providers`、`test:model-slots`、`test:model-routing` | 配置、热路由、隔离、上下文、候选和重启；`test:providers` 另覆盖经 DSH 的连接测试、错误密钥的三角警示与详情对话框（服务商原话、请求地址、Esc 关闭后焦点返回）及快照不含密钥 |

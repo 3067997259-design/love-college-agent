@@ -54,7 +54,9 @@ export function projectJournal(records: readonly JournalRecord[]): SessionProjec
       case 'session/carry':
         result.onboarding = record.onboarding ?? initialOnboarding()
         result.mode = record.mode; result.lightsOut = record.lightsOut; result.sleeping = record.sleeping ?? false; result.pomodoro = normalizePomodoro(record.pomodoro)
-        result.pomodoroPause = record.pomodoroPause; result.pomodoroEvents = record.pomodoroEvents
+        result.pomodoroPause = record.pomodoroPause
+        // The journal shares cached carry records across replays. Only the projection owns this accumulator.
+        result.pomodoroEvents = record.pomodoroEvents.map(event => ({ ...event }))
         for (const event of record.pendingEvents ?? []) { pendingEvents.set(event.id, event); inbox.set(event.id, { role: 'user', content: JSON.stringify({ source: event.source, facts: event.text }) }) }
         break
       case 'companion/mode': result.mode = record.mode; release(); break
@@ -65,7 +67,7 @@ export function projectJournal(records: readonly JournalRecord[]): SessionProjec
         result.pomodoro = normalizePomodoro(record.view); result.pomodoroPause = record.pauseReason
         if (record.mode) result.mode = record.mode
         release()
-        if (record.event) result.pomodoroEvents.push(record.event)
+        if (record.event) result.pomodoroEvents.push({ ...record.event })
         break
       case 'user/message':
         if (withdrawn(record.seq)) break
