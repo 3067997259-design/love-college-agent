@@ -35,7 +35,30 @@ const pwsh = (id, command) => ({ tool: 'pwsh', id, args: { description: 'Print a
 const resultOf = (seen, id) => seen.results.find((result) => result.callId === id)
 const write = (id, content) => ({ tool: 'write', id, args: { file_path: 'note.txt', content } })
 
+function batchHandoff(lookFirst) {
+  return {
+    trusted: true, answer: 'allowed-once', work: 'mock-work', turns: ['[[T1]] decide a batch'],
+    script({ model, notes }) {
+      notes.models.push(model)
+      if (notes.models.length === 1) return { tools: [
+        lookFirst ? { tool: 'glob', id: 'first', args: { pattern: '*.txt' } } : write('first', 'from chat'),
+        { tool: 'write', id: 'second', args: { file_path: 'unapproved.txt', content: 'from chat' } },
+      ] }
+      if (notes.models.length === 2) return write('decided', 'from work')
+      return { text: 'done' }
+    },
+    check: (seen, notes, work) => ({
+      completed: seen.turnEnds.join() === 'completed',
+      oneSwitch: seen.switched.join() === 'work' && notes.models.join() === 'mock-chat,mock-work,mock-work',
+      first: resultOf(seen, 'first')?.isError === !lookFirst,
+      denied: resultOf(seen, 'second')?.isError === true && !existsSync(join(work, 'unapproved.txt')),
+      decided: resultOf(seen, 'decided')?.isError === false && readFileSync(join(work, 'note.txt'), 'utf8') === 'from work',
+    }),
+  }
+}
 const SCENARIOS = {
+  'handoff-write-batch': batchHandoff(false),
+  'handoff-look-batch': batchHandoff(true),
   'prune-source': {
     trusted: true, policyProbe: true, answer: 'allowed-once',
     turns: ['[[T1]] read long notes and run a command', '[[T2]] check after source expiry'],
@@ -436,9 +459,10 @@ async function run(name) {
       const base = { id: `mock-${requests}`, object: 'chat.completion.chunk', created: 0, model: 'mock' }
       const send = (choices, extra = {}) => res.write(`data: ${JSON.stringify({ ...base, choices, ...extra })}\n\n`)
       res.writeHead(200, { 'content-type': 'text/event-stream' })
-      if (reply.tool) send([{ index: 0, delta: { role: 'assistant', content: null, tool_calls: [{ index: 0, id: reply.id, type: 'function', function: { name: reply.tool, arguments: JSON.stringify(reply.args) } }] }, finish_reason: null }])
+      const tools = reply.tools ?? (reply.tool ? [reply] : [])
+      if (tools.length) send([{ index: 0, delta: { role: 'assistant', content: null, tool_calls: tools.map((call, index) => ({ index, id: call.id, type: 'function', function: { name: call.tool, arguments: JSON.stringify(call.args) } })) }, finish_reason: null }])
       else send([{ index: 0, delta: { role: 'assistant', content: reply.text }, finish_reason: null }])
-      send([{ index: 0, delta: {}, finish_reason: reply.tool ? 'tool_calls' : reply.finish ?? 'stop' }])
+      send([{ index: 0, delta: {}, finish_reason: tools.length ? 'tool_calls' : reply.finish ?? 'stop' }])
       send([], { usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 } })
       res.end('data: [DONE]\n\n')
     })
