@@ -8,6 +8,11 @@ import { carryPreviousState } from '../../src/main/store/carry'
 import { projectJournal } from '../../src/main/journal/projection'
 import { idleTimer } from '../../src/main/pomodoro/schema'
 
+function cleanup(root: string) {
+  if (!resolve(root).startsWith(join(resolve(tmpdir()), 'lca-carry-'))) throw new Error('Unsafe cleanup path')
+  rmSync(root, { recursive: true, force: true })
+}
+
 describe('daily timer handoff', () => {
   it('replays a carried timer and a new event once even after unrelated appends and a restart', () => {
     const root = mkdtempSync(join(tmpdir(), 'lca-carry-'))
@@ -35,18 +40,13 @@ describe('daily timer handoff', () => {
       journal = openJournal(root, owner, clock)
       expect(journal.records()).toEqual(snapshot)
       expect(projectJournal(journal.records()).pomodoroEvents).toEqual([before, after])
-    } finally {
-      journal.close()
-      if (!resolve(root).startsWith(join(resolve(tmpdir()), 'lca-carry-'))) throw new Error('Unsafe cleanup path')
-      rmSync(root, { recursive: true, force: true })
-    }
+    } finally { journal.close(); cleanup(root) }
   })
 
   it('carries active timer once across 04:00 with scope/provenance and no old chat', () => {
     const root = mkdtempSync(join(tmpdir(), 'lca-carry-')); const clock = createManualClock(0)
     const owner = { userId: 'u', characterId: 'c' }; clock.advanceBy(clock.parse('2026-10-16T03:59:50+08:00'))
     let journal = openJournal(root, owner, clock)
-    const cleanup = () => { if (!resolve(root).startsWith(join(resolve(tmpdir()), 'lca-carry-'))) throw new Error('Unsafe cleanup path'); rmSync(root, { recursive: true, force: true }) }
     try {
       const endsAtMs = clock.nowMs() + 60_000
       journal.append({ type: 'user/message', id: 'private-old-chat', text: 'old synthetic conversation', requestId: 'u1', commandHash: 'x' })
@@ -65,6 +65,6 @@ describe('daily timer handoff', () => {
       carryPreviousState(other, root, { ...owner, characterId: 'other' }, clock); expect(other.records()).toHaveLength(1); other.close()
       const earlier = createManualClock(clock.parse('2026-10-16T03:59:50+08:00')); journal = openJournal(root, owner, earlier)
       expect(JSON.stringify(journal.records())).toBe(old)
-    } finally { journal.close(); cleanup() }
+    } finally { journal.close(); cleanup(root) }
   })
 })
