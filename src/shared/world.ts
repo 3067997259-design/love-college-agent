@@ -172,7 +172,21 @@ export interface WorldLifeState {
   items: WorldItemRecord[]
   decisions?: WorldVisitDecision[]
 }
+/** A source-only developer book. Text and time choices come from the main process. */
+export interface BookLabView {
+  remarkToday: boolean
+  next: { atMs: number; label: string }
+  thought: string
+  pending: 'explore' | 'meet' | 'revisit' | null
+  causeId: string | null
+  entries: readonly {
+    id: string; atMs: number; text: string
+    kind: 'road' | 'meeting' | 'bookmark' | 'revisit' | 'interruption' | 'expired'
+    witnesses: readonly ('taozi' | 'shopkeeper')[]
+  }[]
+}
 export interface WorldLifeView extends Omit<WorldLifeState, 'agenda' | 'outings' | 'items'> {
+  bookLab?: BookLabView
   agenda: Readonly<WorldLifeState['agenda']>
   outings: readonly WorldOutingRecord[]
   items: readonly WorldItemRecord[]

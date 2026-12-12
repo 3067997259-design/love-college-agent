@@ -160,6 +160,7 @@ export type AppCommand = CommandEnvelope & (
   | { type: 'life.work.open'; workId: string }
   /** Developer profile only: registers and writes fixed synthetic desk materials, without overwriting user files. */
   | { type: 'developer.life.seed' }
+  | { type: 'developer.book.mention' }
   | { type: 'diary.write' }
   | { type: 'room.open' }
   | { type: 'room.rebuild' }
