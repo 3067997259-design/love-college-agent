@@ -53,7 +53,7 @@ export interface MemoryInteractionRepository extends MemoryRepository {
   pendingMirrorOperations: () => Promise<MemoryOperation[]>
   saveOperation: (operation: MemoryOperation) => Promise<void>
   /** Rejects vectors computed from a body that changed or was deleted during embedding. */
-  updateEmbedding: (id: string, revision: number, vector: number[], metadata: MemoryEmbeddingMetadata) => Promise<void>
+  updateEmbedding: (id: string, revision: number, vector: number[], metadata: MemoryEmbeddingMetadata) => Promise<boolean>
   /** The callback must perform only database work. A rejection rolls back facts and receipts together. */
   transaction: <T>(action: (repository: MemoryInteractionRepository) => Promise<T>) => Promise<T>
 }

@@ -36,6 +36,41 @@ function fixture() {
 }
 
 describe('private memory connection settings', () => {
+  it('retries a concurrent approval and content edit, and repairs an old completed cursor over stale facts', async () => {
+    const f = fixture()
+    await f.dispatch({ type: 'memory.settings.configure', embedding: { baseUrl: 'https://fixture.invalid/v1', apiKey: 'synthetic-secret', model: 'first' } })
+    const repo = (await f.engine.runtime.initialize())!
+    const a = await f.insert('Pending'), b = await f.insert('Draft')
+    await repo.update(a.id, { reviewStatus: 'pending' })
+    let approval = false, edit = false
+    f.embed.mockImplementation(async text => {
+      if (text.includes('Pending') && !approval) { approval = true; await repo.update(a.id, { reviewStatus: 'approved' }) }
+      if (text.includes('Draft') && !edit) { edit = true; await repo.update(b.id, { content: 'Revised' }) }
+      return vector(768)
+    })
+    await f.engine.runtime.refreshEmbedding()
+    expect(await repo.get(a.id)).toMatchObject({ reviewStatus: 'approved', embeddingStatus: 'active' })
+    expect(await repo.get(b.id)).toMatchObject({ content: 'Revised', embeddingStatus: 'active' })
+    expect(f.embed.mock.calls.some(([text]) => text.includes('Revised'))).toBe(true)
+    await repo.update(b.id, { embeddingStatus: 'stale' })
+    const cursor = f.engine.runtime.embeddingMigration
+    cursor.value = { ...cursor.value, ids: [b.id], total: 1, nextIndex: 1, state: 'complete' }
+    await f.engine.runtime.refreshEmbedding()
+    expect(await repo.get(b.id)).toMatchObject({ embeddingStatus: 'active' })
+    expect(cursor.value.state).toBe('complete')
+  })
+
+  it('keeps a repeatedly conflicted single fact retryable without advancing its batch', async () => {
+    const f = fixture()
+    await f.dispatch({ type: 'memory.settings.configure', embedding: { baseUrl: 'https://fixture.invalid/v1', apiKey: 'synthetic-secret', model: 'first' } })
+    const repo = (await f.engine.runtime.initialize())!, fact = await f.insert()
+    f.embed.mockImplementation(async () => { await repo.update(fact.id, { title: 'Updating' }); return vector(768) })
+    await expect(f.engine.runtime.refreshEmbedding()).rejects.toThrow('MEMORY_EMBEDDING_REVISION_CHANGED')
+    expect(f.engine.runtime.embeddingMigration.value).toMatchObject({ nextIndex: 0, state: 'error' })
+    f.embed.mockImplementation(async () => vector(768))
+    await f.engine.runtime.refreshEmbedding()
+    expect(await repo.get(fact.id)).toMatchObject({ embeddingStatus: 'active' })
+  })
   it('accepts private settings only from the book and deduplicates requests without echoing credentials', async () => {
     const f = fixture(); const controller = createAppController(f.clock)
     controller.attachMemorySettings(f.settings)

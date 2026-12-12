@@ -414,7 +414,9 @@ export function createAiriMemoryRuntime(ports: AiriMemoryPorts) {
       || (!fragment.contentVector && fragment.content.trim().length > 0))
 
     let state = existingState
-    if (state.sourceFingerprint !== currentFingerprint || state.total !== needsMigration.length || state.ids.some(id => !needsMigration.some(fragment => fragment.id === id))) {
+    // The list already excludes migrated rows. A cursor from a previous run
+    // must never skip a still-stale prefix, even for an identical set of IDs.
+    if (state.nextIndex !== 0 || state.sourceFingerprint !== currentFingerprint || state.total !== needsMigration.length || state.ids.some(id => !needsMigration.some(fragment => fragment.id === id))) {
       state = {
         sourceFingerprint: currentFingerprint,
         ids: needsMigration.map(fragment => fragment.id),
@@ -447,12 +449,18 @@ export function createAiriMemoryRuntime(ports: AiriMemoryPorts) {
         }
         for (const id of batch) {
           current()
-          const fragment = byId.get(id)
-          if (!fragment)
-            continue
-          const vector = await embedMemoryText(fragment.content, 'document')
-          current()
-          await memoryRepository.updateEmbedding(id, fragment.revision ?? 1, vector, activeMemoryEmbeddingMetadata({ kind: 'document', dimensions: vector.length }))
+          let fragment = byId.get(id)
+          for (let attempt = 0; fragment; attempt++) {
+            current()
+            if (attempt >= 3) throw new Error('MEMORY_EMBEDDING_REVISION_CHANGED')
+            const vector = await embedMemoryText(fragment.content, 'document')
+            current()
+            const applied = await memoryRepository.updateEmbedding(id, fragment.revision ?? 1, vector, activeMemoryEmbeddingMetadata({ kind: 'document', dimensions: vector.length }))
+            if (applied) break
+            // Approval and editing can change the revision while embedding.
+            // Never reuse a previous body, or revive a deleted/withdrawn row.
+            fragment = await memoryRepository.get(id) ?? undefined
+          }
         }
         await checkpointMemoryDb()
         state = { ...state, nextIndex: start + batch.length, updatedAt: clock.nowMs() }

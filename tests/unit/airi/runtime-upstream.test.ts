@@ -159,7 +159,7 @@ beforeEach(() => {
   repository.recordAccess.mockReset()
   repository.search.mockReset()
   repository.update.mockReset()
-  repository.updateEmbedding.mockReset()
+  repository.updateEmbedding.mockReset().mockResolvedValue(true)
   repository.operationForFragment.mockReset()
   repository.sourceOperations.mockReset().mockResolvedValue([])
   repository.sourceFacts.mockReset().mockResolvedValue([])

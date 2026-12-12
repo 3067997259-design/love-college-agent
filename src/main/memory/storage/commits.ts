@@ -110,7 +110,7 @@ export async function createMemoryCommitCoordinator(options: {
           const result: unknown = await Reflect.apply(method, target, args)
           if (key === 'insert') await mark((result as MemoryFragment).id)
           else if (key === 'remove' && id) await mark(id, true, before)
-          else if ((key === 'update' || key === 'updateEmbedding') && id) await mark(id)
+          else if ((key === 'update' || key === 'updateEmbedding' && result) && id) await mark(id)
           else if (key === 'promoteEligible') for (const promoted of result as string[]) await mark(promoted)
           else if (key === 'recordAccess') for (const accessed of (args[0] as { memoryIds: string[] }).memoryIds) await mark(accessed)
           return result
