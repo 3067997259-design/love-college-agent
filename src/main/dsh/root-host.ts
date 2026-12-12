@@ -29,10 +29,21 @@ export function createRootHost(options: { dataDir: string; launch?: typeof start
     leases.add(lease)
     if (!host) {
       const tools = allTools(); signature = JSON.stringify(tools)
-      host = (options.launch ?? startDshHost)({ ...callbacks, dataDir: options.dataDir, tools,
+      const running = (options.launch ?? startDshHost)({ ...callbacks, dataDir: options.dataDir, tools,
         onEvent: event => {
+          if (host !== running) return
           if (event.sessionId) owner(event.sessionId)?.callbacks.onEvent(event)
-          else if (event.t === 'host-unavailable') for (const item of leases) if (!item.closed) item.callbacks.onEvent(event)
+          else if (event.t === 'host-unavailable' && !closed && !restarting) {
+            // All leases belong to this one process. Retire them together before
+            // callbacks run, and never issue release IPC to a dead process.
+            const failed = [...leases].filter(item => !item.closed)
+            for (const item of failed) { item.closed = true; item.roots.clear() }
+            owners.clear(); leases.clear()
+            void restart().catch(() => {}) // Lease shutdown also awaits this barrier.
+            for (const item of failed) {
+              try { item.callbacks.onEvent(event) } catch { /* Other leases still require a terminal notification. */ }
+            }
+          }
         },
         onCall: (name, args, root, callId) => {
           const lease = owner(root)
@@ -44,6 +55,7 @@ export function createRootHost(options: { dataDir: string; launch?: typeof start
         onState: input => owner(input.sessionId)?.callbacks.onState?.(input) ?? false,
         onQuestion: input => owner(input.sessionId)?.callbacks.onQuestion?.(input) ?? Promise.resolve({ error: 'This root is unavailable.' }),
       })
+      host = running
     } else sync()
     const running = host
     const owns = (id: string) => { if (lease.closed || owner(id) !== lease) throw new Error('DSH_ROOT_UNAVAILABLE') }
@@ -76,6 +88,7 @@ export function createRootHost(options: { dataDir: string; launch?: typeof start
       memberSteps: input => { owns(input.address.rootSessionId); return running.memberSteps(input) },
       tools: tools => { if (lease.closed) return false; lease.tools = tools; sync(); for (const id of lease.roots) running.tools(tools, id); return true },
       close: () => closing ??= (async () => {
+        if (lease.closed) { await restarting; return null }
         // Cancel is synchronous and precedes disposal or any ordinary pending send.
         for (const id of lease.roots) running.cancel(id)
         lease.closed = true

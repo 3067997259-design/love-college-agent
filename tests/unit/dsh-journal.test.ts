@@ -987,6 +987,26 @@ it('serializes extension maintenance against new work and resumes after release'
   expect(f.host.sent).toContain('after maintenance'); f.journal.close()
 })
 
+it.each(['queued', 'active'])('recovers a lost host during a %s turn without replaying the old input', async state => {
+  const f = setup()
+  try {
+    f.execution.send('old', 'old-id', 'old-hash'); await f.opened()
+    if (state === 'active') f.emit({ t: 'turn-start', turn: 1 })
+    const lost = f.host.options
+    f.emit({ t: 'host-unavailable' })
+    expect(f.execution.busy()).toBe(false)
+    expect(f.store.projection().task?.status).toBe('failed')
+    f.execution.send('fresh', 'fresh-id', 'fresh-hash'); await f.opened()
+    expect(f.host.options).not.toBe(lost)
+    expect(f.host.opened).toHaveLength(2)
+    expect(f.host.sent).toEqual(['old', 'fresh'])
+    expect(f.host.modes).toEqual(['followup', 'followup'])
+    f.emit({ t: 'turn-start', turn: 2 }); f.emit({ t: 'turn-end', reason: { kind: 'completed' } })
+    expect(f.execution.busy()).toBe(false)
+    expect(f.store.records().filter(r => r.type === 'turn/end' && r.reason === 'error')).toHaveLength(1)
+  } finally { await f.execution.close(); f.store.close() }
+})
+
 it('a disconnected active turn does not permanently block extension recovery', async () => {
   const f = setup(); f.execution.send('work', 'disconnect-message', 'hash'); await f.opened()
   f.emit({ t: 'turn-start', turn: 1, preset: 'workspace-write' }); expect(f.execution.busy()).toBe(true)

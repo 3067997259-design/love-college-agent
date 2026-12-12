@@ -222,6 +222,7 @@ export function createDshExecution(options: {
   const record = (input: JournalInput) => { if (!closed) store.append(input) }
   const lcaTools = () => new Map(options.tools().map((tool) => [LCA_PREFIX + tool.definition.name, tool]))
   let host: DshHost | undefined
+  let settlingHost: Promise<void> | undefined
   const residentRoots = new Set<string>()
   // A rejected or lost release receipt leaves the cancelled family owned by
   // this lease for disposal at the next fork or shutdown. Never reactivate it.
@@ -492,7 +493,18 @@ export function createDshExecution(options: {
 
   const onEvent = (event: DshEvent) => {
     if (closed) return
-    if (event.t === 'host-unavailable') { resetCollaboration(true); if (turn) fail('connection-failed'); clearExtensionTurn(); options.disconnected?.(); return }
+    if (event.t === 'host-unavailable') {
+      const failed = host
+      if (!failed) return
+      host = undefined; session = undefined; residentRoots.clear(); capacity = undefined
+      settlingHost = Promise.resolve().then(() => failed.close()).then(() => { settlingHost = undefined })
+      void settlingHost.catch(() => {}) // A failed shutdown must block opening another writer.
+      resetCollaboration(true)
+      if (turn || starts.length) fail('connection-failed')
+      starts.length = 0
+      clearExtensionTurn(); options.disconnected?.()
+      return
+    }
     if (!session || !currentScope() || (event.sessionId && event.sessionId !== session.id)) return
     switch (event.t) {
       case 'collaboration':
@@ -682,7 +694,9 @@ export function createDshExecution(options: {
       host!.send(current.id, batch.map(factsOf).join('\n'), mode, reference.text, 'event', reference.degrade, syncState(mode === 'followup'), undefined, undefined, batch.map(event => event.id))
     }, error => fail(error instanceof ContextBudgetFailure ? error.code : 'internal'))
   }
-  const ensureSession = () => {
+  const ensureSession = (): Promise<Live> => {
+    if (settlingHost) return settlingHost.then(() => ensureSession())
+    if (closed) return Promise.reject(new Error('DSH_EXECUTION_CLOSED'))
     const day = store.scope.sessionId; const cwd = resolve(options.project())
     if (session?.id && session.day === day && session.cwd === cwd) {
       // Never swap roots under a live turn or maintenance job; the next follow-up will reopen.
@@ -717,6 +731,7 @@ export function createDshExecution(options: {
     session = current
     const trusted = projectTrusted(cwd)
     const opened = await running.open(cwd, known?.id, trusted, dshSources(known?.degraded), { persona: options.persona(), suffix: options.suffix(), policy: options.rootPolicy, required: !!known && policy.revision !== 'initial' })
+    if (host !== running || session !== current) throw new Error('DSH_HOST_EXITED')
     reconcileTrust(running, opened, cwd, trusted)
     current.id = opened
     residentRoots.add(current.id)
@@ -987,6 +1002,7 @@ export function createDshExecution(options: {
         return ensureHost(resolve(options.project()))
       }
       try {
+        if (settlingHost) await settlingHost
         if (host?.available?.() === false) await restart()
         return await job({ host: ensureHost(resolve(options.project())), restart })
       }
@@ -1010,7 +1026,7 @@ export function createDshExecution(options: {
     probe: async (role: 'chat' | 'work') => { if (closed) throw new Error('DSH_EXECUTION_CLOSED'); return ensureHost(resolve(options.project())).probe(role) },
     /** New thinking levels apply from the next step; no restart. */
     efforts: (efforts: { chat?: string; work?: string }) => { if (!closed) host?.efforts(efforts) },
-    close: () => closing ??= (async () => { closed = true; clearExtensionTurn(); focus.reset(); turn?.asks.abort(); if (session?.id) host?.cancel(session.id); await opening?.catch(() => {}); await host?.close() })(),
+    close: () => closing ??= (async () => { closed = true; clearExtensionTurn(); focus.reset(); turn?.asks.abort(); if (session?.id) host?.cancel(session.id); await opening?.catch(() => {}); await settlingHost; await host?.close() })(),
   }
 }
 export type DshExecution = ReturnType<typeof createDshExecution>
