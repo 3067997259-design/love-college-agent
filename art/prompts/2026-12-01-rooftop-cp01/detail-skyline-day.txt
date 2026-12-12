@@ -1,0 +1,5 @@
+References: Image 1 (edit-target-base): Exact rooftop daytime board (`board-day-a1.png`) — preserve exact camera framing, pixel scale, silver metal railing below y=375, concrete parapet, Taozi's entire silhouette, mint pot, lower-right tiles, and sky palette unchanged.
+
+Bounded Slot Edit (skyline / day): Output a 1536x1024 PNG at identical framing and scale. Modify ONLY the distant sky clouds and upper atmospheric light band strictly ABOVE the silver metal railing inside x=[968..1508], y=[95..372]: keep the exact flat-topped university campus building rooflines crisp and continuous along the bottom of the zone while shifting the drifting soft afternoon cloud bank above them into a calm horizontal ribbon of luminous sunlit clouds framing the continuous rooftop silhouette against the clear pale-blue sky, matching Image 1's exact pastel watercolor texture and soft horizon haze.
+
+Preserve Outside Mask: Keep the silver metal railing below y=375, concrete parapet, Taozi's head, ribbon, and capelet, far-left mint pot, sky outside the mask, and rooftop tiles 100 percent unchanged; zero airplanes, birds, trees, towers, wires, lighting shift, or readable text.

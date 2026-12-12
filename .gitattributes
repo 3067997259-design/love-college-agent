@@ -1,3 +1,7 @@
 # These reviewed production inputs are hash-pinned; preserve exact text bytes across checkouts.
 art/prompts/2026-11-10-bookstore/**/*.txt -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
 art/prompts/2026-11-10-bookstore/**/*.json -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+
+# Match the original bytes in the rooftop production ledgers on Windows.
+art/prompts/2026-12-01-rooftop-cp01/*.txt -text
+art/prompts/2026-12-01-rooftop-cp01/*.json -text

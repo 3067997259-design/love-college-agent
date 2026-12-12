@@ -1,0 +1,391 @@
+{
+  "schemaVersion": 1,
+  "location": {
+    "worldId": "local",
+    "placeId": "lca.place.rooftop",
+    "packId": "lca.place.rooftop",
+    "packVersion": "1.2.0",
+    "layoutId": "rooftop-main",
+    "layoutVersion": "1.0.0"
+  },
+  "canvas": {
+    "width": 1536,
+    "height": 1024
+  },
+  "anchors": [
+    {
+      "id": "right-sky-horizon",
+      "role": "environment",
+      "region": {
+        "x": 0.62,
+        "y": 0.03,
+        "width": 0.37,
+        "height": 0.34
+      }
+    },
+    {
+      "id": "left-sky-breeze",
+      "role": "environment",
+      "region": {
+        "x": 0.01,
+        "y": 0.02,
+        "width": 0.24,
+        "height": 0.24
+      }
+    },
+    {
+      "id": "taozi",
+      "role": "character",
+      "region": {
+        "x": 0.27,
+        "y": 0.02,
+        "width": 0.33,
+        "height": 0.97
+      }
+    }
+  ],
+  "protectedRegions": [
+    {
+      "id": "taozi-body",
+      "region": {
+        "x": 0.27,
+        "y": 0.02,
+        "width": 0.33,
+        "height": 0.97
+      },
+      "reason": "clothes"
+    },
+    {
+      "id": "face-ribbon",
+      "region": {
+        "x": 0.33,
+        "y": 0.02,
+        "width": 0.16,
+        "height": 0.22
+      },
+      "reason": "face"
+    }
+  ],
+  "layers": [
+    {
+      "id": "rooftop-sky-drift-layer",
+      "order": 1,
+      "anchorId": "right-sky-horizon",
+      "occludes": []
+    },
+    {
+      "id": "rooftop-air-shimmer-layer",
+      "order": 2,
+      "anchorId": "left-sky-breeze",
+      "occludes": []
+    }
+  ],
+  "clips": [
+    {
+      "id": "rooftop-cloud-drift-day",
+      "daypart": "day",
+      "layerId": "rooftop-sky-drift-layer",
+      "anchorId": "right-sky-horizon",
+      "staticFallbackAssetId": "rooftop-day",
+      "compatibleStaticAssetIds": [
+        "rooftop-mint-day",
+        "rooftop-leaves-day",
+        "rooftop-skyline-day"
+      ],
+      "loop": {
+        "mode": "loop"
+      },
+      "visibility": {
+        "surfaces": [
+          "book",
+          "mini"
+        ],
+        "maxFpsBook": 15,
+        "maxFpsMini": 10,
+        "onOccluded": "pause",
+        "onLightsOut": "static-fallback",
+        "onSleeping": "static-fallback",
+        "onReducedMotion": "static-fallback"
+      },
+      "spec": {
+        "kind": "light-drift",
+        "region": {
+          "x": 0.63,
+          "y": 0.04,
+          "width": 0.35,
+          "height": 0.28
+        },
+        "drift": {
+          "dx": 0.028,
+          "dy": 0.006
+        },
+        "periodMs": 11200,
+        "spotCount": 6,
+        "spotRadius": 0.075,
+        "softness": 0.88,
+        "opacityRange": {
+          "min": 0.04,
+          "max": 0.13
+        },
+        "tintHex": "#f4f9ff",
+        "blendMode": "screen",
+        "seed": 401,
+        "excludeProtectedRegions": true
+      },
+      "worldEffect": "none"
+    },
+    {
+      "id": "rooftop-breeze-shimmer-day",
+      "daypart": "day",
+      "layerId": "rooftop-air-shimmer-layer",
+      "anchorId": "left-sky-breeze",
+      "staticFallbackAssetId": "rooftop-day",
+      "compatibleStaticAssetIds": [
+        "rooftop-mint-day",
+        "rooftop-leaves-day",
+        "rooftop-skyline-day"
+      ],
+      "loop": {
+        "mode": "loop"
+      },
+      "visibility": {
+        "surfaces": [
+          "book",
+          "mini"
+        ],
+        "maxFpsBook": 15,
+        "maxFpsMini": 10,
+        "onOccluded": "pause",
+        "onLightsOut": "static-fallback",
+        "onSleeping": "static-fallback",
+        "onReducedMotion": "static-fallback"
+      },
+      "spec": {
+        "kind": "shimmer",
+        "region": {
+          "x": 0.02,
+          "y": 0.03,
+          "width": 0.22,
+          "height": 0.20
+        },
+        "periodMs": 7600,
+        "glintCount": 10,
+        "glintRadius": 0.013,
+        "bandAngleDeg": -16,
+        "opacityRange": {
+          "min": 0.03,
+          "max": 0.10
+        },
+        "tintHex": "#fff4db",
+        "blendMode": "screen",
+        "seed": 409,
+        "excludeProtectedRegions": true
+      },
+      "worldEffect": "none"
+    },
+    {
+      "id": "rooftop-sunset-drift-evening",
+      "daypart": "evening",
+      "layerId": "rooftop-sky-drift-layer",
+      "anchorId": "right-sky-horizon",
+      "staticFallbackAssetId": "rooftop-evening",
+      "compatibleStaticAssetIds": [
+        "rooftop-mint-evening",
+        "rooftop-leaves-evening",
+        "rooftop-skyline-evening"
+      ],
+      "loop": {
+        "mode": "loop"
+      },
+      "visibility": {
+        "surfaces": [
+          "book",
+          "mini"
+        ],
+        "maxFpsBook": 15,
+        "maxFpsMini": 10,
+        "onOccluded": "pause",
+        "onLightsOut": "static-fallback",
+        "onSleeping": "static-fallback",
+        "onReducedMotion": "static-fallback"
+      },
+      "spec": {
+        "kind": "light-drift",
+        "region": {
+          "x": 0.63,
+          "y": 0.04,
+          "width": 0.35,
+          "height": 0.28
+        },
+        "drift": {
+          "dx": 0.026,
+          "dy": 0.008
+        },
+        "periodMs": 11800,
+        "spotCount": 6,
+        "spotRadius": 0.078,
+        "softness": 0.88,
+        "opacityRange": {
+          "min": 0.04,
+          "max": 0.14
+        },
+        "tintHex": "#ffd4a3",
+        "blendMode": "screen",
+        "seed": 419,
+        "excludeProtectedRegions": true
+      },
+      "worldEffect": "none"
+    },
+    {
+      "id": "rooftop-breeze-shimmer-evening",
+      "daypart": "evening",
+      "layerId": "rooftop-air-shimmer-layer",
+      "anchorId": "left-sky-breeze",
+      "staticFallbackAssetId": "rooftop-evening",
+      "compatibleStaticAssetIds": [
+        "rooftop-mint-evening",
+        "rooftop-leaves-evening",
+        "rooftop-skyline-evening"
+      ],
+      "loop": {
+        "mode": "loop"
+      },
+      "visibility": {
+        "surfaces": [
+          "book",
+          "mini"
+        ],
+        "maxFpsBook": 15,
+        "maxFpsMini": 10,
+        "onOccluded": "pause",
+        "onLightsOut": "static-fallback",
+        "onSleeping": "static-fallback",
+        "onReducedMotion": "static-fallback"
+      },
+      "spec": {
+        "kind": "shimmer",
+        "region": {
+          "x": 0.02,
+          "y": 0.03,
+          "width": 0.22,
+          "height": 0.20
+        },
+        "periodMs": 8000,
+        "glintCount": 10,
+        "glintRadius": 0.013,
+        "bandAngleDeg": -14,
+        "opacityRange": {
+          "min": 0.03,
+          "max": 0.11
+        },
+        "tintHex": "#ffc88f",
+        "blendMode": "screen",
+        "seed": 421,
+        "excludeProtectedRegions": true
+      },
+      "worldEffect": "none"
+    },
+    {
+      "id": "rooftop-nightcloud-drift-night",
+      "daypart": "night",
+      "layerId": "rooftop-sky-drift-layer",
+      "anchorId": "right-sky-horizon",
+      "staticFallbackAssetId": "rooftop-night",
+      "compatibleStaticAssetIds": [
+        "rooftop-mint-night",
+        "rooftop-leaves-night",
+        "rooftop-skyline-night"
+      ],
+      "loop": {
+        "mode": "loop"
+      },
+      "visibility": {
+        "surfaces": [
+          "book",
+          "mini"
+        ],
+        "maxFpsBook": 15,
+        "maxFpsMini": 10,
+        "onOccluded": "pause",
+        "onLightsOut": "static-fallback",
+        "onSleeping": "static-fallback",
+        "onReducedMotion": "static-fallback"
+      },
+      "spec": {
+        "kind": "light-drift",
+        "region": {
+          "x": 0.63,
+          "y": 0.04,
+          "width": 0.35,
+          "height": 0.26
+        },
+        "drift": {
+          "dx": 0.018,
+          "dy": 0.004
+        },
+        "periodMs": 13200,
+        "spotCount": 5,
+        "spotRadius": 0.068,
+        "softness": 0.9,
+        "opacityRange": {
+          "min": 0.02,
+          "max": 0.09
+        },
+        "tintHex": "#c4d8ff",
+        "blendMode": "screen",
+        "seed": 431,
+        "excludeProtectedRegions": true
+      },
+      "worldEffect": "none"
+    },
+    {
+      "id": "rooftop-starglint-night",
+      "daypart": "night",
+      "layerId": "rooftop-air-shimmer-layer",
+      "anchorId": "left-sky-breeze",
+      "staticFallbackAssetId": "rooftop-night",
+      "compatibleStaticAssetIds": [
+        "rooftop-mint-night",
+        "rooftop-leaves-night",
+        "rooftop-skyline-night"
+      ],
+      "loop": {
+        "mode": "loop"
+      },
+      "visibility": {
+        "surfaces": [
+          "book",
+          "mini"
+        ],
+        "maxFpsBook": 15,
+        "maxFpsMini": 10,
+        "onOccluded": "pause",
+        "onLightsOut": "static-fallback",
+        "onSleeping": "static-fallback",
+        "onReducedMotion": "static-fallback"
+      },
+      "spec": {
+        "kind": "shimmer",
+        "region": {
+          "x": 0.02,
+          "y": 0.03,
+          "width": 0.22,
+          "height": 0.20
+        },
+        "periodMs": 8600,
+        "glintCount": 9,
+        "glintRadius": 0.01,
+        "bandAngleDeg": -12,
+        "opacityRange": {
+          "min": 0.02,
+          "max": 0.09
+        },
+        "tintHex": "#e6eeff",
+        "blendMode": "screen",
+        "seed": 433,
+        "excludeProtectedRegions": true
+      },
+      "worldEffect": "none"
+    }
+  ]
+}

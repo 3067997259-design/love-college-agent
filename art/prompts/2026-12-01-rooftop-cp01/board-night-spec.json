@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "kind": "daypart-board",
+  "id": "rooftop-cp01-board-night",
+  "director": {
+    "tier": "gemini-pro-or-above",
+    "modelId": "gemini-3-pro",
+    "authoredBy": "AfterRain",
+    "critiqueTier": "gemini-pro-or-above"
+  },
+  "daypart": "night",
+  "canvas": {
+    "width": 1536,
+    "height": 1024
+  },
+  "references": [
+    {
+      "index": 1,
+      "role": "edit-target-base",
+      "instruction": "Exact Gate 1 user-selected high-floor open-sky university rooftop daylight base board (`board-day-a1.png`) — the EDIT TARGET whose camera framing, concrete parapet pier and oblique wall, silver metal safety railing posts, far-left terracotta mint pot on the pier ledge, lower-right two slender fallen leaves on the tile seams, upper-right distant flat-topped university campus skyline, and Taozi's exact relaxed diagonal back-lean drawing must remain pixel-locked in geometry."
+    },
+    {
+      "index": 2,
+      "role": "identity-cropped-no-text",
+      "instruction": "Taozi adopted multi-angle close-up expression anchor — preserve her exact rounded cheek-to-jawline contour, luminous greyish-amber eyes (#9C8C83), pastel peach-pink bob, and thin dark navy ribbon on her anatomical left (screen-right)."
+    }
+  ],
+  "lightingShift": "Shift the time of day from bright afternoon daylight to serene baked-night atmosphere on the quiet high-floor university rooftop. Transform the expansive sky into calm deep cobalt-indigo twilight-night sky with subtle wispy night clouds and a delicate scattering of faint stars (no giant moon or dramatic spotlight beams), completely removing all daytime sunlight beams and harsh daytime rail shadows from the floor and wall. Across the distant flat-topped campus buildings on the right, scatter tiny soft warm-ivory lit classroom and dorm windows along the quiet dark blue-violet building silhouettes. Illuminate the rooftop deck, concrete parapet, metal railing, terracotta mint pot, lower-right fallen leaves, and Taozi softly from an off-camera warm rooftop stairwell doorway sconce to the near front-right, giving her peach hair, white collar, dark navy capelet, and pale lavender pleated skirt gentle pastel-harmonized warm-amber ambient bounce balanced against cool periwinkle-indigo night shadows so her face, expression, and outfit remain clear, tender, and readable.",
+  "invariants": "Preserve identical camera framing, horizon height, image scale, every concrete parapet edge and pier seam, every metal railing post and bolt plate, the small plain terracotta mint pot on the far-left pier, the two slender fallen leaves in the lower-right tile seams, the distant flat-topped campus building roofline on the right, and every contour of Taozi: her relaxed straight-diagonal back-lean against the concrete parapet, right elbow and forearm hooked casually backward over the top silver railing bar, left hand hanging loosely beside her lavender pleated skirt, legs slanting smoothly forward away from the parapet with right brown leather loafer planted flat and left brown leather loafer angled casually forward-outward, exact facial contour, pastel peach bob, thin dark navy ribbon on her anatomical left (screen-right), white rounded collar with small gold clasp, and outfit folds. No extra people, trees above the railing, held props, added lantern poles, string lights, readable text, signs, watermarks, or added fixtures."
+}
