@@ -1035,6 +1035,24 @@ it('serializes extension maintenance against new work and resumes after release'
   expect(f.host.sent).toContain('after maintenance'); f.journal.close()
 })
 
+it('drops unsent inputs on host loss instead of carrying them into a fresh turn', async () => {
+  const f = setup()
+  try {
+    f.execution.send('first', 'id-1', 'hash-1')
+    await f.opened(); f.emit({ t: 'turn-start', turn: 1 })
+    f.execution.send('unseen', 'id-2', 'hash-2')
+    f.emit({ t: 'host-unavailable' })
+    f.execution.send('new', 'id-3', 'hash-3')
+    await f.opened()
+    expect(f.host.sent).toEqual(['first', 'new'])
+    expect(f.store.projection().messages.find(message => message.text === 'unseen')?.status).toBe('undelivered')
+    f.emit({ t: 'turn-start', turn: 2 })
+    f.emit({ t: 'turn-end', turn: 2, reason: { kind: 'completed' } })
+    expect(f.store.projection().context.some(item => item.content === 'unseen')).toBe(false)
+    expect(f.execution.busy()).toBe(false)
+  } finally { await f.execution.close(); f.store.close() }
+})
+
 it.each(['queued', 'active'])('recovers a lost host during a %s turn without replaying the old input', async state => {
   const f = setup()
   try {

@@ -222,6 +222,7 @@ export function createDshExecution(options: {
   const record = (input: JournalInput) => { if (!closed) store.append(input) }
   const lcaTools = () => new Map(options.tools().map((tool) => [LCA_PREFIX + tool.definition.name, tool]))
   let host: DshHost | undefined
+  let sendGeneration = 0
   let settlingHost: Promise<void> | undefined
   const residentRoots = new Set<string>()
   // A rejected or lost release receipt leaves the cancelled family owned by
@@ -496,11 +497,17 @@ export function createDshExecution(options: {
     if (event.t === 'host-unavailable') {
       const failed = host
       if (!failed) return
+      sendGeneration++
       host = undefined; session = undefined; residentRoots.clear(); capacity = undefined
       settlingHost = Promise.resolve().then(() => failed.close()).then(() => { settlingHost = undefined })
       void settlingHost.catch(() => {}) // A failed shutdown must block opening another writer.
       resetCollaboration(true)
-      if (turn || starts.length) fail('connection-failed')
+      // Pending messages lack a DSH consumption receipt. Never steer them
+      // into a replacement host or let its next drain claim they were seen.
+      const undelivered = pending
+      pending = []; pendingText.clear(); eventIds.clear()
+      for (let index = 0; index < undelivered.length; index += 32) record({ type: 'inbox/drop', ids: undelivered.slice(index, index + 32) })
+      if (turn || starts.length || undelivered.length) fail('connection-failed')
       starts.length = 0
       clearExtensionTurn(); options.disconnected?.()
       return
@@ -670,8 +677,11 @@ export function createDshExecution(options: {
   let capacity: Promise<{ chat?: ResolvedModelCapabilities; work?: ResolvedModelCapabilities } | undefined> | undefined
   const capacities = () => capacity ??= (typeof host?.describe === 'function' ? host.describe().then(value => value?.capabilities).catch(() => undefined) : Promise.resolve(undefined))
   const enqueueSend = (action: () => Promise<void>, failure: (error: unknown) => void) => {
+    const generation = sendGeneration
     preparing++
-    sendQueue = sendQueue.then(action).catch(error => { if (!closed) failure(error) }).finally(() => { preparing--; options.changed('task'); kick() })
+    sendQueue = sendQueue.then(() => {
+      if (!closed && generation === sendGeneration) return action()
+    }).catch(error => { if (!closed && generation === sendGeneration) failure(error) }).finally(() => { preparing--; options.changed('task'); kick() })
   }
   /**
    * Hand held events to her: into the turn she is in (she sees them at her next step), or as a turn of their own
