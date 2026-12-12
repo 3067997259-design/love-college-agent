@@ -737,7 +737,7 @@ export function createContentPacks(options: ContentPackServiceOptions) {
   let closed = false
   let mediaCacheBytes = 0
   const mediaCache = new Map<string, { path: string; statKey: string; media: VerifiedMedia }>()
-  const retainedAvailability = new Map<string, { statKey: string | null; verified: boolean }>()
+  const retainedAvailability = new Map<string, string>()
   const historyPath = join(options.dataDir, contentPackHistoryPath(options.owner))
   let historyCache: { statKey: string | null; history: ContentPackHistory | null; assets: Map<string, RetainedAssetMeta> } | undefined
 
@@ -1642,10 +1642,12 @@ export function createContentPacks(options: ContentPackServiceOptions) {
       const path = join(options.dataDir, contentPackHistoryBlobPath(sha))
       const stat = safeFileStat(path, CONTENT_PACK_MAX_RASTER_BYTES)
       const statKey = stat && fileStatKey(stat)
-      const cached = retainedAvailability.get(sha)
-      const verified = cached?.statKey === statKey ? cached.verified
-        : !!stat && stat.size === BigInt(meta.bytes) && !!verifyMedia(path, stat, sha, meta.mime)
-      retainedAvailability.set(sha, { statKey, verified })
+      // Only positive verifications survive a snapshot. A transient file lock
+      // or a repair within one filesystem tick can leave the stat key unchanged.
+      const verified = !!stat && stat.size === BigInt(meta.bytes)
+        && (retainedAvailability.get(sha) === statKey || !!verifyMedia(path, stat, sha, meta.mime))
+      if (verified && statKey) retainedAvailability.set(sha, statKey)
+      else retainedAvailability.delete(sha)
       checked.set(sha, verified)
       return verified
     }

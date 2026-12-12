@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { appendFileSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, symlinkSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { deflateSync } from 'node:zlib'
@@ -820,10 +820,17 @@ describe('P2 content pack publishing and media regressions', () => {
     expect(blobOpens()).toHaveLength(2)
 
     writeFileSync(blob, Buffer.alloc(built.souvenirPng.length))
+    // Two same-size writes can share a timestamp on a Windows runner. Force
+    // the positive cache to observe the corruption, without sleeping.
+    utimesSync(blob, 1_700_000_000, 1_700_000_000)
     expect(missingPack()).toMatchObject({ retainedMediaCount: 0 })
     expect(h.packs.retainedSouvenirMedia(lifeView.items)).toBeUndefined()
     expect(h.packs.readMedia(built.souvenirSha)).toBeNull()
     writeFileSync(blob, built.souvenirPng)
+    // Simulate a temporary sharing violation on the repaired file. The next
+    // snapshot must retry against exactly the same stat key.
+    vi.mocked(openSync).mockImplementationOnce(() => { throw new Error('temporary sharing violation') })
+    expect(missingPack()).toMatchObject({ retainedMediaCount: 0 })
     expect(missingPack()).toMatchObject({ retainedMediaCount: 1 })
     expect(h.packs.readMedia(built.souvenirSha)?.bytes).toEqual(built.souvenirPng)
 
