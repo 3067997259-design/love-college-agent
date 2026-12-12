@@ -2,7 +2,7 @@ import { redactSecrets } from './privacy/redact'
 import { mailForTurn } from './mail/reveal'
 import taskPrompts from './model/task-prompts.json'
 import { app, BrowserWindow, dialog, powerMonitor, protocol, shell, Notification, nativeImage } from 'electron'
-import { join, resolve } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 import { mkdirSync } from 'node:fs'
 import { systemClock } from './clock'
 import { initialOnboarding } from './onboarding/schema'
@@ -663,10 +663,12 @@ void app.whenReady().then(async () => {
     const lifeWorld = !app.isPackaged && prepared.developer && process.env.LCA_DEV_ANIMATION_FIXTURE === '1'
       ? createAnimatedDevWorld(mutableWorld)
       : mutableWorld
-    life = createLife({ store, clock, scheduler, world: lifeWorld, work: lifeWork, restored: restoreReceipt?.status === 'restored',
+    const bookLab = !app.isPackaged && prepared.developer && !!prepared.profile.id &&
+      !!process.env.LCA_DATA_DIR && /^book-[a-zA-Z0-9]{6}$/.test(basename(dataRoot)) && process.env.LCA_BOOK_LAB === prepared.profile.id
+    life = createLife({ store, clock, scheduler, world: lifeWorld, work: lifeWork, bookLab, restored: restoreReceipt?.status === 'restored',
       retainedSouvenirMedia: (items) => contentPacks?.retainedSouvenirMedia(items),
       working: (caller) => !!dshExecution?.busy(caller) || !!continuousWork?.busy() || !!extensions?.busy() || !!skills?.busy() || !!recontinue?.busy() || !!lifeWork?.active() || !!worldReading?.activeReading() || !!minecraft?.active(),
-      changed: () => { controller?.refresh('mode'); if (!retiringContentPack) worldScenes?.reconcile() }, emit: (id, facts) => { postEvent('autonomous', facts, id) } })
+      changed: () => { controller?.refresh('mode'); if (!retiringContentPack) worldScenes?.reconcile() }, emit: (id, facts) => { if (!bookLab) postEvent('autonomous', facts, id) } })
     controller.attachLife(life)
     controller.attachContentPacks(contentPacks)
     sleep = createSleep({ store, clock, scheduler, canSleep: () => !herBusy() && !lifeWork?.active() && !worldReading?.activeReading() && !minecraft?.active() && store!.projection().pomodoro.status !== 'running' && life?.view().locationId === 'room' && controller?.getSnapshot().onboarding?.status === 'completed',

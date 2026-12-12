@@ -12,6 +12,7 @@ import type { WorldRegistry } from '../world/registry'
 import { outingReference, worldFactsNote } from './reference'
 import type { LifeWorkService } from './work/service'
 import { createVisit, observeVisit } from './visits'
+import { openBookLab } from './book-lab'
 const DAY = 86_400_000
 /** She takes her walk some time in this afternoon window, once you have been away a while. */
 const WALK_WINDOW = { start: '14:00', end: '18:00' } as const
@@ -23,13 +24,14 @@ export interface LifeReadingPort {
   ensureDailyRead(dayKey: string): boolean
 }
 export const calendarDay = (clock: Clock, at = clock.nowMs()) => clock.iso(at + 8 * 3600000).slice(0, 10)
-export function createLife(options: { store: SessionStore; clock: Clock; scheduler: Scheduler; working(caller?: WorldLifeActionContext): boolean; changed(): void; emit(id: string, facts: string): void; restored?: boolean; work?: LifeWorkService; reading?: LifeReadingPort; world?: WorldRegistry; retainedSouvenirMedia?(items: readonly WorldItemRecord[]): Readonly<Record<string, string>> | undefined }) {
+export function createLife(options: { store: SessionStore; clock: Clock; scheduler: Scheduler; working(caller?: WorldLifeActionContext): boolean; changed(): void; emit(id: string, facts: string): void; restored?: boolean; work?: LifeWorkService; reading?: LifeReadingPort; world?: WorldRegistry; bookLab?: boolean; retainedSouvenirMedia?(items: readonly WorldItemRecord[]): Readonly<Record<string, string>> | undefined }) {
   const { clock, store } = options; const rows = () => store.history?.() ?? store.records()
   const world = options.world ?? createBuiltinWorldRegistry()
   let readingPort = options.reading
+  const lab = options.bookLab ? openBookLab(store, clock) : undefined
   const previous = rows().findLast((row) => row.type === 'life/state')
-  let state = normalizeLifeState(previous?.type === 'life/state' ? structuredClone(previous.view) : { dayKey: calendarDay(clock), userSchedule: 'auto', locationId: 'room', settledUntilMs: clock.nowMs(), agenda: [], outings: [], items: [] })
-  const watermark = rows().findLast(row => row.type === 'life/state' || row.type === 'life/checkpoint')
+  let state = lab?.initial ?? normalizeLifeState(previous?.type === 'life/state' ? structuredClone(previous.view) : { dayKey: calendarDay(clock), userSchedule: 'auto', locationId: 'room', settledUntilMs: clock.nowMs(), agenda: [], outings: [], items: [] })
+  const watermark = rows().findLast(row => row.type === 'life/state' || row.type === 'life/checkpoint' || (lab && row.type === 'developer/book-delta'))
   if (watermark?.type === 'life/checkpoint') state.settledUntilMs = Math.max(state.settledUntilMs, watermark.atMs)
   const pendingFacts = new Map<string, string>()
   let departureCaller: WorldLifeActionContext | undefined
@@ -49,7 +51,10 @@ export function createLife(options: { store: SessionStore; clock: Clock; schedul
       state.decisions = state.decisions.filter((decision) => protectedIds.has(decision.id) || retained.has(decision.id))
     }
     arrangeSill(); boundLifeProjection(state)
-    state = worldLifeStateSchema.parse(state); store.append({ type: 'life/state', view: state }); options.changed()
+    state = worldLifeStateSchema.parse(state)
+    if (lab) lab.persist(state)
+    else store.append({ type: 'life/state', view: state })
+    options.changed()
     for (const [id, facts] of pendingFacts) options.emit(id, facts)
     pendingFacts.clear()
   }
@@ -95,7 +100,7 @@ export function createLife(options: { store: SessionStore; clock: Clock; schedul
     // A pre-0B proposal can still depart, but acquires no invented rich story.
     if (!decision || !destination || outing.visit) return
     outing.source = { ...destination.source }
-    outing.visit = createVisit(outing, destination, state.outings, store.scope, calendarDay(clock, outing.startsAtMs), deriveDaypart(outing.startsAtMs), decision.id)
+    outing.visit = createVisit(outing, lab?.place(state, destination, !!decision.invitation) ?? destination, state.outings, store.scope, calendarDay(clock, outing.startsAtMs), deriveDaypart(outing.startsAtMs), decision.id)
     outing.item = outing.visit.plannedEvent?.souvenir?.templateId ?? null
   }
   const expireProposals = (now: number) => {
@@ -143,7 +148,10 @@ export function createLife(options: { store: SessionStore; clock: Clock; schedul
     if (todays.length || working() || store.projection().pomodoro.status === 'running') return false
     const present = Math.max(startedAtMs, rows().findLast((row) => row.type === 'user/message')?.atMs ?? 0)
     if (now - present < WALK_IDLE_MS) return false
-    const outing = makeOuting(today, now, false, undefined, walkDuration(today))
+    const durationMs = walkDuration(today)
+    const route = lab?.walk(state, durationMs)
+    if (lab && !route) { item.state = 'skipped'; return true }
+    const outing = makeOuting(today, now, false, route?.place, route?.durationMs ?? durationMs)
     if (!outing || state.outings.some((old) => old.id === outing.id)) return false
     decide(outing, now, false)
     if (!depart(outing, now)) return false
@@ -201,12 +209,18 @@ export function createLife(options: { store: SessionStore; clock: Clock; schedul
   options.scheduler.schedule('life.settle', clock.nowMs() + 60000, () => reconcile(), { everyMs: 60000 })
   return {
     world,
+    mentionBook: lab ? () => {
+      if (store.projection().lightsOut || state.outings.some(row => row.status === 'away' || row.status === 'proposed')) return false
+      lab.mention(calendarDay(clock))
+      return true
+    } : undefined,
     attachReading: (port: LifeReadingPort) => { readingPort = port },
     facts: () => ({ outings: structuredClone(state.outings), items: structuredClone(state.items) }),
     view: () => {
       const retained = options.retainedSouvenirMedia?.(state.items)
       return {
         ...structuredClone(state),
+        ...(lab ? { bookLab: lab.view(state) } : {}),
         ...(options.work ? { work: options.work.view() } : {}),
         ...(readingPort ? { readings: readingPort.view() } : {}),
         ...(retained && Object.keys(retained).length > 0 ? { retainedSouvenirMedia: retained } : {}),

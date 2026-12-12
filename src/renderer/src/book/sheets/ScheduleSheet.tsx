@@ -13,6 +13,7 @@ import { ExtensionUpdates } from './ExtensionUpdates'
 import { ExtensionInteractions, formatExtensionScheduleTime } from './ExtensionInteractions'
 import { ExtensionRecords } from './ExtensionRecords'
 import { VisitSceneVignette } from './VisitSceneVignette'
+import { BookLab } from './BookLab'
 
 type TimelineRow =
   | { key: string; sortMs: number; tag: string; title: string; timeText: string; focusToken: null }
@@ -103,6 +104,7 @@ export function ScheduleSheet({ snapshot, bridge }: { snapshot: AppSnapshot; bri
         <span className="sheet-lead">{routine ? `${today} · ${routine}` : today}</span>
       </header>
       <div className="sheet-body">
+        {life?.bookLab && <BookLab snapshot={snapshot} bridge={bridge} story={life.bookLab} />}
         <h2 className="sheet-section">{copy.schedule.focus}</h2>
         {plan ? (
           <div className="schedule-plan">
@@ -123,7 +125,7 @@ export function ScheduleSheet({ snapshot, bridge }: { snapshot: AppSnapshot; bri
           </li>}
         </ul>
         {observed.map((outing) => {
-          const facts = visitFacts(outing)
+          const facts = visitFacts(outing).filter(fact => !life?.bookLab?.entries.some(entry => entry.id === fact.id))
           const placeName = locationLabel(outing.place, snapshot.world, outing.worldId)
           const vignette = snapshot.worldScenes?.items.find((item) => item.visitId === outing.id)
           return (facts.length > 0 || vignette) && <div className="visit-observations" key={outing.id} data-visit-id={outing.id}>

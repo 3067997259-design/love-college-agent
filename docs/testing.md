@@ -6,6 +6,8 @@
 
 按改动选择检查，分别报告静态、合成流程、真实服务和实际使用的证据。完整脚本以 [package.json](../package.json) 为准，`pnpm run` 可查看当前列表。
 
+世界泡的 `pnpm test:world-book-01` 复跑[空书、非空旧书往返和日志与画面基线](research/world-book-01.md)。`pnpm test:world-book-02` 用 Electron 验证[隔离书页](research/world-book-02.md)的出行、打断、跨日与重启。手动试玩用 `pnpm demo:world-book`。三条命令都使用独立开发者数据，不需要日用存档或真实模型。
+
 ## 日常检查
 
 ```powershell

@@ -187,6 +187,7 @@ const schema = z.discriminatedUnion('type', [
   z.strictObject({ ...envelope, type: z.literal('plugin.disable'), pluginId: z.string().min(1).max(64) }),
   z.strictObject({ ...envelope, type: z.literal('plugin.privacy.set'), pluginId: z.string().min(1).max(64), privacy: z.enum(['none', 'optional', 'always']) }),
   z.strictObject({ ...envelope, type: z.literal('developer.set'), enabled: z.boolean() }),
+  z.strictObject({ ...envelope, type: z.literal('developer.book.mention') }),
   z.strictObject({ ...envelope, type: z.literal('developer.clock'), nowMs: z.number().int().min(0).max(8_640_000_000_000_000).optional(), rate: z.number().min(0.01).max(3600).optional(), frozen: z.boolean().optional() }),
   z.strictObject({ ...envelope, type: z.literal('developer.scenario'), scenarioId: z.enum(['empty', 'clock-tool', 'pomodoro-demo']) }),
   z.strictObject({ ...envelope, type: z.literal('developer.mailbox'), scenarioId: z.enum(MAIL_SCENARIO_IDS) }),
@@ -431,6 +432,11 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
     } else if (command.type.startsWith('minecraft.') && minecraft) {
       const error = command.type === 'minecraft.start' && !minecraftChat?.ready() ? 'not-configured' : minecraft.dispatch(command)
       ack = error ? reject(command.requestId, error) : { protocolVersion: PROTOCOL_VERSION, requestId: command.requestId, epoch: snapshot.epoch, status: 'accepted' }; publish('task', command.requestId)
+    } else if (command.type === 'developer.book.mention') {
+      if (surface !== 'book' || runtime?.view().developer.mode !== 'developer' || !life?.mentionBook) return reject(command.requestId, 'permission-denied')
+      if (!life.mentionBook()) return reject(command.requestId, 'unavailable')
+      ack = { protocolVersion: PROTOCOL_VERSION, requestId: command.requestId, epoch: snapshot.epoch, status: 'accepted' }
+      publish('mode', command.requestId)
     } else if (command.type === 'developer.minecraft') {
       if (!gameScenario) return reject(command.requestId, 'permission-denied'); gameScenario(command.scenario); minecraft?.stateChanged()
       ack = { protocolVersion: PROTOCOL_VERSION, requestId: command.requestId, epoch: snapshot.epoch, status: 'accepted' }; publish('task', command.requestId)

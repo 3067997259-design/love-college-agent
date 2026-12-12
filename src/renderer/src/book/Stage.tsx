@@ -58,7 +58,7 @@ export function Stage({ snapshot, bridge, settings = false }: { snapshot: AppSna
   const [tapped, setTapped] = useState(false)
   useLayoutEffect(() => { if (needed) { setStep('cover'); setPainted([]); setTapped(false) } }, [needed, snapshot.scope.characterId])
 
-  const [rawTab, setTab] = useState<Tab>(previewTab)
+  const [rawTab, setTab] = useState<Tab>(() => snapshot.life?.bookLab ? 'schedule' : previewTab())
   const extSheets = snapshot.extensionPorts?.sheets ?? []
   const activeExtSheet = rawTab.startsWith('ext:')
     ? extSheets.find((sheet) => extTabKey(sheet.bindingId, sheet.declaration.id) === rawTab || rawTab === 'ext:first')

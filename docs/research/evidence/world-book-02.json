@@ -1,0 +1,14 @@
+{
+  "ok": true,
+  "synthetic": true,
+  "cases": [
+    "ordinary developer book excluded",
+    "unprompted discovery and overnight cause",
+    "revisit completed once, two restarts, quiet day, one saved item change",
+    "a passing remark takes her on a detour without making a reservation",
+    "remark, reschedule, invitation, departure, work interruption before observation",
+    "DSH foreground interruption and next-day continuation"
+  ],
+  "deltaFrames": 11,
+  "itemWrites": 1
+}
