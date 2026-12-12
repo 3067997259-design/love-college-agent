@@ -223,15 +223,32 @@ export function createDshExecution(options: {
   const lcaTools = () => new Map(options.tools().map((tool) => [LCA_PREFIX + tool.definition.name, tool]))
   let host: DshHost | undefined
   const residentRoots = new Set<string>()
+  // A rejected or lost release receipt leaves the cancelled family owned by
+  // this lease for disposal at the next fork or shutdown. Never reactivate it.
+  const releaseInactiveRoot = async (running: DshHost, id: string) => {
+    try { await running.release(id); residentRoots.delete(id) }
+    catch { residentRoots.add(id) }
+  }
   let session: Live | undefined
   const currentScope = () => !!session && session.day === store.scope.sessionId && session.cwd === resolve(options.project())
+  const cachedSession = (sessions: SavedSession[], cwd: string, policy: ReturnType<typeof continuationPolicy>): SavedSession | undefined => {
+    const saved = sessions.find(item => item.cwd === cwd && (item.revision ?? 'initial') === policy.revision)
+    if (saved || store.restored?.()) return saved
+    // A crash can leave the day cache pointing at the fork after the journal
+    // already restored its parent. Only repair that exact project/fork binding.
+    const fork = sessions.find(item => item.cwd === cwd && item.revision && policy.undone.has(item.revision))
+    if (!fork) return
+    const undo = policy.allCommits.find(row => row.operationId === fork.revision && row.cwd === cwd &&
+      row.nextRootId === fork.id && row.parentRevision === policy.revision)
+    if (undo) return { id: undo.sourceRootId, cwd, revision: policy.revision, persona: fork.persona, seenSeq: undo.seq }
+  }
   /** A sync root identity for menu eligibility before a session is opened. It never calls DSH. */
   const candidateRoot = () => {
     const day = store.scope.sessionId, cwd = resolve(options.project())
     if (session?.day === day && session.cwd === cwd) return session.id
     if (store.restored?.()) return undefined
     const policy = continuationPolicy(store.records()), commit = policy.commits.at(-1)
-    const saved = daySessions(read<Saved>(sessionsFile, {}), day).find(item => item.cwd === cwd && (item.revision ?? 'initial') === policy.revision)
+    const saved = cachedSession(daySessions(read<Saved>(sessionsFile, {}), day), cwd, policy)
     if (saved) return saved.persona === personaKey() ? saved.id : undefined
     return commit?.cwd === cwd ? commit.nextRootId : undefined
   }
@@ -693,7 +710,8 @@ export function createDshExecution(options: {
     const sessions = daySessions(read<Saved>(sessionsFile, {}), day)
     const policy = continuationPolicy(store.records()), commit = policy.commits.at(-1)
     const key = personaKey()
-    const known = sessions.find((item) => item.cwd === cwd && (item.revision ?? 'initial') === policy.revision && item.persona === key)
+    const saved = cachedSession(sessions, cwd, policy)
+    const known = (saved?.persona === key ? saved : undefined)
       ?? (!store.restored?.() && commit?.cwd === cwd ? { id: commit.nextRootId, cwd, seenSeq: commit.seq, revision: policy.revision, persona: key } : undefined)
     const current: Live = { id: '', cwd, day, seenSeq: 0, persona: key }
     session = current
@@ -816,9 +834,8 @@ export function createDshExecution(options: {
     undoRecontinue: async (commit: Extract<ReturnType<SessionStore['records']>[number], { type: 'conversation/recontinued' }>, commitUndo: () => void) => {
       if (closed || maintaining) throw new Error('RECONTINUE_STALE')
       maintaining = true
-      let previous: Live | undefined
       try {
-        previous = await ensureSession()
+        const previous = await ensureSession()
         if (!host || previous.id !== commit.nextRootId || !currentScope() || previous.cwd !== commit.cwd) throw new Error('RECONTINUE_STALE')
         const running = host
         options.foreground?.()
@@ -826,18 +843,28 @@ export function createDshExecution(options: {
         await sendQueue
         const trusted = projectTrusted(commit.cwd)
         const opened = await running.open(commit.cwd, commit.sourceRootId, trusted, [], { persona: options.persona(), suffix: options.suffix(), policy: options.rootPolicy, required: true })
-        commitUndo()
-        await running.release(previous.id)
-        reconcileTrust(running, opened, commit.cwd, trusted)
-        residentRoots.delete(previous.id)
+        try {
+          if (closed || host !== running || session !== previous || !currentScope() || previous.persona !== personaKey()) throw new Error('RECONTINUE_STALE')
+          reconcileTrust(running, opened, commit.cwd, trusted)
+          // The journal append is the commit point. A later projection failure
+          // cannot undo a receipt already present in the append-only log.
+          const before = store.records().length
+          try { commitUndo() }
+          catch (error) {
+            if (!store.records().slice(before).some(row => row.type === 'conversation/recontinue-undone' && row.operationId === commit.operationId)) throw error
+          }
+        } catch (error) {
+          await releaseInactiveRoot(running, opened)
+          throw error
+        }
+        // Publish the authoritative root synchronously, including for trust
+        // changes that arrive while disposal of the old fork is still pending.
         residentRoots.add(opened)
         session = { ...previous, id: opened, cwd: commit.cwd, fresh: true, seenSeq: store.records().at(-1)!.seq }
         starts.length = 0; pending.length = 0; pendingText.clear(); eventIds.clear(); held.length = 0; turn = undefined
-        resetCollaboration()
         try { writeDay(previous.day, [{ id: opened, cwd: commit.cwd, seenSeq: session.seenSeq, revision: continuationPolicy(store.records()).revision, persona: session.persona }]) } catch { /* replay on next open */ }
-      } catch (error) {
-        session = previous ?? session
-        throw error
+        try { resetCollaboration() }
+        finally { await releaseInactiveRoot(running, previous.id) }
       } finally { maintaining = false; options.changed('message') }
     },
     compact: async (operationId: string): Promise<{ rootSessionId: string; outcome: RootCompactionOutcome }> => {

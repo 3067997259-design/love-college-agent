@@ -39,7 +39,9 @@ function setup(dataDir?: string, admit?: (input: { bucket: 'work' | 'autonomous'
   let project = join(root, 'project')
   let personaText = '', suffixText = ''
   let answer: (choices: string[]) => string | null | Promise<string | null> = (choices) => choices[0]
-  const host = { revoked: [] as { id: string; messagesSent: number }[], states: [] as DshConversationState[], options: undefined as DshHostOptions | undefined, opening: undefined as Promise<void> | undefined, onOpen: undefined as (() => void) | undefined, opened: [] as unknown[][], sent: [] as string[], references: [] as (string | null)[], modes: [] as string[], origins: [] as string[], degrades: [] as string[][], trusted: [] as string[], current: 'dsh-1' }
+  const host = {
+    destinations: [] as string[], released: [] as string[], onRelease: undefined as ((id: string) => void) | undefined,
+    rejectUntrust: '', revoked: [] as { id: string; messagesSent: number }[], states: [] as DshConversationState[], options: undefined as DshHostOptions | undefined, opening: undefined as Promise<void> | undefined, onOpen: undefined as (() => void) | undefined, opened: [] as unknown[][], sent: [] as string[], references: [] as (string | null)[], modes: [] as string[], origins: [] as string[], degrades: [] as string[][], trusted: [] as string[], current: 'dsh-1' }
   let runtimeRestarts = 0
   const referenceAsks: boolean[] = []
   const startedTurns: { turnId: string; requestId: string }[] = []
@@ -50,8 +52,8 @@ function setup(dataDir?: string, admit?: (input: { bucket: 'work' | 'autonomous'
     return { started: Promise.resolve(), open: async (...args: unknown[]) => { host.opened.push(args); host.onOpen?.(); if (host.opening) await host.opening; const id = typeof args[1] === 'string' ? args[1] : `dsh-${host.opened.length}`; host.current = id; return id }, trust: (id: string) => { host.trusted.push(id) },
       collaboration: async () => ({ view: { status: 'ready', runtimeId: 'test-runtime', projectId: 'test-project', members: [], tasks: [] } }),
       state: (id: string, state: DshConversationState) => { if (!id) throw new Error('DSH_ROOT_UNAVAILABLE'); host.states.push(state) },
-      tools: () => {}, send: (_id: string, text: string, mode = 'followup', reference: string | null = null, origin = 'user', degrade: string[] = []) => { host.sent.push(text); host.references.push(reference); host.modes.push(mode); host.origins.push(origin); host.degrades.push(degrade); return true }, cancel: (id: string) => { if (!id) throw new Error('DSH_ROOT_UNAVAILABLE') }, release: async () => {},
-      untrust: (id: string) => { host.revoked.push({ id, messagesSent: host.sent.length }); return true }, close: async () => null }
+      tools: () => {}, send: (id: string, text: string, mode = 'followup', reference: string | null = null, origin = 'user', degrade: string[] = []) => { host.destinations.push(id); host.sent.push(text); host.references.push(reference); host.modes.push(mode); host.origins.push(origin); host.degrades.push(degrade); return true }, cancel: (id: string) => { if (!id) throw new Error('DSH_ROOT_UNAVAILABLE') }, release: async (id: string) => { host.released.push(id); host.onRelease?.(id) },
+      untrust: (id: string) => { host.revoked.push({ id, messagesSent: host.sent.length }); return id !== host.rejectUntrust }, close: async () => null }
   }) as unknown as typeof startDshHost
   // Her questions go to the book's question card (questions/service.ts), as in index.ts.
   const questions = createQuestions({ store, clock, changed: () => {}, safeText: (text) => text })
@@ -154,7 +156,7 @@ it('recovers the committed root over stale caches and retires another project\'s
   } finally { g.journal.close() }
 })
 
-it('undoes a recontinue by reopening the old root and appending the undo receipt', async () => {
+async function forkForUndo() {
   const f = setup()
   for (const [index, text] of ['SAFE_PREFIX', 'WITHDRAWN_POISON'].entries()) {
     f.execution.send(text, 'u-' + index, 'h'); await f.opened()
@@ -170,10 +172,67 @@ it('undoes a recontinue by reopening the old root and appending the undo receipt
   expect(f.store.projection().messages.some(row => row.text === 'WITHDRAWN_POISON')).toBe(false)
   const commit = f.store.records().find(row => row.type === 'conversation/recontinued' && row.operationId === 'cut-undo')!
   if (commit.type !== 'conversation/recontinued') throw new Error('missing recontinue commit')
-  await f.execution.undoRecontinue(commit, () => f.store.append({ type: 'conversation/recontinue-undone', operationId: 'cut-undo' }))
-  expect(f.host.opened.at(-1)?.[1]).toBe(f.host.current)
-  expect(f.store.projection().messages.some(row => row.text === 'WITHDRAWN_POISON')).toBe(true)
-  expect(f.store.records().some(row => row.type === 'conversation/recontinue-undone' && row.operationId === 'cut-undo')).toBe(true)
+  const appendUndo = () => f.store.append({ type: 'conversation/recontinue-undone', operationId: commit.operationId })
+  f.host.released.length = 0
+  return { f, commit, appendUndo }
+}
+
+async function checkUndoRoute(f: ReturnType<typeof setup>, expectedId: string, undone: boolean) {
+  expect(f.store.records().filter(row => row.type === 'conversation/recontinue-undone' && row.operationId === 'cut-undo')).toHaveLength(undone ? 1 : 0)
+  expect(f.store.projection().messages.some(row => row.text === 'WITHDRAWN_POISON')).toBe(undone)
+  f.execution.send('AFTER_UNDO', 'after', 'hash'); await f.opened()
+  expect(f.host.sent.at(-1)).toBe('AFTER_UNDO')
+  expect(f.host.destinations.at(-1)).toBe(expectedId)
+}
+
+it.each(['ok', 'release rejected', 'lost reply', 'late revoke', 'append threw after writing', 'stale cache'])(
+  'routes by the committed undo before and after restart: %s', async fault => {
+    const { f, commit, appendUndo } = await forkForUndo()
+    const cache = join(f.root, 'dsh-sessions.json'), oldCache = readFileSync(cache)
+    try {
+      f.host.onRelease = id => {
+        if (id !== commit.nextRootId) return
+        if (fault === 'release rejected' || fault === 'lost reply') throw new Error(fault === 'lost reply' ? 'DSH_TIMEOUT' : 'DSH_RELEASE_FAILED')
+        if (fault === 'late revoke') f.execution.untrust(commit.cwd)
+      }
+      await f.execution.undoRecontinue(commit, () => {
+        appendUndo()
+        if (fault === 'append threw after writing') throw new Error('AFTER_APPEND')
+      })
+      expect(f.host.released).toEqual([commit.nextRootId])
+      if (fault === 'late revoke') expect(f.host.revoked.at(-1)?.id).toBe(commit.sourceRootId)
+      await checkUndoRoute(f, commit.sourceRootId, true)
+    } finally { await f.execution.close(); f.store.close() }
+    if (fault === 'stale cache') writeFileSync(cache, oldCache)
+    const restarted = setup(f.root)
+    try {
+      await checkUndoRoute(restarted, commit.sourceRootId, true)
+      // A fresh session can coincidentally receive the same synthetic ID.
+      expect(restarted.host.opened[0][1]).toBe(commit.sourceRootId)
+    } finally { await restarted.execution.close(); restarted.store.close() }
+  })
+
+it.each(['untrust', 'journal', 'scope'])('keeps the fork authoritative if undo fails before appending: %s', async fault => {
+  const { f, commit, appendUndo } = await forkForUndo()
+  try {
+    if (fault === 'untrust') {
+      writeFileSync(join(f.root, 'dsh-approvals.json'), JSON.stringify([{ project: commit.cwd, tool: 'pwsh', prefix: null }]))
+      f.host.rejectUntrust = commit.sourceRootId
+      f.host.onOpen = () => f.execution.untrust(commit.cwd)
+    }
+    if (fault === 'scope') f.host.onOpen = () => f.setProject(join(f.root, 'other'))
+    await expect(f.execution.undoRecontinue(commit, () => {
+      if (fault === 'journal') throw new Error('WRITE_FAILED')
+      appendUndo()
+    })).rejects.toThrow({ untrust: 'DSH_TRUST_REVOKE_FAILED', journal: 'WRITE_FAILED', scope: 'RECONTINUE_STALE' }[fault])
+    f.host.onOpen = undefined
+    f.setProject(commit.cwd)
+    expect(f.host.released).toEqual([commit.sourceRootId])
+    await checkUndoRoute(f, commit.nextRootId, false)
+  } finally { await f.execution.close(); f.store.close() }
+  const restarted = setup(f.root)
+  try { await checkUndoRoute(restarted, commit.nextRootId, false) }
+  finally { await restarted.execution.close(); restarted.store.close() }
 })
 
 
