@@ -36,6 +36,33 @@ const resultOf = (seen, id) => seen.results.find((result) => result.callId === i
 const write = (id, content) => ({ tool: 'write', id, args: { file_path: 'note.txt', content } })
 
 const SCENARIOS = {
+  'prune-source': {
+    trusted: true, policyProbe: true, answer: 'allowed-once',
+    turns: ['[[T1]] read long notes and run a command', '[[T2]] check after source expiry'],
+    script({ turn, lastTool, messages, notes }) {
+      if (turn === 1 && !lastTool) return { tool: 'mcp__fixture__notes', id: 'prune-source', args: {} }
+      const result = messages.find(row => row.role === 'tool' && row.tool_call_id === 'prune-source')
+      const content = textOf(result?.content)
+      if (turn === 1 && lastTool === 'prune-source') {
+        notes.clipped = content.includes('PRUNE_HEAD') && content.includes('PRUNE_TAIL') && content.length <= 8192
+        return pwsh('after-prune', 'Write-Output 41')
+      }
+      if (turn === 2 && !lastTool) {
+        notes.clean = content.includes('LCA retired') && !/PRUNE_HEAD|PRUNE_TAIL/.test(JSON.stringify(messages))
+        return pwsh('after-retire', 'Write-Output 42')
+      }
+      return { text: 'done' }
+    },
+    check: (seen, notes) => ({
+      completed: seen.turnEnds.length === 2 && seen.turnEnds.every(kind => kind === 'completed'),
+      pruned: seen.prunes.length === 1 && seen.prunes[0].callId === 'prune-source' && seen.prunes[0].replacementSeq > seen.prunes[0].originalSeq,
+      restricted: notes.clipped === true && seen.approvals.length === 1 && seen.approvals[0].turn === 1 &&
+        seen.approvals[0].kind === 'degraded' && seen.approvals[0].degraded.includes('mcp'),
+      expired: notes.clean === true && seen.retired.some(row => row.turn === 2 && row.count > 0),
+      commandsCompleted: ['after-prune', 'after-retire'].every(id => resultOf(seen, id)?.isError === false),
+    }),
+  },
+  get 'prune-source-restart'() { return { ...this['prune-source'], restart: true } },
   'revoke-before-resume': {
     trusted: true, trustedOnResume: false, restart: true, policyProbe: true, answer: 'rejected',
     turns: ['[[T1]] before restart', '[[T2]] trust withdrawn before first chat'],
@@ -425,7 +452,7 @@ async function run(name) {
   ] }]))
   let stderr = ''
   const seen = { states: [], stateNotices: [], messages: [], approvals: [], degraded: [], retired: [], trusted: [], results: [], turnEnds: [], handoffs: [], switched: [], admits: [], probed: {} }
-  seen.opens = []; seen.policyProbes = []
+  seen.opens = []; seen.policyProbes = []; seen.prunes = []
   let sessionId
   let restarting = false
   let child
@@ -471,6 +498,7 @@ async function run(name) {
         break
       }
       case 'policy-probe': seen.policyProbes.push(message); break
+      case 'prune-probe': seen.prunes.push(message); break
       case 'approval':
         seen.approvals.push({ turn, kind: message.kind, toolName: message.toolName, degraded: message.degraded })
         child.send({ t: 'approval-answer', id: message.id, outcome: scenario.answer }); break

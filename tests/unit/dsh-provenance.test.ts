@@ -62,6 +62,61 @@ it('retires source-derived assistant arguments, relays and paired results while 
   expect(sourcesIn(f.state())).toEqual([])
 })
 
+it('retires the pruned tool node after replay, including both retained ends of the source', () => {
+  const f = fixture(); f.start(); f.user()
+  const original = f.read()
+  f.session.append('compaction/prune', { shadowedSeqs: [original] })
+  const pruned = f.session.append('tool/result', { message: { role: 'tool', toolCallId: 'read',
+    source: { kind: 'tool', callId: 'read' }, content: text('PRUNED_HEAD ... PRUNED_TAIL') } },
+  { surfaceOp: { op: 'replace', startSeq: original, endSeq: original }, sourceEventSeqs: [original] })
+  expect(sourcesIn(f.state())).toEqual(['web'])
+  f.start(); f.user('grant-2')
+  const replay = f.events.reduce((state, event) => f.projection.apply(state, event), f.projection.init())
+  expect(retireSources(f.session, replay, 'grant-2')).toBe(1)
+  expect(f.events.at(-1)?.sourceEventSeqs).toEqual([pruned])
+  expect(f.visible()).not.toMatch(/PRUNED_HEAD|PRUNED_TAIL|RAW_MARKER/)
+  expect(sourcesIn(f.state())).toEqual([])
+  expect(JSON.stringify(f.events)).toContain('PRUNED_HEAD')
+})
+
+it('keeps a pruned result outside a later compacted range even when its sequence lies between the new endpoints', () => {
+  const f = fixture(); f.start(); f.user()
+  const originals = ['a', 'b', 'c'].map(callId => {
+    f.session.append('tool/call', { name: 'web_fetch', callId })
+    return f.session.append('tool/result', { message: { role: 'tool', toolCallId: callId, content: text('RAW_' + callId) } })
+  })
+  const prune = (index: number, callId: string) => f.session.append('tool/result',
+    { message: { role: 'tool', toolCallId: callId, content: text('CLIPPED_' + callId) } },
+    { surfaceOp: { op: 'replace', startSeq: originals[index], endSeq: originals[index] }, sourceEventSeqs: [originals[index]] })
+  const b = prune(1, 'b')
+  prune(0, 'a')
+  const c = prune(2, 'c')
+  f.session.append('user/message', { role: 'user', content: text('SUMMARY_MARKER') },
+    { surfaceOp: { op: 'replace', startSeq: b, endSeq: c }, sourceEventSeqs: [b, c] })
+  f.start(); f.user('grant-2')
+  retireSources(f.session, f.state(), 'grant-2')
+  expect(f.visible()).not.toMatch(/SUMMARY_MARKER|CLIPPED_/)
+  expect(sourcesIn(f.state())).toEqual([])
+})
+
+it('does not remove the source of a summary that cites another still-visible node', () => {
+  const f = fixture(); f.start()
+  const target = f.user(), source = f.read()
+  f.session.append('user/message', { role: 'user', content: text('SUMMARY_MARKER') },
+    { surfaceOp: { op: 'replace', startSeq: target, endSeq: target }, sourceEventSeqs: [target, source] })
+  f.start(); f.user('grant-2')
+  expect(retireSources(f.session, f.state(), 'grant-2')).toBe(2)
+  expect(f.visible()).not.toMatch(/SUMMARY_MARKER|RAW_MARKER/)
+})
+
+it('rejects an unaccounted-for source instead of treating zero retirements as a clean context', () => {
+  const f = fixture(); f.start(); f.user(); const source = f.read()
+  f.session.surface.nodes.splice(f.session.surface.nodes.indexOf(source), 1)
+  f.start(); f.user('grant-2')
+  expect(() => retireSources(f.session, f.state(), 'grant-2')).toThrow('LCA_SOURCE_SURFACE_MISMATCH')
+  expect(sourcesIn(f.state())).toEqual(['web'])
+})
+
 it('carries provenance through compaction and replayed fork prefixes with independent turn counters', () => {
   const f = fixture(); f.start(); f.user(); const source = f.read()
   f.session.append('user/message', { role: 'user', content: text('SUMMARY_MARKER') }, { surfaceOp: { op: 'replace', startSeq: source, endSeq: source }, sourceEventSeqs: [source] })
