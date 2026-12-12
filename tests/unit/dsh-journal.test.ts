@@ -1,7 +1,7 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createManualClock } from '../../src/main/clock'
 import { createAttention, turnAttention } from '../../src/main/attention/service'
 import { createDshExecution, failureOf } from '../../src/main/dsh/execution'
@@ -13,6 +13,10 @@ import { projectJournal } from '../../src/main/journal/projection'
 import { seenFragments } from '../../src/main/memory/seen'
 import type { SessionStore } from '../../src/main/store/session'
 import { createQuestions } from '../../src/main/questions/service'
+import { createScheduler } from '../../src/main/scheduler'
+import { createMemoryService } from '../../src/main/memory/service'
+import { projectMemory } from '../../src/main/memory/projection'
+import { testMemoryFacts } from '../helpers/memory'
 import { mailForTurn } from '../../src/main/mail/reveal'
 import type { AppCommand } from '../../src/shared'
 import type { DshConversationState } from '../../src/shared/dsh-protocol'
@@ -721,6 +725,28 @@ describe('DSH work in the LCA journal', () => {
     f.emit({ t: 'retired', count: 1 })
     expect(JSON.parse(readFileSync(join(f.root, 'dsh-sessions.json'), 'utf8'))[f.store.scope.sessionId][0].degraded).toBeUndefined()
     f.journal.close()
+  })
+
+  it('keeps a live DSH turn and its stop target across the day boundary until settlement', async () => {
+    const f = setup(), scheduler = createScheduler(f.clock)
+    const rotate = vi.fn(() => true)
+    f.store.dayKey = () => '1970-01-01'; f.store.rotate = rotate
+    const memory = createMemoryService({ facts: testMemoryFacts(f.store, f.clock, f.root), store: f.store, clock: f.clock, scheduler, model: null,
+      repository: { view: () => projectMemory(f.store.records()), append: f.store.append, refresh: () => {}, close: () => {} },
+      isBusy: () => f.execution.busy(), rolled: () => {}, changed: () => {} })
+    scheduler.cancel('memory.maintenance')
+    try {
+      f.execution.send('继续', 'boundary', 'h')
+      await f.opened(); f.emit({ t: 'turn-start', turn: 1, preset: 'workspace-write' })
+      const task = f.store.projection().task!
+      f.clock.advanceBy(86_400_000)
+      await memory.maintenance()
+      expect(rotate).not.toHaveBeenCalled()
+      expect(f.store.projection().task).toMatchObject({ id: task.id, status: 'running' })
+      f.emit({ t: 'turn-end', turn: 1, reason: { kind: 'completed' } })
+      await memory.maintenance()
+      expect(rotate).toHaveBeenCalledOnce()
+    } finally { await memory.close(); scheduler.dispose() }
   })
 
   it('yields life attention only during the active autonomous question, retaining DSH ownership until settlement', async () => {

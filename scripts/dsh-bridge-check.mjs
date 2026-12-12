@@ -56,7 +56,20 @@ function batchHandoff(lookFirst) {
     }),
   }
 }
+const replacementText = "$& $$ $` $'"
 const SCENARIOS = {
+  'edit-literal': {
+    trusted: true, answer: 'allowed-once', turns: ['[[T1]] write then edit a note'],
+    script({ lastTool }) {
+      if (!lastTool) return write('create', 'prefix OLD suffix')
+      if (lastTool === 'create') return { tool: 'edit', id: 'replace', args: { file_path: 'note.txt', old_string: 'OLD', new_string: replacementText } }
+      return { text: 'done' }
+    },
+    check: (seen, notes, work) => ({
+      completed: seen.turnEnds.join() === 'completed', edited: resultOf(seen, 'replace')?.isError === false,
+      literal: readFileSync(join(work, 'note.txt'), 'utf8') === 'prefix ' + replacementText + ' suffix',
+    }),
+  },
   'handoff-write-batch': batchHandoff(false),
   'handoff-look-batch': batchHandoff(true),
   'prune-source': {
