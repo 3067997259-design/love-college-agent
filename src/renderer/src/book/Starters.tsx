@@ -27,7 +27,7 @@ const STARTERS: readonly Starter[] = [
  * 不讲课：每个开头点一下就是一句真的请求；第一次换到自己的项目时，给一句“先熟悉一下这个项目”，只读不改。
  * 用过一次（你发了第一句话、点了开头或“不用了”）就收起；重新走一遍新手指引后再出现。只记在这台电脑上。需要 DSH 的工作环境（snapshot.work）。
  */
-export function Starters({ snapshot, say, pickProject }: { snapshot: AppSnapshot; say: (text: string) => void; pickProject: () => void }) {
+export function Starters({ snapshot, say, pickProject, sending }: { snapshot: AppSnapshot; say: (text: string) => Promise<boolean>; pickProject: () => void; sending: boolean }) {
   const words = copy.starters
   const work = snapshot.work
   const busy = !!snapshot.task && ['queued', 'running', 'waiting-user', 'cancelling'].includes(snapshot.task.status)
@@ -58,7 +58,9 @@ export function Starters({ snapshot, say, pickProject }: { snapshot: AppSnapshot
   if (!work || busy || (!offerStarters && !offerFamiliar)) return null
   if (offerFamiliar && current) return (
     <div className="starters" role="group" aria-label={words.label}>
-      <button type="button" className="choice-chip" title={words.familiarText} onClick={() => { doneFamiliar(current.path); doneStarters(); say(words.familiarText) }}>{fill(words.familiar, { name: current.name })}</button>
+      <button type="button" className="choice-chip" disabled={sending} title={words.familiarText} onClick={async () => {
+        if (await say(words.familiarText)) { doneFamiliar(current.path); doneStarters() }
+      }}>{fill(words.familiar, { name: current.name })}</button>
       <button type="button" className="link-button" onClick={() => doneFamiliar(current.path)}>{words.dismiss}</button>
     </div>
   )
@@ -67,7 +69,7 @@ export function Starters({ snapshot, say, pickProject }: { snapshot: AppSnapshot
       <span className="starters-label">{words.label}</span>
       {STARTERS.map((item) => (
         <button key={item.label} type="button" className="choice-chip" title={item.text ?? words.projectHint}
-          onClick={() => { if (item.action === 'project') pickProject(); else if (item.text) { doneStarters(); say(item.text) } }}>{item.label}</button>
+          disabled={sending} onClick={async () => { if (item.action === 'project') pickProject(); else if (item.text && await say(item.text)) doneStarters() }}>{item.label}</button>
       ))}
       <button type="button" className="link-button" onClick={doneStarters}>{words.dismiss}</button>
     </div>
