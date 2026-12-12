@@ -24,6 +24,8 @@ pnpm test
 
 GitHub `Engineering checks` 在 Windows runner 上执行锁文件安装、类型、lint 和单元测试。旧心流的 `probe:desk-command:runtime` 已随功能移除，不再作为 CI 入口；DSH、包内流程和实际升级仍按下文单独验收，不由静态 CI 结果替代。
 
+[P2 工单核对记录](research/p2-reliability-20261212.md)列出当前实现、已退役入口和对应的回归证据。
+
 连续协作者恢复关卡为 `node scripts/continuity-recovery-gate.mjs`：隔离 Electron 与实际 utility process，使用同一非空夹具验证完整向量、忘记回执、原 outbox、采集游标、检查点、交付水位、显式继续、旧存档和中断回滚。报告保存在 `test-results/continuity/recovery/`，不访问真实模型或镜像；Node 原生对应测试为 `continuity-backup-native.test.ts`。
 
 `pnpm test:continuity` 对一个源码指纹顺序运行完整单测、类型和 lint、三个原生关卡、固定 DSH bridge／family／collaboration、一次生产构建及相关 Electron 场景。末尾的 T1–T16 审计只接受该次运行实际生成的报告，不查找旧的“最近通过”结果；保留每项检查和日志哈希。90 条检索样本与 24 条故事仍保留，完整真实模型回答／成本矩阵另行授权。`--list` 可查看任务列表。
@@ -100,7 +102,7 @@ GitHub `Engineering checks` 在 Windows runner 上执行锁文件安装、类型
 
 开发者场景的脚本回复由本地模型接口交给 DSH：脚本里不带 `lca_` 前缀的 LCA 工具名会按 DSH 提供的名字发出；`get_context` 是 DSH 最近一次发给模型的请求。她的回合比旧循环慢一点：脚本要等模型请求真正到达（看 `get_context`）再拨时钟，她说话时被拒绝的命令（如导出存档）用 `whenIdle` 重发。
 
-1.1 移除了旧心流、书桌命令、预览电脑、网页读取、分身和任务对象，以及它们的脚本（`test:heart-flow`、`test:task-object`、`test:timeline-safety` 等）与审计探针 `probe-context-continuity`；历史结果留在 git 记录和 [研究记录](research/) 里。旧心流的会话仍可在设置里查阅状态与差异，`test:room` 覆盖。
+1.1 移除了旧心流、书桌命令、预览电脑、网页读取、分身和任务对象，以及它们的脚本（`test:heart-flow`、`test:task-object`、`test:timeline-safety` 等）与审计探针 `probe-context-continuity`；历史结果留在 git 记录和 [研究记录](research/) 里。旧心流的会话仍可在设置里查阅状态与差异，`test:room:upgrade` 覆盖迁移、只读差异与失败写入过滤。
 
 测试窗口默认透明并使用 `showInactive`，不抢焦点；需要目视验收时设置 `LCA_TEST_SILENT=0`。不另装 Playwright 浏览器。开发与测试使用合成来源和独立 profile，不借参考项目的真实数据填样例。
 
