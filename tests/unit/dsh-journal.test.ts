@@ -39,7 +39,7 @@ function setup(dataDir?: string, admit?: (input: { bucket: 'work' | 'autonomous'
   let project = join(root, 'project')
   let personaText = '', suffixText = ''
   let answer: (choices: string[]) => string | null | Promise<string | null> = (choices) => choices[0]
-  const host = { states: [] as DshConversationState[], options: undefined as DshHostOptions | undefined, opening: undefined as Promise<void> | undefined, onOpen: undefined as (() => void) | undefined, opened: [] as unknown[][], sent: [] as string[], references: [] as (string | null)[], modes: [] as string[], origins: [] as string[], degrades: [] as string[][], trusted: [] as string[], current: 'dsh-1' }
+  const host = { revoked: [] as { id: string; messagesSent: number }[], states: [] as DshConversationState[], options: undefined as DshHostOptions | undefined, opening: undefined as Promise<void> | undefined, onOpen: undefined as (() => void) | undefined, opened: [] as unknown[][], sent: [] as string[], references: [] as (string | null)[], modes: [] as string[], origins: [] as string[], degrades: [] as string[][], trusted: [] as string[], current: 'dsh-1' }
   let runtimeRestarts = 0
   const referenceAsks: boolean[] = []
   const startedTurns: { turnId: string; requestId: string }[] = []
@@ -50,7 +50,8 @@ function setup(dataDir?: string, admit?: (input: { bucket: 'work' | 'autonomous'
     return { started: Promise.resolve(), open: async (...args: unknown[]) => { host.opened.push(args); host.onOpen?.(); if (host.opening) await host.opening; const id = typeof args[1] === 'string' ? args[1] : `dsh-${host.opened.length}`; host.current = id; return id }, trust: (id: string) => { host.trusted.push(id) },
       collaboration: async () => ({ view: { status: 'ready', runtimeId: 'test-runtime', projectId: 'test-project', members: [], tasks: [] } }),
       state: (id: string, state: DshConversationState) => { if (!id) throw new Error('DSH_ROOT_UNAVAILABLE'); host.states.push(state) },
-      tools: () => {}, send: (_id: string, text: string, mode = 'followup', reference: string | null = null, origin = 'user', degrade: string[] = []) => { host.sent.push(text); host.references.push(reference); host.modes.push(mode); host.origins.push(origin); host.degrades.push(degrade); return true }, cancel: (id: string) => { if (!id) throw new Error('DSH_ROOT_UNAVAILABLE') }, release: async () => {}, untrust: () => {}, close: async () => null }
+      tools: () => {}, send: (_id: string, text: string, mode = 'followup', reference: string | null = null, origin = 'user', degrade: string[] = []) => { host.sent.push(text); host.references.push(reference); host.modes.push(mode); host.origins.push(origin); host.degrades.push(degrade); return true }, cancel: (id: string) => { if (!id) throw new Error('DSH_ROOT_UNAVAILABLE') }, release: async () => {},
+      untrust: (id: string) => { host.revoked.push({ id, messagesSent: host.sent.length }); return true }, close: async () => null }
   }) as unknown as typeof startDshHost
   // Her questions go to the book's question card (questions/service.ts), as in index.ts.
   const questions = createQuestions({ store, clock, changed: () => {}, safeText: (text) => text })
@@ -82,6 +83,26 @@ it.each(['cancelled', 'error', 'completed'])('admits a user after an extension e
     expect(await f.host.options!.onAdmit!({ sessionId: f.host.current, bucket: 'work', role: 'chat', units: 1 })).toBe(true)
     f.emit({ t: 'message', text: 'user reply' }); f.emit({ t: 'turn-end', reason: { kind: 'completed' } })
   } finally { await f.execution.close(); f.store.close() }
+})
+
+it.each(['before', 'during'])('reconciles project trust revoked %s a cold session open before sending any text', async when => {
+  const first = setup(), project = resolve(first.root, 'project')
+  writeFileSync(join(first.root, 'dsh-approvals.json'), JSON.stringify([{ project, tool: 'pwsh', prefix: null }]))
+  try {
+    first.execution.send('first', 'r1', 'h1'); await first.opened()
+    expect(first.host.opened[0][2]).toBe(true)
+    first.emit({ t: 'turn-start' }); first.emit({ t: 'turn-end', reason: { kind: 'completed' } })
+  } finally { await first.execution.close(); first.store.close() }
+  const next = setup(first.root)
+  try {
+    if (when === 'before') next.execution.untrust(project)
+    else next.host.onOpen = () => next.execution.untrust(project)
+    next.execution.send('second', 'r2', 'h2'); await next.opened()
+    expect(next.execution.trusted(project)).toBe(false)
+    expect(next.host.opened[0].slice(0, 3)).toEqual([project, 'dsh-1', when === 'during'])
+    expect(next.host.revoked).toEqual(when === 'during' ? [{ id: 'dsh-1', messagesSent: 0 }] : [])
+    expect(next.host.sent).toEqual(['second'])
+  } finally { await next.execution.close(); next.store.close() }
 })
 
 it('keeps state changes local until opening registers a root, then sends the latest state', async () => {

@@ -614,6 +614,11 @@ export function startDshHost(options: DshHostOptions) {
       try {
         const answer = await request({ t: 'open', cwd, trusted, degraded, sessionId: id, resume: !!sessionId, binding, ...(persona ?? {}) }, 30_000)
         if (answer.sessionId !== id) throw new Error('DSH_IDENTITY_CONFLICT')
+        if (answer.preset !== (trusted ? 'lca-trusted' : 'workspace-write')) {
+          invalidate(id)
+          send({ t: 'cancel', sessionId: id })
+          throw new Error('DSH_PERMISSION_POLICY_MISMATCH')
+        }
         return id
       } catch (error) { identities.forgetRoot(id); throw error }
     },

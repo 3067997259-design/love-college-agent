@@ -373,6 +373,12 @@ export function createDshExecution(options: {
   }
 
   const policyVersions = new Map<string, number>()
+  const projectTrusted = (cwd: string) => read<Rule[]>(rulesFile, []).some(rule => rule.project === cwd && rule.prefix === null)
+  // Untrust is allowed even while DSH is opening a root. During that wait there is
+  // no live ID to revoke. Queue revocation before making the opened ID usable.
+  const reconcileTrust = (running: DshHost, id: string, cwd: string, openedTrusted: boolean) => {
+    if (openedTrusted && !projectTrusted(cwd) && !running.untrust(id)) throw new Error('DSH_TRUST_REVOKE_FAILED')
+  }
   const approveOne = async (request: DshApproval): Promise<'allowed-once' | 'rejected'> => {
     if (closed || request.signal.aborted || !session || !currentScope() || request.sessionId !== session.id) return 'rejected'
     const project = session?.cwd ?? resolve(options.project())
@@ -691,8 +697,10 @@ export function createDshExecution(options: {
       ?? (!store.restored?.() && commit?.cwd === cwd ? { id: commit.nextRootId, cwd, seenSeq: commit.seq, revision: policy.revision, persona: key } : undefined)
     const current: Live = { id: '', cwd, day, seenSeq: 0, persona: key }
     session = current
-    const trusted = read<Rule[]>(rulesFile, []).some((rule) => rule.project === cwd && rule.prefix === null)
-    current.id = await running.open(cwd, known?.id, trusted, dshSources(known?.degraded), { persona: options.persona(), suffix: options.suffix(), policy: options.rootPolicy, required: !!known && policy.revision !== 'initial' })
+    const trusted = projectTrusted(cwd)
+    const opened = await running.open(cwd, known?.id, trusted, dshSources(known?.degraded), { persona: options.persona(), suffix: options.suffix(), policy: options.rootPolicy, required: !!known && policy.revision !== 'initial' })
+    reconcileTrust(running, opened, cwd, trusted)
+    current.id = opened
     residentRoots.add(current.id)
     if (closed) throw new Error('DSH_EXECUTION_CLOSED')
     if (workRevision) running.workRevision(current.id, workRevision)
@@ -786,11 +794,12 @@ export function createDshExecution(options: {
         options.foreground?.()
         turn?.asks.abort(); running.cancel(previous.id)
         await sendQueue
-        const trusted = read<Rule[]>(rulesFile, []).some(rule => rule.project === previous.cwd && rule.prefix === null)
+        const trusted = projectTrusted(previous.cwd)
         await running.open(previous.cwd, nextRootId, trusted, [], { persona: options.persona(), suffix: options.suffix(), policy: options.rootPolicy, fork })
         // Disposal acknowledges cancellation of the complete old family before
         // the main journal changes authority. Failed disposal cannot commit.
         for (const id of residentRoots) { await running.release(id); residentRoots.delete(id) }
+        reconcileTrust(running, nextRootId, previous.cwd, trusted)
         commit()
         session = { ...previous, id: nextRootId, fresh: true, seenSeq: store.records().at(-1)!.seq }
         residentRoots.add(nextRootId)
@@ -815,10 +824,11 @@ export function createDshExecution(options: {
         options.foreground?.()
         turn?.asks.abort(); running.cancel(previous.id)
         await sendQueue
-        const trusted = read<Rule[]>(rulesFile, []).some(rule => rule.project === commit.cwd && rule.prefix === null)
+        const trusted = projectTrusted(commit.cwd)
         const opened = await running.open(commit.cwd, commit.sourceRootId, trusted, [], { persona: options.persona(), suffix: options.suffix(), policy: options.rootPolicy, required: true })
         commitUndo()
         await running.release(previous.id)
+        reconcileTrust(running, opened, commit.cwd, trusted)
         residentRoots.delete(previous.id)
         residentRoots.add(opened)
         session = { ...previous, id: opened, cwd: commit.cwd, fresh: true, seenSeq: store.records().at(-1)!.seq }
@@ -955,7 +965,7 @@ export function createDshExecution(options: {
       }
       finally { maintaining = false; kick() }
     },
-    trusted: (project: string) => read<Rule[]>(rulesFile, []).some((rule) => rule.project === resolve(project) && rule.prefix === null),
+    trusted: (project: string) => projectTrusted(resolve(project)),
     /** Withdraw project-wide grants; a live session on that project goes back to the sandbox preset at once. */
     untrust: (project: string) => {
       if (closed) return

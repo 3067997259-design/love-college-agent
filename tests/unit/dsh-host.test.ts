@@ -66,10 +66,22 @@ function setup(patch: Partial<DshHostOptions> = {}) {
   const options: DshHostOptions = { clock, dshRoot: root, dataDir: root, bridge, workspace: join(root, 'work'), routes: null, guardedRoots: [], persona: '', tools: [],
     onEvent: vi.fn(), onCall: vi.fn(async () => ({ value: 'ok', source: null })), onApproval: vi.fn(async () => 'rejected' as const), ...patch }
   const host = startDshHost(options)
-  const emit = (message: Record<string, unknown>) => child.emit('message', message)
+  const emit = (message: Record<string, unknown>) => child.emit('message', message.t === 'session' ? { preset: 'workspace-write', ...message } : message)
   const start = async () => { emit({ t: 'hello' }); emit({ t: 'init-ok' }); await host.started }
   return { host, child, clock, options, emit, start }
 }
+
+it.each(['lca-trusted', 'custom', undefined])('rejects an untrusted resume reporting preset %s', async preset => {
+  const f = setup(); await f.start()
+  const opening = f.host.open('project', 'old-session', false)
+  await Promise.resolve()
+  const command = f.child.send.mock.calls.at(-1)![0]
+  expect(command).toMatchObject({ t: 'open', trusted: false, resume: true })
+  f.emit({ t: 'session', ref: command.ref, sessionId: 'old-session', preset })
+  await expect(opening).rejects.toThrow('DSH_PERMISSION_POLICY_MISMATCH')
+  expect(f.child.send.mock.calls.at(-1)![0]).toMatchObject({ t: 'cancel', sessionId: 'old-session' })
+  const closing = f.host.close(); f.child.emit('exit', 0); await closing
+})
 
 it('preserves startup and request/reply while IPC is connected', async () => {
   const f = setup(); await f.start()

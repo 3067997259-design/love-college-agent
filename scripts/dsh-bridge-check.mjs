@@ -24,6 +24,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { prepareDshProfile } from '../dsh/profile.mjs'
 
 const repo = resolve(import.meta.dirname, '..')
@@ -35,6 +36,22 @@ const resultOf = (seen, id) => seen.results.find((result) => result.callId === i
 const write = (id, content) => ({ tool: 'write', id, args: { file_path: 'note.txt', content } })
 
 const SCENARIOS = {
+  'revoke-before-resume': {
+    trusted: true, trustedOnResume: false, restart: true, policyProbe: true, answer: 'rejected',
+    turns: ['[[T1]] before restart', '[[T2]] trust withdrawn before first chat'],
+    script({ turn, lastTool }) {
+      return lastTool ? { text: 'done' } : pwsh('policy-' + turn, 'Write-Output 41')
+    },
+    check: seen => ({
+      restarted: seen.restarted === 0 && seen.turnEnds.length === 2 && seen.turnEnds.every(kind => kind === 'completed'),
+      sameSession: seen.opens.length === 2 && seen.opens.every(row => row.id === seen.root) && seen.policyProbes.every(row => row.sessionId === seen.root),
+      before: seen.opens[0]?.preset === 'lca-trusted' && seen.policyProbes.some(row => row.callId === 'policy-1' &&
+        row.preset === 'lca-trusted' && row.sandbox === 'danger-full-access' && row.approval === 'ask'),
+      after: seen.opens[1]?.preset === 'workspace-write' && seen.policyProbes.some(row => row.callId === 'policy-2' &&
+        row.preset === 'workspace-write' && row.sandbox === 'workspace-write' && row.approval === 'ask'),
+      noGrantRestored: seen.trusted.length === 0 && !!resultOf(seen, 'policy-2'),
+    }),
+  },
   recontinue: {
     trusted: false, answer: 'rejected', forkAfter: 2, target: 1,
     turns: ['[[T1]] SAFE_PREFIX ' + 'Safe history. '.repeat(1400), '[[T2]] WITHDRAWN_POISON ' + 'Bad example. '.repeat(1000), '[[T3]] CLEAN_CONTINUATION'],
@@ -403,8 +420,12 @@ async function run(name) {
   // A separate fixture profile keeps pressure overrides from affecting another scenario.
   const { home, cli, profile } = prepareDshProfile({ dshRoot, dataDir: join(dataDir, name), bridge: join(repo, 'dsh', 'lca-bridge') })
   if (scenario.compaction) writeFileSync(join(profile, 'cordis.patch.yml'), JSON.stringify([{ id: 'compaction-basic', config: scenario.compaction }]))
+  if (scenario.policyProbe) writeFileSync(join(profile, 'cordis.patch.yml'), JSON.stringify([{ insert: [
+    { id: 'policy-probe', name: pathToFileURL(join(repo, 'scripts', 'fixtures', 'dsh-policy-probe.mjs')).href },
+  ] }]))
   let stderr = ''
   const seen = { states: [], stateNotices: [], messages: [], approvals: [], degraded: [], retired: [], trusted: [], results: [], turnEnds: [], handoffs: [], switched: [], admits: [], probed: {} }
+  seen.opens = []; seen.policyProbes = []
   let sessionId
   let restarting = false
   let child
@@ -427,7 +448,9 @@ async function run(name) {
       case 'init-ok':
         if (scenario.probe) for (const role of scenario.probe) child.send({ t: 'probe', ref: `probe-${role}`, role })
         else if (scenario.describe) child.send({ t: 'describe', ref: 'levels' })
-        else child.send({ t: 'open', ref: 'check', cwd: work, trusted: scenario.trusted, binding: { protocolVersion: 2, runtimeId: 'bridge-check', projectId: 'bridge-project', cwd: work }, ...(scenario.policy ? { policy: scenario.policy } : {}), ...(sessionId ? { sessionId } : {}) })
+        else child.send({ t: 'open', ref: 'check', cwd: work, trusted: sessionId ? scenario.trustedOnResume ?? scenario.trusted : scenario.trusted,
+          binding: { protocolVersion: 2, runtimeId: 'bridge-check', projectId: 'bridge-project', cwd: work }, ...(scenario.policy ? { policy: scenario.policy } : {}),
+          ...(sessionId ? { sessionId, required: true } : {}) })
         break
       case 'described': seen.described = { chat: message.chat, work: message.work }; child.send({ t: 'shutdown' }); break
       case 'probed':
@@ -437,6 +460,7 @@ async function run(name) {
       case 'session': {
         const resumed = !!sessionId
         sessionId = message.sessionId
+        seen.opens.push({ id: sessionId, preset: message.preset })
         seen.root = sessionId
         if (message.ref === 'fork') {
           seen.forked = sessionId
@@ -446,6 +470,7 @@ async function run(name) {
         else child.send({ t: 'send', sessionId, text: scenario.turns[0], mode: 'followup', eventId: 'fixture-0', ...(scenario.state ? { state: scenario.state } : {}), ...(scenario.policy?.work ? { workRevision: scenario.policy.work.objectiveRevision } : {}), ...(scenario.reference ? { reference: scenario.reference } : {}), ...(scenario.origin ? { origin: scenario.origin } : {}) })
         break
       }
+      case 'policy-probe': seen.policyProbes.push(message); break
       case 'approval':
         seen.approvals.push({ turn, kind: message.kind, toolName: message.toolName, degraded: message.degraded })
         child.send({ t: 'approval-answer', id: message.id, outcome: scenario.answer }); break

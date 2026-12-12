@@ -22,7 +22,11 @@ export function createFamilySafety(ctx, { originOf, send, sourceOf, onWaiting = 
     const presets = ctx.get('permissionPresets')
     if (!presets) throw new Error('LCA_PERMISSION_SERVICE_UNAVAILABLE')
     // set also repairs a delegated `never` override even if the preset name already matches.
-    presets.set(agent.session, root.trusted ? 'lca-trusted' : 'workspace-write')
+    const expected = root.trusted ? 'lca-trusted' : 'workspace-write'
+    presets.set(agent.session, expected)
+    const spec = presets.resolve(expected)
+    if (presets.current(agent.session) !== expected || spec.approval !== 'ask' ||
+      spec.sandbox !== (root.trusted ? 'danger-full-access' : 'workspace-write')) throw new Error('LCA_PERMISSION_POLICY_MISMATCH')
   }
   const ensure = (agent, resumed = false) => {
     if (!mailbox) throw new Error('LCA_SOURCE_MAILBOX_UNAVAILABLE')
