@@ -105,6 +105,26 @@ describe('Argon/Gemini-tier prompt compiler, static auditor and critic-tier ledg
     )
     expect(wrenchedNeck.ok).toBe(false)
     expect(wrenchedNeck.issues.map(i => i.code)).toContain('OVER_ROTATED_NECK_RISK')
+
+    // Catch rubber S-curve hip-pop lean and support clean leaning / medium-framed poses without vertical-plumb injection
+    const rubberSCurve = auditPlacePrompt(
+      'She shifts her waist into an S-curve toward the railing while her feet stay vertical underneath.',
+      { depictsCharacter: true, kind: 'detail-edit' },
+    )
+    expect(rubberSCurve.ok).toBe(false)
+    expect(rubberSCurve.issues.map(i => i.code)).toContain('RUBBER_S_CURVE_LEAN_RISK')
+
+    const leaningSpec = structuredClone(spec)
+    leaningSpec.character.postureMode = 'railing-lean'
+    leaningSpec.character.weightAndStance =
+      'Leaning back casually against the rooftop railing in one straight relaxed diagonal line, legs angling forward away from the wall with weight resting comfortably along the parapet.'
+    const compiledLean = compilePlacePrompt(leaningSpec)
+    expect(compiledLean.prompt).not.toContain('within half a shoe-width')
+    expect(compiledLean.prompt).toContain('ONE coherent gravity-supported straight diagonal')
+    expect(auditPlacePrompt(compiledLean.prompt, { depictsCharacter: true, kind: 'board', usesReferenceSheet: true })).toEqual({
+      ok: true,
+      issues: [],
+    })
   })
 
   it('accepts only Argon or Gemini Pro+ director/critic models when director governance is declared', () => {

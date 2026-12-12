@@ -83,6 +83,7 @@ const referenceBindingSchema = z.strictObject({
 const characterDirectionSchema = z.strictObject({
   outfit: z.enum(['outdoor-capelet', 'indoor-cardigan']),
   bodyTurn: characterBodyTurnSchema,
+  postureMode: z.enum(['standing', 'seated', 'railing-lean', 'medium-framed']).optional(),
   weightAndStance: nonEmptyLine,
   handAndPropAction: nonEmptyLine,
   headAndGaze: nonEmptyLine,
@@ -142,6 +143,9 @@ const FACE_CANON =
 const FOOT_GROUNDING_CANON =
   'Her primary standing foot plants full-soled and completely flat on the floor (both heel and forefoot firmly grounded) directly beneath her hip and torso vertical plumb line, aligned with the room walking direction. Keep both feet compactly close together at nearly the same floor depth (within half a shoe-width, knees softly gathered rather than split front-to-back). If the non-weight-bearing accent foot has a gentle heel lift, keep it tucked right beside the flat-planted support foot at the same floor depth with its forefoot solidly on the floor and its heel raised at most 2.5 centimeters.'
 
+const LEAN_BIOMECHANICS_CANON =
+  'Her torso, hips, and legs follow ONE coherent gravity-supported straight diagonal or gentle single-arc C-line into her railing or wall support (never an unanchored sideways waist S-bend twisting away from her legs or collar).'
+
 const NECK_KINEMATICS_CANON =
   'Share any turn smoothly across pelvis, ribcage, and neck: keep her upper chest and gold collar clasp rotated within 20 to 25 degrees of her gaze direction so her chin stays comfortably above her inner collarbone near the collar clasp (never wrenching her neck so her chin aligns over the middle of her shoulder, and never tilting her head backward or jutting her chin upward).'
 
@@ -166,12 +170,16 @@ export function compilePlacePrompt(input: unknown): {
       throw new Error('PROMPT_SPEC_DUAL_ANCHOR_REQUIRED')
     }
     const ribbon = ribbonCanonInstruction(spec.character.bodyTurn)
-    const isSeated = /\b(?:sitting|seated|sits)\b/i.test(spec.character.weightAndStance)
+    const postureMode = spec.character.postureMode
+    const isSeated = postureMode === 'seated' || /\b(?:sitting|seated|sits)\b/i.test(spec.character.weightAndStance)
+    const isLeanOrMedium = postureMode === 'railing-lean' || postureMode === 'medium-framed'
+    const stanceCanon = isSeated ? '' : isLeanOrMedium ? `${LEAN_BIOMECHANICS_CANON} ` : `${FOOT_GROUNDING_CANON} `
     const avoid = [
       'standing stiffly at attention',
       'copied turnaround A-pose with symmetric hanging arms or parallel locked feet',
       'front-to-back mini-lunge split stance, crossed-ankle step perpendicular to the walkway, or lifting both heels off the floor',
       'over-rotated owl neck with chin aligned over the middle of her shoulder, or backward-tilted head / raised chin',
+      ...(isLeanOrMedium ? ['unanchored sideways waist S-bend or twisted spine against a flat railing'] : []),
       'sharp narrowed V-chin or generic anime face drift',
       'mirrored character or ribbon on her right side',
       'tabletops or book pages flattened toward the viewer against room perspective',
@@ -182,7 +190,7 @@ export function compilePlacePrompt(input: unknown): {
     const sections = [
       `References: ${refLines} Create one new original ${spec.canvas.width}x${spec.canvas.height} single-panel illustration. Do NOT copy the standing turnaround A-pose, grid layout, or neutral mannequin posture from the character sheet.`,
       `Scene & Camera: ${spec.sceneDescription}`,
-      `Character & Lived-In Posture: Taozi, the exact same young adult college student shown in the identity and close-up expression references. ${spec.character.compositionalPlacement} ${spec.character.weightAndStance} ${isSeated ? '' : `${FOOT_GROUNDING_CANON} `}${spec.character.handAndPropAction} ${spec.character.headAndGaze} ${NECK_KINEMATICS_CANON}`,
+      `Character & Lived-In Posture: Taozi, the exact same young adult college student shown in the identity and close-up expression references. ${spec.character.compositionalPlacement} ${spec.character.weightAndStance} ${stanceCanon}${spec.character.handAndPropAction} ${spec.character.headAndGaze} ${NECK_KINEMATICS_CANON}`,
       `Face, Hair & Ribbon Lock: ${FACE_CANON} ${ribbon.prose}`,
       `Outfit: ${OUTFIT_CANON[spec.character.outfit]}`,
       `Spatial Composition & Object Orientation: ${spec.spatialReserveProse.join(' ')} All shelves, tabletops, floorboards, and props share one coherent camera perspective; surfaces and any handled object orient naturally to the room and user rather than rotating flat toward the viewer.`,
@@ -220,6 +228,7 @@ export type PromptAuditIssue = {
     | 'RAW_FLOAT_COORDINATES_IN_PROMPT'
     | 'SYMMETRIC_TURNAROUND_POSE_RISK'
     | 'UNSTABLE_FOOT_GROUNDING_RISK'
+    | 'RUBBER_S_CURVE_LEAN_RISK'
     | 'OVER_ROTATED_NECK_RISK'
     | 'MISSING_TURNAROUND_POSE_ISOLATION'
     | 'MISSING_EXPRESSION_FACE_CONTOUR_LOCK'
@@ -259,7 +268,11 @@ export function auditPlacePrompt(
     const hasHeelLiftOrTiptoe = /\b(?:tiptoe|heels?\s+(?:lifted|raised))\b/i.test(positiveText)
     const hasFlatPlumbSupport = /\b(?:full-soled|flat\s+on\s+the\s+floor|flat-planted|plumb\s+line)\b/i.test(positiveText)
     const isSeated = /\b(?:sitting|seated|sits)\b/i.test(positiveText)
-    const missingBoardGrounding = options.kind !== 'detail-edit' && !isSeated && !hasFlatPlumbSupport
+    const isLeanOrMedium =
+      /\b(?:leaning\s+(?:back|forward)(?:\s+\w+){0,2}\s+(?:against|over|onto)|leans\s+(?:back|forward)(?:\s+\w+){0,2}\s+(?:against|over|onto)|gravity-supported\s+straight\s+diagonal|forearms?\s+rest(?:ing|s)?\s+(?:along|on)\s+the\s+(?:top\s+)?(?:metal\s+)?railing|knee-up|mid-thigh-up|waist-up|medium\s+three-quarter\s+shot)\b/i.test(
+        positiveText,
+      )
+    const missingBoardGrounding = options.kind !== 'detail-edit' && !isSeated && !isLeanOrMedium && !hasFlatPlumbSupport
 
     if (hasPerspectiveStrideSplit || hasDoubleHeelLift || (hasHeelLiftOrTiptoe && !hasFlatPlumbSupport) || missingBoardGrounding) {
       issues.push({
@@ -267,6 +280,18 @@ export function auditPlacePrompt(
         severity: 'error',
         message:
           'Standing/tiptoe character prompt risks foreshortened mini-lunge, sideways cross-step, or off-balance double-tiptoe. Anchor one primary support foot full-soled and flat directly beneath her hip plumb line, keep both feet compactly close at the same floor depth, and limit any heel lift to a non-weight-bearing accent foot beside the planted foot.',
+      })
+    }
+
+    const asksForRubberSCurve = /\b(?:s-curve|s-bend|hip\s+juts?\s+sideways)\b/i.test(
+      positiveText.replace(/never\s+an\s+unanchored\s+sideways\s+waist\s+s-bend/gi, ''),
+    )
+    if (asksForRubberSCurve) {
+      issues.push({
+        code: 'RUBBER_S_CURVE_LEAN_RISK',
+        severity: 'error',
+        message:
+          'Prompt asks for a sideways S-curve / hip-pop lean, which twists the waist and neck against a flat railing. Use ONE coherent straight diagonal or gentle single-arc C-line into the support with an oblique camera angle (see character-pose-dynamics skill).',
       })
     }
 
