@@ -78,6 +78,7 @@ export type AppCommand = CommandEnvelope & (
   | { type: 'campus.export' }
   | { type: 'artifact.open'; artifactId: string }
   | { type: 'backup.export' }
+  | { type: 'backup.inspect' }
   | { type: 'backup.import' }
   /** Confirm only after native file selection, validation and the incoming summary are shown. */
   | { type: 'backup.restore'; restoreId: string }
