@@ -66,8 +66,15 @@ export function createMemoryFacts(options: {
     await migrate()
     const repository = await runtime.initialize()
     if (!repository) throw new MemoryFailure('unavailable')
-    const revision = continuationPolicy(history()).revision
-    if (revision !== 'initial') await engine.retireSources(revision)
+    const rows = history()
+    const transition = rows.findLast(row => row.type === 'conversation/recontinued' || row.type === 'conversation/recontinue-undone')
+    if (transition) {
+      // An undo can return to an already processed revision (including initial).
+      // Old installs have no per-fact retirement receipts. Reconstruct the set
+      // once from the original cuts, even if their deletions already arrived.
+      const withdrawn = continuationPolicy(rows.filter(row => row.type !== 'conversation/recontinue-undone')).ids
+      await engine.retireSources(`${transition.type}:${transition.operationId}`, withdrawn)
+    }
     fragments = await repository.list({ scope, limit: 10_000 })
     const reviews = await runtime.listOperations(scope)
     const changes = reviews.filter(item => item.status === 'applied' && item.proposal.kind !== 'remember')

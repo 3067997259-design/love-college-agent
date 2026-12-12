@@ -1731,10 +1731,24 @@ export function createAiriMemoryRuntime(ports: AiriMemoryPorts) {
     }]
   }
 
+  // Outbox keys stay local for coalescing and operation receipts. Resolve the
+  // physical key once per delivery, before any await on the network. A delayed
+  // remove of generation N can never delete the restored generation N + 1.
+  const retiredOrigins = new Set<string>()
   async function dispatchLongTermSyncOp(item: LongTermSyncItem, embedMemoryText: (text: string) => Promise<number[]>): Promise<void> {
     if (!memoryHostPort)
       throw new Error('Memory host bridge is not installed')
 
+    if (ports.commits) {
+      const target = await ports.commits().mirrorTarget(item.originId)
+      if (target.visible === (item.kind === 'delete')) return
+      for (const previous of target.retired) {
+        if (retiredOrigins.has(previous)) continue
+        await memoryHostPort.remove({ originId: previous })
+        retiredOrigins.add(previous)
+      }
+      item = { ...item, originId: target.originId }
+    }
     if (item.kind === 'delete') {
       await memoryHostPort.remove({ originId: item.originId })
       return
@@ -1954,6 +1968,7 @@ export function createAiriMemoryRuntime(ports: AiriMemoryPorts) {
       return { status: 'unconfigured', error: 'Memory host bridge is not installed in this window' }
     }
 
+    retiredOrigins.clear()
     const result = await memoryHostPort.configure({ connectionString: connectionString.trim() || undefined })
     remoteStatus.value = result.status
     remoteError.value = result.error
