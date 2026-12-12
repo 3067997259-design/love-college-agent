@@ -414,7 +414,9 @@ export function createAiriMemoryRuntime(ports: AiriMemoryPorts) {
       || (!fragment.contentVector && fragment.content.trim().length > 0))
 
     let state = existingState
-    if (state.sourceFingerprint !== currentFingerprint || state.total !== needsMigration.length || state.ids.some(id => !needsMigration.some(fragment => fragment.id === id))) {
+    // The list already excludes migrated rows. A cursor from a previous run
+    // must never skip a still-stale prefix, even for an identical set of IDs.
+    if (state.nextIndex !== 0 || state.sourceFingerprint !== currentFingerprint || state.total !== needsMigration.length || state.ids.some(id => !needsMigration.some(fragment => fragment.id === id))) {
       state = {
         sourceFingerprint: currentFingerprint,
         ids: needsMigration.map(fragment => fragment.id),
@@ -447,12 +449,18 @@ export function createAiriMemoryRuntime(ports: AiriMemoryPorts) {
         }
         for (const id of batch) {
           current()
-          const fragment = byId.get(id)
-          if (!fragment)
-            continue
-          const vector = await embedMemoryText(fragment.content, 'document')
-          current()
-          await memoryRepository.updateEmbedding(id, fragment.revision ?? 1, vector, activeMemoryEmbeddingMetadata({ kind: 'document', dimensions: vector.length }))
+          let fragment = byId.get(id)
+          for (let attempt = 0; fragment; attempt++) {
+            current()
+            if (attempt >= 3) throw new Error('MEMORY_EMBEDDING_REVISION_CHANGED')
+            const vector = await embedMemoryText(fragment.content, 'document')
+            current()
+            const applied = await memoryRepository.updateEmbedding(id, fragment.revision ?? 1, vector, activeMemoryEmbeddingMetadata({ kind: 'document', dimensions: vector.length }))
+            if (applied) break
+            // Approval and editing can change the revision while embedding.
+            // Never reuse a previous body, or revive a deleted/withdrawn row.
+            fragment = await memoryRepository.get(id) ?? undefined
+          }
         }
         await checkpointMemoryDb()
         state = { ...state, nextIndex: start + batch.length, updatedAt: clock.nowMs() }
@@ -1723,10 +1731,24 @@ export function createAiriMemoryRuntime(ports: AiriMemoryPorts) {
     }]
   }
 
+  // Outbox keys stay local for coalescing and operation receipts. Resolve the
+  // physical key once per delivery, before any await on the network. A delayed
+  // remove of generation N can never delete the restored generation N + 1.
+  const retiredOrigins = new Set<string>()
   async function dispatchLongTermSyncOp(item: LongTermSyncItem, embedMemoryText: (text: string) => Promise<number[]>): Promise<void> {
     if (!memoryHostPort)
       throw new Error('Memory host bridge is not installed')
 
+    if (ports.commits) {
+      const target = await ports.commits().mirrorTarget(item.originId)
+      if (target.visible === (item.kind === 'delete')) return
+      for (const previous of target.retired) {
+        if (retiredOrigins.has(previous)) continue
+        await memoryHostPort.remove({ originId: previous })
+        retiredOrigins.add(previous)
+      }
+      item = { ...item, originId: target.originId }
+    }
     if (item.kind === 'delete') {
       await memoryHostPort.remove({ originId: item.originId })
       return
@@ -1946,6 +1968,7 @@ export function createAiriMemoryRuntime(ports: AiriMemoryPorts) {
       return { status: 'unconfigured', error: 'Memory host bridge is not installed in this window' }
     }
 
+    retiredOrigins.clear()
     const result = await memoryHostPort.configure({ connectionString: connectionString.trim() || undefined })
     remoteStatus.value = result.status
     remoteError.value = result.error

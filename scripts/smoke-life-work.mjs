@@ -82,7 +82,9 @@ try {
   await writeFile(join(desk, writing.output.path), text); await row.getByRole('button', { name: '续做作品', exact: true }).click(); await waitFor((s) => s.life.work.jobs.find((entry) => entry.id === writing.id)?.status === 'completed', 'VERIFIED_COMPLETED_WORK_NOT_SETTLED')
   assert.equal((await work()).attemptsToday, attemptsBeforeResume)
   // Restore the incomplete save into a genuinely empty profile, with no desk folder carried over.
-  await stop(); sceneId = randomUUID(); now += 2 * 86400000; await profile(now); await launch()
+  // Restore before today's 09:00 reading slot. A 10:00 startup also queues
+  // today's legitimate online reading, obscuring the no-catch-up assertion.
+  await stop(); sceneId = randomUUID(); now += 2 * 86400000 - 2 * 3600000; await profile(now); await launch()
   assert.equal((await work()).jobs.length, 0)
   await instance.evaluate(({ dialog, app }, file) => { app.relaunch = () => {}; dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] }) }, archive)
   await accepted({ type: 'backup.import' }); await waitFor((s) => s.backup.status === 'awaiting-confirmation', 'WORK_IMPORT_FAILED'); const restoreId = (await snapshot()).backup.restoreId
@@ -93,6 +95,13 @@ try {
   await unlink(join(restoredDesk, first.path)); await accepted({ type: 'room.rebuild' }); assert.equal(await readFile(join(restoredDesk, first.path), 'utf8'), firstText)
   await accepted({ type: 'mode.set', mode: 'quiet' }); await accepted({ type: 'life.work.resume', workId: reading.id }); await waitFor((s) => job(s, 'read').completedSteps === 2, 'RESTORED_RESUME_FAILED')
   await advance(); await waitFor((s) => job(s, 'read').status === 'completed', 'RESTORED_COMPLETE_FAILED')
+  await accepted({ type: 'mode.set', mode: 'rest' })
+  await advance(2 * 3600000)
+  await waitFor(s => s.life.work.jobs.some(item => item.kind === 'read' && item.id !== reading.id), 'TODAY_READING_NOT_QUEUED')
+  const todaysReading = (await work()).jobs.filter(item => item.id !== reading.id)
+  assert.equal(todaysReading.length, 1)
+  assert.equal(todaysReading[0].dayKey, new Date(now + 8 * 3600000).toISOString().slice(0, 10))
+  assert.equal(todaysReading[0].completedSteps, 0)
   // Crash-window fixture: durable draft, no commit, then an unreadable user edit before real startup.
   for (const invalid of ['oversized', 'nul', 'directory']) {
     await stop(); sceneId = randomUUID(); await profile(now); await launch(); await accepted({ type: 'developer.life.seed' }); await accepted({ type: 'life.work.start', kind: 'read' })

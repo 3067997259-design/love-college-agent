@@ -22,6 +22,17 @@ const deferred = <T>() => {
   return { promise, resolve }
 }
 
+it('reports one terminal event for multiple disconnect signals and none for intentional shutdown', async () => {
+  const f = setup(); await f.start(); vi.mocked(f.options.onEvent).mockClear()
+  f.child.emit('disconnect'); f.child.emit('exit', 1)
+  expect(f.options.onEvent).toHaveBeenCalledTimes(1)
+  expect(f.options.onEvent).toHaveBeenCalledWith({ t: 'host-unavailable' })
+  await f.host.close()
+  const g = setup(); await g.start(); vi.mocked(g.options.onEvent).mockClear()
+  const closing = g.host.close(); g.child.emit('exit', 0); await closing
+  expect(g.options.onEvent).not.toHaveBeenCalled()
+})
+
 it('targets compaction at a registered root and waits for the actual DSH outcome', async () => {
   const f = setup(); await f.start()
   const opening = f.host.open('/fixture', 'compact-root')

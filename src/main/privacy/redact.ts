@@ -3,7 +3,7 @@ export function redactSecrets(text: string): string {
   return text
     .replace(/\bBearer\s+[A-Za-z0-9._~+/-]+=*/gi, '[密钥已遮盖]')
     .replace(/\b(?:sk-|AIza)[A-Za-z0-9_-]{8,}/g, '[密钥已遮盖]')
-    .replace(/((?:api[_ -]?key|auth[_ -]?code|授权码|密钥|password)\s*[:=：]\s*)[^\s,;，；]+/gi, '$1[密钥已遮盖]')
+    .replace(/((?:api[_ -]?key|auth[_ -]?code|授权码|密钥|密码|password)\s*[:=：]\s*)[^\s,;，；]+/gi, '$1[密钥已遮盖]')
 }
 export function redactFixed(text: string): string {
   return redactSecrets(text)

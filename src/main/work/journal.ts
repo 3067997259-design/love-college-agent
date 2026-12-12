@@ -37,10 +37,50 @@ export type WorkInput = WorkRecord['inputs'][number]
 const rowSchema = z.strictObject({ version: z.literal(1), seq: z.number().int().positive(), operationId: z.string().min(1).max(160), digest: z.string().length(64),
   owner: workOwnerSchema, atMs: z.number().int().nonnegative(), kind: z.string().min(1).max(64), work: workRecordSchema.nullable(),
   receiptWorkId: z.string().uuid().nullable().optional(),
+  // Legacy rows carry complete evidence snapshots. New rows append observations
+  // once and bind the resulting count to the same checksummed transition.
+  evidenceCount: z.number().int().nonnegative().optional(),
+  observations: z.array(workEvidenceSchema).min(1).max(16).optional(),
 }).refine(row => row.receiptWorkId === undefined || row.kind === 'archive-receipt' && row.work === null, 'Receipt references cannot overwrite work state')
 type Row = z.infer<typeof rowSchema>
 export const workDigest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex')
 export const sameOwner = (a: ContinuityOwner, b: ContinuityOwner) => a.userId === b.userId && a.characterId === b.characterId && a.dataRootId === b.dataRootId
+
+/** Build only the latest state, never an expanded evidence copy for every event.
+ * Restores can prefix a snapshot with short blocks of historical observations. */
+export function replayWork(rows: Row[], inspect?: (work: WorkRecord) => void) {
+  const latest = new Map<string, WorkRecord>()
+  const seen = new Map<string, Set<string>>()
+  const pending: NonNullable<WorkRecord['evidence']> = []
+  for (const row of rows) {
+    if (!row.work) {
+      if (row.evidenceCount !== undefined || row.observations && row.kind !== 'archive-evidence') throw new Error('WORK_JOURNAL_CORRUPT')
+      if (row.observations) pending.push(...row.observations)
+      continue
+    }
+    const work = { ...row.work }, id = work.identity.workId
+    if (row.evidenceCount !== undefined) {
+      if (work.evidence || pending.length && (row.kind !== 'archive-restored' || latest.has(id))) throw new Error('WORK_JOURNAL_CORRUPT')
+      const evidence = latest.get(id)?.evidence ?? []
+      const ids = seen.get(id) ?? new Set(evidence.map(item => item.id))
+      seen.set(id, ids)
+      for (const item of pending.concat(row.observations ?? [])) {
+        const source = item.identity
+        if (source.workId !== id || source.projectId !== work.identity.projectId || source.owner.userId !== row.owner.userId
+          || source.owner.characterId !== row.owner.characterId || ids.has(item.id)) throw new Error('WORK_JOURNAL_CORRUPT')
+        ids.add(item.id)
+        evidence.push(item)
+      }
+      pending.length = 0
+      if (evidence.length !== row.evidenceCount) throw new Error('WORK_JOURNAL_CORRUPT')
+      if (evidence.length) work.evidence = evidence
+    } else if (row.observations || pending.length || seen.has(id)) throw new Error('WORK_JOURNAL_CORRUPT')
+    inspect?.(work)
+    latest.set(id, work)
+  }
+  if (pending.length) throw new Error('WORK_JOURNAL_CORRUPT')
+  return latest
+}
 
 export function parseWorkJournal(content: string, owner: ContinuityOwner): Row[] {
   const rows: Row[] = []

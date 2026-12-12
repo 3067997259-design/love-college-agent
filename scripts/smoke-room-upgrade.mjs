@@ -26,12 +26,21 @@ try {
     rows.push({ type: 'desk/change', id, flowId: 'upgrade-flow', path, before: null, after: 'UPGRADE_OLD', pending: true }, { type: 'desk/settled', id, status: 'applied' }); await writeFile(join(legacy, path), 'UPGRADE_OLD')
   }
   await writeFile(join(legacy, 'unlogged.md'), 'UNREGISTERED_FILE')
+  const failedId = randomUUID(), interruptedId = randomUUID()
+  rows.push({ type: 'desk/change', id: failedId, flowId: 'upgrade-flow', path: 'failed.md', before: null, after: 'NEVER_APPLIED', pending: true },
+    { type: 'desk/settled', id: failedId, status: 'failed' },
+    { type: 'desk/change', id: interruptedId, flowId: 'upgrade-flow', path: 'interrupted.md', before: null, after: 'NEVER_CONFIRMED', pending: true })
   await writeFile(join(folder, day + '.jsonl'), rows.map((row, index) => JSON.stringify({ ...row, version: 1, atMs, seq: index + 1 })).join('\n') + '\n')
   await launch(); assert.equal((await snapshot()).runtime.developer.mode, 'normal')
   const settings = JSON.parse(await readFile(join(data, 'settings.json'), 'utf8')); assert.ok(settings.roomLayout.root.startsWith(docs)); const desk = join(settings.roomLayout.root, '书桌')
   assert.equal(await readFile(join(desk, 'note.md'), 'utf8'), 'UPGRADE_OLD'); assert.equal(await readFile(join(legacy, 'note.md'), 'utf8'), 'UPGRADE_OLD')
   // The old flow stays readable as history: its diff shows the migrated file as current.
+  const [flow] = (await snapshot()).legacyFlows
+  assert.equal(flow.id, 'upgrade-flow'); assert.ok(flow.endedAtMs)
   const inspect = await page.evaluate(() => window.lca.readHeartFlow({ section: 'diff', flowId: 'upgrade-flow' })); assert.ok(inspect.changes.find((row) => row.id === noteId)?.current)
+  assert.deepEqual(inspect.changes.map(row => row.id).sort(), [noteId, deletedId].sort())
+  await assert.rejects(readFile(join(desk, 'failed.md')))
+  await assert.rejects(readFile(join(desk, 'interrupted.md')))
   await assert.rejects(readFile(join(desk, 'unlogged.md')))
   await unlink(join(desk, 'deleted-after-upgrade.md')); await instance.close(); instance = undefined; await launch()
   await assert.rejects(readFile(join(desk, 'deleted-after-upgrade.md'))); assert.equal(await readFile(join(desk, 'note.md'), 'utf8'), 'UPGRADE_OLD')

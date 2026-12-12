@@ -1,8 +1,9 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createManualClock } from '../../src/main/clock'
+import { createAttention, turnAttention } from '../../src/main/attention/service'
 import { createDshExecution, failureOf } from '../../src/main/dsh/execution'
 import type { DshApproval, DshEvent, DshHostOptions, startDshHost } from '../../src/main/dsh/host'
 import { builtinTools, type HarnessTool } from '../../src/main/harness/tools'
@@ -12,6 +13,11 @@ import { projectJournal } from '../../src/main/journal/projection'
 import { seenFragments } from '../../src/main/memory/seen'
 import type { SessionStore } from '../../src/main/store/session'
 import { createQuestions } from '../../src/main/questions/service'
+import { createScheduler } from '../../src/main/scheduler'
+import { createMemoryService } from '../../src/main/memory/service'
+import { projectMemory } from '../../src/main/memory/projection'
+import { testMemoryFacts } from '../helpers/memory'
+import { mailForTurn } from '../../src/main/mail/reveal'
 import type { AppCommand } from '../../src/shared'
 import type { DshConversationState } from '../../src/shared/dsh-protocol'
 
@@ -574,10 +580,17 @@ describe('DSH work in the LCA journal', () => {
 
   it('sends a mail original you asked to see once, and keeps that session degraded', async () => {
     let shown = false
-    const f = setup(undefined, undefined, () => { if (shown) return null; shown = true; return { source: 'mail', text: 'ORIGINAL_MAIL_BODY', reference: { revealedOriginal: { source: 'mail', subject: '教务通知' } } } })
+    const f = setup(undefined, undefined, () => {
+      if (shown) return null
+      shown = true
+      return mailForTurn({ subject: '教务通知 API key: HIDDEN_ONE', senderName: 'Sender HIDDEN_TWO', receivedAtMs: 1000,
+        body: 'HIDDEN_TWO_LONG 密码：HIDDEN_THREE password=HIDDEN_FOUR Bearer HIDDEN_FIVE ORIGINAL_MAIL_BODY' }, ['HIDDEN_TWO', 'HIDDEN_TWO_LONG'])
+    })
     f.execution.send('这封邮件说了什么？', 'r-1', 'h-1')
     await f.opened()
     expect(f.host.references[0]).toContain('"revealedOriginal"')
+    expect(f.host.references[0]).not.toMatch(/HIDDEN_|_LONG/)
+    expect(f.host.references[0]).toContain('密钥已遮盖')
     expect(f.host.references[0]!.endsWith('ORIGINAL_MAIL_BODY')).toBe(true)
     expect(f.host.degrades[0]).toEqual(['mail'])
     f.emit({ t: 'turn-start', turn: 1, preset: 'workspace-write' })
@@ -712,6 +725,49 @@ describe('DSH work in the LCA journal', () => {
     f.emit({ t: 'retired', count: 1 })
     expect(JSON.parse(readFileSync(join(f.root, 'dsh-sessions.json'), 'utf8'))[f.store.scope.sessionId][0].degraded).toBeUndefined()
     f.journal.close()
+  })
+
+  it('keeps a live DSH turn and its stop target across the day boundary until settlement', async () => {
+    const f = setup(), scheduler = createScheduler(f.clock)
+    const rotate = vi.fn(() => true)
+    f.store.dayKey = () => '1970-01-01'; f.store.rotate = rotate
+    const memory = createMemoryService({ facts: testMemoryFacts(f.store, f.clock, f.root), store: f.store, clock: f.clock, scheduler, model: null,
+      repository: { view: () => projectMemory(f.store.records()), append: f.store.append, refresh: () => {}, close: () => {} },
+      isBusy: () => f.execution.busy(), rolled: () => {}, changed: () => {} })
+    scheduler.cancel('memory.maintenance')
+    try {
+      f.execution.send('继续', 'boundary', 'h')
+      await f.opened(); f.emit({ t: 'turn-start', turn: 1, preset: 'workspace-write' })
+      const task = f.store.projection().task!
+      f.clock.advanceBy(86_400_000)
+      await memory.maintenance()
+      expect(rotate).not.toHaveBeenCalled()
+      expect(f.store.projection().task).toMatchObject({ id: task.id, status: 'running' })
+      f.emit({ t: 'turn-end', turn: 1, reason: { kind: 'completed' } })
+      await memory.maintenance()
+      expect(rotate).toHaveBeenCalledOnce()
+    } finally { await memory.close(); scheduler.dispose() }
+  })
+
+  it('yields life attention only during the active autonomous question, retaining DSH ownership until settlement', async () => {
+    const f = setup()
+    const attention = createAttention({ inputs: () => ({ mode: 'work', lightsOut: false, sleeping: false, focusRunning: true,
+      giftMaking: false, lifeActive: false, ...turnAttention(f.store, f.execution.busy(), f.questions.view()?.taskId) }) })
+    f.execution.postEvent('autonomous', '读完了一章', 'reading')
+    await f.opened()
+    f.emit({ t: 'turn-start', turn: 1, preset: 'workspace-write' })
+    expect(attention.view().kind).toBe('task')
+    const asked = f.question([{ id: 'next', question: '还继续读吗？' }])
+    const waiting = f.questions.view()!
+    expect(waiting.taskId).toBe(f.store.projection().task?.id)
+    expect(f.execution.busy()).toBe(true)
+    expect(turnAttention(f.store, true, 'unrelated').taskComputing).toBe(true)
+    expect(attention.lifeAllowed()).toBe(true)
+    expect(f.questions.dispatch(f.command({ type: 'question.answer', questionId: waiting.id, answers: [{ id: 'next', selected: [], custom: '继续' }] }), 'h')).toBeUndefined()
+    await asked
+    expect(attention.lifeAllowed()).toBe(false)
+    f.emit({ t: 'turn-end', turn: 1, reason: { kind: 'aborted' } })
+    expect(attention.lifeAllowed()).toBe(true)
   })
 
   it('shows her questions in the book and gives her your answers as DSH expects, counted among what she saw', async () => {
@@ -977,6 +1033,44 @@ it('serializes extension maintenance against new work and resumes after release'
   release(); await maintenance; expect(f.execution.busy()).toBe(false)
   f.execution.send('after maintenance', 'after-message', 'hash'); await f.opened()
   expect(f.host.sent).toContain('after maintenance'); f.journal.close()
+})
+
+it('drops unsent inputs on host loss instead of carrying them into a fresh turn', async () => {
+  const f = setup()
+  try {
+    f.execution.send('first', 'id-1', 'hash-1')
+    await f.opened(); f.emit({ t: 'turn-start', turn: 1 })
+    f.execution.send('unseen', 'id-2', 'hash-2')
+    f.emit({ t: 'host-unavailable' })
+    f.execution.send('new', 'id-3', 'hash-3')
+    await f.opened()
+    expect(f.host.sent).toEqual(['first', 'new'])
+    expect(f.store.projection().messages.find(message => message.text === 'unseen')?.status).toBe('undelivered')
+    f.emit({ t: 'turn-start', turn: 2 })
+    f.emit({ t: 'turn-end', turn: 2, reason: { kind: 'completed' } })
+    expect(f.store.projection().context.some(item => item.content === 'unseen')).toBe(false)
+    expect(f.execution.busy()).toBe(false)
+  } finally { await f.execution.close(); f.store.close() }
+})
+
+it.each(['queued', 'active'])('recovers a lost host during a %s turn without replaying the old input', async state => {
+  const f = setup()
+  try {
+    f.execution.send('old', 'old-id', 'old-hash'); await f.opened()
+    if (state === 'active') f.emit({ t: 'turn-start', turn: 1 })
+    const lost = f.host.options
+    f.emit({ t: 'host-unavailable' })
+    expect(f.execution.busy()).toBe(false)
+    expect(f.store.projection().task?.status).toBe('failed')
+    f.execution.send('fresh', 'fresh-id', 'fresh-hash'); await f.opened()
+    expect(f.host.options).not.toBe(lost)
+    expect(f.host.opened).toHaveLength(2)
+    expect(f.host.sent).toEqual(['old', 'fresh'])
+    expect(f.host.modes).toEqual(['followup', 'followup'])
+    f.emit({ t: 'turn-start', turn: 2 }); f.emit({ t: 'turn-end', reason: { kind: 'completed' } })
+    expect(f.execution.busy()).toBe(false)
+    expect(f.store.records().filter(r => r.type === 'turn/end' && r.reason === 'error')).toHaveLength(1)
+  } finally { await f.execution.close(); f.store.close() }
 })
 
 it('a disconnected active turn does not permanently block extension recovery', async () => {

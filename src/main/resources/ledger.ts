@@ -43,7 +43,7 @@ const maxBytes = 64 * 1024 * 1024
 
 /** Metadata-only append-only authority, intentionally outside all private-book restore targets.
  * The supplied native mutex protects read/admit/fsync across application processes. */
-export function openResourceLedger(options: { root: string; clock: Clock; atomic: Atomic; configurable: boolean }) {
+export function openResourceLedger(options: { root: string; clock: Clock; atomic: Atomic; configurable: boolean; booth?: boolean }) {
   const root = resolve(options.root); const path = join(root, 'usage.jsonl'); const identity = join(root, 'identity.json'); const { clock } = options
   let cached: { size: number; mtime: number; rows: Row[] } | undefined
   const checkRoot = () => { mkdirSync(root, { recursive: true }); if (lstatSync(root).isSymbolicLink() || realpathSync(root) !== root) throw new ResourceFailure('unavailable') }
@@ -82,11 +82,9 @@ export function openResourceLedger(options: { root: string; clock: Clock; atomic
     }
     read() // A partial/corrupt/deleted ledger fails closed, never recreates a zero balance.
   })
-  return {
-    /** Spontaneous background work is refused past its own share; a user's own turn is
-     * recorded with recordModel instead and is never blocked by the autonomous bucket. */
-    reserveModel: (units: number, bucket: 'work' | 'autonomous', purpose?: ResourcePurpose) => protectedCall(() => {
-      if (!Number.isSafeInteger(units) || units <= 0 || units > 20_000_000 || !['work', 'autonomous'].includes(bucket)) throw new ResourceFailure('invalid-command')
+  const chargeModel = (enforce: boolean) => (units: number, bucket: 'work' | 'autonomous', purpose?: ResourcePurpose) => protectedCall(() => {
+    if (!Number.isSafeInteger(units) || units <= 0 || units > 20_000_000 || !['work', 'autonomous'].includes(bucket)) throw new ResourceFailure('invalid-command')
+    if (enforce) {
       if (bucket === 'autonomous' && !purpose) throw new ResourceFailure('invalid-command')
       const rows = read(); const cap = limits(rows); const today = modelRows(rows)
       const autonomous = today.filter((row) => row.bucket === 'autonomous')
@@ -98,15 +96,15 @@ export function openResourceLedger(options: { root: string; clock: Clock; atomic
         const used = autonomous.filter((row) => row.purpose === purpose).reduce((sum, row) => sum + row.units, 0)
         if (used + units > purposeCeilings(cap.dailyAutonomousUnits)[purpose!]) throw new ResourceFailure('budget-exceeded')
       }
-      const id = randomUUID(); append([{ kind: 'model', id, units, bucket, ...(purpose ? { purpose } : {}), atMs: clock.nowMs() }]); return id
-    }),
+    }
+    const id = randomUUID(); append([{ kind: 'model', id, units, bucket, ...(purpose ? { purpose } : {}), atMs: clock.nowMs() }]); return id
+  })
+  return {
+    reserveModel: chargeModel(true),
     /** Someone set the caps on purpose (a booth operator): they then bind every turn, in any mode. */
     limitsConfigured: () => protectedCall(() => read().some((row) => row.kind === 'limits')),
-    /** Spending the user started (a sent message, an explicit retry) is recorded, not refused. */
-    recordModel: (units: number, bucket: 'work' | 'autonomous', purpose?: ResourcePurpose) => protectedCall(() => {
-      if (!Number.isSafeInteger(units) || units <= 0 || units > 20_000_000 || !['work', 'autonomous'].includes(bucket)) throw new ResourceFailure('invalid-command')
-      const id = randomUUID(); append([{ kind: 'model', id, units, bucket, ...(purpose ? { purpose } : {}), atMs: clock.nowMs() }]); return id
-    }),
+    /** The booth operator's limit includes manual actions, tests and game calls. */
+    recordModel: chargeModel(options.booth === true),
     reserveSpeech: (chars: number) => protectedCall(() => {
       if (!Number.isSafeInteger(chars) || chars < 1 || chars > 1200) throw new ResourceFailure('invalid-command')
       const today = speechRows(read()); if (today.length >= 30 || today.reduce((sum, row) => sum + row.chars, 0) + chars > 12000) throw new ResourceFailure('quota-exhausted')

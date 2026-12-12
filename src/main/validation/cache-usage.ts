@@ -70,10 +70,11 @@ async function readUsageFrames(response: Response, into: RawUsage[]): Promise<vo
   finally { await reader.cancel().catch(() => {}); reader.releaseLock() }
 }
 
-function captureFetcher(): Capture {
+function captureFetcher(admit: () => void): Capture {
   const usages: RawUsage[] = []; const pending: Promise<void>[] = []
   const fetcher = async (url: string, options: RequestInit) => {
-    const response = await fetch(url, options)
+    admit()
+    const response = await fetch(url, { ...options, redirect: 'error' })
     if (response.ok && response.body) pending.push(readUsageFrames(response.clone(), usages))
     return response
   }
@@ -112,18 +113,23 @@ export async function probeCacheUsage(dataDir: string, filename: string, clock: 
   try { store = openSessionStore(dataDir, owner, clock) } catch { return { ok: false, probe: 'cache-usage', error: 'SESSION_STORE_UNAVAILABLE' } }
 
   const calls: CallEntry[] = []
+  let requests = 0
   let totalInputTokens = 0; let totalOutputTokens = 0; let budgetExceeded = false
   const prefix = Array.from({ length: 70 }, (_, index) => `Synthetic cache-prefix line ${randomUUID().slice(0, 8)} ${index} for provider prefix-caching verification.`).join('\n')
 
   const run = async (label: string, slot: ProviderSlot, content: string): Promise<CallEntry | null> => {
     if (calls.length >= MAX_CALLS || totalInputTokens >= MAX_TOTAL_INPUT_TOKENS) { budgetExceeded = true; return null }
-    const turnId = randomUUID(); const capture = captureFetcher(); const abort = new AbortController()
+    const turnId = randomUUID(); const abort = new AbortController()
+    const capture = captureFetcher(() => {
+      if (requests >= MAX_CALLS) { budgetExceeded = true; throw new Error('CACHE_PROBE_LIMIT') }
+      requests++
+    })
     const stop = clock.after(CALL_TIMEOUT_MS, () => abort.abort())
     const attempts: ModelAttempt[] = []
     try {
       const messages: ContextMessage[] = [{ role: 'user', content }]
       const client = createModelClient(providers, [slot], clock, capture.fetcher)
-      const reply = await client.complete({ messages, tools: [], signal: abort.signal, toolsExecuted: false, maxOutputTokens: OUTPUT_TOKENS }, (attempt) => {
+      const reply = await client.complete({ messages, tools: [], signal: abort.signal, toolsExecuted: false, attempts: 1, maxOutputTokens: OUTPUT_TOKENS }, (attempt) => {
         attempts.push(attempt)
         store.append({ type: 'model/attempt', turnId, ...attempt, bucket: 'work' })
       })
@@ -200,7 +206,7 @@ export async function probeCacheUsage(dataDir: string, filename: string, clock: 
   const report = {
     ok: !budgetExceeded && shapes.deepseekObserved && shapes.openaiCompatibleObserved && checks.valuesMatch && checks.missingStaysAbsent && checks.journalReopened,
     probe: 'cache-usage', realModel: true, syntheticPrompts: true,
-    budget: { maxCalls: MAX_CALLS, calls: calls.length, maxInputTokens: MAX_TOTAL_INPUT_TOKENS, inputTokens: totalInputTokens, outputTokens: totalOutputTokens, callTimeoutMs: CALL_TIMEOUT_MS },
+    budget: { maxCalls: MAX_CALLS, calls: requests, maxInputTokens: MAX_TOTAL_INPUT_TOKENS, inputTokens: totalInputTokens, outputTokens: totalOutputTokens, callTimeoutMs: CALL_TIMEOUT_MS },
     shapes, pairs, pair: pairs[0] ?? null, checks, journalReopened, calls,
     failures: calls.filter((call) => call.outcome === 'failed').map((call) => ({ label: call.label, slot: call.slot, error: call.error ?? 'unknown', status: call.status ?? null })),
   }

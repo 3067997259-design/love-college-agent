@@ -173,7 +173,7 @@ export function startDshHost(options: DshHostOptions) {
     for (const abort of asking.values()) abort.abort()
     asking.clear()
     cancelApprovals()
-    if (first) { try { options.onEvent({ t: 'host-unavailable' }) } catch { /* main may already be closing */ } }
+    if (first && !closed) { try { options.onEvent({ t: 'host-unavailable' }) } catch { /* main may already be closing */ } }
   }
   const exited = new Promise<number | null>((resolve) => {
     const finish = (code: number | null) => { hasExited = true; unavailable(); resolve(code) }

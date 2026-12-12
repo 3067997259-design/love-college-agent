@@ -16,15 +16,14 @@ afterEach(async () => { for (const close of closes.splice(0)) await close() })
 const owner = { userId: 'settings-user', characterId: 'settings-character', dataRootId: 'settings-root' }
 const scope = { userId: owner.userId, characterId: owner.characterId }
 const vector = (dimensions: number) => Array.from({ length: dimensions }, (_, index) => index === 0 ? 1 : 0)
-function fixture() {
-  const root = mkdtempSync(join(resolve(process.env.LCA_TEST_ARTIFACTS_DIR ?? 'test-results'), 'memory-settings-'))
+function fixture(eligible?: () => boolean, root = mkdtempSync(join(resolve(process.env.LCA_TEST_ARTIFACTS_DIR ?? 'test-results'), 'memory-settings-'))) {
   const clock = createManualClock(1790000000000)
   let held = false; let fail = false
   const embed = vi.fn(async (_text: string, model: string) => { if (fail) throw new Error('synthetic-upstream-secret'); return vector(model === 'first' ? 768 : 1024) })
   const reserve = vi.fn()
   const mirror: MemoryHostPort = { configure: vi.fn(async ({ connectionString }) => ({ status: connectionString ? 'ready' as const : 'unconfigured' as const })),
     getStatus: async () => ({ status: 'ready' }), insert: vi.fn(async () => ({ id: 'remote' })), update: async () => ({}), remove: async () => ({}), list: async () => [], search: async () => [] }
-  const engine = createMemoryEngine({ root: join(root, 'facts'), owner, clock, embedding: () => settings?.source(), mirror, held: () => held,
+  const engine = createMemoryEngine({ root: join(root, 'facts'), owner, clock, embedding: () => settings?.source(), mirror, eligible, held: () => held,
     waitForRestore: async () => {}, journal: () => {}, openDatabase: async path => { const db = createMemoryDatabaseClient(createNativeMemoryDatabase(), clock); await db.open(path); return db } })
   const options = { root, clock, runtime: () => engine.runtime, canConfigure: () => !held, held: () => held, prepare: async () => { engine.runtime.revoke(); await engine.runtime.idle() }, changed: () => {}, reserve,
     source: (input: { model: string; baseUrl: string }) => ({ provider: 'fixture', model: input.model, fingerprint: `fixture:${input.model}`, embed: (text: string) => embed(text, input.model) }) }
@@ -36,6 +35,88 @@ function fixture() {
 }
 
 describe('private memory connection settings', () => {
+  it('reconciles unsent and delivered withdrawals, repeat cuts, restart and permanent forget against a tombstone mirror', async () => {
+    const tombstones = new Set<string>(), live = new Map<string, string>()
+    let eligible = true
+    const open = (root?: string) => {
+      const host = fixture(() => eligible, root)
+      host.mirror.insert = async item => {
+        if (!tombstones.has(item.originId!)) live.set(item.originId!, item.content)
+        return { id: item.originId! }
+      }
+      host.mirror.remove = async ({ originId }) => { tombstones.add(originId); live.delete(originId) }
+      return host
+    }
+    let f = open()
+    const fact = await f.insert()
+    await f.dispatch({ type: 'memory.settings.configure', embedding: { baseUrl: 'https://fixture.invalid/v1', apiKey: 'synthetic-secret', model: 'first' } })
+    await f.dispatch({ type: 'memory.settings.configure', mirror: { connectionString: 'postgresql://fixture:synthetic@host.invalid/db', enabled: true } })
+    expect(live.get(fact.id)).toBe(fact.content)
+    const change = async (id: string, visible: boolean) => { eligible = visible; await f.engine.retireSources(id) }
+    const flush = () => f.engine.runtime.retryLongTermSync()
+    await change('cut-1', false); await change('undo-1', true); await flush()
+    expect([...live.values()]).toEqual([fact.content]); expect(tombstones.has(fact.id)).toBe(true)
+    const second = [...live.keys()][0]
+    const remove = f.mirror.remove
+    f.mirror.remove = async () => { throw new Error('synthetic offline') }
+    await change('cut-2', false); await flush()
+    expect(f.engine.runtime.longTermSyncOutbox.value).toContainEqual(expect.objectContaining({ kind: 'delete', originId: fact.id }))
+    f.mirror.remove = remove
+    await change('undo-pending', true); await f.engine.runtime.refreshRemoteHostStatus()
+    expect([...live.values()]).toEqual([fact.content])
+    await change('cut-delivered', false); await flush()
+    expect(live.size).toBe(0); expect(tombstones.has(second)).toBe(true)
+    await change('undo-2', true)
+    await closes.pop()!()
+    f = open(f.root)
+    await f.engine.runtime.initialize()
+    await f.engine.runtime.refreshRemoteHostStatus(); await flush()
+    expect([...live.values()]).toEqual([fact.content])
+    const third = [...live.keys()][0]
+    expect(third).not.toBe(second)
+    await change('cut-3', false); await flush()
+    expect(live.size).toBe(0)
+    await change('undo-3', true); await flush()
+    expect([...live.values()]).toEqual([fact.content])
+    await (await f.engine.runtime.initialize())!.remove(fact.id); await flush()
+    await change('cut-4', false); await change('undo-4', true); await flush()
+    expect(live.size).toBe(0)
+  })
+  it('retries a concurrent approval and content edit, and repairs an old completed cursor over stale facts', async () => {
+    const f = fixture()
+    await f.dispatch({ type: 'memory.settings.configure', embedding: { baseUrl: 'https://fixture.invalid/v1', apiKey: 'synthetic-secret', model: 'first' } })
+    const repo = (await f.engine.runtime.initialize())!
+    const a = await f.insert('Pending'), b = await f.insert('Draft')
+    await repo.update(a.id, { reviewStatus: 'pending' })
+    let approval = false, edit = false
+    f.embed.mockImplementation(async text => {
+      if (text.includes('Pending') && !approval) { approval = true; await repo.update(a.id, { reviewStatus: 'approved' }) }
+      if (text.includes('Draft') && !edit) { edit = true; await repo.update(b.id, { content: 'Revised' }) }
+      return vector(768)
+    })
+    await f.engine.runtime.refreshEmbedding()
+    expect(await repo.get(a.id)).toMatchObject({ reviewStatus: 'approved', embeddingStatus: 'active' })
+    expect(await repo.get(b.id)).toMatchObject({ content: 'Revised', embeddingStatus: 'active' })
+    expect(f.embed.mock.calls.some(([text]) => text.includes('Revised'))).toBe(true)
+    await repo.update(b.id, { embeddingStatus: 'stale' })
+    const cursor = f.engine.runtime.embeddingMigration
+    cursor.value = { ...cursor.value, ids: [b.id], total: 1, nextIndex: 1, state: 'complete' }
+    await f.engine.runtime.refreshEmbedding()
+    expect(await repo.get(b.id)).toMatchObject({ embeddingStatus: 'active' })
+    expect(cursor.value.state).toBe('complete')
+  })
+
+  it('keeps a repeatedly conflicted single fact retryable without advancing its batch', async () => {
+    const f = fixture()
+    await f.dispatch({ type: 'memory.settings.configure', embedding: { baseUrl: 'https://fixture.invalid/v1', apiKey: 'synthetic-secret', model: 'first' } })
+    const repo = (await f.engine.runtime.initialize())!, fact = await f.insert()
+    f.embed.mockImplementation(async () => { await repo.update(fact.id, { title: 'Updating' }); return vector(768) })
+    await expect(f.engine.runtime.refreshEmbedding()).rejects.toThrow('MEMORY_EMBEDDING_REVISION_CHANGED')
+    expect(f.engine.runtime.embeddingMigration.value).toMatchObject({ nextIndex: 0, state: 'error' })
+    f.embed.mockImplementation(async () => vector(768))
+    await f.engine.runtime.refreshEmbedding()
+    expect(await repo.get(fact.id)).toMatchObject({ embeddingStatus: 'active' })
+  })
   it('accepts private settings only from the book and deduplicates requests without echoing credentials', async () => {
     const f = fixture(); const controller = createAppController(f.clock)
     controller.attachMemorySettings(f.settings)

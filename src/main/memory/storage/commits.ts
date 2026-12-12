@@ -13,6 +13,7 @@ export interface MemoryMirrorChange { originId: string; version: string; fragmen
 export type MemoryCommitPoint = 'intent' | 'before-commit' | 'committed' | 'published'
 interface CommitEvent { operationId: string; kind: string; digest: string; phase: 'intent' | 'published' | 'not-applied'; atMs: number }
 interface CommitRow { operation_id: string; kind: string; digest: string; result_json: string }
+interface Visibility { id: string; hidden: boolean; generation: number }
 const quote = (value: string) => `'${value.replaceAll("'", "''")}'`
 const digest = (value: unknown) => createHash('sha256').update(JSON.stringify(value) ?? 'null').digest('hex')
 
@@ -110,7 +111,7 @@ export async function createMemoryCommitCoordinator(options: {
           const result: unknown = await Reflect.apply(method, target, args)
           if (key === 'insert') await mark((result as MemoryFragment).id)
           else if (key === 'remove' && id) await mark(id, true, before)
-          else if ((key === 'update' || key === 'updateEmbedding') && id) await mark(id)
+          else if ((key === 'update' || key === 'updateEmbedding' && result) && id) await mark(id)
           else if (key === 'promoteEligible') for (const promoted of result as string[]) await mark(promoted)
           else if (key === 'recordAccess') for (const accessed of (args[0] as { memoryIds: string[] }).memoryIds) await mark(accessed)
           return result
@@ -145,6 +146,21 @@ export async function createMemoryCommitCoordinator(options: {
     return result
   })
   const base = createDuckDbMemoryRepository(database, database.transaction, clock, options.eligible)
+  // Commit receipts survive restart and the existing private snapshot format.
+  // A cut hides the current generation. Only an undo can create its successor.
+  // Receipt order is immaterial, even if all transitions share a clock tick.
+  const visibility = async (executor: MemoryDbExecutor) => {
+    const rows = await executor.execute("SELECT result_json FROM lca_memory_commits WHERE kind = 'source-visibility-v2'") as CommitRow[]
+    const state = new Map<string, Visibility>()
+    for (const row of rows) for (const item of (JSON.parse(row.result_json) as { value: Visibility[] }).value) {
+      if (!Number.isSafeInteger(item.generation) || item.generation < 0 || item.generation > rows.length
+        || typeof item.id !== 'string' || typeof item.hidden !== 'boolean') throw new Error('MEMORY_MIRROR_RECEIPT_INVALID')
+      const old = state.get(item.id)
+      if (!old || item.generation > old.generation || item.generation === old.generation && item.hidden) state.set(item.id, item)
+    }
+    return state
+  }
+  const remoteId = (id: string, generation: number) => generation ? digest(['mirror', scope, id, generation]) : id
   const repository: MemoryInteractionRepository = new Proxy(base, {
     get(target, key: keyof MemoryInteractionRepository) {
       if (key === 'transaction') return <T>(action: (tx: MemoryInteractionRepository) => Promise<T>) => commit({ operationId: randomUUID(), kind: 'transaction', input: null }, action)
@@ -166,14 +182,29 @@ export async function createMemoryCommitCoordinator(options: {
   })
   return {
     repository, commit, recover, mirrorChanges,
-    retireSources: (revision: string) => commit({ operationId: `recontinue:${revision}`, kind: 'source-visibility', input: { revision } }, async (_tx, executor) => {
+    mirrorTarget: (id: string) => serial(async () => {
+      const state = (await visibility(database)).get(id)
+      const fact = await base.get(id)
+      const generation = state?.generation ?? 0
+      return { originId: remoteId(id, generation),
+        retired: Array.from({ length: generation }, (_, index) => remoteId(id, index)),
+        visible: !!fact && isSameMemoryScope(fact.scope, scope) && !state?.hidden && (!options.eligible || options.eligible(fact)) }
+    }),
+    retireSources: (revision: string, withdrawn?: ReadonlySet<string>) => commit({ operationId: `visibility:${revision}`, kind: 'source-visibility-v2', input: { revision } }, async (_tx, executor) => {
       const archive = createDuckDbMemoryRepository(executor, undefined, clock)
       const facts = await archive.list({ scope, limit: 1_000_000 })
-      for (const fact of facts) if (options.eligible && !options.eligible(fact)) {
-        await executor.execute(`INSERT INTO lca_memory_mirror_dirty VALUES (${quote(fact.id)}, ${quote(revision)}, TRUE, ${clock.nowMs()})
-          ON CONFLICT (origin_id) DO UPDATE SET version = excluded.version, deleted = TRUE, changed_at = excluded.changed_at`)
+      const state = await visibility(executor), changes: Visibility[] = []
+      for (const fact of facts) {
+        const old = state.get(fact.id), source = fact.sourceContext?.messageId
+        const hidden = !!options.eligible && !options.eligible(fact)
+        const legacy = !old && source && withdrawn?.has(source.replace(/^event:/, ''))
+        if (hidden === (old?.hidden ?? false) && !legacy) continue
+        changes.push({ id: fact.id, hidden, generation: (old?.generation ?? 0) + (hidden ? 0 : 1) })
+        if (fact.memoryType !== 'long_term') continue
+        await executor.execute(`INSERT INTO lca_memory_mirror_dirty VALUES (${quote(fact.id)}, ${quote(randomUUID())}, ${hidden}, ${clock.nowMs()})
+          ON CONFLICT (origin_id) DO UPDATE SET version = excluded.version, deleted = excluded.deleted, changed_at = excluded.changed_at`)
       }
-      return null
+      return changes
     }),
     acknowledgeMirrorChange: (change: Pick<MemoryMirrorChange, 'originId' | 'version'>) => serial(async () => {
       await database.execute(`DELETE FROM lca_memory_mirror_dirty WHERE origin_id = ${quote(change.originId)} AND version = ${quote(change.version)}`)

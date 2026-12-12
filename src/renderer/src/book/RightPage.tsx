@@ -165,6 +165,19 @@ export function RightPage({ snapshot, bridge, hidden = false, onOpenShelf, onOpe
       : (isMessage && result.code === 'not-configured' ? '聊天模型还没接上，你写的字还在。' : '没办成，稍后再试。'))
     return result.ok
   }
+  async function sendStarter(text: string) {
+    if (sending) return false
+    setSending(true)
+    pinned.current = true
+    try {
+      const ok = await dispatch({ type: 'message.send', text })
+      if (!ok) {
+        setDraft(current => current.includes(text) ? current : current.trim() ? current + '\n\n' + text : text)
+        inputRef.current?.focus()
+      } else setDraft(current => current === text ? '' : current)
+      return ok
+    } finally { setSending(false) }
+  }
   async function send() {
     const text = draft.trim()
     if (!text || sending) return
@@ -276,7 +289,7 @@ export function RightPage({ snapshot, bridge, hidden = false, onOpenShelf, onOpe
       </section>}
       {continuing && <p role="status">{snapshot.recontinue?.phase === 'committing' ? '正在停止旧回合并准备继续位置……' : '正在核对切点和影响范围……'}</p>}
       {snapshot.recontinue?.error && <p role="alert">{snapshot.recontinue.error}</p>}
-      <Starters snapshot={snapshot} say={(text) => { pinned.current = true; void dispatch({ type: 'message.send', text }) }} pickProject={() => { void dispatch({ type: 'project.pick' }) }} />
+      <Starters snapshot={snapshot} sending={sending} say={sendStarter} pickProject={() => { void dispatch({ type: 'project.pick' }) }} />
       <footer className="composer">
         <ProjectChip snapshot={snapshot} bridge={bridge} />
         {slashOpen && <div className="slash-menu" role="listbox" aria-label={slash.label}>

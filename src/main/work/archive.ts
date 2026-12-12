@@ -3,7 +3,7 @@ import { recordWorkInterruption } from './result'
 import { isAbsolute } from 'node:path'
 import type { Clock } from '../clock'
 import type { ContinuityOwner } from '../../shared/continuity'
-import { openWorkJournal, parseWorkJournal, workDigest, workOwnerSchema, workRecordSchema, type WorkRecord } from './journal'
+import { openWorkJournal, parseWorkJournal, replayWork, workDigest, workOwnerSchema } from './journal'
 
 /** Read-only archive inspection shares the live journal's checksum and framing
  * rules. Nested checkpoints may predate a restore, but never belong to a
@@ -15,9 +15,7 @@ export function inspectWorkArchive(bytes: Uint8Array, expected: Pick<ContinuityO
   const owner = workOwnerSchema.parse((JSON.parse(first) as { row?: { owner?: unknown } }).row?.owner)
   if (owner.userId !== expected.userId || owner.characterId !== expected.characterId || expected.dataRootId && owner.dataRootId !== expected.dataRootId) throw new Error('WORK_ARCHIVE_SCOPE_MISMATCH')
   const rows = parseWorkJournal(content, owner)
-  const latest = new Map<string, WorkRecord>()
-  for (const row of rows) if (row.work) {
-    const work = row.work
+  const latest = replayWork(rows, work => {
     if (!isAbsolute(work.projectPath)) throw new Error('WORK_ARCHIVE_PROJECT_INVALID')
     for (const item of [...work.evidence ?? [], ...work.checkpoints ?? []]) {
       const identity = item.identity
@@ -29,8 +27,7 @@ export function inspectWorkArchive(bytes: Uint8Array, expected: Pick<ContinuityO
     const checkpointIds = new Set(work.checkpoints?.map(item => item.id) ?? [])
     if (work.status === 'completed' && (!work.checkpointId || !checkpointIds.has(work.checkpointId))
       || [...work.deliveries ?? [], ...work.delivery ? [work.delivery] : []].some(item => !checkpointIds.has(item.checkpointId) || item.eventId !== `checkpoint:${item.checkpointId}`)) throw new Error('WORK_ARCHIVE_CHECKPOINT_MISSING')
-    latest.set(work.identity.workId, work)
-  }
+  })
   if (rows.some(row => row.receiptWorkId && !latest.has(row.receiptWorkId))) throw new Error('WORK_ARCHIVE_RECEIPT_MISSING')
   return { owner, works: [...latest.values()], rows }
 }
@@ -49,13 +46,18 @@ export function restoreWorkArchive(options: { path: string; bytes: Uint8Array; f
     for (const input of work.inputs) if (input.state === 'pending' || input.state === 'accepted') input.state = 'unknown'
     work.consumedThrough = work.inputs.at(-1)?.sequence ?? 0
     if (work.status !== 'completed' && work.status !== 'stopped') { work.status = 'review_required'; work.waitingFor = 'recovery' }
-    journal.append({ kind: 'archive-restored', operationId: `restore:${options.restoreId}:${work.identity.workId}`, digest: workDigest({ restoreId: options.restoreId, original: original.identity }), work: workRecordSchema.parse(work) })
+    const { evidence = [], ...state } = work
+    for (let offset = 0; offset < evidence.length; offset += 16) {
+      const observations = evidence.slice(offset, offset + 16)
+      journal.append({ kind: 'archive-evidence', operationId: randomUUID(), digest: workDigest(observations), work: null, observations })
+    }
+    journal.append({ kind: 'archive-restored', operationId: `restore:${options.restoreId}:${work.identity.workId}`, digest: workDigest({ restoreId: options.restoreId, original: original.identity }), work: state, evidenceCount: evidence.length })
   }
   // A restored create-event can be delivered again by a caller whose receipt
   // was lost. Keep its command digest and task identity without importing an
   // executable old generation or rewriting the original journal bytes.
   const receipts = new Map<string, { digest: string; workId: string | null }>()
-  for (const row of snapshot.rows) if (row.kind !== 'owner') {
+  for (const row of snapshot.rows) if (row.kind !== 'owner' && row.kind !== 'archive-evidence') {
     const receipt = { digest: row.digest, workId: row.work?.identity.workId ?? row.receiptWorkId ?? null }
     const previous = receipts.get(row.operationId)
     if (previous && (previous.digest !== receipt.digest || previous.workId !== receipt.workId)) throw new Error('WORK_ARCHIVE_RECEIPT_CONFLICT')

@@ -97,12 +97,18 @@ export function workContext(service: ContinuousWorkService) {
 }
 
 export function workCompletionTools(service: ContinuousWorkService, identity: WorkIdentity): HarnessTool[] {
-  const empty = z.strictObject({})
+  const page = z.strictObject({ beforeId: z.string().min(1).max(128).optional() })
   const result = (value: unknown) => { const data = JSON.parse(JSON.stringify(value)) as Record<string, never>; return { ok: true, raw: data, visible: data } }
-  return [{ templateId: 'work.evidence', definition: { name: 'inspect_current_work', description: 'Read this work\'s current objective revision, exact original decisions, and executor-observed evidence IDs. Tool acceptance, a background job starting, or your own statement is not completion evidence.', parameters: z.toJSONSchema(empty) }, validate: input => empty.safeParse(input).success,
-    run: async (_input, context) => { context.signal.throwIfAborted(); const work = service.get(identity.workId)
-      return result(work?.identity.generation === identity.generation ? { identity: work.identity, decisions: work.decisions, acceptance: work.acceptance,
-        evidence: work.evidence?.filter(item => item.identity.generation === identity.generation) ?? [] } : { error: 'work-generation-retired' }) } },
+  return [{ templateId: 'work.evidence', definition: { name: 'inspect_current_work', description: 'Read this work\'s current objective revision, exact original decisions, and executor-observed evidence IDs, newest page first. Pass nextBeforeId as beforeId to read earlier observations. Tool acceptance, a background job starting, or your own statement is not completion evidence.', parameters: z.toJSONSchema(page) }, validate: input => page.safeParse(input).success,
+    run: async (input, context) => { context.signal.throwIfAborted(); const work = service.get(identity.workId)
+      if (work?.identity.generation !== identity.generation) return result({ error: 'work-generation-retired' })
+      const { beforeId } = page.parse(input)
+      const evidence = work.evidence?.filter(item => item.identity.generation === identity.generation) ?? []
+      const end = beforeId ? evidence.findIndex(item => item.id === beforeId) : evidence.length
+      if (end < 0) return result({ error: 'unknown-evidence' })
+      const start = Math.max(0, end - 32)
+      return result({ identity: work.identity, decisions: work.decisions, acceptance: work.acceptance,
+        evidence: evidence.slice(start, end), nextBeforeId: start ? evidence[start].id : null }) } },
   { templateId: 'work.finish', definition: { name: 'finish_work', description: 'Prepare a durable delivery checkpoint using evidence IDs from inspect_current_work. Only current-version successful file changes or completed commands qualify. Main verifies file hashes again after this turn ends, then publishes the delivery. State unresolved work honestly; do not claim completed with unresolved items. After preparing it, end this turn.', parameters: z.toJSONSchema(checkpointProposalSchema) }, validate: input => checkpointProposalSchema.safeParse(input).success,
     run: async (input, context) => { context.signal.throwIfAborted(); if (!context.callId) return result({ error: 'call-id-required' })
       try { const checkpoint = service.checkpoint(identity, checkpointProposalSchema.parse(input), workDigest([context.turnId, context.callId]))

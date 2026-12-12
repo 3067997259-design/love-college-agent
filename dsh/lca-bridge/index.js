@@ -189,7 +189,8 @@ export function apply(ctx) {
   let picked = null
   const pick = async () => { if (routes) picked = { chat: await usable(routes.chat), work: await usable(routes.work) } }
   const selectionOf = (route) => ({ provider: route.provider, model: route.model, ...(route.effort ? { reasoningEffort: ReasoningEffortId(route.effort) } : {}) })
-  const models = new Map() // root session id -> { role: 'chat' | 'work' }
+  const models = new Map() // selected role for the next request
+  const stepRole = new WeakMap() // model that authored the current tool batch
   const foregroundNative = new Set(['ask_user_question', 'read', 'read_image', 'glob', 'grep', 'working_directory', 'web_search', 'web_fetch', 'skill'])
   const states = new Map(), stateRequests = new Map(), stateReplies = new Map(), continued = new Set(), streamText = new Map()
   const choose = (sessionId, role) => {
@@ -358,10 +359,12 @@ export function apply(ctx) {
       workActions.set(callKey(exec.agent, exec.callId), { root, version: stepVersions.get(exec.agent) ?? 0, file })
     }
     const model = models.get(root)
-    const handoff = !lane && picked && model?.role === 'chat' && isRoot(exec.agent) && !sameModel(picked.chat, picked.work) ? handoffOf(String(exec.name)) : null
+    const handoff = !lane && picked && (stepRole.get(exec.agent) ?? model?.role) === 'chat' && isRoot(exec.agent) && !sameModel(picked.chat, picked.work) ? handoffOf(String(exec.name)) : null
     if (handoff) {
-      choose(root, 'work')
-      send({ t: 'model', sessionId: root, role: 'work' })
+      if (model?.role !== 'work') {
+        choose(root, 'work')
+        send({ t: 'model', sessionId: root, role: 'work' })
+      }
       if (handoff === 'redo') { send({ t: 'handoff', sessionId: root, callId: String(exec.callId) }); return { kind: 'deny', reason: HANDOFF_FEEDBACK } }
     }
     const command = typeof exec.arguments?.command === 'string' ? exec.arguments.command : ''
@@ -445,6 +448,7 @@ export function apply(ctx) {
     if (family && !payload.signal?.aborted) {
       const role = isRoot(payload.agent) ? models.get(family)?.role ?? 'chat' : 'work'
       if (!(await admit(family, role, origin))) return { kind: 'reject' }
+      stepRole.set(payload.agent, role)
       collaboration.admitted(payload.agent, lastUnits.get(family) ?? 16_000)
     }
     const root = lineage.sid(payload.agent)

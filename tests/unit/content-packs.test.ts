@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { appendFileSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, symlinkSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { deflateSync } from 'node:zlib'
@@ -820,10 +820,17 @@ describe('P2 content pack publishing and media regressions', () => {
     expect(blobOpens()).toHaveLength(2)
 
     writeFileSync(blob, Buffer.alloc(built.souvenirPng.length))
+    // Two same-size writes can share a timestamp on a Windows runner. Force
+    // the positive cache to observe the corruption, without sleeping.
+    utimesSync(blob, 1_700_000_000, 1_700_000_000)
     expect(missingPack()).toMatchObject({ retainedMediaCount: 0 })
     expect(h.packs.retainedSouvenirMedia(lifeView.items)).toBeUndefined()
     expect(h.packs.readMedia(built.souvenirSha)).toBeNull()
     writeFileSync(blob, built.souvenirPng)
+    // Simulate a temporary sharing violation on the repaired file. The next
+    // snapshot must retry against exactly the same stat key.
+    vi.mocked(openSync).mockImplementationOnce(() => { throw new Error('temporary sharing violation') })
+    expect(missingPack()).toMatchObject({ retainedMediaCount: 0 })
     expect(missingPack()).toMatchObject({ retainedMediaCount: 1 })
     expect(h.packs.readMedia(built.souvenirSha)?.bytes).toEqual(built.souvenirPng)
 
@@ -1360,7 +1367,9 @@ describe('PK02 content pack media validation, lifecycle, retirement, and save re
     expect(h3.packs.readMedia(packA.souvenirSha)?.bytes.equals(packA.souvenirPng)).toBe(true)
   })
 
-  it('9. preserves retain-verified-media vs text-only tombstones and round-trips through .lca-save export/restore', async () => {
+  // Includes two pack installs, real file I/O, save export and a fresh restore.
+  // Use the integration budget on slower Windows disks for this case only.
+  it('9. preserves retain-verified-media vs text-only tombstones and round-trips through .lca-save export/restore', { timeout: 30_000 }, async () => {
     const h = createHarness({ clockMs: Date.parse('2026-11-14T09:00:00+08:00'), withBackupStores: true })
     const keepDir = tempDir('lca-ret-keep-')
     const textDir = tempDir('lca-ret-text-')

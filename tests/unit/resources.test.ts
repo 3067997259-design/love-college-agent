@@ -16,6 +16,20 @@ function fixture(configurable = true) {
   const ledger = openResourceLedger(options)
   return { root, clock, ledger, options, reopen: () => openResourceLedger(options) }
 }
+it('applies the booth cap at the shared admission point even for manual probes, tasks and games', () => {
+  const f = fixture()
+  const booth = openResourceLedger({ ...f.options, booth: true })
+  booth.configure({ dailyTotalUnits: 10_000, dailyAutonomousUnits: 0 })
+  booth.recordModel(8000, 'work', 'memory')
+  expect(() => booth.recordModel(2001, 'work', 'diary')).toThrow()
+  booth.reserveModel(2000, 'work')
+  for (const purpose of ['diary', 'memory', 'desk', 'mail', 'other', undefined] as const) {
+    expect(() => booth.recordModel(1, 'work', purpose)).toThrow()
+  }
+  expect(booth.view().model).toMatchObject({ totalReservedUnits: 10_000, attemptCount: 2 })
+  f.ledger.recordModel(2000, 'work')
+  expect(f.reopen().view().model.totalReservedUnits).toBe(12_000)
+})
 it('reserves before dispatch, never refunds failed requests, and splits the autonomous budget by purpose', () => {
   const f = fixture(); f.ledger.reserveModel(5000, 'work'); f.ledger.reserveModel(149999, 'autonomous', 'memory')
   // Memory upkeep can use its half of the 300k autonomous share but not the diary's.

@@ -256,7 +256,7 @@ const presence = (value: Config) => {
             const value = readCurrent(); const routing = inferModelRouting(value); const effective = (command.slot === 'privacy' || command.slot === 'background' || command.slot === 'work') && routing[command.slot] === 'follow-main' ? 'chat' : command.slot; const config = value.providers[effective]
             if (!config || !('base_url' in config) || !config.base_url || !config.api_key || !config.model) throw new ModelFailure('configuration')
             const keys = Object.values(value.providers).flatMap((entry) => entry.api_key ? [entry.api_key] : [])
-            // 固定小请求也走资源账本：按保守的 2000 单位记录；这是用户点的连接测试，不因额度被拒
+            // 连接测试预记 2000 单位，展位总额度仍生效。
             if (options.budget?.recordModel) options.budget.recordModel(2_000, 'work'); else options.budget?.reserveModel(2_000, 'work')
             const role = roleOf(command.slot)
             if (role && options.probeDsh) {

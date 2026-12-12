@@ -48,7 +48,7 @@ export function createMemoryEngine(options: {
   })
   return {
     runtime,
-    async retireSources(revision: string) { await runtime.initialize(); if (!commits) throw new Error('MEMORY_COMMITS_UNAVAILABLE'); await commits.retireSources(revision) },
+    async retireSources(revision: string, withdrawn?: ReadonlySet<string>) { await runtime.initialize(); if (!commits) throw new Error('MEMORY_COMMITS_UNAVAILABLE'); await commits.retireSources(revision, withdrawn) },
     async migrateLegacy(records: readonly JournalRecord[]) {
       await runtime.initialize(); if (!commits) throw new Error('MEMORY_COMMITS_UNAVAILABLE')
       return migrateLegacyMemory({ records, scope, commits, halfLife: { shortTerm: runtime.shortTermHalfLifeHours.value, longTerm: runtime.longTermHalfLifeHours.value } })

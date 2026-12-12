@@ -663,12 +663,13 @@ export function createDuckDbMemoryRepository(db: MemoryDbExecutor, runTransactio
       ON CONFLICT (operation_id) DO UPDATE SET operation_json = excluded.operation_json`)
   }
 
-  async function updateEmbedding(id: string, revision: number, vector: number[], metadata: MemoryEmbeddingMetadata): Promise<void> {
-    await db.execute(`UPDATE memory_fragments SET content_vector_json = ${jsonLiteral(vector)},
+  async function updateEmbedding(id: string, revision: number, vector: number[], metadata: MemoryEmbeddingMetadata): Promise<boolean> {
+    const rows = await db.execute(`UPDATE memory_fragments SET content_vector_json = ${jsonLiteral(vector)},
       embedding_provider = ${quote(metadata.embeddingProvider)}, embedding_model = ${quote(metadata.embeddingModel)},
       embedding_dimensions = ${metadata.embeddingDimensions}, embedding_input_type = ${quote(metadata.embeddingInputType)},
       embedding_source_fingerprint = ${quote(metadata.embeddingSourceFingerprint)}, embedded_at = ${metadata.embeddedAt}, embedding_status = ${quote(metadata.embeddingStatus)}
-      WHERE id = ${quote(id)} AND revision = ${revision} AND deleted_at IS NULL`)
+      WHERE id = ${quote(id)} AND revision = ${revision} AND deleted_at IS NULL RETURNING id`)
+    return Array.isArray(rows) && rows.length === 1 && rows[0].id === id
   }
 
   async function transaction<T>(action: (repository: MemoryInteractionRepository) => Promise<T>): Promise<T> {

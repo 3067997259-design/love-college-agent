@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import type { ContinuityOwner, ContinuousWorkCommand, ContinuousWorksView, ContinuousWorkView, WorkTarget, WorkIdentity, WorkEvidence, WorkCheckpoint } from '../../shared/continuity'
 import type { PublicErrorCode } from '../../shared'
 import type { Clock } from '../clock'
-import { openWorkJournal, sameOwner, workDigest, workEvidenceSchema, checkpointProposalSchema, type CheckpointProposal, type WorkDecision, type WorkInput, type WorkRecord } from './journal'
+import { openWorkJournal, replayWork, sameOwner, workDigest, workEvidenceSchema, checkpointProposalSchema, type CheckpointProposal, type WorkDecision, type WorkInput, type WorkRecord } from './journal'
 import { verifyWorkFile } from '../../../dsh/lca-bridge/work-evidence.js'
 import { recordWorkInterruption, workResultState, workResultContext } from './result'
 
@@ -44,18 +44,22 @@ export function createContinuousWork(options: {
 }) {
   const { clock, owner } = options
   const journal = openWorkJournal(join(options.root, 'events.log'), owner, clock)
-  const works = new Map<string, WorkRecord>(), operations = new Map<string, { digest: string; workId: string | null }>()
-  for (const row of journal.rows()) {
+  const rows = journal.rows()
+  const works = replayWork(rows), operations = new Map<string, { digest: string; workId: string | null }>()
+  for (const row of rows) {
     operations.set(row.operationId, { digest: row.digest, workId: row.work?.identity.workId ?? row.receiptWorkId ?? null })
-    if (row.work) works.set(row.work.identity.workId, row.work)
   }
   type Live = { generation: number; runtime: WorkRuntime; sending: boolean; closing: boolean; releasing?: Promise<void> }
   const live = new Map<string, Live>()
   let scheduled = false, closed = false, failure: 'storage' | null = null
   const persist = (work: WorkRecord, kind: string, operationId: string = randomUUID(), input: unknown = { workId: work.identity.workId, revision: work.revision }) => {
-    const next = structuredClone(work); next.updatedAt = clock.nowMs()
+    const { evidence, ...state } = work
+    const next: WorkRecord = structuredClone(state); next.updatedAt = clock.nowMs()
     const digest = workDigest(input)
-    try { journal.append({ kind, operationId, digest, work: next }) } catch (error) { failure = 'storage'; for (const item of live.values()) void item.runtime.close().catch(() => {}); throw error }
+    try { journal.append({ kind, operationId, digest, work: next, evidenceCount: evidence?.length ?? 0,
+      ...(kind === 'evidence' ? { observations: evidence!.slice(-1) } : {}) })
+    } catch (error) { failure = 'storage'; for (const item of live.values()) void item.runtime.close().catch(() => {}); throw error }
+    if (evidence) next.evidence = evidence
     works.set(next.identity.workId, next); operations.set(operationId, { digest, workId: next.identity.workId }); options.changed()
     return next
   }
