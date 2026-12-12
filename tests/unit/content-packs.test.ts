@@ -1367,7 +1367,9 @@ describe('PK02 content pack media validation, lifecycle, retirement, and save re
     expect(h3.packs.readMedia(packA.souvenirSha)?.bytes.equals(packA.souvenirPng)).toBe(true)
   })
 
-  it('9. preserves retain-verified-media vs text-only tombstones and round-trips through .lca-save export/restore', async () => {
+  // Includes two pack installs, real file I/O, save export and a fresh restore.
+  // Use the integration budget on slower Windows disks for this case only.
+  it('9. preserves retain-verified-media vs text-only tombstones and round-trips through .lca-save export/restore', { timeout: 30_000 }, async () => {
     const h = createHarness({ clockMs: Date.parse('2026-11-14T09:00:00+08:00'), withBackupStores: true })
     const keepDir = tempDir('lca-ret-keep-')
     const textDir = tempDir('lca-ret-text-')
