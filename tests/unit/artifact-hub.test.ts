@@ -365,7 +365,14 @@ describe('main-owned artifact provider tasks', () => {
       cache: { namespace: 'world-scene' as const, parametersHash: sha('scene-params'), visitId: 'visit-1' },
       fallback: { kind: 'builtin' as const, assetId: 'bookstore-day' },
       providerOverride: hostBinding,
+      sceneGate: async (bytes: Buffer, request: import('../../src/shared/artifact-providers').ArtifactTaskRequest) => ({
+        bytes, receipt: { policy: 'paper-v1' as const, visitId: 'visit-1', briefHash: sha('scene-params'), imageHash: sha(bytes),
+          requestHash: request.requestHash, observer: 'fixture', observationId: 'checked', observedAtMs: f.clock.nowMs() },
+      }),
     }
+    const unreviewed = worldHub.issueInput({ scope: worldScope, conversation: null, text: 'unverified', sources: [], usage: 'illustration', valid: () => true })
+    await expect(worldHub.start(unreviewed, { ...baseSettings, sceneGate: undefined })).rejects.toMatchObject({ code: 'permission-denied' })
+    expect(seq).toBe(0)
     const permit1 = worldHub.issueInput({ scope: worldScope, conversation: null, text: '{"visitId":"visit-1"}', sources: [], usage: 'illustration', valid: () => true })
     const res1 = await worldHub.start(permit1, baseSettings)
     expect(res1.cached).toBe(false)

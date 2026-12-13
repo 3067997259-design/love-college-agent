@@ -8,7 +8,7 @@ import type { Clock } from '../clock'
 import type { JournalRecord } from '../journal/schema'
 import { continuationPolicy } from '../recontinue/policy'
 import type { SessionStore } from '../store/session'
-import { createLifeLedger, digest, lifeKey, preserveOldPages } from './ledger'
+import { appearanceVersion, createLifeLedger, digest, lifeKey, preserveOldPages } from './ledger'
 import { coast, shop, storyWindow, type Encounter } from './story'
 
 export const recallSchema = z.strictObject({
@@ -70,7 +70,7 @@ function facts(frame: Frame) {
       entityId: item.id, place: item.place, atMs: old ? frame.atMs : acquired, display: item.display,
       causeId: old ? item.id : item.instance?.eventId ?? null, souvenir: item.kind,
       packId: item.source.packId, packVersion: item.source.packVersion,
-      ...(appearance ? { appearance, appearanceVersion: digest(JSON.stringify([item.kind, item.source, appearance])) } : {}) })
+      ...(appearance ? { appearance, appearanceVersion: appearanceVersion(item) } : {}) })
   }
   return result
 }

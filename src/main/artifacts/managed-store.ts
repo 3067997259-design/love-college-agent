@@ -63,6 +63,7 @@ export function validatePng(bytes: Buffer) {
   } catch { throw new ArtifactFailure('integrity-mismatch') }
   if (decoded.length !== expected) throw new ArtifactFailure('integrity-mismatch')
   for (let row = 0; row < height; row++) if (decoded[row * stride] > 4) throw new ArtifactFailure('integrity-mismatch')
+  return { decoded, width, height, channels, stride, transparency: ancillary.has('tRNS') }
 }
 export function validateArtifactBytes(offer: ArtifactOffer, bytes: Buffer) {
   if (bytes.length !== offer.bytes || bytes.length > ARTIFACT_MAX_BYTES || digest(bytes) !== offer.sha256) throw new ArtifactFailure('integrity-mismatch')

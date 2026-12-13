@@ -14,8 +14,8 @@ import { electronLaunchTarget, initializeTestBook, openSettings, openSettingsGro
 
 const root = resolve(import.meta.dirname, '..')
 const runRoot = join(testDataRoot(root), 'world-im04-' + randomUUID())
-const shotDir = resolve(process.argv[2] ?? join(root, 'test-results/world-goals/IM04/electron'))
-const evidencePath = resolve(process.argv[3] ?? join(root, 'docs/research/evidence/world-im04-20261113.json'))
+const shotDir = resolve(process.argv[2] ?? join(root, 'test-results/world-book/05/electron'))
+const evidencePath = resolve(process.argv[3] ?? join(root, 'test-results/world-book/05/electron.json'))
 await mkdir(shotDir, { recursive: true })
 await mkdir(resolve(evidencePath, '..'), { recursive: true })
 
@@ -100,8 +100,7 @@ async function listFilesRecursive(folder) {
 
 const report = {
   ok: false,
-  goal: 'IM04',
-  date: '2026-11-13',
+  goal: 'world-book-05',
   realProvider: false,
   paidCalls: 0,
   installedPackage: false,
@@ -283,7 +282,7 @@ try {
       startsAtMs,
       returnsAtMs,
       acquiredAtMs: startsAtMs + eventOffset,
-      item: id === 'outing-im04-today' ? 'lca.place.bookstore.bookmark' : null,
+      item: 'lca.place.bookstore.bookmark',
       status: 'returned',
       settledAtMs: returnsAtMs,
       offline: false,
@@ -309,6 +308,12 @@ try {
 
   const outingYesterday = makeOuting('outing-im04-yesterday', yesterdayMidMs, yesterdayMidMs + 300_000, 'evening', 'lca.place.bookstore.detail.2', '木桌上压着一张没有字的小书签。')
   const outingToday = makeOuting('outing-im04-today', todayOutingStart, todayOutingEnd, 'day', 'lca.place.bookstore.detail.1', '靠窗的书架上排着几本书脊褪色的旧书。')
+  const paperItem = (trip, dayKey, appearance) => ({
+    id: 'item:' + trip.id, outingId: trip.id, dayKey, place: trip.place, kind: trip.item, worldId: trip.worldId,
+    authority: trip.authority, source: trip.source, acquiredAtMs: trip.acquiredAtMs, display: 'desk',
+    instance: { schemaVersion: 1, visitId: trip.id, eventId: trip.visit.events[0].id, templateId: trip.item,
+      name: '旧书店的纸书签', appearance, origin: trip.visit.events[0].text },
+  })
   const seededLife = {
     dayKey: initSnap.life.dayKey,
     userSchedule: 'rest',
@@ -316,18 +321,10 @@ try {
     settledUntilMs: initSnap.clock.nowMs,
     agenda: initSnap.life.agenda ?? [],
     outings: [outingYesterday, outingToday],
-    items: [{
-      id: 'item-im04-bookmark',
-      outingId: 'outing-im04-today',
-      dayKey: todayDayKey,
-      place: 'lca.place.bookstore',
-      kind: 'lca.place.bookstore.bookmark',
-      worldId: 'local',
-      authority: 'local-rule',
-      source: { kind: 'pack', packId: 'lca.place.bookstore', packVersion: '1.2.0' },
-      acquiredAtMs: todayOutingStart + 120_000,
-      display: 'desk',
-    }],
+    items: [
+      paperItem(outingYesterday, yesterdayDayKey, '米白纸面有细细的纤维，顶端剪成圆角。'),
+      paperItem(outingToday, todayDayKey, '淡灰纸面很平整，一端留着小小的圆孔。'),
+    ],
   }
   await appendFile(todayJournal, JSON.stringify({
     type: 'life/state',
@@ -348,10 +345,17 @@ try {
 
   await page.getByRole('navigation', { name: '书签' }).getByRole('button', { name: '日程', exact: true }).click()
   const todayCard = page.locator('[data-visit-vignette="outing-im04-today"]')
-  await todayCard.locator('img[data-vignette-source="static-fallback"]').waitFor({ state: 'visible' })
+  const staticImg = todayCard.locator('img[data-vignette-source="static-fallback"]')
+  await staticImg.waitFor({ state: 'visible' })
+  await staticImg.evaluate(img => img.decode())
+  assert.equal(await staticImg.evaluate(img => getComputedStyle(img).objectFit), 'contain')
+  await todayCard.locator('[data-paper="grey-punched"]').waitFor({ state: 'visible' })
   const shot01 = join(shotDir, '01-schedule-default-off.png')
   await page.screenshot({ path: shot01 })
   report.screenshots.push(shot01)
+  const staticCard = join(shotDir, 'paper-static.png')
+  await todayCard.screenshot({ path: staticCard })
+  report.screenshots.push(staticCard)
   report.checks.push('d5-default-off-static-fallback')
 
   // Phase 2: Configure ImageCard + Enable SceneVignetteControls via UI
@@ -404,9 +408,14 @@ try {
   await genImg.evaluate(async (img) => {
     if (!img.complete) await new Promise((r) => { img.onload = r })
   })
-  assert.equal(await genImg.evaluate((img) => img.naturalWidth), 64)
+  assert.equal(await genImg.evaluate((img) => img.naturalWidth), 400)
+  assert.equal(await genImg.evaluate(img => getComputedStyle(img).objectFit), 'contain')
+  assert.equal(new Set(imageCalls.map(call => call.prompt)).size, 2)
   const shot02 = join(shotDir, '02-schedule-generated.png')
   await page.screenshot({ path: shot02 })
+  const closeup = join(shotDir, 'paper-closeup.png')
+  await todayCard.screenshot({ path: closeup })
+  report.screenshots.push(closeup)
   report.screenshots.push(shot02)
   const firstTodaySha = readySnap.worldScenes.items.find((i) => i.visitId === 'outing-im04-today').artifact.sha256
   report.checks.push('generated-vignette-sanitized-and-rendered')
@@ -416,7 +425,8 @@ try {
   await page.locator('.diary-list').getByRole('button', { name: '翻开' }).first().click()
   const diaryGenImg = page.locator('[data-diary-vignettes] [data-visit-vignette="outing-im04-yesterday"] img[data-vignette-source="generated"]')
   await diaryGenImg.waitFor({ state: 'visible' })
-  assert.equal(await diaryGenImg.evaluate((img) => img.naturalWidth), 64)
+  assert.equal(await diaryGenImg.evaluate((img) => img.naturalWidth), 400)
+  assert.equal(await diaryGenImg.evaluate(img => getComputedStyle(img).objectFit), 'contain')
   const shot03 = join(shotDir, '03-diary-vignette.png')
   await page.screenshot({ path: shot03 })
   report.screenshots.push(shot03)
@@ -465,6 +475,7 @@ try {
       ...latestLifeRow.view,
       settledUntilMs: failAtMs,
       outings: [...latestLifeRow.view.outings, outingFail],
+      items: [...latestLifeRow.view.items, paperItem(outingFail, todayDayKey, '浅褐色的窄纸条，边沿略有压痕。')],
     },
     version: 1,
     seq: rowsBeforeFail.at(-1).seq + 1,
@@ -478,6 +489,7 @@ try {
     return item?.status === 'static-fallback' && item?.error !== null
   }, 'FAIL_OUTING_STATIC_FALLBACK', 20_000)
   assert.equal(failSnap.worldScenes.items.find((i) => i.visitId === 'outing-im04-today')?.artifact?.sha256, savedTodaySha)
+  assert.equal(failSnap.worldScenes.items.find(i => i.visitId === 'outing-im04-fail').bookmark.paper, 'brown-pressed')
   assert.equal(failSnap.life.outings.length, 3, 'Failure must leave life.facts intact')
   report.checks.push('upstream-failure-falls-back-without-mutating-facts')
 
@@ -540,6 +552,7 @@ try {
   await page.getByRole('navigation', { name: '书签' }).getByRole('button', { name: '日程', exact: true }).click()
   const restoredCard = page.locator('[data-visit-vignette="outing-im04-today"]')
   await restoredCard.locator('img[data-vignette-source="generated"]').waitFor({ state: 'visible' })
+  assert.equal(await restoredCard.locator('img').evaluate(img => getComputedStyle(img).objectFit), 'contain')
   assert.equal(await restoredCard.locator('[data-action="regenerate"]').count(), 0)
   assert.equal(await restoredCard.locator('[data-action="toggle-hide"]').count(), 0)
   await page.waitForTimeout(200)
@@ -549,6 +562,7 @@ try {
   report.checks.push('lca-save-restores-read-only-scene-vignette')
 
   report.ok = true
+  console.log('Verified bookmark inset, generated texture, diary, hide/show, fallback and read-only restore.')
   await writeFile(evidencePath, JSON.stringify({
     ...report,
     imageCalls: imageCalls.length,

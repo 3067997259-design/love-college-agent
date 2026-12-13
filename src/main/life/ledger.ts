@@ -11,6 +11,8 @@ type Owner = Pick<Scope, 'userId' | 'characterId'>
 type Delta = Extract<JournalInput, { type: 'life/delta' }>
 export type LifePatch = Pick<Delta, 'patch' | 'removed'>
 export const digest = (data: string | Buffer) => createHash('sha256').update(data).digest('hex')
+export const appearanceVersion = (item: WorldLifeState['items'][number]) =>
+  digest(JSON.stringify([item.kind, item.source, item.instance?.appearance]))
 export const lifeKey = (owner: Owner) => digest(JSON.stringify([owner.userId, owner.characterId]))
 
 function diff<T extends { id: string }>(prior: readonly T[], current: readonly T[]) {

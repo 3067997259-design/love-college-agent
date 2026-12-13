@@ -1,3 +1,6 @@
+import type { SceneInspector } from '../../src/main/artifacts/scene-gate'
+import type { SceneInspection } from '../../src/shared/world-scenes'
+import { paperCloseup, readPaperCloseup } from '../../src/main/world/paper'
 import { createHash } from 'node:crypto'
 import { renameSync, readFileSync, mkdtempSync, existsSync, unlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -12,7 +15,7 @@ import { managedArtifactsRuntimePath } from '../../src/main/extensions/history'
 import { createManualClock } from '../../src/main/clock'
 import type { ImageServiceConfig } from '../../src/main/config/providers'
 import { createBuiltinWorldRegistry } from '../../src/main/world/builtin'
-import { createFlareImageExecutor, sanitizePngChunks } from '../../src/main/world/flare-image-provider'
+import { buildScenePromptFromBrief, createFlareImageExecutor, sanitizePngChunks } from '../../src/main/world/flare-image-provider'
 import { worldScenesRuntimePath } from '../../src/main/world/scenes-history'
 import { compileVisitSceneBrief, createWorldScenes, worldSceneFactSchema } from '../../src/main/world/scenes'
 import type { ArtifactTaskState } from '../../src/shared/artifact-providers'
@@ -138,7 +141,7 @@ function makeBookstoreOuting(overrides?: { id?: string; departedAtMs?: number; s
       eventId,
       templateId: 'lca.place.bookstore.bookmark',
       name: '旧书店的纸书签',
-      appearance: '泛黄厚卡纸剪成的窄长书签',
+      appearance: '淡灰纸面很平整，一端留着小小的圆孔。',
       origin: '旧书店',
     },
   }]
@@ -151,11 +154,19 @@ const imageServiceConfig: ImageServiceConfig = {
   apiKey: 'secret-test-key',
 }
 
+function observation(input: Parameters<SceneInspector>[0], atMs: number): SceneInspection {
+  return { schemaVersion: 1, id: 'observed', imageHash: sha(input.png), atMs,
+    observer: { kind: 'model', model: 'independent-fixture', requestId: input.requestId },
+    visiblePeople: 0, identity: 'not-visible', adultAppearance: 'not-visible', ribbonScreenSide: 'not-visible',
+    facing: 'uncertain', bookOrientation: 'not-visible', hands: 'not-visible', perspective: 'coherent',
+    light: 'consistent', readableText: 'absent', notes: [], daypart: 'day', continuity: 'consistent', bookmarks: ['grey-punched'] }
+}
 function setupHarness(initialImageConfig: ImageServiceConfig | null = imageServiceConfig, options: {
   dataDir?: string
   resourceRoot?: string
   characterId?: string | null
   readImageService?: () => Promise<ImageServiceConfig | null>
+  inspect?: SceneInspector | null
 } = {}) {
   const dataDir = options.dataDir ?? mkdtempSync(join(tmpdir(), 'lca-world-scenes-data-'))
   const resourceRoot = options.resourceRoot ?? mkdtempSync(join(tmpdir(), 'lca-world-scenes-budget-'))
@@ -194,6 +205,7 @@ function setupHarness(initialImageConfig: ImageServiceConfig | null = imageServi
     life: { facts: () => ({ outings, items }) },
     registry,
     worldScope: scope,
+    inspectScene: options.inspect === null ? undefined : options.inspect ?? (async input => observation(input, clock.nowMs())),
     readImageService: options.readImageService ?? (async () => imageConfig),
     changed,
   })
@@ -1080,6 +1092,199 @@ describe('world scenes service (IM03)', () => {
     expect(shownView.hidden).toBe(false)
     expect(shownView.viewToken).not.toBeNull()
     expect(h.hub.readUser({ viewToken: shownView.viewToken!, offset: 0 }, 'book:1').ok).toBe(true)
+    h.scenes.close()
+  })
+})
+
+describe('world book 05 — verified close-ups', () => {
+  afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks() })
+  const generate = () => {
+    const png = makeTestPng([224, 191, 120])
+    const fetch = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async () =>
+      new Response(JSON.stringify({ data: [{ b64_json: png.toString('base64') }] })))
+    vi.stubGlobal('fetch', fetch)
+    return fetch
+  }
+  const prepare = async (inspect: SceneInspector | null, dailyCalls = 5) => {
+    const h = setupHarness(imageServiceConfig, { inspect })
+    const facts = makeBookstoreOuting()
+    const original = structuredClone(facts)
+    h.setLifeFacts([facts.outing], facts.items)
+    const fetch = generate()
+    await h.scenes.syncImageProvider()
+    expect(h.scenes.command({ ...enableImageService, limit: { mode: 'count', dailyCalls } }, 'book:1')).toBeUndefined()
+    return { ...h, facts, original, fetch }
+  }
+
+  it('distinguishes the three adopted appearances, times of day and protected pixels from an untrusted texture', () => {
+    const h = setupHarness()
+    const { outing, items } = makeBookstoreOuting()
+    const versions = new Set(), prompts = new Set()
+    const choices = ['米白纸面有细细的纤维，顶端剪成圆角。', '浅褐色的窄纸条，边沿略有压痕。', '淡灰纸面很平整，一端留着小小的圆孔。']
+    for (const appearance of choices) {
+      items[0].instance!.appearance = appearance
+      const compiled = compileVisitSceneBrief({ outing, items, registry: h.registry, clock: h.clock, nowMs: h.clock.nowMs() })!
+      const { brief, placeName, detailLabels, itemLabels } = compiled
+      if (brief.kind !== 'visit-scene') throw new Error('missing scene')
+      expect(brief.items).toMatchObject([{ instanceId: items[0].id, eventId: outing.visit!.events[0].id, anchorId: 'paper-inset' }])
+      const { paper, version } = brief.items[0].bookmark!
+      versions.add(version)
+      const prompt = buildScenePromptFromBrief({ brief, placeName, detailLabels, itemLabels })
+      expect(prompt).not.toContain(items[0].id)
+      prompts.add(prompt)
+      for (const daypart of ['day', 'evening', 'night'] as const) {
+        const trusted = paperCloseup(paper, daypart)
+        const result = paperCloseup(paper, daypart, makeTestPng([0, 0, 0]))
+        expect(readPaperCloseup(result.bytes)).toEqual({ paper, daypart })
+        expect(readPaperCloseup(paperCloseup(paper, daypart, makeTestPng([232, 228, 220]), true).bytes)).toEqual({ paper, daypart })
+        let protectedDifferences = 0, changed = 0
+        for (let i = 0; i < result.mask.length; i++) {
+          if (trusted.pixels.readUInt32BE(i * 4) === result.pixels.readUInt32BE(i * 4)) continue
+          if (!result.mask[i]) protectedDifferences++
+          changed++
+        }
+        expect(protectedDifferences).toBe(0)
+        expect(changed).toBeGreaterThan(0)
+      }
+    }
+    expect(versions.size).toBe(3)
+    expect(prompts.size).toBe(3)
+    expect(readPaperCloseup(makeTestPng([240, 203, 91]))).toBeUndefined()
+    const closeup = paperCloseup('grey-punched', 'day')
+    const changed = validatePng(closeup.bytes)
+    changed.decoded[1 + changed.stride * 116 + 200 * 4] ^= 1
+    const forged = Buffer.concat([closeup.bytes.subarray(0, 33), pngChunk('IDAT', deflateSync(changed.decoded)), pngChunk('IEND', Buffer.alloc(0))])
+    expect(readPaperCloseup(forged)).toBeUndefined()
+    h.scenes.close()
+  })
+
+  it('publishes the verified composite only, binding final bytes to the visit and provider request', async () => {
+    const h = await prepare(null)
+    await h.scenes.idle()
+    const item = h.scenes.view('book:1').items[0]
+    expect(item).toMatchObject({ status: 'ready', bookmark: { paper: 'grey-punched' } })
+    const descriptor = h.hub.artifactInfo(item.artifact!.id)!.descriptor
+    expect(descriptor.origin).toMatchObject({ kind: 'provider', sceneReceipt: {
+      visitId: item.visitId, imageHash: descriptor.ref.sha256, observer: 'local.paper-pixels.v1',
+    } })
+    expect(h.hub.archiveWorldArtifacts()).toHaveLength(1)
+    expect(h.facts).toEqual(h.original)
+    h.scenes.close()
+  })
+
+  it.each(['missing', 'hash', 'request', 'uncertain', 'wrong-paper', 'extra-paper', 'person', 'text', 'night'] as const)(
+    'rejects persistent %s without tokens, artifacts, diary candidates or unbounded requests', async defect => {
+      const inspect = vi.fn<SceneInspector>(async input => {
+        const row = observation(input, 1_700_000_700_000)
+        if (defect === 'missing') return
+        if (defect === 'hash') row.imageHash = '0'.repeat(64)
+        if (defect === 'request') row.observer.requestId = 'stale'
+        if (defect === 'uncertain') row.visiblePeople = null
+        if (defect === 'wrong-paper') row.bookmarks = ['brown-pressed']
+        if (defect === 'extra-paper') row.bookmarks!.push('ivory-rounded')
+        if (defect === 'person') row.visiblePeople = 1
+        if (defect === 'text') row.readableText = 'visible'
+        if (defect === 'night') row.daypart = 'night'
+        return row
+      })
+      const h = await prepare(inspect)
+      await h.scenes.idle()
+      const redraw = ['person', 'text', 'night'].includes(defect)
+      expect(h.fetch).toHaveBeenCalledTimes(redraw ? 2 : 1)
+      expect(inspect).toHaveBeenCalledTimes(2)
+      expect(h.scenes.view('book:1').items[0]).toMatchObject({ status: 'static-fallback', artifact: null, viewToken: null })
+      expect(h.hub.view('book:1').artifacts).toEqual([])
+      expect(h.hub.archiveWorldArtifacts()).toEqual([])
+      expect(h.scenes.exportHistoricalRecords().every(row => !row.artifact)).toBe(true)
+      expect(h.facts).toEqual(h.original)
+      h.scenes.close()
+    })
+
+  it('replays the protected paper from source once and rechecks fresh bytes with a new inspection ID', async () => {
+    const seen: string[] = [], requests: string[] = []
+    const h = await prepare(async input => {
+      expect(Object.keys(input).sort()).toEqual(['deadlineAtMs', 'png', 'requestId'])
+      seen.push(sha(input.png)); requests.push(input.requestId)
+      const row = observation(input, 1_700_000_700_000)
+      if (seen.length === 1) row.bookmarks = ['ivory-rounded']
+      return row
+    })
+    await h.scenes.idle()
+    expect(new Set(seen).size).toBe(2)
+    expect(new Set(requests).size).toBe(2)
+    expect(h.fetch).toHaveBeenCalledTimes(1)
+    expect(h.scenes.view().items[0].artifact?.sha256).toBe(seen[1])
+    h.scenes.close()
+  })
+
+  it.each([1, 2])('gates a corrective redraw on the actual daily allowance of %i', async limit => {
+    let count = 0
+    const h = await prepare(async input => {
+      const row = observation(input, 1_700_000_700_000)
+      if (!count++) row.daypart = 'night'
+      return row
+    }, limit)
+    await h.scenes.idle()
+    expect(h.fetch).toHaveBeenCalledTimes(limit)
+    expect(h.scenes.view().items[0].status).toBe(limit === 1 ? 'static-fallback' : 'ready')
+    if (limit === 2) expect(String(h.fetch.mock.calls[1][1]?.body)).toContain('Correct the illumination')
+    expect(h.hub.view().tasks).toHaveLength(limit)
+    h.scenes.close()
+  })
+
+  it('never resubmits an ambiguous request, including manual regenerate and after restart', async () => {
+    const h = setupHarness()
+    const f = makeBookstoreOuting()
+    h.setLifeFacts([f.outing], f.items)
+    const fetch = vi.fn(async () => new Response('', { status: 504 }))
+    vi.stubGlobal('fetch', fetch)
+    await h.scenes.syncImageProvider()
+    h.scenes.command(enableImageService, 'book:1')
+    await h.scenes.idle()
+    h.scenes.close()
+    h.hub.close()
+    const next = setupHarness(imageServiceConfig, { dataDir: h.dataDir, resourceRoot: h.resourceRoot })
+    next.setLifeFacts([f.outing], f.items)
+    await next.scenes.syncImageProvider()
+    next.scenes.reconcile()
+    expect(next.scenes.command({ type: 'world.scenes.regenerate', visitId: f.outing.id }, 'book:1')).toBe('outcome-unknown')
+    expect(await next.scenes.triggerVisitNow(f.outing.id, true)).toBe('outcome-unknown')
+    expect(fetch).toHaveBeenCalledTimes(1)
+    next.scenes.close()
+  })
+
+  it('rejects a late successful observation for a changed appearance before any blob is admitted', async () => {
+    let release!: () => void
+    const paused = new Promise<void>(resolve => { release = resolve })
+    let started!: () => void
+    const entered = new Promise<void>(resolve => { started = resolve })
+    const h = await prepare(async input => {
+      started()
+      await paused
+      return observation(input, 1_700_000_700_000)
+    })
+    await entered
+    expect(h.hub.view('book:1').artifacts).toEqual([])
+    h.facts.items[0].instance!.appearance = '米白纸面有细细的纤维，顶端剪成圆角。'
+    release()
+    await h.scenes.idle()
+    expect(h.scenes.view('book:1').items[0].viewToken).toBeNull()
+    expect(h.hub.archiveWorldArtifacts()).toEqual([])
+    h.scenes.close()
+  })
+
+  it('never spends on a missing or unrecognised paper without an independent reader', async () => {
+    const h = setupHarness(imageServiceConfig, { inspect: null })
+    const { outing, items } = makeBookstoreOuting()
+    items[0].instance!.appearance = 'unknown legacy appearance'
+    h.setLifeFacts([outing], items)
+    const fetch = generate()
+    await h.scenes.syncImageProvider()
+    h.scenes.command(enableImageService, 'book:1')
+    await h.scenes.idle()
+    expect(h.scenes.view('book:1').items[0]).toMatchObject({ status: 'static-fallback', canRegenerate: false })
+    expect(h.scenes.view().items[0].bookmark).toBeUndefined()
+    expect(fetch).not.toHaveBeenCalled()
     h.scenes.close()
   })
 })

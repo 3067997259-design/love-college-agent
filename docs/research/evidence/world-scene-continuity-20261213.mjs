@@ -1,4 +1,4 @@
-// Design baseline for 89636cd. Uses the actual scene compiler and executor with
+// Baseline at 89636cd, with optional world-book 05 regression checks. Uses the actual scene compiler and executor with
 // a local PNG as a stub response. This measures data flow, never visual quality.
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
@@ -81,6 +81,14 @@ try {
     outcomes[name] = result.kind
   }
   console.log(JSON.stringify(outcomes))
+  if (process.argv.includes('--check-05')) {
+    assert.equal(new Set(rows.map(row => row.prompt)).size, 3)
+    assert.deepEqual(rows.map(row => row.payload.brief.items.length), [1, 1, 1])
+    assert.deepEqual(outcomes, {
+      missing: 'candidate', uncertain: 'candidate', wrongHash: 'candidate',
+      forbiddenPerson: 'failed', matched: 'candidate',
+    })
+  }
 } finally {
   globalThis.fetch = previousFetch
   await server.close()

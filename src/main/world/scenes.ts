@@ -17,7 +17,10 @@ import {
 } from '../../shared/extension-contract'
 import { LOCAL_WORLD_ID } from '../../shared/world'
 import { worldIdSchema, worldPlaceIdSchema } from '../../shared/world-schema'
-import { validateSceneBrief } from '../../shared/world-scene-facts'
+import type { SceneInspector } from '../artifacts/scene-gate'
+import { createVisitReview } from './scene-review'
+import { appearanceVersion } from '../life/ledger'
+import { bookmarkPaper, validateSceneBrief } from '../../shared/world-scene-facts'
 import {
   sceneBriefSchema,
   sceneCacheKeyForBrief,
@@ -180,7 +183,13 @@ export function compileVisitSceneBrief(input: {
       }
     }
     const objectAnchors = sceneInfo.layout.anchors.filter(a => a.role === 'object')
-    const briefItems = visitItems
+    const paperItems = visitItems.flatMap(item => {
+      const paper = bookmarkPaper(item)
+      if (!paper || outing.settledAtMs === null || outing.settledAtMs > nowMs || !['returned', 'cut_short'].includes(outing.status)) return []
+      return [{ instanceId: item.id, eventId: item.instance!.eventId, anchorId: 'paper-inset',
+        bookmark: { paper, version: appearanceVersion(item) } }]
+    })
+    const briefItems = visitItems.filter(item => !bookmarkPaper(item))
       .slice(0, Math.min(16, objectAnchors.length))
       .map((item, idx) => ({ instanceId: item.id, eventId: item.instance!.eventId, anchorId: objectAnchors[idx].id }))
     const candidate: SceneBrief = {
@@ -189,7 +198,7 @@ export function compileVisitSceneBrief(input: {
       visitId: outing.id,
       location: sceneInfo.layout.location,
       layoutHash: sceneInfo.layoutHash,
-      promptVersion: '1.0.0',
+      promptVersion: '2.0.0',
       worldEffect: 'none',
       daypart,
       backgroundId: bg.id,
@@ -197,7 +206,7 @@ export function compileVisitSceneBrief(input: {
       detailFactIds: validDetails.slice(0, 32).map(d => d.id),
       eventFactIds: happenedEvents.slice(0, 64).map(e => e.id),
       variants,
-      items: briefItems,
+      items: [...briefItems, ...paperItems].slice(0, 16),
     }
     const validated = validateSceneBrief(candidate, sceneInfo.layout, place, sceneInfo.layoutHash, {
       place,
@@ -223,7 +232,7 @@ export function compileVisitSceneBrief(input: {
     visitId: outing.id,
     location,
     layoutHash: syntheticLayoutHash,
-    promptVersion: '1.0.0',
+    promptVersion: '2.0.0',
     worldEffect: 'none',
     daypart,
     backgroundId: fallbackAssetKey ?? `${outing.place}-${daypart}`,
@@ -272,6 +281,7 @@ export function createWorldScenes(options: {
   registry: WorldRegistry
   worldScope(worldId: string): ExtensionScope | null
   readImageService(): Promise<ImageServiceConfig | null>
+  inspectScene?: SceneInspector
   changed(): void
 }) {
   const { clock, atomic, budget, hub, registry } = options
@@ -443,12 +453,19 @@ export function createWorldScenes(options: {
     return info?.available && info.descriptor.ref.sha256 === task.output.sha256 ? task.output : undefined
   }
 
+  function validOutput(ref: ArtifactRef, visitId: string, briefHash?: string) {
+    const info = hub.artifactInfo(ref.id)
+    const origin = info?.descriptor.origin
+    return !!info?.available && info.descriptor.ref.sha256 === ref.sha256 && origin?.kind === 'provider' &&
+      origin.sceneReceipt?.visitId === visitId && (!briefHash || origin.sceneReceipt.briefHash === briefHash)
+  }
+
   const withTaskOutcome = (fact: VignetteFact, task?: ArtifactTaskState, output?: ArtifactRef): VignetteFact => {
     const artifact = output ?? fact.artifact
     const status = output ? 'ready'
       : isActiveTask(task) ? 'generating'
-      : artifact ? 'ready'
       : task?.status === 'outcome_unknown' ? 'outcome_unknown'
+      : artifact ? 'ready'
       : fact.fallbackAssetKey ? 'static-fallback' : 'failed'
     return {
       ...fact,
@@ -514,6 +531,9 @@ export function createWorldScenes(options: {
   updateGeneratingVignettes(true)
   interruptedPriorTasks.clear()
 
+  const canInspect = (brief: SceneBrief) => !!options.inspectScene ||
+    (brief.kind === 'visit-scene' && brief.items.length === 1 && !!brief.items[0].bookmark)
+
   const executeForVisit = async (visitId: string, opts: { regenerate: boolean }): Promise<ExtensionError | undefined> => {
     if (closed || !settingsLedger || !vignetteLedger) return 'unavailable'
     const facts = options.life.facts()
@@ -536,7 +556,10 @@ export function createWorldScenes(options: {
     const owner = { userId: scope.owner.userId, characterId: scope.owner.characterId }
     if (runtimeOwner && !sameHistoryOwner(owner, runtimeOwner)) return 'inactive'
     const vKey = vignetteKey(owner, visitId)
-    const prior = vignettes.get(vKey)
+    const previous = vignettes.get(vKey)
+    if (previous?.status === 'outcome_unknown') return 'outcome-unknown'
+    const authorizedBriefHash = extensionDigest(compiled.brief)
+    const prior = previous?.artifact && validOutput(previous.artifact, visitId, authorizedBriefHash) ? previous : undefined
     const generating: VignetteFact = {
       kind: 'vignette',
       owner,
@@ -566,16 +589,6 @@ export function createWorldScenes(options: {
         detailLabels: compiled.detailLabels,
         itemLabels: compiled.itemLabels,
       }
-      const permit = hub.issueInput({
-        scope,
-        conversation: null,
-        text: JSON.stringify(payload),
-        sources: [],
-        usage: 'illustration',
-        valid: () => !closed && !runState.aborted && currentSettings(outing.worldId).enabled
-          && ownerKey(activeOwner(outing.worldId)) === ownerKey(owner) && outingStillActive(visitId),
-      })
-      const authorizedBriefHash = extensionDigest(compiled.brief)
       const cacheKey = sceneCacheKeyForBrief(compiled.brief, {
         kind: 'visit-scene',
         artifact: {
@@ -598,21 +611,44 @@ export function createWorldScenes(options: {
         ? { currency: settings.limit.dailyMaximum.currency, micros: settings.limit.costPerImageMicros }
         : null
 
-      const result = await hub.start(permit, {
-        kind: 'image',
-        mime: 'image/png',
-        maximumBytes: 16 * 1024 * 1024,
-        maximumCost,
-        timeoutMs: 30_000,
-        cache: {
-          namespace: 'world-scene',
-          parametersHash: cacheKey.artifact.parametersHash,
-          visitId,
-        },
-        fallback,
-        bypassCache: opts.regenerate,
-        providerOverride: binding,
-      })
+      const valid = () => {
+        if (closed || runState.aborted || currentSettings(outing.worldId).revision !== settings.revision ||
+          extensionDigest(options.worldScope(outing.worldId)) !== extensionDigest(scope)) return false
+        const current = options.life.facts()
+        const live = current.outings.find(o => o.id === visitId)
+        if (!live) return false
+        const fresh = compileVisitSceneBrief({ outing: live, items: current.items, registry, clock, nowMs: clock.nowMs() })
+        return !!fresh && extensionDigest(fresh.brief) === authorizedBriefHash
+      }
+      if (!canInspect(compiled.brief)) throw new ArtifactFailure('unsupported-capability')
+      const review = createVisitReview({ brief: compiled.brief, briefHash: authorizedBriefHash, clock, inspect: options.inspectScene, valid })
+      const attempt = (correction?: SceneExecutorPayload['correction']) => {
+        const permit = hub.issueInput({
+          scope, conversation: null, text: JSON.stringify({ ...payload, correction }),
+          sources: [], usage: 'illustration', valid,
+        })
+        return hub.start(permit, {
+          kind: 'image',
+          mime: 'image/png',
+          maximumBytes: 16 * 1024 * 1024,
+          maximumCost,
+          timeoutMs: 30_000,
+          cache: {
+            namespace: 'world-scene',
+            parametersHash: cacheKey.artifact.parametersHash,
+            visitId,
+          },
+          fallback,
+          bypassCache: opts.regenerate || !!correction,
+          sceneGate: review.gate,
+          providerOverride: binding,
+        })
+      }
+      let result = await attempt()
+      if (review.correction && valid() && result.taskId &&
+        hub.view().tasks.some(t => t.id === result.taskId && t.status === 'failed' && t.error === 'invalid')) {
+        result = await attempt(review.correction)
+      }
 
       if (closed || runState.aborted || !outingStillActive(visitId)) {
         if (!closed) {
@@ -698,6 +734,7 @@ export function createWorldScenes(options: {
 
   const runForVisit = (visitId: string, opts: { regenerate: boolean }): Promise<ExtensionError | undefined> => {
     updateGeneratingVignettes()
+    if (vignettes.get(vignetteKey(activeOwner(), visitId))?.status === 'outcome_unknown') return Promise.resolve('outcome-unknown')
     if (inFlight.has(visitId) || vignettes.get(vignetteKey(activeOwner(), visitId))?.status === 'generating') {
       return Promise.resolve('busy')
     }
@@ -719,10 +756,12 @@ export function createWorldScenes(options: {
       if (!outing.visit || !['away', 'returned', 'cut_short'].includes(outing.status)) continue
       const settings = currentSettings(outing.worldId, owner)
       if (!settings.enabled || !settings.limit) continue
+      if (!options.inspectScene && (outing.item !== 'lca.place.bookstore.bookmark' || outing.settledAtMs === null)) continue
       const vKey = vignetteKey(owner, outing.id)
       if (historicalVignettes.has(vKey) || vignettes.has(vKey) || inFlight.has(outing.id)) continue
       if (!options.worldScope(outing.worldId) || !resolveBindingForTarget(settings.target)) continue
-      if (!compileVisitSceneBrief({ outing, items: facts.items, registry, clock, nowMs: clock.nowMs() })) continue
+      const compiled = compileVisitSceneBrief({ outing, items: facts.items, registry, clock, nowMs: clock.nowMs() })
+      if (!compiled || !canInspect(compiled.brief)) continue
       void runForVisit(outing.id, { regenerate: false })
       break
     }
@@ -742,15 +781,20 @@ export function createWorldScenes(options: {
     const fallbackMediaFor = (key: string | null, worldId: string) => (key ? registry.mediaUrlForAssetKey(key, worldId) : undefined)
     const currentOwner = activeOwner()
     const currentOwnerKey = ownerKey(currentOwner)
+    const facts = options.life.facts()
     const projected = new Map<string, WorldSceneVignetteView>()
     for (const hist of historicalVignettes.values()) {
       if (ownerKey(hist.owner ?? currentOwner) !== currentOwnerKey) continue
       const info = hist.artifact ? hub.artifactInfo(hist.artifact.id) : null
       const validFallback = hist.fallbackAssetKey && registry.hasAdoptedAsset(hist.fallbackAssetKey, hist.worldId) ? hist.fallbackAssetKey : null
       const fallbackMediaUrl = fallbackMediaFor(validFallback, hist.worldId)
-      const downgraded = hist.status === 'ready' && !info?.available
-      const effectiveStatus = downgraded ? (validFallback ? 'static-fallback' : 'failed') : hist.status
-      const viewToken = !downgraded && hist.artifact && info?.available && !hist.hidden ? hub.issueViewToken(hist.artifact.id, client) : null
+      const trip = facts.outings.find(o => o.id === hist.visitId)
+      const live = trip && info?.descriptor.origin.kind === 'provider' &&
+        info.descriptor.origin.sceneReceipt?.observer === 'local.paper-pixels.v1'
+        ? compileVisitSceneBrief({ outing: trip, items: facts.items, registry, clock, nowMs: clock.nowMs() }) : null
+      const downgraded = !hist.artifact || !validOutput(hist.artifact, hist.visitId, live ? extensionDigest(live.brief) : undefined)
+      const effectiveStatus = hist.status === 'ready' && downgraded ? (validFallback ? 'static-fallback' : 'failed') : hist.status
+      const viewToken = hist.status === 'ready' && !downgraded && hist.artifact && info?.available && !hist.hidden ? hub.issueViewToken(hist.artifact.id, client) : null
       projected.set(hist.visitId, {
         visitId: hist.visitId,
         worldId: hist.worldId,
@@ -768,11 +812,10 @@ export function createWorldScenes(options: {
         ...(fallbackMediaUrl ? { fallbackMediaUrl } : {}),
         sourceLabel: hist.sourceLabel,
         canRegenerate: false,
-        error: downgraded && !hist.error ? 'unavailable' : hist.error,
+        error: hist.status === 'ready' && downgraded && !hist.error ? 'unavailable' : hist.error,
       })
     }
 
-    const facts = options.life.facts()
     for (const outing of facts.outings) {
       if (!outing.visit || !['away', 'returned', 'cut_short'].includes(outing.status)) continue
       if (projected.has(outing.id)) continue
@@ -789,9 +832,9 @@ export function createWorldScenes(options: {
           const info = existing.artifact ? hub.artifactInfo(existing.artifact.id) : null
           const validFallback = existing.fallbackAssetKey && registry.hasAdoptedAsset(existing.fallbackAssetKey, existing.worldId) ? existing.fallbackAssetKey : null
           const fallbackMediaUrl = fallbackMediaFor(validFallback, existing.worldId)
-          const downgraded = existing.status === 'ready' && !info?.available
+          const downgraded = !!existing.artifact || existing.status === 'ready'
           const effectiveStatus = downgraded ? (validFallback ? 'static-fallback' : 'failed') : existing.status
-          const viewToken = !downgraded && existing.artifact && info?.available && !info.hidden ? hub.issueViewToken(existing.artifact.id, client) : null
+          const viewToken = null
           projected.set(outing.id, {
             visitId: existing.visitId,
             worldId: existing.worldId,
@@ -815,13 +858,14 @@ export function createWorldScenes(options: {
       }
       const fallbackMediaUrl = fallbackMediaFor(compiled.fallbackAssetKey, outing.worldId)
       const settings = currentSettings(outing.worldId, currentOwner)
-      const canRegenerate = settings.enabled && !!settings.limit && !inFlight.has(outing.id) && existing?.status !== 'generating'
+      const canRegenerate = canInspect(compiled.brief) && existing?.status !== 'outcome_unknown' && settings.enabled && !!settings.limit && !inFlight.has(outing.id) && existing?.status !== 'generating'
         && !!options.worldScope(outing.worldId) && !!resolveBindingForTarget(settings.target)
       if (existing) {
         const info = existing.artifact ? hub.artifactInfo(existing.artifact.id) : null
-        const missingReadyBlob = existing.status === 'ready' && !info?.available
+        const missingReadyBlob = existing.status === 'ready' && (!existing.artifact ||
+          !validOutput(existing.artifact, outing.id, extensionDigest(compiled.brief)))
         const effectiveStatus = missingReadyBlob ? (compiled.fallbackAssetKey ? 'static-fallback' : 'failed') : existing.status
-        const viewToken = !missingReadyBlob && existing.artifact && info?.available
+        const viewToken = !missingReadyBlob && existing.status === 'ready' && existing.artifact && info?.available
           ? hub.issueViewToken(existing.artifact.id, client)
           : null
         projected.set(outing.id, {
@@ -864,6 +908,18 @@ export function createWorldScenes(options: {
       }
     }
 
+    // The trusted paper is a separate inset. A restored page may have no
+    // generator or no longer have the pack, but still owns its item record.
+    for (const item of facts.items) {
+      const card = projected.get(item.outingId)
+      const paper = bookmarkPaper(item)
+      if (!card || !paper || card.worldId !== item.worldId || card.placeId !== item.place || card.hidden) continue
+      const trip = facts.outings.find(o => o.id === item.outingId)
+      if (trip?.settledAtMs && trip.settledAtMs <= clock.nowMs() && ['returned', 'cut_short'].includes(trip.status)
+        && trip.visit?.events.some(event => event.id === item.instance?.eventId && event.atMs <= trip.settledAtMs!)) {
+        card.bookmark = { paper, version: appearanceVersion(item) }
+      }
+    }
     return worldScenesViewSchema.parse({
       settings: {
         ...currentSettings(LOCAL_WORLD_ID, currentOwner),
@@ -967,6 +1023,7 @@ export function createWorldScenes(options: {
       const outing = facts.outings.find(row => row.id === cmd.visitId)
       const settings = currentSettings(outing?.worldId)
       if (!settings.enabled || !settings.limit || !resolveBindingForTarget(settings.target)) return 'inactive'
+      if (vignettes.get(vignetteKey(activeOwner(), cmd.visitId))?.status === 'outcome_unknown') return 'outcome-unknown'
       if (inFlight.has(cmd.visitId) || vignettes.get(vignetteKey(activeOwner(), cmd.visitId))?.status === 'generating') return 'busy'
       if (!outing || !outing.visit) return 'not-found'
       if (!options.worldScope(outing.worldId)) return 'inactive'
@@ -978,6 +1035,7 @@ export function createWorldScenes(options: {
         nowMs: clock.nowMs(),
       })
       if (!compiled) return 'invalid'
+      if (!canInspect(compiled.brief)) return 'unsupported-capability'
       void runForVisit(cmd.visitId, { regenerate: true })
       return undefined
     },

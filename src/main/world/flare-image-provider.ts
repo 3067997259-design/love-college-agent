@@ -76,6 +76,7 @@ export const sceneExecutorPayloadSchema = z.strictObject({
   placeName: z.string().min(1).max(120),
   detailLabels: z.array(z.string().min(1).max(200)).max(32),
   itemLabels: z.array(z.string().min(1).max(200)).max(16),
+  correction: z.enum(['lighting', 'unexpected-content']).optional(),
 })
 export type SceneExecutorPayload = z.infer<typeof sceneExecutorPayloadSchema>
 
@@ -103,15 +104,22 @@ export function buildScenePromptFromBrief(payload: SceneExecutorPayload): string
     `Create a warm painted storybook scenery vignette of "${parsed.placeName}" (${parsed.brief.location.placeId}).`,
     `Lighting and atmosphere: ${DAYPART_LIGHTING[parsed.brief.daypart]}.`,
   ]
-  if (parsed.detailLabels.length > 0) {
+  if (!parsed.brief.items.some(item => item.bookmark) && parsed.detailLabels.length > 0) {
     lines.push(`Observed environmental details: ${parsed.detailLabels.join('; ')}.`)
   }
-  if (parsed.itemLabels.length > 0) {
+  const paper = parsed.brief.items.find(item => item.bookmark)?.bookmark
+  if (paper) {
+    lines.splice(0, 1, 'Background texture only: a close-up of an empty warm wooden reading table.')
+    lines.push('Leave the table empty for a locally composited ' + paper.paper + ' paper slip. Do not draw the slip or any loose objects.')
+  } else if (parsed.itemLabels.length > 0) {
     lines.push(`Quietly placed small keepsake objects: ${parsed.itemLabels.join('; ')}.`)
   }
   lines.push(
     'Composition constraints: scenery and still-life environment vignette only; depictsCharacter is strictly false; zero people, zero human figures, zero silhouettes, zero faces, zero readable text or watermarks.',
   )
+  if (parsed.correction) lines.push(parsed.correction === 'lighting'
+    ? 'Correct the illumination to the stated time of day.'
+    : 'Remove all extraneous objects, people, lettering and reflections.')
   return lines.join('\n')
 }
 
@@ -243,7 +251,7 @@ export function createFlareImageExecutor(options: {
       const raw = Buffer.from(item.b64_json, 'base64')
       const clean = sanitizePngChunks(raw)
       return {
-        kind: 'ready',
+        kind: 'candidate',
         mime: 'image/png',
         title: `${payload.placeName}·${payload.brief.daypart}`,
         bytes: clean,

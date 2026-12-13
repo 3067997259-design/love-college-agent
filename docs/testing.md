@@ -12,6 +12,8 @@
 
 `pnpm test:world-book-04` 验证[生活记录与检索](research/world-book-04.md)。先跑生活、见闻、索引与存档单测，再用隔离 Electron 书本跨日赴约，恢复较早的档案并重启。最后按 365 天、每天 8 小时且出行 1 次的合成负载检查生活变化与分钟记录合计低于 20 MiB。报告在 `test-results/world-book/04/report.json`。
 
+`pnpm test:world-book-05` 验证[书签画面纠错](research/world-book-05.md)。先测三种书签、三档光照、错误观察、限额、迟到结果和存档，再断言绘制单与生成器只能产出待核验候选。最后构建并用隔离 Electron 和本机模拟服务跑日程、日记、隐藏、重画和恢复。回执在 `test-results/world-book/05/electron.json`，画面在同目录的 `electron/`。全程无需真实模型。
+
 ## 日常检查
 
 ```powershell

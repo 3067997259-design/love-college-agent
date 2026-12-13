@@ -480,11 +480,19 @@ svg[data-drawing='true'] .sketch-motif { animation: sketch-fill 700ms 1600ms var
 .visit-scene-vignette[data-compact="true"] {
   margin: 12px 0 6px;
 }
+.visit-paper {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: .88em;
+  color: var(--pencil);
+}
 .visit-vignette-img {
   display: block;
-  width: 100%;
+  margin-inline: auto;
+  max-width: 100%;
   max-height: 220px;
-  object-fit: cover;
+  object-fit: contain;
   border-radius: 6px;
   border: 1px solid color-mix(in oklab, var(--pencil) 45%, transparent);
 }

@@ -1,0 +1,57 @@
+{
+  "date": "2026-12-13",
+  "command": "pnpm test:world-book-05",
+  "offline": true,
+  "unit": {
+    "filesPassed": 5,
+    "testsPassed": 101
+  },
+  "compiler": {
+    "appearances": 3,
+    "uniquePrompts": 3,
+    "instanceRefs": [
+      1,
+      1,
+      1
+    ]
+  },
+  "generator": {
+    "missing": "candidate",
+    "uncertain": "candidate",
+    "wrongHash": "candidate",
+    "forbiddenPerson": "failed",
+    "matched": "candidate"
+  },
+  "electron": {
+    "ok": true,
+    "goal": "world-book-05",
+    "realProvider": false,
+    "paidCalls": 0,
+    "installedPackage": false,
+    "checks": [
+      "d5-default-off-static-fallback",
+      "settings-image-card-and-d5-enable-ui",
+      "generated-vignette-sanitized-and-rendered",
+      "diary-read-only-scene-vignette",
+      "artifact-hide-and-show",
+      "regenerate-preserves-prior-blob",
+      "upstream-failure-falls-back-without-mutating-facts",
+      "lca-save-restores-read-only-scene-vignette"
+    ],
+    "screenshots": [
+      "01-schedule-default-off.png",
+      "paper-static.png",
+      "paper-closeup.png",
+      "02-schedule-generated.png",
+      "03-diary-vignette.png",
+      "05-schedule-hidden.png",
+      "06-schedule-regenerated.png",
+      "07-restored-historical.png"
+    ],
+    "errors": [],
+    "imageCalls": 5,
+    "chatCalls": 2,
+    "shaFirst": "79edaf56eb17baf918fec87a02b35a223219d15bd7919c85703645835fc34761",
+    "shaSaved": "358211a0ab33913d26f9af69c9f8cbbb63628883a12e7a4f9572cf98823d06a1"
+  }
+}
