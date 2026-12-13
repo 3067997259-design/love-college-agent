@@ -18,9 +18,14 @@ const folder = hash([owner.userId, owner.characterId])
 export const journals = profile => join(profile, 'journals', folder)
 export const round = value => Math.round(value * 1000) / 1000
 
-export async function runReplay() {
-  const server = await createServer({ configFile: false, appType: 'custom', logLevel: 'error',
+export { owner, fixtureDay, hash }
+export function replayServer() {
+  return createServer({ configFile: false, appType: 'custom', logLevel: 'error',
     server: { middlewareMode: true, watch: null, hmr: false, ws: false }, optimizeDeps: { noDiscovery: true, include: [] } })
+}
+
+export async function runReplay() {
+  const server = await replayServer()
   const load = name => server.ssrLoadModule('/src/main/' + name + '.ts')
   const previousFetch = globalThis.fetch
   try {

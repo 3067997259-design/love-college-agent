@@ -100,6 +100,7 @@
     "test:world-book-04": "vitest run tests/unit/world-book-chronicle.test.ts tests/unit/world-life.test.ts tests/unit/world-visits.test.ts tests/unit/life.test.ts tests/unit/life-tools.test.ts tests/unit/world-book-lab.test.ts tests/unit/world-book-archive.test.ts && pnpm build && node scripts/smoke-world-book-chronicle.mjs",
     "test:world-book-05": "vitest run tests/unit/world-scenes.test.ts tests/unit/world-scenes-service.test.ts tests/unit/world-scenes-history.test.ts tests/unit/artifact-hub.test.ts tests/unit/world-book-chronicle.test.ts && node docs/research/evidence/world-scene-continuity-20261213.mjs --check-05 && pnpm test:world-im04",
     "test:world-book-06": "vitest run tests/unit/world-book-chronicle.test.ts tests/unit/world-life.test.ts tests/unit/world-scenes-service.test.ts tests/unit/world-scenes-history.test.ts tests/unit/world-book-archive.test.ts tests/unit/backup-validation.test.ts && pnpm build && node scripts/smoke-world-book-replay.mjs",
+    "test:world-book-07": "vitest run tests/unit/life.test.ts tests/unit/world-book-chronicle.test.ts tests/unit/world-book-lab.test.ts && node scripts/world-book-absence.mjs",
     "test:world-0a": "pnpm build && node scripts/smoke-world-0a.mjs",
     "test:world-wb12": "pnpm build && node scripts/smoke-world-wb12.mjs",
     "test:world-pk02": "pnpm build && node scripts/smoke-world-pk02.mjs",
