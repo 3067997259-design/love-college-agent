@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { createManualClock } from '../clock'
 import { ensureContinuityIdentity } from '../continuity/identity'
 import { exportPrivateSave, sha256, stagePrivateSave, validatePrivateSave } from '../backup/archive'
-import { continuityTargets, exportContinuity, type OpenRestoreDatabase } from '../backup/continuity'
+import { continuityTargets, exportContinuity, inspectContinuity, type OpenRestoreDatabase } from '../backup/continuity'
 import { applyPendingRestore, queueRestore } from '../backup/restore'
 import { openSessionStore } from '../store/session'
 import { openMemoryRepository } from '../memory/repository'
@@ -14,6 +14,7 @@ import { createMemoryEngine } from '../memory/engine'
 import { createMemoryCommitCoordinator } from '../memory/storage/commits'
 import { createMemoryRuntimeState } from '../memory/storage/state'
 import { createContinuousWork, type WorkRuntimeContext } from '../work/service'
+import { openWorkJournal } from '../work/journal'
 import { captureWorkFile } from '../../../dsh/lca-bridge/work-evidence.js'
 
 /** The same nonempty scenario runs under Node and Electron's actual utility
@@ -72,10 +73,31 @@ export async function probeContinuityRecovery(root: string, openDatabase?: OpenR
     check(work.get(completed.identity.workId)?.status === 'completed' && delivered.length === 1, 'checkpoint_delivered_before_save')
     const queued = work.dispatch({ type: 'work.create', projectId: 'p', objective: 'Continue only when requested', acceptance: ['reconcile first'], decisionIds: ['saved-decision'] }, 'saved-queued').work!
     held = true
+    // A prior cross-profile restore retained the source journal byte for byte.
+    // It must be exportable again, including in the next safety backup.
+    const oldLog = join(root, 'previous-root.log')
+    openWorkJournal(oldLog, { ...owner, dataRootId: sha256('previous-root') }, clock)
+    const original = readFileSync(oldLog)
+    const historyFile = sha256(original) + '.log'
+    mkdirSync(join(workRoot, 'restored-history'), { recursive: true })
+    writeFileSync(join(workRoot, 'restored-history', historyFile), original)
     mkdirSync(join(root, 'connections'), { recursive: true }); writeFileSync(join(root, 'connections/memory.json'), 'LOCAL_CREDENTIAL_SENTINEL')
     const saved = await exportPrivateSave({ root, store, clock, source: 'fake', fileFilteringEnabled: true, credentials: ['LOCAL_CREDENTIAL_SENTINEL'],
       continuity: () => exportContinuity({ root, owner, memory: () => engine.archive(['LOCAL_CREDENTIAL_SENTINEL']) }) })
     const checked = await validatePrivateSave(saved.bytes, scope, 'fake')
+    check(checked.files.get('continuity/work/restored-history/' + historyFile)?.equals(original), 'previous_root_history_reexported')
+    for (const [label, foreign] of [['user', { ...owner, userId: 'another-user' }],
+      ['character', { ...owner, characterId: 'another-character' }]] as const) {
+      const path = join(root, label + '.log')
+      openWorkJournal(path, foreign, clock)
+      const bytes = readFileSync(path)
+      const files = new Map([...checked.files].filter(([key]) => key.startsWith('continuity/')))
+      files.set('continuity/work/restored-history/' + sha256(bytes) + '.log', bytes)
+      let rejected = false
+      try { inspectContinuity({ metadata: saved.manifest.continuity!, files }, owner) }
+      catch (error) { rejected = error instanceof Error && error.message === 'WORK_ARCHIVE_SCOPE_MISMATCH' }
+      check(rejected, 'rejects_history_from_another_' + label)
+    }
     check(saved.manifest.formatVersion === 2 && saved.manifest.continuity?.memoryCount === 1 && saved.manifest.continuity.workCount === 2, 'nonempty_native_and_work_archive')
     check(![...checked.files.keys()].some(path => /connections|secrets|runs|dsh-sessions/.test(path)), 'private_configuration_and_approvals_excluded')
     const captured = readFileSync(join(memoryRoot, 'capture.json')), runtime = readFileSync(join(memoryRoot, 'runtime.json'))
@@ -104,6 +126,7 @@ export async function probeContinuityRecovery(root: string, openDatabase?: OpenR
       check(JSON.stringify(JSON.parse(rows[0].content_vector_json)) === JSON.stringify(vector), 'complete_vector_roundtrip')
     } finally { await database.close() }
     check(readFileSync(join(workRoot, 'restored-history', sha256(workBytes) + '.log')).equals(workBytes), 'original_append_only_work_log_preserved')
+    check(readFileSync(join(workRoot, 'restored-history', historyFile)).equals(original), 'previous_root_history_preserved')
     contexts.length = 0; delivered.length = 0; inputs.length = 0; held = false
     work = createContinuousWork(workOptions); work.stateChanged(); await tick()
     const pending = work.get(queued.identity.workId)!

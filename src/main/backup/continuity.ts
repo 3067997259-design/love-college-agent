@@ -62,7 +62,10 @@ export function inspectContinuity(archive: ContinuityArchive, owner: SaveManifes
     const match = historyPath.exec(path)
     if (match) {
       if (hash(bytes) !== match[1]) throw new BackupFailure('backup-invalid')
-      inspectWorkArchive(bytes, owner)
+      // Historical logs keep their original data-root ID. Do not pass a
+      // structurally wider active owner here. Each log still validates its
+      // own root on every row, and the active log above must match metadata.
+      inspectWorkArchive(bytes, { userId: owner.userId, characterId: owner.characterId })
     }
   }
 }
