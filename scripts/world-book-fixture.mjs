@@ -5,7 +5,7 @@ import { lstat, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { basename, join, resolve } from 'node:path'
 import { _electron } from 'playwright'
 import electronPath from 'electron'
-import { runtimeEnv, testDataRoot, initializeTestBook, whenIdle } from './runtime-env.mjs'
+import { electronLaunchTarget, runtimeEnv, testDataRoot, initializeTestBook, whenIdle } from './runtime-env.mjs'
 
 export const root = resolve(import.meta.dirname, '..')
 export const start = Date.parse('2026-01-05T10:00:00+08:00')
@@ -51,7 +51,7 @@ function fixture(data, sceneId, lab, interludes) {
 }
 
 export async function openBook(book) {
-  const app = await _electron.launch({ executablePath: electronPath, args: [root], env: book.env, timeout: 30000 })
+  const app = await _electron.launch({ ...electronLaunchTarget(root, electronPath), env: book.env, timeout: 30000 })
   const errors = []
   try {
     const page = await app.firstWindow()
