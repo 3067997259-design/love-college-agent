@@ -1,0 +1,382 @@
+[
+  {
+    "commit": "8b328512fc03a469fb15227b7ea6911ecdd81236",
+    "run": "修复前整套",
+    "disk": [
+      {
+        "days": 100,
+        "calendarInstants": 14,
+        "settlementMs": 30.381,
+        "readyMs": 42.303,
+        "answerMs": 42.791,
+        "calls": 0,
+        "queries": 400,
+        "p95Ms": 0.25,
+        "maxMs": 4.217,
+        "facts": "3fcda622b2d578de166b6c677ed81175cee80ae34e4bd5ef99ccdd09b3763aea",
+        "visits": 3,
+        "gapBytes": 9810,
+        "logBytes": 11309,
+        "extraLogBytes": 10472,
+        "indexBytes": 45056,
+        "extraIndexBytes": 12288,
+        "nodePeakKiB": 238632
+      },
+      {
+        "days": 365,
+        "calendarInstants": 14,
+        "settlementMs": 27.941,
+        "readyMs": 38.23,
+        "answerMs": 38.832,
+        "calls": 0,
+        "queries": 400,
+        "p95Ms": 0.236,
+        "maxMs": 0.51,
+        "facts": "3fcda622b2d578de166b6c677ed81175cee80ae34e4bd5ef99ccdd09b3763aea",
+        "visits": 3,
+        "gapBytes": 9810,
+        "logBytes": 11309,
+        "extraLogBytes": 10472,
+        "indexBytes": 45056,
+        "extraIndexBytes": 12288,
+        "nodePeakKiB": 237044
+      },
+      {
+        "days": 3650,
+        "calendarInstants": 14,
+        "settlementMs": 24.845,
+        "readyMs": 33.661,
+        "answerMs": 34.107,
+        "calls": 0,
+        "queries": 400,
+        "p95Ms": 0.221,
+        "maxMs": 0.509,
+        "facts": "3fcda622b2d578de166b6c677ed81175cee80ae34e4bd5ef99ccdd09b3763aea",
+        "visits": 3,
+        "gapBytes": 9810,
+        "logBytes": 11309,
+        "extraLogBytes": 10472,
+        "indexBytes": 45056,
+        "extraIndexBytes": 12288,
+        "nodePeakKiB": 238996
+      }
+    ],
+    "pairs": [
+      {
+        "baselineMs": 1878.054,
+        "hundredMs": 1922.47,
+        "deltaMs": 44.416
+      },
+      {
+        "baselineMs": 1820.092,
+        "hundredMs": 1889.178,
+        "deltaMs": 69.086
+      },
+      {
+        "baselineMs": 1892.228,
+        "hundredMs": 2002.323,
+        "deltaMs": 110.095
+      },
+      {
+        "baselineMs": 3046.592,
+        "hundredMs": 2406.435,
+        "deltaMs": -640.157
+      },
+      {
+        "baselineMs": 2357.509,
+        "hundredMs": 2285.474,
+        "deltaMs": -72.035
+      }
+    ],
+    "medianExtraMs": 44.416,
+    "long": {
+      "yearMs": 2215.941,
+      "decadeMs": 1947.777
+    }
+  },
+  {
+    "commit": "d8ebbcb76bb8991882305cefe6479ec0196b0913",
+    "run": "修复后整套",
+    "disk": [
+      {
+        "days": 100,
+        "calendarInstants": 14,
+        "settlementMs": 37.055,
+        "readyMs": 54.395,
+        "answerMs": 55.125,
+        "calls": 0,
+        "queries": 400,
+        "p95Ms": 0.351,
+        "maxMs": 0.74,
+        "facts": "3fcda622b2d578de166b6c677ed81175cee80ae34e4bd5ef99ccdd09b3763aea",
+        "visits": 3,
+        "gapBytes": 9810,
+        "logBytes": 11309,
+        "extraLogBytes": 10472,
+        "indexBytes": 45056,
+        "extraIndexBytes": 12288,
+        "nodePeakKiB": 238484
+      },
+      {
+        "days": 365,
+        "calendarInstants": 14,
+        "settlementMs": 36.253,
+        "readyMs": 53.032,
+        "answerMs": 53.701,
+        "calls": 0,
+        "queries": 400,
+        "p95Ms": 0.41,
+        "maxMs": 0.805,
+        "facts": "3fcda622b2d578de166b6c677ed81175cee80ae34e4bd5ef99ccdd09b3763aea",
+        "visits": 3,
+        "gapBytes": 9810,
+        "logBytes": 11309,
+        "extraLogBytes": 10472,
+        "indexBytes": 45056,
+        "extraIndexBytes": 12288,
+        "nodePeakKiB": 240832
+      },
+      {
+        "days": 3650,
+        "calendarInstants": 14,
+        "settlementMs": 33.117,
+        "readyMs": 47.148,
+        "answerMs": 47.819,
+        "calls": 0,
+        "queries": 400,
+        "p95Ms": 0.305,
+        "maxMs": 0.692,
+        "facts": "3fcda622b2d578de166b6c677ed81175cee80ae34e4bd5ef99ccdd09b3763aea",
+        "visits": 3,
+        "gapBytes": 9810,
+        "logBytes": 11309,
+        "extraLogBytes": 10472,
+        "indexBytes": 45056,
+        "extraIndexBytes": 12288,
+        "nodePeakKiB": 239032
+      }
+    ],
+    "pairs": [
+      {
+        "baselineMs": 2123.547,
+        "hundredMs": 2458.387,
+        "deltaMs": 334.84
+      },
+      {
+        "baselineMs": 1912.361,
+        "hundredMs": 3008.425,
+        "deltaMs": 1096.064
+      },
+      {
+        "baselineMs": 2125.361,
+        "hundredMs": 2293.777,
+        "deltaMs": 168.416
+      },
+      {
+        "baselineMs": 1777.876,
+        "hundredMs": 2209.771,
+        "deltaMs": 431.895
+      },
+      {
+        "baselineMs": 2035.33,
+        "hundredMs": 2060.093,
+        "deltaMs": 24.763
+      }
+    ],
+    "medianExtraMs": 334.84,
+    "long": {
+      "yearMs": 2132.834,
+      "decadeMs": 2122.137
+    }
+  },
+  {
+    "commit": "d8ebbcb76bb8991882305cefe6479ec0196b0913",
+    "run": "同提交单独复测",
+    "disk": [
+      {
+        "days": 100,
+        "calendarInstants": 14,
+        "settlementMs": 26.73,
+        "readyMs": 37.279,
+        "answerMs": 37.816,
+        "calls": 0,
+        "queries": 400,
+        "p95Ms": 0.211,
+        "maxMs": 0.524,
+        "facts": "3fcda622b2d578de166b6c677ed81175cee80ae34e4bd5ef99ccdd09b3763aea",
+        "visits": 3,
+        "gapBytes": 9810,
+        "logBytes": 11309,
+        "extraLogBytes": 10472,
+        "indexBytes": 45056,
+        "extraIndexBytes": 12288,
+        "nodePeakKiB": 237896
+      },
+      {
+        "days": 365,
+        "calendarInstants": 14,
+        "settlementMs": 26.879,
+        "readyMs": 37.394,
+        "answerMs": 37.904,
+        "calls": 0,
+        "queries": 400,
+        "p95Ms": 0.228,
+        "maxMs": 0.74,
+        "facts": "3fcda622b2d578de166b6c677ed81175cee80ae34e4bd5ef99ccdd09b3763aea",
+        "visits": 3,
+        "gapBytes": 9810,
+        "logBytes": 11309,
+        "extraLogBytes": 10472,
+        "indexBytes": 45056,
+        "extraIndexBytes": 12288,
+        "nodePeakKiB": 238196
+      },
+      {
+        "days": 3650,
+        "calendarInstants": 14,
+        "settlementMs": 28.559,
+        "readyMs": 40.509,
+        "answerMs": 41.14,
+        "calls": 0,
+        "queries": 400,
+        "p95Ms": 0.239,
+        "maxMs": 0.594,
+        "facts": "3fcda622b2d578de166b6c677ed81175cee80ae34e4bd5ef99ccdd09b3763aea",
+        "visits": 3,
+        "gapBytes": 9810,
+        "logBytes": 11309,
+        "extraLogBytes": 10472,
+        "indexBytes": 45056,
+        "extraIndexBytes": 12288,
+        "nodePeakKiB": 238152
+      }
+    ],
+    "pairs": [
+      {
+        "baselineMs": 2101.508,
+        "hundredMs": 2214.556,
+        "deltaMs": 113.048
+      },
+      {
+        "baselineMs": 2673.814,
+        "hundredMs": 2892.888,
+        "deltaMs": 219.074
+      },
+      {
+        "baselineMs": 3276.436,
+        "hundredMs": 2207.273,
+        "deltaMs": -1069.163
+      },
+      {
+        "baselineMs": 1771.918,
+        "hundredMs": 2329.835,
+        "deltaMs": 557.917
+      },
+      {
+        "baselineMs": 2074.03,
+        "hundredMs": 2238.904,
+        "deltaMs": 164.874
+      }
+    ],
+    "medianExtraMs": 164.874,
+    "long": {
+      "yearMs": 2486.967,
+      "decadeMs": 2409.288
+    }
+  },
+  {
+    "commit": "d8ebbcb76bb8991882305cefe6479ec0196b0913",
+    "run": "同提交再次确认",
+    "disk": [
+      {
+        "days": 100,
+        "calendarInstants": 14,
+        "settlementMs": 32.749,
+        "readyMs": 44.682,
+        "answerMs": 45.758,
+        "calls": 0,
+        "queries": 400,
+        "p95Ms": 0.25,
+        "maxMs": 1.173,
+        "facts": "3fcda622b2d578de166b6c677ed81175cee80ae34e4bd5ef99ccdd09b3763aea",
+        "visits": 3,
+        "gapBytes": 9810,
+        "logBytes": 11309,
+        "extraLogBytes": 10472,
+        "indexBytes": 45056,
+        "extraIndexBytes": 12288,
+        "nodePeakKiB": 237952
+      },
+      {
+        "days": 365,
+        "calendarInstants": 14,
+        "settlementMs": 29.969,
+        "readyMs": 41.52,
+        "answerMs": 42.227,
+        "calls": 0,
+        "queries": 400,
+        "p95Ms": 0.307,
+        "maxMs": 0.746,
+        "facts": "3fcda622b2d578de166b6c677ed81175cee80ae34e4bd5ef99ccdd09b3763aea",
+        "visits": 3,
+        "gapBytes": 9810,
+        "logBytes": 11309,
+        "extraLogBytes": 10472,
+        "indexBytes": 45056,
+        "extraIndexBytes": 12288,
+        "nodePeakKiB": 238264
+      },
+      {
+        "days": 3650,
+        "calendarInstants": 14,
+        "settlementMs": 39.131,
+        "readyMs": 52.549,
+        "answerMs": 53.207,
+        "calls": 0,
+        "queries": 400,
+        "p95Ms": 0.272,
+        "maxMs": 1.125,
+        "facts": "3fcda622b2d578de166b6c677ed81175cee80ae34e4bd5ef99ccdd09b3763aea",
+        "visits": 3,
+        "gapBytes": 9810,
+        "logBytes": 11309,
+        "extraLogBytes": 10472,
+        "indexBytes": 45056,
+        "extraIndexBytes": 12288,
+        "nodePeakKiB": 237988
+      }
+    ],
+    "pairs": [
+      {
+        "baselineMs": 2501.472,
+        "hundredMs": 2571.923,
+        "deltaMs": 70.451
+      },
+      {
+        "baselineMs": 2759.068,
+        "hundredMs": 2761.241,
+        "deltaMs": 2.173
+      },
+      {
+        "baselineMs": 2724.285,
+        "hundredMs": 2937.252,
+        "deltaMs": 212.967
+      },
+      {
+        "baselineMs": 2678.787,
+        "hundredMs": 2708.667,
+        "deltaMs": 29.88
+      },
+      {
+        "baselineMs": 2666.044,
+        "hundredMs": 2834.784,
+        "deltaMs": 168.74
+      }
+    ],
+    "medianExtraMs": 70.451,
+    "long": {
+      "yearMs": 3496.223,
+      "decadeMs": 2769.706
+    }
+  }
+]
