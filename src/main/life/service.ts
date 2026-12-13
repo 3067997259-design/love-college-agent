@@ -15,6 +15,7 @@ import { createVisit, observeVisit } from './visits'
 import { openChronicle } from './chronicle'
 import { shop, storyPlace } from './story'
 import { openBookLab } from './book-lab'
+import { bookmarkPaper } from '../../shared/world-scene-facts'
 const DAY = 86_400_000
 /** She takes her walk some time in this afternoon window, once you have been away a while. */
 const WALK_WINDOW = { start: '14:00', end: '18:00' } as const
@@ -220,6 +221,21 @@ export function createLife(options: { store: SessionStore; clock: Clock; schedul
     world,
     story: () => book?.story(),
     recall: book?.lookup,
+    // An observed local event only. No renderer/model command or day-based timer.
+    recordBookmarkCrease(itemId: string) {
+      const atMs = clock.nowMs()
+      const item = state.items.find(row => row.id === itemId)
+      if (!book || !item || item.crease || !bookmarkPaper(item) || item.place !== shop ||
+        atMs < state.settledUntilMs || atMs <= item.acquiredAtMs || state.locationId !== 'room' ||
+        store.projection().lightsOut || working()) return false
+      const trip = state.outings.find(row => row.id === item.outingId)
+      if (!trip || trip.settledAtMs === null || trip.settledAtMs >= atMs ||
+        !['returned', 'cut_short'].includes(trip.status) || trip.item !== item.kind ||
+        !trip.visit?.events.some(event => event.id === item.instance!.eventId && event.atMs <= item.acquiredAtMs)) return false
+      item.crease = { atMs, corner: 'bottom-right' }
+      save()
+      return true
+    },
     mentionBook: lab ? () => {
       if (store.projection().lightsOut || state.outings.some(row => row.status === 'away' || row.status === 'proposed')) return false
       lab.mention(calendarDay(clock))

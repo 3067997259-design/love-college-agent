@@ -16,7 +16,8 @@ export interface SessionStore {
   readonly dataDir?: string
   projection(): SessionProjection
   records: Journal['records']
-  /** Scoped global facts for campus replay. Current-day model context still uses records(). */
+  /** Scoped fact projection. Closed-page checkpoint runs contribute one watermark.
+   * Use pages() for every original row or records() for the current day. */
   history?(): ReturnType<Journal['records']>
   dayKey?(): string
   /** Restored saves deliberately retire native runtime identities. */
@@ -25,6 +26,22 @@ export interface SessionStore {
   pages?(): { sessionId: string; dayKey: string; records: readonly ReturnType<Journal['records']>[number][] }[]
   append(input: JournalInput): void
   close(): void
+}
+
+// Life replay consumes only the maximum time across adjacent checkpoints.
+// Never merge through another event or renumber a source sequence. The raw
+// pages remain available to archive, source and continuation validators.
+function closedFacts(pages: { records: ReturnType<Journal['records']> }[]) {
+  const facts: Array<ReturnType<Journal['records']>[number]> = []
+  for (const { records } of pages) {
+    for (const row of records) {
+      const last = facts.at(-1)
+      if (row.type === 'life/checkpoint' && last?.type === 'life/checkpoint') {
+        if (row.atMs >= last.atMs) facts[facts.length - 1] = row
+      } else facts.push(row)
+    }
+  }
+  return facts
 }
 
 export function openSessionStore(dataDir: string, owner: Pick<Scope, 'userId' | 'characterId'>, clock: Clock): SessionStore {
@@ -51,7 +68,8 @@ export function openSessionStore(dataDir: string, owner: Pick<Scope, 'userId' | 
     // Readers treat the fact source as read-only: keep one frozen combined view and
     // rebuild it only after a durable append or a day rotation.
     let historyView: ReturnType<Journal['records']> | undefined
-    const historyRecords = (): ReturnType<Journal['records']> => historyView ??= Object.freeze([...history.flatMap((page) => page.records), ...journal.records()]) as ReturnType<Journal['records']>
+    let closed = closedFacts(history)
+    const historyRecords = (): ReturnType<Journal['records']> => historyView ??= Object.freeze([...closed, ...journal.records()])
     const save = db.prepare(`INSERT INTO session_projections VALUES (?, ?, ?, ?, ?)
       ON CONFLICT(user_id, character_id, session_id) DO UPDATE SET journal_seq=excluded.journal_seq, state_json=excluded.state_json`)
     const cache = () => save.run(journal.scope.userId, journal.scope.characterId, journal.scope.sessionId, state.lastSeq, JSON.stringify(state))
@@ -67,7 +85,7 @@ export function openSessionStore(dataDir: string, owner: Pick<Scope, 'userId' | 
         const target = sessionDayKey(clock); if (target <= dayKey) return false
         const next = openJournal(dataDir, owner, clock)
         try { carryPreviousState(next, dataDir, owner, clock) } catch { next.close(); throw new Error('SESSION_HANDOFF_FAILED') }
-        journal.close(); journal = next; dayKey = target; history = loadHistory(); historyView = undefined; state = projectJournal(journal.records())
+        journal.close(); journal = next; dayKey = target; history = loadHistory(); closed = closedFacts(history); historyView = undefined; state = projectJournal(journal.records())
         if (existsSync(resumePath)) unlinkSync(resumePath)
         try { db.transaction(cache)() } catch { /* Derived cache can be rebuilt. */ }
         return true

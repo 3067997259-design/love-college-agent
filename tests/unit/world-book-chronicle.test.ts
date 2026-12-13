@@ -10,6 +10,7 @@ import { createLifeLedger, digest, lifeKey, replayLife } from '../../src/main/li
 import { createLife } from '../../src/main/life/service'
 import { coast, shop } from '../../src/main/life/story'
 import { lifeTools } from '../../src/main/life/tools'
+import { outingReference, itemReference } from '../../src/main/life/reference'
 import { createScheduler } from '../../src/main/scheduler'
 import { openSessionStore } from '../../src/main/store/session'
 
@@ -180,15 +181,19 @@ it('rejects gaps, mismatched owners and changed data and ignores exact duplicate
   expect(fixture().life.recall!({ mode: 'recent' })).toEqual([])
 })
 
-it('lets a free afternoon on the coast lead to a bookmark and a single reunion without an invitation', () => {
-  const f = fixture()
+function coastAfternoon(f: ReturnType<typeof fixture>) {
   const destinations = f.life.world.walkPlaces()
   const day = Array.from({ length: 15 }, (_, index) => '2026-10-' + (17 + index)).find(date => {
     const hash = digest(JSON.stringify([owner.userId, owner.characterId, date]))
     return destinations[parseInt(hash.slice(0, 2), 16) % destinations.length].id === coast
   })
   expect(day).toBeDefined()
-  const start = f.clock.parse(day + 'T15:00:00+08:00')
+  return f.clock.parse(day + 'T15:00:00+08:00')
+}
+
+it('lets a free afternoon on the coast lead to a bookmark and a single reunion without an invitation', () => {
+  const f = fixture()
+  const start = coastAfternoon(f)
   const afternoon = (index: number) => {
     f.jump(start + index * 86400000)
     const trip = f.life.view().outings.at(-1)!
@@ -229,4 +234,91 @@ it('preserves item history after moving to a drawer and leaving the bounded proj
   })
   expect(f.life.recall!({ mode: 'at', atMs: first.atMs, entityId: first.id })).toEqual([first])
   expect(f.life.story()?.firstMeeting).toBeDefined()
+})
+
+it('retains both versions of the same bookmark through a restart without attributing the crease to the shopkeeper', () => {
+  const f = fixture()
+  const start = coastAfternoon(f)
+  f.jump(start)
+  const first = f.life.view().outings.at(-1)!
+  expect(first.place).toBe(coast)
+  f.jump(first.returnsAtMs)
+  f.jump(start + 86400000)
+  const trip = f.life.view().outings.at(-1)!
+  const id = 'item:' + trip.id
+  expect(f.life.recordBookmarkCrease(id)).toBe(false)
+  f.jump(trip.returnsAtMs)
+  const base = f.life.recall!({ mode: 'first', kind: 'item', entityId: id })[0]
+  expect(base.appearance).toContain('圆孔')
+  expect(f.life.recordBookmarkCrease(id)).toBe(false)
+  f.jump(trip.returnsAtMs + 60000)
+  const atMs = f.clock.nowMs()
+  expect(f.life.recordBookmarkCrease('missing')).toBe(false)
+  expect(f.life.recordBookmarkCrease(id)).toBe(true)
+  const count = f.store.records().length
+  expect(f.life.recordBookmarkCrease(id)).toBe(false)
+  expect(f.store.records()).toHaveLength(count)
+  f.restart(() => rmSync(f.cache))
+  const current = f.life.recall!({ mode: 'current', kind: 'item', entityId: id })[0]
+  expect(current).toMatchObject({ kind: 'crease', entityId: id, causeId: id, crease: { corner: 'bottom-right', atMs } })
+  expect(current.appearanceVersion).not.toBe(base.appearanceVersion)
+  expect(f.life.recall!({ mode: 'at', kind: 'item', atMs: atMs - 1, entityId: id })).toEqual([base])
+  expect(f.life.recall!({ mode: 'at', kind: 'item', atMs, entityId: id })).toEqual([current])
+  expect(f.life.recall!({ mode: 'recent', kind: 'crease', observer: 'shopkeeper' })).toEqual([])
+  expect(f.life.recall!({ mode: 'recent', kind: 'crease', observer: 'shared' })).toEqual([])
+  expect(f.life.recordBookmarkCrease(id)).toBe(false)
+  const paper = f.life.facts().items.find(item => item.id === id)!
+  expect(itemReference(paper).crease).toEqual(current.crease)
+  const returned = f.life.facts().outings.find(row => row.id === trip.id)!
+  const original = outingReference(returned, [paper], f.clock).broughtItems[0]
+  expect(original.id).toEqual(id)
+  expect(original.crease).toBeUndefined()
+})
+
+it('rejects an invented, backdated, silently removed or rewritten crease even with a recomputed delta hash', () => {
+  const f = fixture()
+  const start = coastAfternoon(f)
+  for (const at of [start, start + 86400000]) {
+    f.jump(at)
+    f.jump(f.life.facts().outings.at(-1)!.returnsAtMs)
+  }
+  f.jump(f.clock.nowMs() + 120000)
+  const atMs = f.clock.nowMs()
+  const ledger = createLifeLedger(owner)
+  for (const row of f.store.history!()) ledger.ingest(row)
+  const apply = (state: NonNullable<typeof ledger.state>) =>
+    ledger.ingest({ ...ledger.prepare(state)!, version: 1, seq: 500, atMs })
+  const state = structuredClone(ledger.state!)
+  const item = state.items.find(row => row.instance?.appearance.includes('圆孔'))!
+  item.crease = { corner: 'bottom-right', atMs: atMs - 1 }
+  expect(() => apply(state)).toThrow('LIFE_INVALID_CREASE')
+  item.crease.atMs = atMs + 1
+  expect(() => apply(state)).toThrow('LIFE_INVALID_CREASE')
+  item.crease.atMs = atMs
+  const copy = { ...item, id: 'duplicate' }
+  expect(() => apply({ ...state, items: [copy] })).toThrow('LIFE_INVALID_CREASE')
+  apply(state)
+  item.crease.atMs--
+  expect(() => apply(state)).toThrow('LIFE_INVALID_CREASE')
+  delete item.crease
+  expect(() => apply(state)).toThrow('LIFE_INVALID_CREASE')
+})
+
+it('collapses only adjacent closed-page watermarks and retains every raw checkpoint and source sequence', () => {
+  const f = fixture()
+  const start = f.clock.nowMs()
+  for (const minutes of [1, 2, 3]) f.jump(start + minutes * 60000)
+  f.store.append({ type: 'user/message', id: 'break', requestId: 'break', commandHash: 'fixture', text: 'separator' })
+  for (const minutes of [4, 5]) f.jump(start + minutes * 60000)
+  const raw = [...f.store.records()]
+  const checkpoints = raw.filter(row => row.type === 'life/checkpoint')
+  expect(checkpoints).toHaveLength(5)
+  expect(f.store.history!()).toEqual(raw)
+  f.clock.advanceBy(86400000)
+  expect(f.store.rotate!()).toBe(true)
+  expect(f.store.pages!()[0].records).toEqual(raw)
+  const visible = f.store.history!()
+  expect(visible.filter(row => row.type === 'life/checkpoint')).toEqual([checkpoints[2], checkpoints[4]])
+  expect(visible.find(row => row.type === 'user/message')).toEqual(raw.find(row => row.type === 'user/message'))
+  expect(replayLife(visible, owner)).toEqual(replayLife(f.store.pages!().flatMap(page => page.records), owner))
 })

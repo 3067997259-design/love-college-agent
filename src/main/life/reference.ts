@@ -15,6 +15,7 @@ export function itemReference(item: WorldItemInput, registry: WorldRegistry = cr
     worldId: item.worldId ?? LOCAL_WORLD_ID, authority: item.authority ?? 'local-rule',
     name: item.instance?.name ?? registry.getSouvenir(item.kind, item.worldId ?? LOCAL_WORLD_ID)?.name.zh ?? item.tombstone?.name ?? '纪念品',
     ...(item.instance ? { appearance: item.instance.appearance, origin: item.instance.origin, eventId: item.instance.eventId } : {}),
+    ...(item.crease ? { crease: item.crease } : {}),
     acquiredAtMs: item.acquiredAtMs, display: item.display }
 }
 
@@ -45,7 +46,7 @@ export function outingReference(outing: WorldOutingInput, items: readonly WorldI
         ...(!outing.visit || clock.nowMs() >= outing.acquiredAtMs && outing.visit.events.length ? { possibleSouvenir: outing.item === null ? null : canonicalSouvenirId(outing.item) } : {}) }),
     details: departed ? outing.visit?.details.map(({ id, templateId, atMs, text }) => ({ id, templateId, at: time(atMs), text })) ?? [] : [],
     events: departed ? outing.visit?.events.map(({ id, templateId, atMs, text, detailFactIds }) => ({ id, templateId, at: time(atMs), text, detailFactIds: [...detailFactIds] })) ?? [] : [],
-    broughtItems: ended ? items.filter(item => item.outingId === outing.id && (item.worldId ?? LOCAL_WORLD_ID) === worldId).map(item => ({ ...itemReference(item, registry), acquiredAt: time(item.acquiredAtMs) })) : [],
+    broughtItems: ended ? items.filter(item => item.outingId === outing.id && (item.worldId ?? LOCAL_WORLD_ID) === worldId).map(item => ({ ...itemReference({ ...item, crease: undefined }, registry), acquiredAt: time(item.acquiredAtMs) })) : [],
   }
 }
 

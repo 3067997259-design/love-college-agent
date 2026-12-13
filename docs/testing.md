@@ -14,6 +14,8 @@
 
 `pnpm test:world-book-05` 验证[书签画面纠错](research/world-book-05.md)。先测三种书签、三档光照、错误观察、限额、迟到结果和存档，再断言绘制单与生成器只能产出待核验候选。最后构建并用隔离 Electron 和本机模拟服务跑日程、日记、隐藏、重画和恢复。回执在 `test-results/world-book/05/electron.json`，画面在同目录的 `electron/`。全程无需真实模型。
 
+`pnpm test:world-book-06` 运行[百日回放与年度恢复](research/world-book-06.md)。按日比较关闭生图、正常图片和损坏图片三轮结果，用 Electron 检查第 13、64、100 天的礼物架和来源页。另生成 365 页生活日志，测打开、检索、导出、恢复和再次重启。原始报告和五张截图在 `test-results/world-book/06/`，使用独立开发者目录和手动时钟。
+
 ## 日常检查
 
 ```powershell

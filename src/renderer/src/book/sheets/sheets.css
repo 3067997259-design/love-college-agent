@@ -109,6 +109,13 @@
   border-bottom: 1px dashed color-mix(in oklab, var(--pencil) 55%, transparent);
 }
 .brought-sketch, .brought-placeholder { width: 46px; height: 39px; object-fit: contain; }
+.brought-item > .visit-paper svg { width: 100%; height: auto; }
+.brought-item:has(> .brought-detail > button[aria-expanded="true"]) {
+  grid-template-columns: min(20%, 120px) auto 1fr auto;
+}
+.brought-detail:has(> button[aria-expanded="true"]) { grid-column: 1 / -1; }
+.brought-item > .visit-paper:is([data-daypart="evening"], [data-daypart="night"]) svg { filter: sepia(.32) brightness(.95); }
+.brought-detail > button { margin-inline-start: .5em; }
 .brought-name { font: 19px var(--font-hand); color: var(--ink-her); }
 .brought-note { font-size: var(--fs-sm); color: var(--graphite); }
 .brought-where { font-size: var(--fs-xs); color: var(--graphite); }

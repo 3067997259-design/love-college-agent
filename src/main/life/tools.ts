@@ -83,7 +83,7 @@ export function lifeTools(life: LifeService): HarnessTool[] {
         parameters: { type: 'object', required: ['mode'], additionalProperties: false, properties: {
           mode: { type: 'string', enum: ['first', 'latest', 'recent', 'at', 'current'] },
           observer: { type: 'string', enum: ['taozi', 'shopkeeper', 'shared'] },
-          kind: { type: 'string', enum: ['visit', 'detail', 'event', 'road', 'meeting', 'revisit', 'return', 'item', 'display'] },
+          kind: { type: 'string', enum: ['visit', 'detail', 'event', 'road', 'meeting', 'revisit', 'return', 'item', 'crease', 'display'] },
           atMs: { type: 'integer', minimum: 0 }, place: { type: 'string' }, entityId: { type: 'string' },
         } },
       },

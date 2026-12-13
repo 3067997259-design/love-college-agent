@@ -13,6 +13,9 @@ export type LifePatch = Pick<Delta, 'patch' | 'removed'>
 export const digest = (data: string | Buffer) => createHash('sha256').update(data).digest('hex')
 export const appearanceVersion = (item: WorldLifeState['items'][number]) =>
   digest(JSON.stringify([item.kind, item.source, item.instance?.appearance]))
+// Scene briefs are for the acquisition visit and keep using the original hash.
+export const currentAppearanceVersion = (item: WorldLifeState['items'][number]) =>
+  item.crease ? digest(JSON.stringify([appearanceVersion(item), 'crease-v1', item.crease.corner, item.crease.atMs])) : appearanceVersion(item)
 export const lifeKey = (owner: Owner) => digest(JSON.stringify([owner.userId, owner.characterId]))
 
 function diff<T extends { id: string }>(prior: readonly T[], current: readonly T[]) {
@@ -76,6 +79,7 @@ export function createLifeLedger(owner: Owner) {
     if (row.type === 'life/checkpoint' && state) state.settledUntilMs = Math.max(state.settledUntilMs, row.atMs)
     if (row.type === 'life/state') {
       const normalized = normalizeLifeState(row.view)
+      if (normalized.items.some(item => item.crease) || state?.items.some(item => item.crease)) throw new Error('LIFE_INVALID_CREASE')
       const patch = changes(state, normalized)?.patch
       head = digest(JSON.stringify([key, 'legacy', normalized]))
       legacy = true
@@ -86,6 +90,17 @@ export function createLifeLedger(owner: Owner) {
     if (row.id !== fingerprint(row)) throw new Error('LIFE_DELTA_HASH')
     if (applied.has(row.id)) return
     if (row.base !== head) throw new Error('LIFE_DELTA_GAP')
+    for (const item of row.patch.items) {
+      const prior = state?.items.find(old => old.id === item.id)
+      if (!prior?.crease && !item.crease) continue
+      // A crease requires an earlier acquisition. Moving to a drawer may carry
+      // it forward but cannot create a second crease or replace the original.
+      if (!prior || !item.crease || (prior.crease
+        ? prior.crease.atMs !== item.crease.atMs || prior.crease.corner !== item.crease.corner
+        : item.crease.atMs > row.atMs || item.crease.atMs < state!.settledUntilMs) ||
+        JSON.stringify({ ...prior, display: item.display, crease: undefined }) !==
+        JSON.stringify({ ...item, crease: undefined })) throw new Error('LIFE_INVALID_CREASE')
+    }
     state = mergeChanges(state, row)
     head = row.id
     applied.add(head)

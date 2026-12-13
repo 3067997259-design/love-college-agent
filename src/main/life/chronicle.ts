@@ -8,11 +8,11 @@ import type { Clock } from '../clock'
 import type { JournalRecord } from '../journal/schema'
 import { continuationPolicy } from '../recontinue/policy'
 import type { SessionStore } from '../store/session'
-import { appearanceVersion, createLifeLedger, digest, lifeKey, preserveOldPages } from './ledger'
+import { currentAppearanceVersion, createLifeLedger, digest, lifeKey, preserveOldPages } from './ledger'
 import { coast, shop, storyWindow, type Encounter } from './story'
 
 export const recallSchema = z.strictObject({
-  kind: z.enum(['visit', 'detail', 'event', 'road', 'meeting', 'revisit', 'return', 'item', 'display']).optional(),
+  kind: z.enum(['visit', 'detail', 'event', 'road', 'meeting', 'revisit', 'return', 'item', 'crease', 'display']).optional(),
   mode: z.enum(['first', 'latest', 'recent', 'at', 'current']),
   observer: z.enum(['taozi', 'shopkeeper', 'shared']).optional(),
   atMs: z.number().int().nonnegative().optional(),
@@ -30,6 +30,7 @@ interface Fact {
   display?: 'desk' | 'drawer'
   appearance?: string
   appearanceVersion?: string
+  crease?: WorldLifeState['items'][number]['crease']
   souvenir?: string
   shopkeeper?: true
   packId: string
@@ -37,7 +38,7 @@ interface Fact {
   ruleVersion?: string
 }
 type Indexed = Fact & { sessionId: string; seq: number; recordedAtMs: number }
-type Frame = { oldItems: Set<string>; patch: WorldLifeState; legacy: boolean; sessionId: string; seq: number; atMs: number; hash: string }
+type Frame = { oldItems: Map<string, WorldLifeState['items'][number]>; patch: WorldLifeState; legacy: boolean; sessionId: string; seq: number; atMs: number; hash: string }
 
 function facts(frame: Frame) {
   const result: Fact[] = []
@@ -60,17 +61,22 @@ function facts(frame: Frame) {
   }
   for (const item of frame.patch.items) {
     if (item.worldId !== LOCAL_WORLD_ID || item.authority !== 'local-rule') continue
-    const old = frame.oldItems.has(item.id)
+    const old = frame.oldItems.get(item.id)
+    const folded = old && !old.crease && item.crease
     const outing = frame.patch.outings.find(row => row.id === item.outingId)
     // A planned acquisition threshold cannot establish ownership. Until a
     // recorded return, only the observation itself is available.
     const acquired = Math.max(item.acquiredAtMs, outing?.settledAtMs ?? frame.atMs)
     const appearance = item.instance?.appearance
-    result.push({ id: old ? 'display:' + digest(frame.hash + item.id) : item.id, kind: old ? 'display' : 'item',
-      entityId: item.id, place: item.place, atMs: old ? frame.atMs : acquired, display: item.display,
+    result.push({ id: folded ? 'crease:' + item.id : old ? 'display:' + digest(frame.hash + item.id) : item.id,
+      kind: folded ? 'crease' : old ? 'display' : 'item',
+      entityId: item.id, place: item.place, atMs: folded ? folded.atMs : old ? frame.atMs : acquired, display: item.display,
       causeId: old ? item.id : item.instance?.eventId ?? null, souvenir: item.kind,
       packId: item.source.packId, packVersion: item.source.packVersion,
-      ...(appearance ? { appearance, appearanceVersion: appearanceVersion(item) } : {}) })
+      ...(item.crease ? { crease: item.crease } : {}),
+      ...(folded ? { text: '书签的右下角压出了一道折痕。' } : {}),
+      ...(appearance ? { appearance: item.crease ? '拿到时，' + appearance + ' 后来右下角有了一道折痕。' : appearance,
+        appearanceVersion: currentAppearanceVersion(item) } : {}) })
   }
   return result
 }
@@ -149,7 +155,11 @@ export function openChronicle(store: SessionStore, clock: Clock) {
     const patch = ledger.ingest(row)
     if (!patch) return
     noteOrigins(row)
-    const oldItems = new Set(patch.items.filter(item => previous?.items.some(old => old.id === item.id)).map(item => item.id))
+    const oldItems = new Map<string, WorldLifeState['items'][number]>()
+    for (const item of patch.items) {
+      const prior = previous?.items.find(old => old.id === item.id)
+      if (prior) oldItems.set(item.id, prior)
+    }
     return { patch, oldItems, sessionId, seq: row.seq, atMs: row.atMs, legacy: row.type === 'life/state', hash: ledger.head! }
   }
   const readFrames = () => {
@@ -225,6 +235,10 @@ export function openChronicle(store: SessionStore, clock: Clock) {
     const params: (number | string)[] = [at]
     let where = "json_extract(value,'$.atMs') <= ?"
     for (const key of ['kind', 'place', 'entityId'] as const) if (query[key]) {
+      if (key === 'kind' && query.kind === 'item' && (query.mode === 'at' || query.mode === 'current')) {
+        where += " AND json_extract(value,'$.kind') IN ('item','display','crease')"
+        continue
+      }
       where += " AND json_extract(value,'$." + key + "') = ?"
       params.push(query[key])
     }

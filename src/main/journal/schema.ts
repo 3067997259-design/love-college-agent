@@ -217,8 +217,10 @@ export const inputSchema = z.discriminatedUnion('type', [
 export type JournalInput = z.infer<typeof inputSchema>
 export type JournalRecord = JournalInput & { version: 1; seq: number; atMs: number }
 
+// Share the parser across all pages, including every minute checkpoint.
+const envelopeSchema = z.object({ version: z.literal(1), seq: z.number().int().positive(), atMs: z.number().int().nonnegative() })
 export function parseRecord(value: unknown): JournalRecord {
-  const envelope = z.object({ version: z.literal(1), seq: z.number().int().positive(), atMs: z.number().int().nonnegative() }).parse(value)
+  const envelope = envelopeSchema.parse(value)
   const { version: _version, seq: _seq, atMs: _atMs, ...input } = value as Record<string, unknown>
   void _version; void _seq; void _atMs
   return { ...inputSchema.parse(input), ...envelope }

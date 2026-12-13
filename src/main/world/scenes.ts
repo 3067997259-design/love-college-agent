@@ -782,13 +782,28 @@ export function createWorldScenes(options: {
     const currentOwner = activeOwner()
     const currentOwnerKey = ownerKey(currentOwner)
     const facts = options.life.facts()
+    // A visit may still be needed at the gift shelf long after it has
+    // left the recent schedule. Bound compilation and token issuance too.
+    const trips = new Map(facts.outings.map(trip => [trip.id, trip]))
+    const days = new Map<string, string>()
+    for (const hist of historicalVignettes.values()) {
+      if (ownerKey(hist.owner ?? currentOwner) === currentOwnerKey) days.set(hist.visitId, hist.dayKey)
+    }
+    for (const trip of facts.outings) {
+      if (trip.visit && ['away', 'returned', 'cut_short'].includes(trip.status)) days.set(trip.id, dayKeyFor(clock, trip.startsAtMs))
+    }
+    const recent = [...days.keys()].reverse().sort((a, b) => days.get(b)!.localeCompare(days.get(a)!))
+    const keepsakes = facts.items.filter(item => bookmarkPaper(item) && days.has(item.outingId))
+    const selected = new Set([...recent.slice(0, 1), ...keepsakes.filter(row => row.crease).map(row => row.outingId),
+      ...keepsakes.map(row => row.outingId), ...recent])
+    const visible = new Set([...selected].slice(0, 64))
     const projected = new Map<string, WorldSceneVignetteView>()
     for (const hist of historicalVignettes.values()) {
-      if (ownerKey(hist.owner ?? currentOwner) !== currentOwnerKey) continue
+      if (!visible.has(hist.visitId) || ownerKey(hist.owner ?? currentOwner) !== currentOwnerKey) continue
       const info = hist.artifact ? hub.artifactInfo(hist.artifact.id) : null
       const validFallback = hist.fallbackAssetKey && registry.hasAdoptedAsset(hist.fallbackAssetKey, hist.worldId) ? hist.fallbackAssetKey : null
       const fallbackMediaUrl = fallbackMediaFor(validFallback, hist.worldId)
-      const trip = facts.outings.find(o => o.id === hist.visitId)
+      const trip = trips.get(hist.visitId)
       const live = trip && info?.descriptor.origin.kind === 'provider' &&
         info.descriptor.origin.sceneReceipt?.observer === 'local.paper-pixels.v1'
         ? compileVisitSceneBrief({ outing: trip, items: facts.items, registry, clock, nowMs: clock.nowMs() }) : null
@@ -818,7 +833,7 @@ export function createWorldScenes(options: {
 
     for (const outing of facts.outings) {
       if (!outing.visit || !['away', 'returned', 'cut_short'].includes(outing.status)) continue
-      if (projected.has(outing.id)) continue
+      if (!visible.has(outing.id) || projected.has(outing.id)) continue
       const existing = vignettes.get(vignetteKey(currentOwner, outing.id))
       const compiled = compileVisitSceneBrief({
         outing,
@@ -914,7 +929,7 @@ export function createWorldScenes(options: {
       const card = projected.get(item.outingId)
       const paper = bookmarkPaper(item)
       if (!card || !paper || card.worldId !== item.worldId || card.placeId !== item.place || card.hidden) continue
-      const trip = facts.outings.find(o => o.id === item.outingId)
+      const trip = trips.get(item.outingId)
       if (trip?.settledAtMs && trip.settledAtMs <= clock.nowMs() && ['returned', 'cut_short'].includes(trip.status)
         && trip.visit?.events.some(event => event.id === item.instance?.eventId && event.atMs <= trip.settledAtMs!)) {
         card.bookmark = { paper, version: appearanceVersion(item) }
@@ -926,7 +941,7 @@ export function createWorldScenes(options: {
         availableTargets: availableTargets(),
         usageToday: summary,
       },
-      items: [...projected.values()].slice(-64).reverse(),
+      items: recent.flatMap(id => projected.get(id) ?? []),
     })
   }
 
