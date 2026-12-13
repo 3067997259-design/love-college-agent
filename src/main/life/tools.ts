@@ -1,3 +1,4 @@
+import { retelling } from './sharing'
 import { recallSchema } from './chronicle'
 import { z } from 'zod'
 import type { HarnessTool } from '../harness/tools'
@@ -79,9 +80,10 @@ export function lifeTools(life: LifeService): HarnessTool[] {
     {
       definition: {
         name: 'life_recall',
-        description: 'Read local observations. Use first, latest, recent (up to 8), at (through atMs) or current (by entityId). A choice explains a departure. A finding requires an observation. Follow causeId with factId. Find people with kind contact. Labels are not names. Check a witness with observer person and their exact entityId as witnessId. Shared requires a delivered, still visible account. Empty means unknown.',
+        description: 'Look up personal history on request, never force a reunion or interrupt work. Use inInterlude for days apart. An optional retelling can be used as a complete paragraph if you choose to tell it. Use first, latest, recent (up to 8), at (through atMs) or current (by entityId). A choice explains a departure. A finding requires an observation. Follow causeId with factId. Find people with kind contact. Labels are not names. Check a witness with observer person and their exact entityId as witnessId. Shared requires a delivered, still visible account. Empty means unknown.',
         parameters: { type: 'object', required: ['mode'], additionalProperties: false, properties: {
           mode: { type: 'string', enum: ['first', 'latest', 'recent', 'at', 'current'] },
+          inInterlude: { type: 'boolean' },
           observer: { type: 'string', enum: ['taozi', 'shopkeeper', 'shared', 'person'] },
           witnessId: { type: 'string', pattern: '^person:[a-f0-9]{64}$' },
           kind: { type: 'string', enum: ['visit', 'detail', 'event', 'road', 'meeting', 'revisit', 'return', 'item', 'crease', 'display', 'contact', 'choice', 'finding'] },
@@ -95,15 +97,18 @@ export function lifeTools(life: LifeService): HarnessTool[] {
         context.signal.throwIfAborted()
         const query = recallSchema.parse(input)
         const results = life.recall?.(query) ?? []
+        const own = !query.observer || query.observer === 'taozi'
         const facts = results.map(row => {
           const hidden = row.precision === 'day' ? ['sessionId', 'seq', 'atMs', 'recordedAtMs'] : ['sessionId', 'seq']
           if (query.observer === 'person') hidden.push('sourceEventId', 'recordedAtMs')
           const fact = Object.fromEntries(Object.entries(row).filter(([key]) => !hidden.includes(key)))
           if (row.precision === 'day') fact.dayKey = context.clock.iso(row.atMs + 8 * 3600000).slice(0, 10)
+          const account = own && retelling(row)
+          if (account) fact.retelling = account
           return fact
         })
         const visible: Visible = { ok: true, known: facts.length > 0, facts: JSON.stringify(facts) }
-        return { ok: true, raw: visible, visible }
+        return { ok: true, raw: visible, visible, ...(own && results.length ? { lifeFactIds: results.map(row => row.id) } : {}) }
       },
     },
   ]

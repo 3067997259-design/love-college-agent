@@ -322,3 +322,42 @@ it('collapses only adjacent closed-page watermarks and retains every raw checkpo
   expect(visible.find(row => row.type === 'user/message')).toEqual(raw.find(row => row.type === 'user/message'))
   expect(replayLife(visible, owner)).toEqual(replayLife(f.store.pages!().flatMap(page => page.records), owner))
 })
+
+it('distinguishes quoted, disputed, undelivered and withdrawn first-person accounts from sharing', async () => {
+  const f = fixture(), withdraw = f.ask()
+  f.jump(f.visit().returnsAtMs)
+  const shared = () => f.life.recall!({ mode: 'first', kind: 'meeting', observer: 'shared' })
+  const tool = lifeTools(f.life).find(t => t.templateId === 'life.recall')!
+  const { lifeFactIds, visible } = await tool.run({ mode: 'first', kind: 'meeting' },
+    { clock: f.clock, store: f.store, turnId: 't', signal: new AbortController().signal })
+  const account = JSON.parse((visible as { facts: string }).facts)[0].retelling
+  expect(account).toContain('我和店主')
+  expect(lifeFactIds).toEqual([f.life.story()!.firstMeeting!.id])
+  const send = (id: string, text: string, turnId = 't') => f.store.append({ type: 'assistant/message', id, text, turnId, status: 'complete' })
+  send('before', account)
+  f.store.append({ type: 'work/activity', turnId: 't', callId: 'read', templateId: 'life.recall', status: 'completed', lifeFactIds: [...lifeFactIds!] })
+  send('unrelated', account, 'other')
+  for (const [i, text] of ['我以前就告诉过你了。', '如果' + account, '“' + account + '”', account.replace('店主', '来客'),
+    account.replace('旧书', '新书'), account.replace('约好了', '没约好'), account + '我说错了。'].entries()) send('v' + i, text)
+  for (const extra of [{ intermediate: true as const }, { displayOnly: true }]) {
+    f.store.append({ type: 'assistant/message', id: 'draft' + f.store.records().length, text: account, turnId: 't', status: 'complete', ...extra })
+  }
+  expect(shared()).toEqual([])
+  f.store.append({ type: 'companion/mode', mode: 'quiet', requestId: 'quiet', commandHash: 'quiet' })
+  f.store.append({ type: 'assistant/message', id: 'held', text: account, turnId: 't', delivery: 'rest', status: 'complete' })
+  const held = f.clock.nowMs()
+  f.restart()
+  expect(shared()).toEqual([])
+  f.jump(held + 30000)
+  f.store.append({ type: 'companion/mode', mode: 'rest', requestId: 'rest', commandHash: 'rest' })
+  expect(shared()[0].sharedDay).toBe('2026-10-17')
+  expect(f.life.recall!({ mode: 'at', atMs: held, observer: 'shared' })).toEqual([])
+  expect(f.life.recall!({ mode: 'first', kind: 'contact', observer: 'shared' })).toEqual([])
+  withdraw()
+  expect(shared()).toEqual([])
+  f.restart()
+  expect(shared()).toEqual([])
+  expect(f.life.recall!({ mode: 'first', kind: 'meeting', observer: 'shopkeeper' })).toHaveLength(1)
+  f.store.append({ type: 'conversation/recontinue-undone', operationId: 'withdraw' })
+  expect(shared()).toHaveLength(1)
+})

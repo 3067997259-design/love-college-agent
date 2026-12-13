@@ -1,0 +1,12 @@
+{
+  "synthetic": true,
+  "days": 200,
+  "pages": 2,
+  "daysWithEntries": [
+    "2026-01-07"
+  ],
+  "coldIndex": true,
+  "quietPage": true,
+  "lazyStaticScene": true,
+  "scheduleChange": true
+}

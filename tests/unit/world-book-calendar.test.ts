@@ -266,3 +266,41 @@ it('keeps the latest page and watermark across a backward clock seek on restart'
     expect(gaps(store.history!())).toHaveLength(1)
   } finally { scheduler.dispose(); store.close() }
 })
+
+it('shows only observed interlude entries and keeps their dates across a cold index and a restore', async () => {
+  const f = fixture(chain)
+  f.restart(chain + 365 * day)
+  const pages = f.life.view().interludes!
+  expect(pages).toHaveLength(1)
+  expect(pages[0].entries.map(e => e.visitId)).toEqual(f.life.facts().outings.map(o => o.id))
+  expect(f.life.story()!.firstMeeting?.dayOnly).toBe(true)
+  expect(JSON.stringify(pages)).not.toMatch(/plannedEvent|atMs|sourceEventId|sessionId/)
+  const tool = lifeTools(f.life).find(t => t.templateId === 'life.recall')!
+  const result = await tool.run({ mode: 'first', kind: 'meeting', inInterlude: true },
+    { clock: f.clock, store: f.store, turnId: 'ask', signal: new AbortController().signal })
+  expect(result.lifeFactIds).toEqual([f.life.story()!.firstMeeting!.id])
+  expect(JSON.stringify(result.visible)).not.toMatch(/atMs|recordedAtMs|sessionId/)
+  expect(f.life.recall!({ mode: 'first', inInterlude: false, kind: 'meeting' })).toHaveLength(0)
+  f.close()
+  renameSync(join(f.root, 'world-index'), join(f.root, 'old-index'))
+  f.restart(chain + 366 * day, true)
+  expect(f.life.view().interludes).toEqual(pages)
+  for (let i = 1; i <= 14; i++) f.restart(chain + (366 + i) * day)
+  expect(f.life.view().interludes).toHaveLength(12)
+  expect(f.life.recall!({ mode: 'first', inInterlude: true, kind: 'meeting' })).toHaveLength(1)
+  expect(f.life.recall!({ mode: 'recent', observer: 'shared' })).toEqual([])
+})
+
+it('records a meeting during an existing trip once, never from a departure alone', () => {
+  const f = fixture()
+  const trip = f.invite(false)
+  f.restart(trip.startsAtMs + 1000)
+  expect(f.life.view().interludes).toBeUndefined()
+  f.restart(trip.acquiredAtMs)
+  const pages = f.life.view().interludes!
+  expect(pages[0].entries.map(e => e.visitId)).toEqual([trip.id])
+  expect(f.life.recall!({ mode: 'first', kind: 'meeting', inInterlude: true })).toHaveLength(1)
+  f.restart(trip.returnsAtMs)
+  expect(f.life.view().interludes).toEqual(pages)
+  expect(f.life.recall!({ mode: 'recent', observer: 'shared' })).toEqual([])
+})

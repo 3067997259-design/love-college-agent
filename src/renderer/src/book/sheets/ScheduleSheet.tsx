@@ -17,6 +17,45 @@ import { BookLab } from './BookLab'
 
 const encounterDate = (day: string) => day.slice(0, 4) + '年' + dayKeyLabel(day)
 
+const storyDate = (event: { atMs: number; dayOnly?: boolean }) =>
+  event.dayOnly ? encounterDate(dayKeyOf(event.atMs)) : formatDateTime(event.atMs)
+
+function Interludes({ snapshot, bridge }: { snapshot: AppSnapshot; bridge: AppBridge }) {
+  const pages = snapshot.life?.interludes
+  const [opened, setOpened] = useState(false)
+  const [offset, setOffset] = useState(0)
+  const [scene, setScene] = useState<string>()
+  if (!pages?.length) return null
+  const index = Math.min(offset, pages.length - 1)
+  const page = pages[index]
+  const move = (delta: number) => { setScene(undefined); setOffset(index + delta) }
+  return <details className="book-people book-interludes" onToggle={e => setOpened(e.currentTarget.open)}>
+    <summary>间章 · 那些没一起度过的日子</summary>
+    {opened && <>
+      <nav aria-label="翻看间章">
+        <button type="button" disabled={index === pages.length - 1} onClick={() => move(1)}>前一篇</button>
+        <span>{encounterDate(page.fromDay)}{page.fromDay !== page.untilDay && ' 至 ' + encounterDate(page.untilDay)}</span>
+        <button type="button" disabled={!index} onClick={() => move(-1)}>后一篇</button>
+      </nav>
+      {!page.entries.length && <p>这段时间没有记下新的见闻。</p>}
+      {page.entries.map(entry => {
+        const place = locationLabel(entry.place, snapshot.world, 'local')
+        const picture = snapshot.worldScenes?.items.find(v => v.visitId === entry.visitId && v.placeId === entry.place &&
+          v.worldId === 'local' && !v.hidden && (v.status === 'ready' || v.status === 'static-fallback'))
+        return <section key={entry.visitId}>
+          <h3>{place}</h3>
+          <p><time dateTime={entry.dayKey}>{encounterDate(entry.dayKey)}</time>{entry.text}</p>
+          {picture && <button type="button" aria-expanded={scene === entry.visitId}
+            onClick={() => setScene(scene === entry.visitId ? undefined : entry.visitId)}>
+            {scene === entry.visitId ? '收起画面' : picture.status === 'ready' ? '看当时的画面' : '看地点插图'}
+          </button>}
+          {picture && scene === entry.visitId && <VisitSceneVignette vignette={picture} placeLabel={place} snapshot={snapshot} bridge={bridge} compact readOnly />}
+        </section>
+      })}
+    </>}
+  </details>
+}
+
 type TimelineRow =
   | { key: string; sortMs: number; tag: string; title: string; timeText: string; focusToken: null }
   | { key: string; sortMs: number; tag: string; title: string; timeText: string; focusToken: string | null }
@@ -106,10 +145,11 @@ export function ScheduleSheet({ snapshot, bridge }: { snapshot: AppSnapshot; bri
         <span className="sheet-lead">{routine ? `${today} · ${routine}` : today}</span>
       </header>
       <div className="sheet-body">
+        <Interludes snapshot={snapshot} bridge={bridge} />
         {life?.story && <details className="book-story">
           <summary>{life.story.pending === 'meet' ? '木牌指向的旧书店' : life.story.pending === 'revisit' ? '和店主的约定' : '旧书店的经历'}</summary>
-          {life.story.firstMeeting && <p>初遇店主 · {formatDateTime(life.story.firstMeeting.atMs)}<br />{life.story.firstMeeting.text}</p>}
-          {life.story.latest && life.story.latest.id !== life.story.firstMeeting?.id && <p>{formatDateTime(life.story.latest.atMs)}<br />{life.story.latest.text}</p>}
+          {life.story.firstMeeting && <p>初遇店主 · {storyDate(life.story.firstMeeting)}<br />{life.story.firstMeeting.text}</p>}
+          {life.story.latest && life.story.latest.id !== life.story.firstMeeting?.id && <p>{storyDate(life.story.latest)}<br />{life.story.latest.text}</p>}
         </details>}
         {!!life?.people?.length && <details className="book-people">
           <summary>在旧书店遇见的人</summary>

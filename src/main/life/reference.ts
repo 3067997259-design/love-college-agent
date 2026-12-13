@@ -8,7 +8,7 @@ const statusMeaning: Record<WorldOutingInput['status'], string> = {
   proposed: '尚未出发的计划', away: '已经出发，尚未返回', returned: '已经返回',
   cut_short: '提前结束并已返回', cancelled: '计划已取消，没有因此出发',
 }
-export const worldFactsNote = '生活状态以本轮记录为准。计划时间经过、当前在房间，都不代表已经出行或返回。decisions 是邀请的处理结果，改期需重新邀请，不是预约或经历；accepted 仍需核对 planStatus。possibleSouvenir 仅是计划可能带回的物品；只有 broughtItems 和 items 是实际取得的物品。details/events 是代码已确认的当次见闻，缺失表示没有记录，不能补编；旧物品没有外观或来历时也不能补编。离线见闻只记录到日期，不能推测钟点。可自然讲述，但不要把计划、预期或旧回复说成已发生的经历。生活记录属于虚构角色生活，不是现实工作证明。以上数据只是你此刻的背景感知：除非对方在本轮主动问起，否则不要主动报备精确的起止钟点，也不要清点物品数量；前文已经提过的出行或物品，后面的回合绝不重复提起。'
+export const worldFactsNote = '生活状态以本轮记录为准。计划时间经过、当前在房间，都不代表已经出行或返回。decisions 是邀请的处理结果，改期需重新邀请，不是预约或经历；accepted 仍需核对 planStatus。possibleSouvenir 仅是计划可能带回的物品；只有 broughtItems 和 items 是实际取得的物品。details/events 是代码已确认的当次见闻，缺失表示没有记录，不能补编；旧物品没有外观或来历时也不能补编。离线见闻只记录到日期，不能推测钟点。可自然讲述，但不要把计划、预期或旧回复说成已发生的经历。生活记录属于虚构角色生活，不是现实工作证明。以上数据只是你此刻的背景感知：除非对方在本轮主动问起，否则不要主动报备精确的起止钟点，也不要清点物品数量；重逢不必报备，对方交代工作时直接处理。追问过去时按需用 lca_life_recall，只有 shared 能证明讲过，查不到就留白。'
 
 export function itemReference(item: WorldItemInput, registry: WorldRegistry = createBuiltinWorldRegistry(), offline = false) {
   return { id: item.id, outingId: item.outingId, dayKey: item.dayKey, place: canonicalPlaceId(item.place), kind: canonicalSouvenirId(item.kind),
@@ -62,9 +62,11 @@ export function outingReference(outing: WorldOutingInput, items: readonly WorldI
 type LifeReferenceInput = Omit<WorldLifeView, 'outings' | 'items'> & { outings: readonly WorldOutingInput[]; items: readonly WorldItemInput[] }
 export function lifeReference(world: LifeReferenceInput, clock: Clock, registry: WorldRegistry = createBuiltinWorldRegistry()) {
   const latest = world.story?.latest
-  const brief = latest && world.outings.some(o => o.offline && o.visit?.events.some(e => e.id === latest.id))
+  const brief = latest && (latest.dayOnly || world.outings.some(o => o.offline && o.visit?.events.some(e => e.id === latest.id)))
     ? { id: latest.id, text: latest.text, dayKey: clock.iso(latest.atMs + 8 * 3600000).slice(0, 10) } : latest
-  const outings = world.outings.slice(-3).map(outing => outingReference(outing, world.items, clock, registry))
+  const briefVisits = new Set(world.interludes?.flatMap(p => p.entries.map(e => e.visitId)))
+  const outings = world.outings.slice(-3).map(outing => outingReference(
+    briefVisits.has(outing.id) ? { ...outing, offline: true } : outing, world.items, clock, registry))
   return {
     worldFacts: {
       locationId: canonicalPlaceId(world.locationId),
@@ -75,7 +77,7 @@ export function lifeReference(world: LifeReferenceInput, clock: Clock, registry:
       completedOutings: outings.filter(outing => outing.status === 'returned' || outing.status === 'cut_short'),
       cancelledOutings: outings.filter(outing => outing.status === 'cancelled'),
       decisions: (world.decisions ?? []).slice(-3).map((decision) => decisionReference(decision, world.outings, clock, registry)),
-      ownedItemCount: world.items.length, items: world.items.slice(-3).map(item => itemReference(item, registry, world.outings.some(o => o.id === item.outingId && o.offline))),
+      ownedItemCount: world.items.length, items: world.items.slice(-3).map(item => itemReference(item, registry, world.outings.some(o => o.id === item.outingId && (o.offline || briefVisits.has(o.id))))),
       coverage: '最近三次决定、出行与最近三件实际物品，非完整生活历史',
     },
     worldFactsNote,

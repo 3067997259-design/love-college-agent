@@ -380,6 +380,7 @@ export function createLife(options: { store: SessionStore; clock: Clock; schedul
     facts: () => ({ outings: structuredClone(state.outings), items: structuredClone(state.items) }),
     view: () => {
       const retained = options.retainedSouvenirMedia?.(state.items)
+      const interludes = book?.interludes()
       const people = book?.people()
       const choices = book?.choices()
       const view = structuredClone(state)
@@ -409,6 +410,7 @@ export function createLife(options: { store: SessionStore; clock: Clock; schedul
       }
       return {
         ...view,
+        ...(interludes?.length ? { interludes } : {}),
         ...(people?.length ? { people } : {}),
         ...(choices?.length ? { choices } : {}),
         ...(lab ? { bookLab: lab.view(state) } : {}),

@@ -24,6 +24,8 @@
 
 `pnpm test:world-book-11` 验证[经历如何改变选择](research/world-book-11.md)。用同一次初遇对照分支，单独移除邀请验证因果，并检查忙碌、提前返回、时钟回拨、分段重开和见闻隔离。构建后在隔离 Electron 书本中核对日程、索引重建，以及有无后续选择的两份私人存档。回执和截图在 `test-results/world-book/11/`。
 
+`pnpm test:world-book-12` 覆盖[间章回看与共同见闻](research/world-book-12.md)，包括并发查询回执、暂存和撤回。隔离 Electron 翻阅两个百日空档，检查按需读取的地点插图与重建后的书页。结果在 `test-results/world-book/12/`。
+
 ## 日常检查
 
 ```powershell

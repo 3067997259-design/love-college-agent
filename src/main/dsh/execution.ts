@@ -34,7 +34,7 @@ import type { ArtifactHostRequest } from '../../shared/artifact-providers'
  * `impressions`: she read an old page's impression (optical memory, unreviewed); what she says in this turn may draw
  * on it, so memory does not learn from her replies.
  */
-type Turn = { impressions?: boolean; memoryDerived?: boolean; lcaTurnId: string; trigger: Trigger; attempts: number; role: 'chat' | 'work'; denied?: PublicErrorCode; partial: string; toolsExecuted: boolean; calls: Map<string, { command: string | null; templateId: string }>; asks: AbortController; seen: { role: 'user' | 'assistant'; content: string; originalEventId?: string }[]; inputEvents: Set<string> }
+type Turn = { lifeQueries?: Map<string, readonly string[]>; impressions?: boolean; memoryDerived?: boolean; lcaTurnId: string; trigger: Trigger; attempts: number; role: 'chat' | 'work'; denied?: PublicErrorCode; partial: string; toolsExecuted: boolean; calls: Map<string, { command: string | null; templateId: string }>; asks: AbortController; seen: { role: 'user' | 'assistant'; content: string; originalEventId?: string }[]; inputEvents: Set<string> }
 /** Things that happened that she may speak about (pomodoro, mail, documents, her own life): inbox events in the journal. */
 export type DshEventSource = 'pomodoro' | 'mail' | 'document' | 'autonomous' | 'work'
 type Trigger = 'user' | DshEventSource
@@ -469,6 +469,10 @@ export function createDshExecution(options: {
       && store.records().some(row => row.type === 'user/message' && row.id === message.originalEventId) ? [message.originalEventId] : [])
     const result = await tool.run(input, { clock, store, turnId: current.lcaTurnId, callId, signal: current.asks.signal, userMessageId: userMessageIds.at(-1), userMessageIds })
     if (!result.ok) throw new Error(clip(JSON.stringify(result.visible), 400))
+    if (tool.templateId === 'life.recall' && result.lifeFactIds?.length && turn === current && !current.asks.signal.aborted) {
+      current.lifeQueries ??= new Map()
+      current.lifeQueries.set(callId, result.lifeFactIds)
+    }
     // An original she asked to read rides with the result, so the bridge retires it with the turn's other sources (D2).
     return { value: result.original === undefined ? result.visible : { ...result.visible as Record<string, unknown>, original: result.original }, source: sourceOf(tool.templateId) }
   }
@@ -558,7 +562,8 @@ export function createDshExecution(options: {
         const text = typeof event.text === 'string' ? event.text : ''
         turn.partial = ''
         if (!text.trim()) { recordUsage(turn, event.usage); break }
-        record({ type: 'assistant/message', id: randomUUID(), turnId: turn.lcaTurnId, text, status: 'complete', ...delivery(turn.trigger) })
+        record({ type: 'assistant/message', id: randomUUID(), turnId: turn.lcaTurnId, text, status: 'complete', ...delivery(turn.trigger),
+          ...(Array.isArray(event.toolCalls) && event.toolCalls.length ? { intermediate: true as const } : {}) })
         turn.seen.push({ role: 'assistant', content: text })
         recordUsage(turn, event.usage)
         options.changed('message'); break
@@ -582,7 +587,11 @@ export function createDshExecution(options: {
         if (!turn) break
         const callId = String(event.callId)
         if (!turn.calls.has(callId)) break
-        record({ type: 'work/activity', turnId: turn.lcaTurnId, callId, templateId: turn.calls.get(callId)?.templateId ?? 'dsh.other', status: event.isError ? 'failed' : 'completed' })
+        const templateId = turn.calls.get(callId)!.templateId
+        const ids = templateId === 'life.recall' && !event.isError && !turn.asks.signal.aborted && turn.lifeQueries?.get(callId)
+        turn.lifeQueries?.delete(callId)
+        record({ type: 'work/activity', turnId: turn.lcaTurnId, callId, templateId, status: event.isError ? 'failed' : 'completed',
+          ...(ids ? { lifeFactIds: [...ids] } : {}) })
         const evidence = observations.get(callId); observations.delete(callId)
         if (evidence) options.evidence?.({ ...evidence, ...(event.isError ? { status: 'failed' as const } : {}) })
         options.changed('task'); break

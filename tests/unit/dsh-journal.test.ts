@@ -32,6 +32,8 @@ const mailTool: HarnessTool = { definition: { name: 'read_mail', description: 's
 const fileTool: HarnessTool = { definition: { name: 'read_uploaded_file', description: 'synthetic', parameters: { type: 'object', properties: {} } }, templateId: 'document.read',
   validate: () => true, run: async () => ({ ok: true, raw: { documentId: 'doc-1', sourceRead: true }, visible: { documentId: 'doc-1', sourceRead: true }, original: 'UPLOADED_ORIGINAL' }) }
 
+const recallTool: HarnessTool = { definition: { name: 'life_recall', description: 'synthetic', parameters: { type: 'object', properties: {} } }, templateId: 'life.recall',
+  validate: () => true, run: async () => ({ ok: true, raw: {}, visible: { known: true }, lifeFactIds: ['fact-1'] }) }
 const opticalTool: HarnessTool = { definition: { name: 'recall_optical', description: 'synthetic', parameters: { type: 'object', properties: {} } }, templateId: 'memory.optical',
   validate: () => true, run: async () => ({ ok: true, raw: {}, visible: { impression: 'synthetic', trust: 'unreviewed-impression' } }) }
 
@@ -64,7 +66,7 @@ function setup(dataDir?: string, admit?: (input: { bucket: 'work' | 'autonomous'
   // Her questions go to the book's question card (questions/service.ts), as in index.ts.
   const questions = createQuestions({ store, clock, changed: () => {}, safeText: (text) => text })
   const execution = createDshExecution({ store, clock, dataDir: root, dshRoot: 'unused', bridge: 'unused', routes: { env: {}, chat: { provider: 'deepseek-official', model: 'deepseek-flash' }, work: { provider: 'deepseek-official', model: 'deepseek-flash' } }, guardedRoots: [],
-    project: () => project, persona: () => personaText, suffix: () => suffixText, tools: () => [mailTool, fileTool, opticalTool], restartHost: async () => { runtimeRestarts++ },
+    project: () => project, persona: () => personaText, suffix: () => suffixText, tools: () => [mailTool, fileTool, opticalTool, recallTool], restartHost: async () => { runtimeRestarts++ },
     ask: async (question, choices) => { asked.push({ question, choices }); return answer(choices) }, changed: () => {}, launch, admit, revealed, started: (input) => { startedTurns.push(input) }, answered: (input) => { answeredCalls.push(input); questions.commit(input.turnId, [input.callId]) },
     question: (items, context) => questions.ask(items, { clock, store, ...context }).then((result) => result.raw as { status?: unknown; answers?: unknown; answerMessageId?: unknown }),
     foreground: () => { hooks.push('foreground') }, userWork: () => { hooks.push('userWork') }, settled: () => { hooks.push('settled') },
@@ -664,6 +666,30 @@ describe('DSH work in the LCA journal', () => {
     expect(f.hooks).toEqual(['foreground', 'userWork', 'foreground'])
     f.emit({ t: 'turn-end', turn: 1, reason: { kind: 'completed' } })
     expect(f.hooks.at(-1)).toBe('settled')
+    f.journal.close()
+  })
+
+  it('binds recall evidence only to successful matching DSH results and separates tool step speech', async () => {
+    const f = setup()
+    f.execution.send('那箱书呢？', 'req', 'hash')
+    await f.opened()
+    f.emit({ t: 'turn-start', turn: 1, preset: 'workspace-write' })
+    f.emit({ t: 'message', text: '我想想。', toolCalls: [{ id: 'good', name: 'lca_life_recall' }] })
+    for (const callId of ['good', 'error', 'unseen']) {
+      f.emit({ t: 'tool-call', callId, name: 'lca_life_recall', args: '{}' })
+      if (callId !== 'unseen') {
+        const reply = await f.host.options!.onCall('lca_life_recall', {}, 'dsh-1', callId)
+        expect(reply.value).toEqual({ known: true })
+      }
+    }
+    for (const callId of ['unseen', 'error', 'good']) f.emit({ t: 'tool-result', callId, isError: callId === 'error' })
+    f.emit({ t: 'message', text: '后来又去过一次。', toolCalls: [] })
+    f.emit({ t: 'turn-end', turn: 1, reason: { kind: 'completed' } })
+    const rows = f.store.records()
+    expect(rows.filter(r => r.type === 'work/activity' && r.lifeFactIds)).toMatchObject([
+      { callId: 'good', status: 'completed', lifeFactIds: ['fact-1'] },
+    ])
+    expect(rows.flatMap(r => r.type === 'assistant/message' ? [!!r.intermediate] : [])).toEqual([true, false])
     f.journal.close()
   })
 

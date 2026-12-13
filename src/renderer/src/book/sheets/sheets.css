@@ -132,6 +132,9 @@
 .visit-observations ul { margin: 0; padding-left: 16px; line-height: 1.8; }
 
 .book-people summary { cursor: pointer; }
+.book-interludes nav { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 12px; font-size: var(--fs-xs); text-align: center; }
+.book-interludes button { flex-shrink: 0; background: transparent; border: 0; color: var(--ink-her); padding: 5px; font-size: var(--fs-sm); cursor: pointer; }
+.book-interludes button:disabled { color: var(--graphite); opacity: .55; cursor: default; }
 .book-people section { margin: 12px 0 0 5px; padding-left: 14px; border-left: 1px solid var(--pencil); color: var(--ink-her); }
 .book-people h3 { margin: 0; font: normal 21px var(--font-hand); }
 .book-people p { margin: 6px 0 0; font-size: var(--fs-sm); line-height: 1.65; overflow-wrap: anywhere; }
