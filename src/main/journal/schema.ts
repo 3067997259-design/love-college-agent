@@ -67,6 +67,10 @@ export const inputSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('life/delta'), schemaVersion: z.literal(1),
     id: z.string().regex(/^[a-f0-9]{64}$/), base: z.string().regex(/^[a-f0-9]{64}$/).nullable(),
     turnId: id.optional(), patch: worldLifeStateSchema,
+    // The right boundary is patch.settledUntilMs. Pre-calendar rows omit this
+    // envelope and retain their original hash and interpretation.
+    calendar: z.strictObject({ version: z.literal(1), kind: z.enum(['anchor', 'gap', 'restore']),
+      fromMs: z.number().int().nonnegative(), sources: z.string().regex(/^[a-f0-9]{64}$/) }).optional(),
     removed: z.strictObject({ outings: z.array(id).max(500), items: z.array(id).max(500), decisions: z.array(id).max(500) }) }),
   // The lab's envelope holds current scalar fields and only changed rows in its
   // three collections. Removed IDs leave the bounded view, never the source log.
