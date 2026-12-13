@@ -50,10 +50,11 @@ try {
       const row = { ...inputSchema.parse(input), version: 1, seq: ++seq, atMs: clock.nowMs() }
       const line = JSON.stringify(row) + '\n'
       lines.push(line)
-      if (row.type === 'life/state') {
+      if (row.type === 'life/state' || row.type === 'life/delta') {
         totals.states++
         totals.stateBytes += Buffer.byteLength(line)
-        countDelta(row)
+        if (row.type === 'life/state') countDelta(row)
+        else totals.actualDeltaBytes = (totals.actualDeltaBytes ?? 0) + Buffer.byteLength(line)
       } else {
         assert.equal(row.type, 'life/checkpoint')
         totals.checkpoints++
@@ -84,6 +85,8 @@ try {
     if ([1, 30, 100, 180, 365].includes(day) || day === firstOver)
       console.log(JSON.stringify({ day, ...totals, dayBytes: bytes.length, firstOver }))
   }
+  assert.equal(totals.trips, 365)
+  if (totals.actualDeltaBytes) assert.ok(totals.stateBytes + totals.checkpointBytes < 20 * 1024 * 1024)
   scheduler.dispose()
 } finally {
   await server.close()

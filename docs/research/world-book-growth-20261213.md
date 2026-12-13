@@ -1,6 +1,6 @@
 # 世界泡设计提案 · 从空白书页到第一百天
 
-2026-12-13 · 基于主线 `89636cd`，供讨论。本文给出产品取舍、实现次序和合成测算。运行时、已安装版本与现有私人存档均未改变。下文的人数、频率和容量均为首轮试验参数。
+2026-12-13 · 基于主线 `89636cd`，供讨论。本文给出产品取舍、实现次序和合成测算。原始测算保留在下文。源码版进度以[首版排期](world-book-schedule-20261213.md)和[生活记录与检索](world-book-04.md)为准。下文的人数、频率和容量均为首轮试验参数。
 
 ## 1. 第一页写什么
 
@@ -102,7 +102,7 @@ flowchart TD
 
 ## 4. 为什么存储要排在扩写人物之前
 
-当前 [life/service.ts](../../src/main/life/service.ts) 在变化时追加整份 `life/state`，无变化时通常每分钟追加 `life/checkpoint`。[生活投影](../../src/main/life/schema.ts)有 1 MiB 上限，出行、物品和决定也各有限量。每次仍会重新写入许多旧记录。增长早期接近平方，触及投影上限后按高固定开销继续增长。它也让[会话加载与日切](../../src/main/store/session.ts)解析更多旧页，而[快照](../../src/main/bridge/controller.ts)仍会复制当前生活视图。
+第 01 批测量时，[life/service.ts](../../src/main/life/service.ts) 在变化时追加整份 `life/state`，无变化时通常每分钟追加 `life/checkpoint`。[生活投影](../../src/main/life/schema.ts)有 1 MiB 上限，出行、物品和决定也各有限量。每次仍会重新写入许多旧记录。增长早期接近平方，触及投影上限后按高固定开销继续增长。它也让[会话加载与日切](../../src/main/store/session.ts)解析更多旧页，而[快照](../../src/main/bridge/controller.ts)仍会复制当前生活视图。
 
 ### 当前实现的合成计量
 

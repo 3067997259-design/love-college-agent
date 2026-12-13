@@ -48,13 +48,13 @@ function fixture() {
     restart: () => { life.close(); life = open() } }
 }
 
-it('keeps ordinary books on the original wire format and refuses to mix an established book into the lab', () => {
+it('keeps ordinary books on the production delta format and refuses to mix an established book into the lab', () => {
   const f = fixture()
   f.rows.splice(1)
   const ordinary = f.open(false)
   expect(ordinary.view().bookLab).toBeUndefined()
   expect(ordinary.mentionBook).toBeUndefined()
-  expect(f.rows.at(-1)?.type).toBe('life/state')
+  expect(f.rows.at(-1)?.type).toBe('life/delta')
   expect(() => f.open()).toThrow('BOOK_LAB_REQUIRES_FRESH_PROFILE')
 })
 

@@ -1,3 +1,4 @@
+import { createLifeLedger } from '../life/ledger'
 import Database from 'better-sqlite3'
 import JSZip from 'jszip'
 import { createHash, randomUUID } from 'node:crypto'
@@ -109,6 +110,7 @@ async function collectSave(options: SaveOptions, streaming: boolean) {
   const { root, store, clock } = options; const archiveId = randomUUID()
   const owner = { userId: store.scope.userId, characterId: store.scope.characterId }; const key = ownerKey(owner)
   const files = new Map<string, Buffer>(); const allRecords = store.history?.() ?? store.records()
+  const ledger = createLifeLedger(owner)
   const pages: SaveManifest['files'] = []
   let journalBytes = 0, total = 0
   const budget = () => streaming ? Math.min(MAX_UNPACKED_BYTES, MAX_BOOK_BYTES - journalBytes) : MAX_UNPACKED_BYTES - journalBytes
@@ -133,7 +135,7 @@ async function collectSave(options: SaveOptions, streaming: boolean) {
     journalBytes += bytes.length
     if (journalBytes > (streaming ? MAX_BOOK_BYTES : MAX_UNPACKED_BYTES) || pages.length >= MAX_BOOK_FILES) throw new BackupFailure('file-too-large')
     noCredentials(bytes, options.credentials ?? [])
-    parseJournalContent(bytes.toString('utf8'), owner)
+    for (const row of parseJournalContent(bytes.toString('utf8'), owner)) ledger.ingest(row)
     pages.push({ path, bytes: bytes.length, sha256: sha256(bytes) })
   }
   const artifacts = allRecords.flatMap((row) => row.type === 'campus/exported' ? row.artifacts : row.type === 'document/completed' ? [row.artifact] : [])
@@ -254,7 +256,7 @@ function openZip(bytes: Buffer, owner: SaveManifest['owner'], source: SaveManife
 }
 
 // Both containers pass through the same semantic checks. Page bodies are read
-// one at a time. Historical world snapshots have no cross-page proof obligations.
+// one at a time. The life ledger checks the chain across page boundaries.
 function verifyContents(manifest: SaveManifest, files: Map<string, Buffer>, pageBytes: (path: string) => Buffer) {
   const { owner } = manifest
   const extensionHistory = inspectExtensionHistory(files, owner)
@@ -263,6 +265,7 @@ function verifyContents(manifest: SaveManifest, files: Map<string, Buffer>, page
   inspectContentPackHistory(files, owner)
   if (manifest.continuity) inspectContinuity({ metadata: manifest.continuity, files: new Map([...files].filter(([path]) => path.startsWith('continuity/'))) }, owner)
   const pages = manifest.files.filter(file => file.path.startsWith('journals/')).sort((a, b) => a.path.localeCompare(b.path))
+  const ledger = createLifeLedger(owner)
   const records: ReturnType<typeof parseJournalContent> = []
   const storedAssets = new Set<string>()
   const photos: string[] = []
@@ -270,9 +273,10 @@ function verifyContents(manifest: SaveManifest, files: Map<string, Buffer>, page
     const page = parseJournalContent(pageBytes(path).toString('utf8'), owner), header = page[0]
     if (path.endsWith('/' + manifest.activeDayKey + '.jsonl') && projectJournal(page).scope.sessionId !== manifest.activeSessionId) throw new BackupFailure('backup-invalid')
     for (const row of page) {
+      ledger.ingest(row)
       if (row.type === 'asset/stored') storedAssets.add(row.asset.ref)
       if (row.type === 'history/photo') photos.push(row.photo.asset.ref)
-      if (row.type !== 'life/state' && row.type !== 'life/checkpoint' && row.type !== 'developer/book-delta') records.push(row)
+      if (row.type !== 'life/delta' && row.type !== 'life/state' && row.type !== 'life/checkpoint' && row.type !== 'developer/book-delta') records.push(row)
     }
     for (const row of page) if (row.type === 'optical/frame') {
       const frame = row.frame; const png = files.get(assetPath(frame.asset))

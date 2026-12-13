@@ -332,7 +332,7 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
     if (quill) snapshot.quill = quill.read()
     if (gifts) { snapshot.gifts = gifts.view(); snapshot.capabilities = snapshot.capabilities.map((item) => item.id === 'rodin' ? { ...item, status: snapshot.gifts!.configured ? 'ready' : 'unconfigured', source: snapshot.gifts!.items.at(-1)?.source ?? 'none' } : item) }
     if (legacyFlows) { const sessions = legacyFlows.sessions(); if (sessions.length) snapshot.legacyFlows = sessions }
-    if (life) { snapshot.life = { ...life.view(), ...(worldReading ? { readings: worldReading.view() } : {}) }; snapshot.world = life.world.view(); snapshot.companion.locationId = snapshot.life.locationId }
+    if (life) { snapshot.life = { ...life.view(), story: life.story?.(), ...(worldReading ? { readings: worldReading.view() } : {}) }; snapshot.world = life.world.view(); snapshot.companion.locationId = snapshot.life.locationId }
     if (contentPacks) snapshot.contentPacks = contentPacks.view(snapshot.life)
     if (diary) snapshot.diary = diary.view()
     if (notifications) snapshot.notifications = notifications.view()

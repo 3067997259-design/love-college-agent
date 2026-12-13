@@ -10,6 +10,8 @@
 
 `pnpm test:world-book-03` 先跑存档校验、原生数据库、故障与回退测试，再构建并用 Electron 导出超过旧版三项上限的合成书，预检后恢复到另一份独立数据目录。每轮合成原书、存档和恢复副本合计约 1.3 GiB。见[存档格式、测试说明与结果](research/world-book-03.md)。
 
+`pnpm test:world-book-04` 验证[生活记录与检索](research/world-book-04.md)。先跑生活、见闻、索引与存档单测，再用隔离 Electron 书本跨日赴约，恢复较早的档案并重启。最后按 365 天、每天 8 小时且出行 1 次的合成负载检查生活变化与分钟记录合计低于 20 MiB。报告在 `test-results/world-book/04/report.json`。
+
 ## 日常检查
 
 ```powershell

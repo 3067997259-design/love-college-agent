@@ -5,13 +5,14 @@ import type { SessionStore } from '../store/session'
 import type { BinaryAssets } from '../storage/assets'
 import type { Clock } from '../clock'
 import { calendarDay } from '../life/service'
-import { normalizeLifeState } from '../life/schema'
+import { replayLife } from '../life/ledger'
+import type { WorldItemRecord } from '../../shared'
 /**
  * `ownerKey` scopes deletion to the profile that actually wrote the files: if a room folder is ever reused
  * by another owner (a different active character landing on the same path, or a copied room), the foreign
  * files are kept and the ledger is started fresh instead of deleting someone else's projections.
  */
-export function createRoomProjection(root: string, store: SessionStore, assets: BinaryAssets, clock: Clock, ownerKey: string) {
+export function createRoomProjection(root: string, store: SessionStore, assets: BinaryAssets, clock: Clock, ownerKey: string, currentItems?: () => WorldItemRecord[] | undefined) {
   const absolute = resolve(root)
   const checkedDirectory = (path: string) => {
     const rel = relative(absolute, path); if (isAbsolute(rel) || rel.startsWith('..')) throw new Error('ROOM_INVALID')
@@ -62,7 +63,8 @@ export function createRoomProjection(root: string, store: SessionStore, assets: 
       }
     }
     for (const [day, records] of days) plan('运行记录', day + '.md', '# 运行记录（脱敏投影）\n\n' + records.join('\n'))
-    const life = rows.findLast((row) => row.type === 'life/state'); if (life?.type === 'life/state') plan('带回来的东西', 'catalog.json', JSON.stringify(normalizeLifeState(life.view).items, null, 2))
+    const items = currentItems?.() ?? replayLife(rows, store.scope)?.items
+    if (items) plan('带回来的东西', 'catalog.json', JSON.stringify(items, null, 2))
     // Writes are atomic, so removing the leftovers only after every write succeeds cannot strand a half-built room.
     for (const [folder, files] of expected) for (const [name, bytes] of files) write(folder, name, bytes)
     const records = new Set<string>()

@@ -58,7 +58,7 @@ try {
     const journal = (await walk(join(data, 'journals'))).filter(f => f.endsWith('.jsonl')).sort().at(-1)
     const rows = (await readFile(journal, 'utf8')).trim().split('\n').map(JSON.parse), now = initial.clock.nowMs, start = now - scenario.elapsedMinutes * 60000
     const outing = { id: 'synthetic-trip-' + scenario.id, place: 'coast', status: scenario.status, startsAtMs: start, returnsAtMs: start + 3600000, acquiredAtMs: start + 2100000, item: 'shell', settledAtMs: ['returned', 'cut_short', 'cancelled'].includes(scenario.status) ? now : null, offline: false }
-    const view = { ...rows.findLast(r => r.type === 'life/state').view, userSchedule: 'work', locationId: scenario.status === 'away' ? 'coast' : 'room', settledUntilMs: now, agenda: [], outings: [outing], items: scenario.hasItem ? [{ id: 'synthetic-shell', outingId: outing.id, dayKey: initial.life.dayKey, place: 'coast', kind: 'shell', acquiredAtMs: start + 2100000, display: 'desk' }] : [] }
+    const view = { dayKey: initial.life.dayKey, userSchedule: 'work', locationId: scenario.status === 'away' ? 'coast' : 'room', settledUntilMs: now, agenda: [], outings: [outing], items: scenario.hasItem ? [{ id: 'synthetic-shell', outingId: outing.id, dayKey: initial.life.dayKey, place: 'coast', kind: 'shell', acquiredAtMs: start + 2100000, display: 'desk' }] : [] }
     await appendFile(journal, JSON.stringify({ version: 1, seq: rows.at(-1).seq + 1, atMs: now, type: 'life/state', view }) + '\n')
     await launch(data, providers)
     await helper.evaluate((_, input) => globalThis.worldProbeGateway.active(input.id, input.profile), { id: scenario.id, profile: data })

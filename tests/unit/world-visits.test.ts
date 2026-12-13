@@ -193,9 +193,9 @@ describe('0B visit lifecycle', () => {
   })
   it('persists eight idle hours as small watermarks and does not invent an offline trip after a crash', () => {
     const f = fixture(); f.busy(true)
-    const count = f.rows.filter(row => row.type === 'life/state').length, from = f.rows.length
+    const count = f.rows.filter(row => row.type === 'life/delta' || row.type === 'life/state').length, from = f.rows.length
     for (let i = 0; i < 480; i++) { f.clock.advanceBy(60000); f.life.reconcile() }
-    expect(f.rows.filter(row => row.type === 'life/state')).toHaveLength(count)
+    expect(f.rows.filter(row => row.type === 'life/delta' || row.type === 'life/state')).toHaveLength(count)
     expect(f.rows.filter(row => row.type === 'life/checkpoint')).toHaveLength(480)
     expect(Buffer.byteLength(JSON.stringify(f.rows.slice(from)))).toBeLessThan(100000)
     f.busy(false)

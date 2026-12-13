@@ -1,0 +1,141 @@
+import { createHash, randomUUID } from 'node:crypto'
+import { constants, copyFileSync, existsSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import type { Scope, WorldLifeState } from '../../shared'
+import { worldLifeStateSchema } from '../../shared/world-schema'
+import { directory, regular } from '../backup/paths'
+import type { JournalInput, JournalRecord } from '../journal/schema'
+import { normalizeLifeState } from './schema'
+
+type Owner = Pick<Scope, 'userId' | 'characterId'>
+type Delta = Extract<JournalInput, { type: 'life/delta' }>
+export type LifePatch = Pick<Delta, 'patch' | 'removed'>
+export const digest = (data: string | Buffer) => createHash('sha256').update(data).digest('hex')
+export const lifeKey = (owner: Owner) => digest(JSON.stringify([owner.userId, owner.characterId]))
+
+function diff<T extends { id: string }>(prior: readonly T[], current: readonly T[]) {
+  const rows = new Map(prior.map(row => [row.id, row]))
+  const changed = current.filter(row => {
+    const old = rows.get(row.id)
+    rows.delete(row.id)
+    return !old || JSON.stringify(old) !== JSON.stringify(row)
+  })
+  return { changed, removed: [...rows.keys()] }
+}
+
+export function changes(previous: WorldLifeState | undefined, current: WorldLifeState): LifePatch | undefined {
+  const outings = diff(previous?.outings ?? [], current.outings)
+  const items = diff(previous?.items ?? [], current.items)
+  const decisions = diff(previous?.decisions ?? [], current.decisions ?? [])
+  const removed = { outings: outings.removed, items: items.removed, decisions: decisions.removed }
+  if (previous && !outings.changed.length && !items.changed.length && !decisions.changed.length &&
+    !removed.outings.length && !removed.items.length && !removed.decisions.length &&
+    current.dayKey === previous.dayKey && current.userSchedule === previous.userSchedule && current.locationId === previous.locationId &&
+    current.settledUntilMs === previous.settledUntilMs && JSON.stringify(current.agenda) === JSON.stringify(previous.agenda)) return
+  const patch = { ...current, outings: outings.changed, items: items.changed,
+    ...(current.decisions ? { decisions: decisions.changed } : {}) }
+  return { patch, removed }
+}
+
+function merge<T extends { id: string }>(prior: readonly T[], changed: readonly T[], removed: string[]) {
+  const rows = new Map(prior.map(row => [row.id, row]))
+  const seen = new Set<string>()
+  for (const id of removed) {
+    if (!rows.delete(id)) throw new Error('LIFE_INVALID_EVICTION')
+    seen.add(id)
+  }
+  for (const row of changed) {
+    if (seen.has(row.id)) throw new Error('LIFE_DUPLICATE_CHANGE')
+    seen.add(row.id)
+    rows.set(row.id, row)
+  }
+  if (rows.size > 500) throw new Error('LIFE_INVALID_PROJECTION')
+  return [...rows.values()]
+}
+
+export function mergeChanges(prior: WorldLifeState | undefined, { patch, removed }: LifePatch): WorldLifeState {
+  const decisions = merge(prior?.decisions ?? [], patch.decisions ?? [], removed.decisions)
+  return { ...patch,
+    outings: merge(prior?.outings ?? [], patch.outings, removed.outings),
+    items: merge(prior?.items ?? [], patch.items, removed.items),
+    ...(decisions.length || patch.decisions ? { decisions } : {}),
+  }
+}
+
+// A journal page supplies the owner and sequence. The chain spans page changes.
+// Checkpoints update presence only and are deliberately outside this chain.
+export function createLifeLedger(owner: Owner) {
+  const key = lifeKey(owner)
+  const applied = new Set<string>()
+  let state: WorldLifeState | undefined, head: string | null = null
+  let legacy = false
+  const fingerprint = (row: Omit<Delta, 'id'>) => digest(JSON.stringify([key, row.schemaVersion, row.base, row.turnId, row.patch, row.removed]))
+  const ingest = (row: JournalRecord) => {
+    if (row.type === 'life/checkpoint' && state) state.settledUntilMs = Math.max(state.settledUntilMs, row.atMs)
+    if (row.type === 'life/state') {
+      const normalized = normalizeLifeState(row.view)
+      const patch = changes(state, normalized)?.patch
+      head = digest(JSON.stringify([key, 'legacy', normalized]))
+      legacy = true
+      state = normalized
+      return patch
+    }
+    if (row.type !== 'life/delta') return
+    if (row.id !== fingerprint(row)) throw new Error('LIFE_DELTA_HASH')
+    if (applied.has(row.id)) return
+    if (row.base !== head) throw new Error('LIFE_DELTA_GAP')
+    state = mergeChanges(state, row)
+    head = row.id
+    applied.add(head)
+    legacy = false
+    return row.patch
+  }
+  return {
+    ingest, get state() { return state }, get head() { return head }, get legacy() { return legacy },
+    prepare(next: WorldLifeState, turnId?: string): Delta | undefined {
+      // Even an unchanged legacy snapshot needs a single, verifiable transition.
+      const change = changes(state, next) ?? (legacy ? {
+        patch: { ...next, outings: [], items: [], ...(next.decisions ? { decisions: [] } : {}) },
+        removed: { outings: [], items: [], decisions: [] },
+      } : undefined)
+      if (!change) return
+      const frame = { type: 'life/delta' as const, schemaVersion: 1 as const, base: head,
+        ...(turnId ? { turnId } : {}), patch: worldLifeStateSchema.parse(change.patch), removed: change.removed }
+      return { ...frame, id: fingerprint(frame) }
+    },
+  }
+}
+
+export function replayLife(rows: readonly JournalRecord[], owner: Owner) {
+  const ledger = createLifeLedger(owner)
+  for (const row of rows) ledger.ingest(row)
+  return ledger.state
+}
+
+// Retain an exact pre-delta journal set once, scoped to the local profile.
+// This is a rollback source for the old reader, not an independently importable save.
+export function preserveOldPages(root: string, owner: Owner, day: string, head: string) {
+  const key = lifeKey(owner)
+  const source = join(root, 'journals', key)
+  const parent = directory(root, join(root, 'backups', 'life-v1', key))
+  const names = readdirSync(source).filter(name => /^\d{4}-\d{2}-\d{2}\.jsonl$/.test(name) && name <= day + '.jsonl').sort()
+  if (!names.length) throw new Error('LIFE_BACKUP_MISSING')
+  const files = names.map(name => {
+    const path = regular(root, join(source, name), Number.MAX_SAFE_INTEGER)
+    const bytes = readFileSync(path)
+    return { name, bytes: bytes.length, sha256: digest(bytes) }
+  })
+  const index = JSON.stringify({ version: 1, key, head, files })
+  const final = join(parent, digest(index))
+  const existing = existsSync(final)
+  const folder = existing ? final : directory(root, join(parent, randomUUID()))
+  for (const file of files) {
+    const copy = join(folder, file.name)
+    if (!existing) copyFileSync(join(source, file.name), copy, constants.COPYFILE_EXCL)
+    if (digest(readFileSync(regular(root, copy, file.bytes))) !== file.sha256) throw new Error('LIFE_BACKUP_FAILED')
+  }
+  const manifest = join(folder, 'index.json')
+  if (!existing) writeFileSync(manifest, index, { flag: 'wx', mode: 0o600, flush: true })
+  if (readFileSync(regular(root, manifest, Buffer.byteLength(index)), 'utf8') !== index) throw new Error('LIFE_BACKUP_FAILED')
+  if (!existing) renameSync(folder, final)
+}

@@ -481,6 +481,7 @@ function createHarness(options?: {
     if (harnessClosed) return
     harnessClosed = true
     packs.close()
+    life.close()
     scheduler.dispose()
     for (const closer of storeClosers) closer()
   }

@@ -96,21 +96,20 @@ it.each(['2026-10-17T17:00:00+08:00', '2026-10-17T23:50:00+08:00'])(
     expect(createLife(f.options).view()).toEqual(restarted.view()); f.scheduler.cancel('life.settle')
   },
 )
-it('enumerates across midnight and only settles fully covered outings within 72 hours', () => {
+it('settles at most the latest fully covered offline outing across midnight within 72 hours', () => {
   const f = fixture(); f.clock.advanceBy(f.clock.parse('2026-10-17T23:50:00+08:00') - f.clock.nowMs()); f.life.close()
   f.clock.advanceBy(20 * 60000)
   const midnight = createLife(f.options); f.scheduler.cancel('life.settle'); expect(midnight.view().outings).toHaveLength(0)
   f.clock.advanceBy(f.clock.parse('2026-10-20T16:00:00+08:00') - f.clock.nowMs())
   const restarted = createLife(f.options); f.scheduler.cancel('life.settle')
-  // Weekdays count too: the Sunday, Monday and Tuesday afternoons were all fully covered while closed.
-  const afternoons = ['2026-10-18', '2026-10-19', '2026-10-20'].map((day) => f.clock.parse(day + 'T15:00:00+08:00'))
-  expect(restarted.view().outings.filter((outing) => outing.offline).map((outing) => outing.startsAtMs)).toEqual(afternoons)
-  expect(restarted.view().outings).toHaveLength(3); expect(restarted.view().items).toHaveLength(3)
+  const latest = f.clock.parse('2026-10-20T15:00:00+08:00')
+  expect(restarted.view().outings).toMatchObject([{ offline: true, startsAtMs: latest }])
+  expect(restarted.view().items.length).toBeLessThanOrEqual(1)
   // With an older saved watermark the window starts Saturday 16:00: Saturday's 15:00 trip is outside it.
   const older = fixture(); older.life.close(); older.clock.advanceBy(3 * 86400000 + 6 * 3600000)
   const bounded = createLife(older.options); older.scheduler.cancel('life.settle')
-  expect(bounded.view().outings.filter((outing) => outing.offline)).toHaveLength(3)
-  expect(bounded.view().outings[0].startsAtMs).toBe(older.clock.parse('2026-10-18T15:00:00+08:00'))
+  expect(bounded.view().outings.filter((outing) => outing.offline)).toHaveLength(1)
+  expect(bounded.view().outings[0].startsAtMs).toBe(older.clock.parse('2026-10-20T15:00:00+08:00'))
 })
 
 const walkState = (f: ReturnType<typeof fixture>) => f.life.view().agenda.find((item) => item.kind === 'walk')?.state

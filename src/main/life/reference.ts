@@ -55,6 +55,7 @@ export function lifeReference(world: LifeReferenceInput, clock: Clock, registry:
   return {
     worldFacts: {
       locationId: canonicalPlaceId(world.locationId),
+      ...(world.story?.pending ? { story: { pending: world.story.pending, latest: world.story.latest } } : {}),
       ...(world.bookLab ? { observedStory: world.bookLab.entries } : {}),
       plannedOutings: outings.filter(outing => outing.status === 'proposed'),
       currentOutings: outings.filter(outing => outing.status === 'away'),

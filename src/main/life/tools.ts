@@ -1,3 +1,4 @@
+import { recallSchema } from './chronicle'
 import { z } from 'zod'
 import type { HarnessTool } from '../harness/tools'
 import type { AppCommand, PublicErrorCode, WorldLifeActionContext } from '../../shared'
@@ -72,6 +73,27 @@ export function lifeTools(life: LifeService): HarnessTool[] {
         const value = scheduleInput.parse(input)
         const code = dispatch({ type: 'life.schedule', schedule: value.schedule })
         const visible: Visible = code ? { ok: false, reason: rejection[code] ?? rejection.unavailable } : { ok: true, schedule: value.schedule }
+        return { ok: true, raw: visible, visible }
+      },
+    },
+    {
+      definition: {
+        name: 'life_recall',
+        description: 'Read observed local life facts. Use first, latest, recent (up to 8), at (through atMs) or current (last known for entityId). The shopkeeper knows only witnessed encounters. Shared requires a delivered, still visible account. Empty means unknown. Never infer future plans, work, or user statements from these facts.',
+        parameters: { type: 'object', required: ['mode'], additionalProperties: false, properties: {
+          mode: { type: 'string', enum: ['first', 'latest', 'recent', 'at', 'current'] },
+          observer: { type: 'string', enum: ['taozi', 'shopkeeper', 'shared'] },
+          kind: { type: 'string', enum: ['visit', 'detail', 'event', 'road', 'meeting', 'revisit', 'return', 'item', 'display'] },
+          atMs: { type: 'integer', minimum: 0 }, place: { type: 'string' }, entityId: { type: 'string' },
+        } },
+      },
+      templateId: 'life.recall',
+      validate: input => recallSchema.safeParse(input).success,
+      run: async (input, context) => {
+        context.signal.throwIfAborted()
+        const results = life.recall?.(recallSchema.parse(input)) ?? []
+        const facts = results.map(row => Object.fromEntries(Object.entries(row).filter(([key]) => key !== 'sessionId' && key !== 'seq')))
+        const visible: Visible = { ok: true, known: facts.length > 0, facts: JSON.stringify(facts) }
         return { ok: true, raw: visible, visible }
       },
     },

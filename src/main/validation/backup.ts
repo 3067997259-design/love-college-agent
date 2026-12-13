@@ -1,3 +1,5 @@
+import { replayLife } from '../life/ledger'
+import { worldLifeStateSchema } from '../../shared/world-schema'
 import Database from 'better-sqlite3'
 import JSZip from 'jszip'
 import { randomUUID } from 'node:crypto'
@@ -73,8 +75,8 @@ export async function probeBackup(root: string) {
     if (existsSync(join(root, 'dsh-sessions.json')) || readFileSync(join(root, '.backup-staging', staged.restoreId, 'rollback', 'dsh-sessions.json'), 'utf8') !== sessionIndex) throw new Error('SAVE_DSH_INDEX_NOT_RETIRED')
     const nextStore = openSessionStore(root, owner, clock); const nextDocuments = openDocumentVault(root, owner); const nextEvidence = openEvidenceVault(root, owner)
     try {
-      const restoredLifeRow = nextStore.history?.().findLast(row => row.type === 'life/state')
-      if (restoredLifeRow?.type !== 'life/state' || JSON.stringify(restoredLifeRow.view) !== JSON.stringify(savedLife)) throw new Error('SAVE_LIFE_RECORDS_FAILED')
+      const restoredState = replayLife(nextStore.history!(), owner)
+      if (JSON.stringify(worldLifeStateSchema.parse(restoredState)) !== JSON.stringify(worldLifeStateSchema.parse(savedLife))) throw new Error('SAVE_LIFE_RECORDS_FAILED')
       const restoredScheduler = createScheduler(clock)
       const restoredLife = createLife({ store: nextStore, clock, scheduler: restoredScheduler, restored: true, working: () => false, changed: () => {}, emit: () => {} })
       try {

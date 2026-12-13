@@ -3,7 +3,7 @@ import type { AppBridge, AppSnapshot, CandidateView, LifeWorkItem, LifeWorkView 
 import type { ExtensionScheduleItem } from '../../../../shared/extension-ports'
 import copy from '../../voice/book.zh.json'
 import { sendCommand, type CommandBody } from '../command'
-import { civilFromDays, formatClock, formatIso } from '../format'
+import { civilFromDays, formatClock, formatDateTime, formatIso } from '../format'
 import { dateLabel, dayKeyLabel, fill } from '../life/text'
 import { currentAway, visitFacts } from '../life/world'
 import { locationLabel } from '../labels'
@@ -104,6 +104,11 @@ export function ScheduleSheet({ snapshot, bridge }: { snapshot: AppSnapshot; bri
         <span className="sheet-lead">{routine ? `${today} · ${routine}` : today}</span>
       </header>
       <div className="sheet-body">
+        {life?.story && <details className="book-story">
+          <summary>{life.story.pending === 'meet' ? '木牌指向的旧书店' : life.story.pending === 'revisit' ? '和店主的约定' : '旧书店的经历'}</summary>
+          {life.story.firstMeeting && <p>初遇店主 · {formatDateTime(life.story.firstMeeting.atMs)}<br />{life.story.firstMeeting.text}</p>}
+          {life.story.latest && life.story.latest.id !== life.story.firstMeeting?.id && <p>{formatDateTime(life.story.latest.atMs)}<br />{life.story.latest.text}</p>}
+        </details>}
         {life?.bookLab && <BookLab snapshot={snapshot} bridge={bridge} story={life.bookLab} />}
         <h2 className="sheet-section">{copy.schedule.focus}</h2>
         {plan ? (

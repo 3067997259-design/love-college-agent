@@ -208,7 +208,7 @@ const herBusy = (): boolean => !!dshExecution?.busy() || !!continuousWork?.busy(
  */
 const worldReference = (): Record<string, unknown> | null => {
   const world = life?.view(); if (!world) return null
-  return lifeReference(world, clock, life?.world)
+  return lifeReference({ ...world, story: life?.story() }, clock, life?.world)
 }
 /**
  * Something happened she may speak about (pomodoro, mail, documents, her own life, a game round ending). It goes to
@@ -592,7 +592,7 @@ void app.whenReady().then(async () => {
       persist: (layout) => prepared.pluginSettings.update((draft) => { draft.roomLayout = { pathVersion: 2, root: layout.root, ...(layout.folder ? { folder: layout.folder } : {}) } }),
     })
     const roomRoot = roomLayout.root
-    const roomProjection = createRoomProjection(roomRoot, store, binaryAssets, clock, ownerRoom)
+    const roomProjection = createRoomProjection(roomRoot, store, binaryAssets, clock, ownerRoom, () => life?.facts().items)
     scheduler.schedule('room.projection', clock.nowMs() + 30000, () => roomProjection.rebuild(), { everyMs: 60000 })
     const desk = createDesk(join(roomRoot, '书桌'))
     if (restoreReceipt?.status !== 'restored') migrateLegacyDesk({ dataDir, roomRoot, ownerKey: ownerRoom, rows: store.history!() })

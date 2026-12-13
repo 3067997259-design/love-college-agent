@@ -5,58 +5,27 @@ import type { Clock } from '../clock'
 import type { SessionStore } from '../store/session'
 import type { RegisteredWorldPlace } from '../world/registry'
 
-const coast = 'lca.place.coast'
-const shop = 'lca.place.bookstore'
-const bookmark = shop + '.bookmark'
+import { changes, mergeChanges } from './ledger'
+import { coast, shop, bookmark, storyPlace, storyWindow } from './story'
+
 const dayMs = 86_400_000
 type Entry = BookLabView['entries'][number]
 
-function merge<T extends { id: string }>(prior: readonly T[], changed: readonly T[], removed: string[]) {
-  const rows = new Map(prior.map(row => [row.id, row]))
-  for (const id of removed) rows.delete(id)
-  for (const row of changed) rows.set(row.id, row)
-  return [...rows.values()]
-}
-
-function diff<T extends { id: string }>(prior: readonly T[], current: readonly T[]) {
-  const rows = new Map(prior.map(row => [row.id, row]))
-  const changed = current.filter(row => {
-    const old = rows.get(row.id)
-    rows.delete(row.id)
-    return !old || JSON.stringify(old) !== JSON.stringify(row)
-  })
-  return { changed, removed: [...rows.keys()] }
-}
-
-// Only the isolated lab writes these frames. Keep the regular life/state path intact.
 export function openBookLab(store: SessionStore, clock: Clock) {
   let saved: WorldLifeState | undefined
   let mentioned: string | undefined
   for (const row of store.history?.() ?? store.records()) {
-    if (row.type === 'life/state') throw new Error('BOOK_LAB_REQUIRES_FRESH_PROFILE')
+    if (row.type === 'life/state' || row.type === 'life/delta') throw new Error('BOOK_LAB_REQUIRES_FRESH_PROFILE')
     if (row.type === 'developer/book-mention') mentioned = row.dayKey
     if (row.type !== 'developer/book-delta') continue
-    const { patch, removed } = row
-    saved = {
-      ...patch,
-      outings: merge(saved?.outings ?? [], patch.outings, removed.outings),
-      decisions: merge(saved?.decisions ?? [], patch.decisions ?? [], removed.decisions),
-      items: merge(saved?.items ?? [], patch.items, removed.items),
-    }
+    saved = mergeChanges(saved, row)
   }
   if (saved) saved = worldLifeStateSchema.parse(saved)
 
   const persist = (current: WorldLifeState) => {
-    const outings = diff(saved?.outings ?? [], current.outings)
-    const items = diff(saved?.items ?? [], current.items)
-    const decisions = diff(saved?.decisions ?? [], current.decisions ?? [])
-    const patch = { ...current, outings: outings.changed, items: items.changed, decisions: decisions.changed }
-    const removed = { outings: outings.removed, items: items.removed, decisions: decisions.removed }
-    if (saved && !outings.changed.length && !items.changed.length && !decisions.changed.length &&
-      !removed.outings.length && !removed.items.length && !removed.decisions.length &&
-      current.dayKey === saved.dayKey && current.userSchedule === saved.userSchedule && current.locationId === saved.locationId &&
-      current.settledUntilMs === saved.settledUntilMs && JSON.stringify(current.agenda) === JSON.stringify(saved.agenda)) return
-    store.append({ type: 'developer/book-delta', patch, removed })
+    const change = changes(saved, current)
+    if (!change) return
+    store.append({ type: 'developer/book-delta', ...change })
     saved = structuredClone(current)
   }
 
@@ -69,7 +38,7 @@ export function openBookLab(store: SessionStore, clock: Clock) {
     let met = false
     const expire = (atMs: number) => {
       if (!cause || !pending) return
-      const until = cause.atMs + 3 * dayMs
+      const until = cause.atMs + storyWindow
       if (atMs < until) return
       entries.push({ kind: 'expired', id: cause.id + ':expired', atMs: until, witnesses: ['taozi'],
         text: pending === 'revisit' ? '一连几天没能过去。下次碰见店主，再问问那箱书还在不在吧。' : '过了几天，她决定暂时不去找那家店了。' })
@@ -139,22 +108,11 @@ export function openBookLab(store: SessionStore, clock: Clock) {
     place(state: WorldLifeState, place: RegisteredWorldPlace, invited: boolean): RegisteredWorldPlace {
       if (!place.content || place.worldId !== LOCAL_WORLD_ID || ![shop, coast].includes(place.id)) return place
       const { pending, met } = thread(state)
-      const first = place.id === shop && !met
-      const content = place.content
-      const label = place.id === coast
-        ? !invited && mentioned === state.dayKey
-          ? '想起你说的书店，她绕到海堤下的石阶边。在拐角看见一块指向小路的「旧书」木牌。'
-          : '海堤尽头有块木牌，箭头指向一条小路。下面写着「旧书」。'
-        : first
-          ? '店主问她是不是头一次来。两人约好，这几天再来看看刚到的那箱旧书。她从篮子里抽了一张书签。'
-          : pending === 'revisit' ? '店主认出了她，把上次说好的那箱书从柜台底下搬到了窗边。' : undefined
-      const events = content.events.filter(event => event.id === place.id + (first ? '.event.3' : '.event.2'))
-      const paper = content.souvenirs.find(item => item.id === bookmark)?.appearances.find(value => value.zh.includes('圆孔'))
-      if (events.length !== 1 || (first && !paper)) throw new Error('BOOK_LAB_TEMPLATE_MISMATCH')
-      return { ...place, content: { ...content,
-        events: events.map(event => label ? { ...event, text: { zh: label } } : event),
-        souvenirs: content.souvenirs.map(item => item.id === bookmark && paper ? { ...item, appearances: [paper] } : item),
-      } }
+      const kind = place.id === coast ? 'road' : !met ? 'meeting' : pending === 'revisit' ? 'revisit' : null
+      if (!kind) return place
+      const selected = storyPlace(place, kind, !invited && mentioned === state.dayKey)
+      if (!selected) throw new Error('BOOK_LAB_TEMPLATE_MISMATCH')
+      return selected
     },
     view(state: WorldLifeState): BookLabView {
       const { entries, pending, causeId } = thread(state)
