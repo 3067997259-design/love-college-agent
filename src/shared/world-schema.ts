@@ -160,6 +160,11 @@ export const worldVisitDecisionSchema = z.discriminatedUnion('outcome', [
   && (decision.outcome !== 'rescheduled' || decision.suggestedAtMs > decision.decidedAtMs), 'invalid-decision-time')
 const fact = { id: occurrenceId, templateId, atMs, text: note.shape.zh }
 const factIds = z.array(occurrenceId).max(32).refine((ids) => new Set(ids).size === ids.length)
+const contact = z.strictObject({
+  schemaVersion: z.literal(1), role: z.enum(['keeper', 'visitor']),
+  firstEventId: occurrenceId, previousEventId: occurrenceId.nullable(), label: short, text: short,
+})
+const contacts = z.array(contact).min(1).max(2).refine(rows => new Set(rows.map(row => row.role)).size === rows.length)
 const selectedSouvenir = z.strictObject({ templateId: canonicalSouvenirSchema, name: short, appearance: note.shape.zh })
 export const worldVisitRecordSchema = z.strictObject({
   schemaVersion: z.literal(1), decisionId: occurrenceId.nullable(), departedAtMs: atMs,
@@ -171,10 +176,17 @@ export const worldVisitRecordSchema = z.strictObject({
   }),
   plannedEvent: z.strictObject({ templateId, text: note.shape.zh, atMs, detailFactIds: factIds, souvenir: selectedSouvenir.nullable() }).nullable(),
   details: z.array(z.strictObject(fact)).max(32).refine(unique),
-  events: z.array(z.strictObject({ ...fact, detailFactIds: factIds })).max(64).refine(unique),
+  events: z.array(z.strictObject({ ...fact, detailFactIds: factIds, contacts: contacts.optional() })).max(64).refine(unique),
 }).superRefine((visit, ctx) => {
   const detailIds = new Set(visit.details.map((entry) => entry.id))
   const facts = [...visit.details, ...visit.events]
+  for (const event of visit.events) if (event.contacts) {
+    const plan = visit.plannedEvent
+    if (!plan || event.templateId !== plan.templateId || event.atMs !== plan.atMs || event.text !== plan.text ||
+      event.contacts.some(c => (c.previousEventId === null) !== (c.firstEventId === event.id) || c.previousEventId === event.id)) {
+      ctx.addIssue({ code: 'custom', message: 'invalid-contact-source' })
+    }
+  }
   if (facts.some((entry) => entry.id === entry.templateId || entry.atMs < visit.departedAtMs) || new Set(facts.map((entry) => entry.id)).size !== facts.length) ctx.addIssue({ code: 'custom', message: 'invalid-fact-identity-or-time' })
   if ([...visit.events, ...(visit.plannedEvent ? [visit.plannedEvent] : [])].some((entry) => entry.detailFactIds.some((id) => !detailIds.has(id)))) ctx.addIssue({ code: 'custom', message: 'missing-detail-fact' })
   if (visit.plannedEvent && visit.plannedEvent.atMs < visit.departedAtMs) ctx.addIssue({ code: 'custom', message: 'event-before-departure' })

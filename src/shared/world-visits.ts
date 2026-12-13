@@ -55,7 +55,34 @@ export type WorldVisitDecision = WorldDecisionBase & (
 
 /** IDs identify occurrences. Their provenance/world/visit are inherited from the owning outing. */
 export interface WorldDetailFact { id: string; templateId: string; atMs: number; text: string }
-export interface WorldEventFact extends WorldDetailFact { detailFactIds: string[] }
+/** A specific exchange witnessed by Taozi and just this participant.
+ * Contacts inherit the source, place and time of the observed event. */
+export interface WorldContact {
+  schemaVersion: 1
+  role: 'keeper' | 'visitor'
+  firstEventId: string
+  previousEventId: string | null
+  label: string
+  text: string
+}
+export interface WorldEventFact extends WorldDetailFact {
+  detailFactIds: string[]
+  contacts?: WorldContact[]
+}
+export interface WorldEncounterView {
+  eventId: string
+  dayKey: string
+  label: string
+  text: string
+}
+export interface WorldPersonView {
+  id: string
+  role: WorldContact['role']
+  /** Neither participant has introduced themselves by name. */
+  name: null
+  first: WorldEncounterView
+  latest: WorldEncounterView
+}
 export interface WorldSelectionHistory { visitIndex: number; detailIds: string[]; eventIds: string[] }
 export interface WorldVisitSelection {
   ruleVersion: string
