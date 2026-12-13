@@ -163,6 +163,7 @@ const factIds = z.array(occurrenceId).max(32).refine((ids) => new Set(ids).size 
 const selectedSouvenir = z.strictObject({ templateId: canonicalSouvenirSchema, name: short, appearance: note.shape.zh })
 export const worldVisitRecordSchema = z.strictObject({
   schemaVersion: z.literal(1), decisionId: occurrenceId.nullable(), departedAtMs: atMs,
+  story: z.strictObject({ kind: z.enum(['road', 'meeting', 'revisit']), causeId: occurrenceId.nullable() }).optional(),
   selection: z.strictObject({
     ruleVersion: worldVersionSchema, seed: z.string().regex(/^[a-f0-9]{64}$/), visitIndex: z.number().int().positive(), daypart,
     recent: z.array(z.strictObject({ visitIndex: z.number().int().positive(), detailIds: distinctIds, eventIds: distinctIds })).max(30),

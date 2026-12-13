@@ -185,7 +185,13 @@ export interface BookLabView {
     witnesses: readonly ('taozi' | 'shopkeeper')[]
   }[]
 }
+export interface WorldStoryView {
+  pending: 'meet' | 'revisit' | null
+  firstMeeting?: { id: string; atMs: number; text: string }
+  latest?: { id: string; atMs: number; text: string }
+}
 export interface WorldLifeView extends Omit<WorldLifeState, 'agenda' | 'outings' | 'items'> {
+  story?: WorldStoryView
   bookLab?: BookLabView
   agenda: Readonly<WorldLifeState['agenda']>
   outings: readonly WorldOutingRecord[]

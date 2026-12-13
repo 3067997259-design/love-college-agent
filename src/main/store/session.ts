@@ -12,6 +12,8 @@ import { carryPreviousState } from './carry'
 
 export interface SessionStore {
   readonly scope: Scope
+  /** Main-process only. A derived index lives beside the owning journal, never in a save. */
+  readonly dataDir?: string
   projection(): SessionProjection
   records: Journal['records']
   /** Scoped global facts for campus replay. Current-day model context still uses records(). */
@@ -56,7 +58,7 @@ export function openSessionStore(dataDir: string, owner: Pick<Scope, 'userId' | 
     // Always replay the fact source, including after a crash between fsync and cache update.
     db.transaction(cache)()
     return {
-      get scope() { return journal.scope }, projection: () => structuredClone(state), records: () => journal.records(),
+      dataDir, get scope() { return journal.scope }, projection: () => structuredClone(state), records: () => journal.records(),
       history: () => historyRecords(),
       dayKey: () => dayKey,
       restored: () => resumed?.dayKey === dayKey,

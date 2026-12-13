@@ -78,6 +78,8 @@ export interface WorldPlannedEvent {
 }
 export interface WorldVisitRecord {
   schemaVersion: 1
+  /** An intended encounter only. Knowledge requires the matching observed event. */
+  story?: { kind: 'road' | 'meeting' | 'revisit'; causeId: string | null }
   decisionId: string | null
   departedAtMs: number
   selection: WorldVisitSelection

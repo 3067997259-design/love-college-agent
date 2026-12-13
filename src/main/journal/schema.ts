@@ -64,6 +64,10 @@ export const inputSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('diary/attempt'), dayKey: z.iso.date() }),
   z.strictObject({ type: z.literal('diary/written'), diary: diarySchema }),
   z.strictObject({ type: z.literal('life/state'), view: lifeSchema }),
+  z.strictObject({ type: z.literal('life/delta'), schemaVersion: z.literal(1),
+    id: z.string().regex(/^[a-f0-9]{64}$/), base: z.string().regex(/^[a-f0-9]{64}$/).nullable(),
+    turnId: id.optional(), patch: worldLifeStateSchema,
+    removed: z.strictObject({ outings: z.array(id).max(500), items: z.array(id).max(500), decisions: z.array(id).max(500) }) }),
   // The lab's envelope holds current scalar fields and only changed rows in its
   // three collections. Removed IDs leave the bounded view, never the source log.
   z.strictObject({ type: z.literal('developer/book-delta'), patch: worldLifeStateSchema,
