@@ -71,6 +71,7 @@ export const inputSchema = z.discriminatedUnion('type', [
   // The lab's envelope holds current scalar fields and only changed rows in its
   // three collections. Removed IDs leave the bounded view, never the source log.
   z.strictObject({ type: z.literal('developer/book-delta'), patch: worldLifeStateSchema,
+    interludeFromMs: z.number().int().nonnegative().optional(),
     removed: z.strictObject({ outings: z.array(id).max(500), items: z.array(id).max(500), decisions: z.array(id).max(500) }) }),
   z.strictObject({ type: z.literal('developer/book-mention'), dayKey: z.iso.date() }),
   // Presence watermark only. Does not assert an outing, observation or completed work.

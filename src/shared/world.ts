@@ -176,6 +176,18 @@ export interface WorldLifeState {
 }
 /** A source-only developer book. Text and time choices come from the main process. */
 export interface BookLabView {
+  /** Only present in the isolated interlude experiment. No future outcome is projected. */
+  interlude?: {
+    skips: readonly { label: string; atMs: number }[]
+    last?: {
+      fromMs: number
+      untilMs: number
+      before: string
+      after: string
+      outcome: 'quiet' | 'progress' | 'revisit' | 'expired'
+      entries: BookLabView['entries']
+    }
+  }
   remarkToday: boolean
   next: { atMs: number; label: string }
   thought: string
