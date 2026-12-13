@@ -50,6 +50,26 @@ pnpm test:extension-ports-book
 pnpm test:v12-recovery
 ```
 
+普通邮件和旧校园记录的只读限制由 `test:model-routing` 与 `test:campus` 检查。新版校园助手另跑 `pnpm test:campus-facade`，按[独立服务说明](../campus-facade.md)指定测试解释器和匹配的只读后端源码。使用合成数据库，禁止连接真实账户。
+
+### 非空书与恢复
+
+在同一份已构建的源码上依次运行。大型存档场景单次约需 1.3 GiB。工作和记忆场景使用临时项目、脚本回复和本地存储。
+
+```powershell
+pnpm test:continuity:execution
+pnpm test:continuity:recovery
+node scripts/verify-airi-memory.mjs
+node scripts/memory-storage-gate.mjs
+node scripts/smoke-world-book-calendar.mjs
+node scripts/smoke-world-book-archive.mjs
+node scripts/smoke-world-book-upgrade.mjs
+```
+
+最后一个场景从一页旧式 `life/state` 开始。首次启动前已经过去一百天，旧页应保留，不能新增过去的相遇。再经过一百天，核对这份合成输入中实际发生的赴约、人物和书签。关闭应用后通过生活服务记录一次受控的折痕，随后用本地 DSH 传达见闻。在撤回前后分别导出，分别恢复到全新目录，两次启动后检查「她经历过」和「她告诉过我」。
+
+旧页和空页输入副本、SHA-256 和回执位于 `test-results/world-book/upgrade/<本轮代号>/`。这里只验证旧日页的源码迁移，旧版安装器原位升级另测。
+
 ### 构建与包内验证
 
 在同一 PowerShell 会话中指定新的绝对输出目录。以下版本号仅示意。先核对原生模块和 DSH 准备结果，再按[开发与打包](../deployment.md)执行。
