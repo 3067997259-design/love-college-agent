@@ -63,12 +63,16 @@ const variant = z.strictObject({ slotId: id, variantId: id })
 const variants = z.array(variant).max(4).refine(rows => distinct(rows.map(row => row.slotId)))
 const common = { schemaVersion: z.literal(1), location: sceneLocationSchema, backgroundId: id, daypart: artDaypart,
   layoutHash: hash, promptVersion: worldVersionSchema, worldEffect: z.literal('none') }
+export const bookmarkPaperSchema = z.enum(['ivory-rounded', 'brown-pressed', 'grey-punched'])
+export type BookmarkPaper = z.infer<typeof bookmarkPaperSchema>
+export const bookmarkAppearanceSchema = z.strictObject({ paper: bookmarkPaperSchema, version: hash })
+export type BookmarkAppearance = z.infer<typeof bookmarkAppearanceSchema>
 export const sceneBriefSchema = z.discriminatedUnion('kind', [
   z.strictObject({ ...common, kind: z.literal('place-board'), variants }),
   z.strictObject({ ...common, kind: z.literal('visit-scene'), visitId: id, depictsCharacter: z.literal(false),
     detailFactIds: z.array(id).max(32).refine(distinct), eventFactIds: z.array(id).max(64).refine(distinct),
     variants: z.array(variant.extend({ factId: id })).max(4).refine(rows => distinct(rows.map(row => row.slotId))),
-    items: z.array(z.strictObject({ instanceId: id, eventId: id, anchorId: id })).max(16).refine(rows => distinct(rows.map(row => row.instanceId))) }),
+    items: z.array(z.strictObject({ instanceId: id, eventId: id, anchorId: id, bookmark: bookmarkAppearanceSchema.optional() })).max(16).refine(rows => distinct(rows.map(row => row.instanceId))) }),
 ])
 export type SceneBrief = z.infer<typeof sceneBriefSchema>
 
@@ -120,6 +124,14 @@ export const sceneObservationSchema = z.strictObject({ schemaVersion: z.literal(
   light: z.enum(['consistent', 'inconsistent', 'uncertain']), readableText: z.enum(['visible', 'absent', 'uncertain']),
   notes: z.array(text).max(16),
 })
+// A separate reader reports what it sees, without receiving expected answers.
+export const sceneInspectionSchema = sceneObservationSchema.extend({
+  observer: z.strictObject({ kind: z.literal('model'), model: id, requestId: id }),
+  daypart: z.enum(['day', 'evening', 'night', 'uncertain']),
+  bookmarks: z.array(bookmarkPaperSchema).max(16).nullable(),
+  continuity: z.enum(['consistent', 'different', 'uncertain']),
+})
+export type SceneInspection = z.infer<typeof sceneInspectionSchema>
 export type SceneObservation = z.infer<typeof sceneObservationSchema>
 export const sceneReviewPolicySchema = z.strictObject({ version: worldVersionSchema, depictsCharacter: z.boolean(),
   expectedRibbonScreenSide: z.enum(['left', 'right', 'not-visible']), expectedFacing: z.enum(['left', 'right', 'front', 'back']),
@@ -218,6 +230,7 @@ export const worldSceneVignetteViewSchema = z.strictObject({
   dayKey,
   daypart: z.enum(['day', 'evening', 'night']),
   status: worldSceneVignetteStatusSchema,
+  bookmark: bookmarkAppearanceSchema.optional(),
   generationId: extensionIdSchema.nullable(),
   taskId: extensionIdSchema.nullable(),
   artifact: artifactRefSchema.nullable(),

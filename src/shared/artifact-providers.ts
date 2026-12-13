@@ -67,12 +67,19 @@ export const artifactOfferSchema = z.strictObject({
   createdAtMs: extensionTimeSchema, expiresAtMs: extensionTimeSchema,
 }).refine(value => value.expiresAtMs > value.createdAtMs, 'artifact-offer-expired')
 export type ArtifactOffer = z.infer<typeof artifactOfferSchema>
+// Issued by the host only, never accepted as a provider's approval.
+export const sceneReceiptSchema = z.strictObject({
+  policy: z.literal('paper-v1'), visitId: extensionIdSchema, briefHash: extensionHashSchema,
+  imageHash: extensionHashSchema, requestHash: extensionHashSchema, observer: extensionIdSchema,
+  observationId: extensionIdSchema, observedAtMs: extensionTimeSchema,
+})
+export type SceneReceipt = z.infer<typeof sceneReceiptSchema>
 export const artifactDescriptorSchema = z.strictObject({
   ref: artifactRefSchema, title, mime: artifactMimeSchema, bytes, scope: extensionScopeSchema, sources,
   usage: z.enum(['deliverable', 'illustration']), worldEffect: z.literal('none'), createdAtMs: extensionTimeSchema,
   origin: z.discriminatedUnion('kind', [
     z.strictObject({ kind: z.literal('import'), bindingId: extensionIdSchema, instance: extensionInstanceSchema, operationId: extensionIdSchema }),
-    z.strictObject({ kind: z.literal('provider'), provider: artifactProviderBindingSchema, taskId: identifier, generationId: identifier, requestHash: extensionHashSchema }),
+    z.strictObject({ kind: z.literal('provider'), provider: artifactProviderBindingSchema, taskId: identifier, generationId: identifier, requestHash: extensionHashSchema, sceneReceipt: sceneReceiptSchema.optional() }),
   ]),
 })
 export type ArtifactDescriptor = z.infer<typeof artifactDescriptorSchema>

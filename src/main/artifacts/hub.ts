@@ -1,3 +1,4 @@
+import type { SceneGate } from './scene-gate'
 import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, mkdtempSync, readFileSync, renameSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -24,7 +25,7 @@ const terminal = (state: ArtifactTaskState) => ['ready', 'failed', 'cancelled'].
 const errorCode = (error: unknown): ExtensionError => error instanceof ArtifactFailure ? error.code : 'unavailable'
 type Provider = { scope: ExtensionScope; declaration: ArtifactProviderDeclaration; binding: ArtifactProviderBinding; withdrawn: boolean }
 export type ArtifactHostExecutor = (input: { taskId: string; request: ArtifactTaskRequest; input: ArtifactProviderInput; deadlineAtMs: number }) => Promise<
-  | { kind: 'ready'; mime: ArtifactOffer['mime']; title?: string; bytes: Buffer }
+  | { kind: 'ready' | 'candidate'; mime: ArtifactOffer['mime']; title?: string; bytes: Buffer }
   | { kind: 'failed'; error: ExtensionError; effect?: 'none' | 'possible' }
 >
 type HostProvider = { declaration: ArtifactProviderDeclaration; binding: ArtifactProviderBinding; execute: ArtifactHostExecutor; withdrawn: boolean }
@@ -365,7 +366,7 @@ export function createArtifactHub(options: {
       const permit = Object.freeze({ id: randomUUID() }), value = artifactProviderInputSchema.parse({ kind: 'text', text: input.text, references: [], inputGrantId: permit.id })
       permits.set(permit, { ...input, input: value, expires: clock.nowMs() + 60000 }); return permit
     },
-    async start(permit: ArtifactInputPermit, settings: { kind: ArtifactProviderSelection['kind']; mime: ArtifactOffer['mime']; maximumBytes: number; maximumCost?: ArtifactReservation['maximum']; timeoutMs: number; cache: Omit<ArtifactCacheKey, 'scope' | 'provider' | 'inputHash'> | null; fallback: ArtifactFallback; bypassCache?: boolean; providerOverride?: ArtifactProviderBinding }): Promise<{ taskId: string | null; artifact: ArtifactDescriptor | null; cached: boolean }> {
+    async start(permit: ArtifactInputPermit, settings: { kind: ArtifactProviderSelection['kind']; mime: ArtifactOffer['mime']; maximumBytes: number; maximumCost?: ArtifactReservation['maximum']; timeoutMs: number; cache: Omit<ArtifactCacheKey, 'scope' | 'provider' | 'inputHash'> | null; fallback: ArtifactFallback; bypassCache?: boolean; providerOverride?: ArtifactProviderBinding; sceneGate?: SceneGate }): Promise<{ taskId: string | null; artifact: ArtifactDescriptor | null; cached: boolean }> {
       invalidate(); const input = permits.get(permit); permits.delete(permit)
       if (!input || closed || options.blocked() || !input.valid() || !scoped(input.scope) || input.expires <= clock.nowMs() || input.conversation && !same(input.conversation, options.conversation()) || !sourcesAllowed(input.scope, input.sources)) throw new ArtifactFailure('permission-denied')
       if (options.quiet()) throw new ArtifactFailure('rhythm-deferred')
