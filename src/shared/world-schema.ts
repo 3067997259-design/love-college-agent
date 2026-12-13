@@ -162,12 +162,21 @@ const fact = { id: occurrenceId, templateId, atMs, text: note.shape.zh }
 const factIds = z.array(occurrenceId).max(32).refine((ids) => new Set(ids).size === ids.length)
 const contact = z.strictObject({
   schemaVersion: z.literal(1), role: z.enum(['keeper', 'visitor']),
+  exchange: z.enum(['invitation', 'guidance', 'friendship']).optional(),
   firstEventId: occurrenceId, previousEventId: occurrenceId.nullable(), label: short, text: short,
+}).refine(c => !c.exchange || (c.role === 'visitor' && !!c.previousEventId))
+const choice = z.strictObject({
+  schemaVersion: z.literal(1), kind: z.enum(['exhibit', 'leaves', 'compare', 'buds']),
+  causeEventId: occurrenceId, reason: short,
+})
+const finding = z.strictObject({
+  kind: z.enum(['guided', 'solo', 'curious', 'rest', 'friends', 'apart', 'buds']), text: short,
 })
 const contacts = z.array(contact).min(1).max(2).refine(rows => new Set(rows.map(row => row.role)).size === rows.length)
 const selectedSouvenir = z.strictObject({ templateId: canonicalSouvenirSchema, name: short, appearance: note.shape.zh })
 export const worldVisitRecordSchema = z.strictObject({
   schemaVersion: z.literal(1), decisionId: occurrenceId.nullable(), departedAtMs: atMs,
+  choice: choice.optional(),
   story: z.strictObject({ kind: z.enum(['road', 'meeting', 'revisit']), causeId: occurrenceId.nullable() }).optional(),
   selection: z.strictObject({
     ruleVersion: worldVersionSchema, seed: z.string().regex(/^[a-f0-9]{64}$/), visitIndex: z.number().int().positive(), daypart,
@@ -176,14 +185,18 @@ export const worldVisitRecordSchema = z.strictObject({
   }),
   plannedEvent: z.strictObject({ templateId, text: note.shape.zh, atMs, detailFactIds: factIds, souvenir: selectedSouvenir.nullable() }).nullable(),
   details: z.array(z.strictObject(fact)).max(32).refine(unique),
-  events: z.array(z.strictObject({ ...fact, detailFactIds: factIds, contacts: contacts.optional() })).max(64).refine(unique),
+  events: z.array(z.strictObject({ ...fact, detailFactIds: factIds, contacts: contacts.optional(), finding: finding.optional() })).max(64).refine(unique),
 }).superRefine((visit, ctx) => {
   const detailIds = new Set(visit.details.map((entry) => entry.id))
   const facts = [...visit.details, ...visit.events]
-  for (const event of visit.events) if (event.contacts) {
+  if (visit.choice && (visit.story || !visit.decisionId || !visit.plannedEvent || visit.events.length > 1)) {
+    ctx.addIssue({ code: 'custom', message: 'invalid-choice' })
+  }
+  for (const event of visit.events) if (event.contacts || event.finding || visit.choice) {
     const plan = visit.plannedEvent
     if (!plan || event.templateId !== plan.templateId || event.atMs !== plan.atMs || event.text !== plan.text ||
-      event.contacts.some(c => (c.previousEventId === null) !== (c.firstEventId === event.id) || c.previousEventId === event.id)) {
+      !!visit.choice !== !!event.finding ||
+      event.contacts?.some(c => (c.previousEventId === null) !== (c.firstEventId === event.id) || c.previousEventId === event.id)) {
       ctx.addIssue({ code: 'custom', message: 'invalid-contact-source' })
     }
   }

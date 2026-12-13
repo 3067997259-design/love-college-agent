@@ -60,14 +60,36 @@ export interface WorldDetailFact { id: string; templateId: string; atMs: number;
 export interface WorldContact {
   schemaVersion: 1
   role: 'keeper' | 'visitor'
+  /** A witnessed exchange. Older encounters never acquire one retroactively. */
+  exchange?: 'invitation' | 'guidance' | 'friendship'
   firstEventId: string
   previousEventId: string | null
   label: string
   text: string
 }
+/** A reason for a departure. It says nothing about who will be there. */
+export interface WorldChoice {
+  schemaVersion: 1
+  kind: 'exhibit' | 'leaves' | 'compare' | 'buds'
+  causeEventId: string
+  reason: string
+}
+export interface WorldFinding {
+  kind: 'guided' | 'solo' | 'curious' | 'rest' | 'friends' | 'apart' | 'buds'
+  text: string
+}
+export interface WorldChoiceView {
+  dayKey: string
+  causeDayKey: string
+  place: WorldPlaceId
+  reason: string
+  finding?: string
+  interrupted: boolean
+}
 export interface WorldEventFact extends WorldDetailFact {
   detailFactIds: string[]
   contacts?: WorldContact[]
+  finding?: WorldFinding
 }
 export interface WorldEncounterView {
   eventId: string
@@ -105,6 +127,7 @@ export interface WorldPlannedEvent {
 }
 export interface WorldVisitRecord {
   schemaVersion: 1
+  choice?: WorldChoice
   /** An intended encounter only. Knowledge requires the matching observed event. */
   story?: { kind: 'road' | 'meeting' | 'revisit'; causeId: string | null }
   decisionId: string | null

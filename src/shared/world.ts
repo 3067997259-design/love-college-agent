@@ -1,7 +1,7 @@
 import type { Daypart, GiftObjectId, LifeWorkView } from './state'
 import type { ContentPackDependency, ContentPackHostApi, ContentPackRasterMime, ContentPackRetention } from './content-packs'
 import type { BookReadingView } from './world-reading'
-import type { WorldPersonView, WorldPlaceContent, WorldSouvenirInstance, WorldVisitDecision, WorldVisitRecord } from './world-visits'
+import type { WorldChoiceView, WorldPersonView, WorldPlaceContent, WorldSouvenirInstance, WorldVisitDecision, WorldVisitRecord } from './world-visits'
 
 export const WORLD_AUTHORITIES = ['local-rule', 'external-observation', 'work-receipt', 'presentation'] as const
 export type WorldAuthority = typeof WORLD_AUTHORITIES[number]
@@ -207,6 +207,7 @@ export interface WorldStoryView {
 export interface WorldLifeView extends Omit<WorldLifeState, 'agenda' | 'outings' | 'items'> {
   story?: WorldStoryView
   people?: readonly WorldPersonView[]
+  choices?: readonly WorldChoiceView[]
   bookLab?: BookLabView
   agenda: Readonly<WorldLifeState['agenda']>
   outings: readonly WorldOutingRecord[]
