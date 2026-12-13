@@ -8,7 +8,7 @@ import { createManualClock } from '../../src/main/clock'
 import { journalLocation } from '../../src/main/journal/file'
 import type { JournalRecord } from '../../src/main/journal/schema'
 import { createLifeLedger, digest, lifeKey, replayLife } from '../../src/main/life/ledger'
-import { lifeReference } from '../../src/main/life/reference'
+import { lifeReference, returnNotice } from '../../src/main/life/reference'
 import { createLife } from '../../src/main/life/service'
 import { shop } from '../../src/main/life/story'
 import { lifeTools } from '../../src/main/life/tools'
@@ -60,6 +60,38 @@ function fixture(at = start, init?: (store: SessionStore) => void) {
   return { root, get life() { return life! }, store, clock, emit, ensureDailyRead, close, jump, restart, invite, send,
     busy(value: boolean) { busy = value }, rows: () => store.history!() }
 }
+
+it('delivers a rich bookstore return through the real inbox without truncating its journal history', () => {
+  const f = fixture()
+  f.emit.mockImplementation((id: string, text: string) => f.store.append({ type: 'inbox/event', id, source: 'autonomous', text }))
+  const trip = f.invite()
+  const messages = () => f.rows().filter(row => row.type === 'inbox/event')
+  expect(messages()).toHaveLength(1)
+  const notice = JSON.parse(messages()[0].text)
+  const original = f.life.facts()
+  const event = original.outings[0].visit!.events[0]
+  expect(notice).toMatchObject({ fictionalOuting: { id: trip.id, status: 'returned', place: shop },
+    broughtItem: original.items[0].kind, actualWorkWhileOffline: false })
+  expect(notice.fictionalOuting.events[0].text).toBe(event.text)
+  f.restart()
+  expect(f.life.facts()).toEqual(original)
+  expect(f.life.recall!({ mode: 'first', kind: 'meeting' })[0].id).toBe(event.id)
+  expect(messages()).toHaveLength(1)
+})
+
+it('keeps a parseable receipt even if quoted visit details overflow the summary', () => {
+  const f = fixture()
+  f.invite()
+  const { outings, items } = f.life.facts(), trip = outings[0]
+  const text = '"\\'.repeat(1200)
+  trip.visit!.events[0].text = text
+  const packed = returnNotice(trip, items, f.clock, createBuiltinWorldRegistry())
+  expect(() => f.store.append({ type: 'inbox/event', id: trip.id + ':return', source: 'autonomous', text: packed })).not.toThrow()
+  const notice = JSON.parse(packed)
+  expect(notice.fictionalOuting).toMatchObject({ id: trip.id, status: 'returned', broughtItems: [{ kind: items[0].kind }] })
+  expect(notice.fictionalOuting).not.toHaveProperty('events')
+  expect(trip.visit!.events[0].text).toBe(text)
+})
 
 it('commits a whole cause chain once and reconstructs the same observations and ownership at each historical boundary', async () => {
   const f = fixture(chain)

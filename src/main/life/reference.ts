@@ -1,6 +1,7 @@
 import type { WorldItemInput, WorldLifeView, WorldOutingInput, WorldVisitDecision } from '../../shared'
 import { canonicalPlaceId, canonicalSouvenirId, LOCAL_WORLD_ID } from '../../shared/world'
 import type { Clock } from '../clock'
+import { INBOX_EVENT_TEXT_LIMIT } from '../journal/limits'
 import { createBuiltinWorldRegistry } from '../world/builtin'
 import type { WorldRegistry } from '../world/registry'
 
@@ -57,6 +58,27 @@ export function outingReference(outing: WorldOutingInput, items: readonly WorldI
     })) ?? [] : [],
     broughtItems: ended ? items.filter(item => item.outingId === outing.id && (item.worldId ?? LOCAL_WORLD_ID) === worldId).map(item => ({ ...itemReference({ ...item, crease: undefined }, registry, outing.offline), acquiredAt: time(item.acquiredAtMs) })) : [],
   }
+}
+
+/** The visit is already durable. Keep the notification valid JSON even when
+ * a pack adds long descriptions, contacts or quoted text to the full record. */
+export function returnNotice(outing: WorldOutingInput, items: readonly WorldItemInput[], clock: Clock, registry: WorldRegistry) {
+  const visit = outingReference(outing, items, clock, registry)
+  const broughtItem = visit.broughtItems[0]?.kind ?? null
+  const full = JSON.stringify({ fictionalOuting: visit, broughtItem, worldFactsNote, actualWorkWhileOffline: false })
+  if (full.length <= INBOX_EVENT_TEXT_LIMIT) return full
+
+  const { id, place, worldId, authority, status, statusMeaning, offline } = visit
+  const base = { id, place, worldId, authority, status, statusMeaning, offline, returnedAt: 'returnedAt' in visit ? visit.returnedAt : null,
+    broughtItems: broughtItem ? [{ kind: broughtItem }] : [] }
+  const pack = (fictionalOuting: typeof base) => JSON.stringify({ fictionalOuting, broughtItem, actualWorkWhileOffline: false,
+    worldFactsNote: '这是虚构生活的返程摘要。完整见闻按需用 lca_life_recall 核对，缺失处留白。不要据此声称完成现实工作或主动报备。' })
+  const summary = { ...base, placeName: visit.placeName, choiceReason: visit.choiceReason,
+    events: visit.events.map(({ id, text, contacts, finding }) => ({ id, text, contacts, finding })),
+    broughtItems: visit.broughtItems.map(({ kind, name, appearance }) => ({ kind, name, appearance })) }
+  const compact = pack(summary)
+  // The last form contains only schema-bounded identifiers and fixed fields.
+  return compact.length <= INBOX_EVENT_TEXT_LIMIT ? compact : pack(base)
 }
 
 type LifeReferenceInput = Omit<WorldLifeView, 'outings' | 'items'> & { outings: readonly WorldOutingInput[]; items: readonly WorldItemInput[] }

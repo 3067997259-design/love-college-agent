@@ -35,6 +35,12 @@ async function save(win, file) {
   for (const path of names.filter(path => path.startsWith('journals/') && path.endsWith('.jsonl')).sort()) {
     rows.push(...(await zip.file(path).async('string')).trim().split('\n').map(JSON.parse))
   }
+  const notices = rows.filter(row => row.type === 'inbox/event' && row.source === 'autonomous' && row.id.endsWith(':return'))
+  assert.equal(notices.length, 1, 'only the foreground return should post a notice')
+  const notice = JSON.parse(notices[0].text)
+  assert.equal(notices[0].id, notice.fictionalOuting.id + ':return')
+  assert.equal(notice.fictionalOuting.status, 'returned')
+  assert.equal(notice.actualWorkWhileOffline, false)
   return rows.filter(row => row.type === 'life/delta' && row.calendar?.kind === 'gap')
 }
 async function restore(win, file, now, expected) {

@@ -17,6 +17,7 @@ import { notificationRule } from '../notifications/schema'
 import { definitionSchema } from '../characters/package'
 import { historyPhotoSchema, recallAnchorSchema } from '../history/schema'
 import { opticalFrame, opticalImpression, opticalTier } from '../optical/schema'
+import { INBOX_EVENT_TEXT_LIMIT } from './limits'
 
 const id = z.string().min(1).max(128)
 const text = z.string().max(200_000)
@@ -129,7 +130,7 @@ export const inputSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('session/carry'), sourceSessionId: id, sourceSeq: z.number().int().positive(),
     mode: z.enum(['work', 'quiet', 'rest']), lightsOut: z.boolean(), sleeping: z.boolean().optional(), pomodoro: viewSchema, pomodoroPause: z.enum(['manual', 'lights']).nullable(),
     pomodoroEvents: z.array(z.strictObject({ id, text: z.string().max(2000) })).max(1000),
-    pendingEvents: z.array(z.strictObject({ id, source: z.enum(['pomodoro', 'mail', 'document', 'work']), text: z.string().max(200_000) }).refine(row => row.source === 'work' || row.text.length <= 2000)).max(32).optional(), onboarding: onboardingSchema.optional() }),
+    pendingEvents: z.array(z.strictObject({ id, source: z.enum(['pomodoro', 'mail', 'document', 'work']), text: z.string().max(200_000) }).refine(row => row.source === 'work' || row.text.length <= INBOX_EVENT_TEXT_LIMIT)).max(32).optional(), onboarding: onboardingSchema.optional() }),
   z.strictObject({ type: z.literal('onboarding/state'), view: onboardingSchema, cause: z.enum(['profile', 'completed', 'reset', 'restored']), requestId: id, commandHash: id }),
   z.strictObject({ type: z.literal('companion/mode'), mode: z.enum(['work', 'quiet', 'rest']), requestId: id, commandHash: id }),
   z.strictObject({ type: z.literal('companion/lights'), lightsOut: z.boolean(), requestId: id, commandHash: id }),
@@ -154,7 +155,7 @@ export const inputSchema = z.discriminatedUnion('type', [
     cause: z.enum(['plan', 'confirmed', 'discarded', 'started', 'paused', 'resumed', 'stopped', 'elapsed', 'interrupted', 'restored']),
     mode: z.enum(['work', 'quiet', 'rest']).optional(), event: z.strictObject({ id, text: z.string().max(2000) }).optional() }),
   z.strictObject({ type: z.literal('user/message'), id, text: z.string().min(1).max(20_000), requestId: id, commandHash: id }),
-  z.strictObject({ type: z.literal('inbox/event'), id, source: z.enum(['pomodoro', 'mail', 'document', 'autonomous', 'work']), text: z.string().max(200_000) }).refine(row => row.source === 'work' || row.text.length <= 2000),
+  z.strictObject({ type: z.literal('inbox/event'), id, source: z.enum(['pomodoro', 'mail', 'document', 'autonomous', 'work']), text: z.string().max(200_000) }).refine(row => row.source === 'work' || row.text.length <= INBOX_EVENT_TEXT_LIMIT),
   z.strictObject({ type: z.literal('work/seen'), workId: z.string().uuid(), generation: z.number().int().positive(), eventId: id, source: z.enum(['real', 'fake']),
     originals: z.array(z.strictObject({ id, text, sessionId: id, atMs: z.number().int().nonnegative() })).max(64) }),
   z.strictObject({ type: z.literal('work/checkpoint'), id, workId: z.string().uuid(), revision: z.number().int().positive(), outcome: z.enum(['completed', 'partial']), evidenceCount: z.number().int().nonnegative() }),

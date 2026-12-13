@@ -9,7 +9,7 @@ import { boundLifeProjection } from './schema'
 import { worldLifeStateSchema } from '../../shared/world-schema'
 import { createBuiltinWorldRegistry } from '../world/builtin'
 import type { WorldRegistry } from '../world/registry'
-import { outingReference, worldFactsNote } from './reference'
+import { returnNotice } from './reference'
 import type { LifeWorkService } from './work/service'
 import { createVisit, observeVisit } from './visits'
 import { openChronicle } from './chronicle'
@@ -173,7 +173,7 @@ export function createLife(options: { store: SessionStore; clock: Clock; schedul
         ...(tombstone ? { tombstone } : {}) })
       arrangeSill()
     }
-    if (!interludes && !staged && !outing.offline) pendingFacts.set(outing.id + ':return', JSON.stringify({ fictionalOuting: outingReference(outing, state.items, clock, world), broughtItem: state.items.find((item) => item.outingId === outing.id)?.kind ?? null, worldFactsNote, actualWorkWhileOffline: false }))
+    if (!interludes && !staged && !outing.offline) pendingFacts.set(outing.id + ':return', returnNotice(outing, state.items, clock, world))
   }
   // Opening the app counts as being here: she does not walk out the moment you arrive.
   let startedAtMs = clock.nowMs()
