@@ -68,6 +68,13 @@ try {
   assert.ok(!ledger.includes('original-input')); assert.ok(!ledger.includes('SYNTHETIC PRIVATE ORIGINAL'))
   await original.screenshot({ path: join(pictures, 'original.png') }); record('user-opens-original-without-model-input-or-snapshot-leak')
   await original.getByRole('button', { name: '收起原文', exact: true }).click()
+  // Each package delivers its event in a separate autonomous turn. A new
+  // conversation while a choice is in flight intentionally invalidates the
+  // reply. Finish both deliveries before testing deliberate receipt loss.
+  await until(s => s.extensionPorts.events.length === names.length &&
+    s.extensionPorts.events.every(row => row.modelStatus === 'input-succeeded') &&
+    s.task?.status === 'completed', 'event delivery did not finish')
+  record('both-event-inputs-completed-before-choice')
   await page.locator('.bookmarks').getByRole('button', { name: '插件', exact: true }).click()
   for (const [index, name] of names.entries()) await command(name, { kind: 'decision', loseReply: index === 1 })
   const unshown = await snapshot()
@@ -84,7 +91,9 @@ try {
       await card.getByRole('button', { name: '核对原操作', exact: true }).click()
       await until(s => s.extensionPorts.decisions.find(row => row.decision.id === name + '-decision')?.operation?.outcome === 'committed', 'operation read did not settle')
     }
-    assert.equal(readFileSync(join(home, name + '-backend-operations.jsonl'), 'utf8').trim().split('\n').length, 1)
+    const writes = readFileSync(join(home, name + '-backend-operations.jsonl'), 'utf8').trim().split('\n').map(line => JSON.parse(line))
+    assert.equal(writes.length, 1)
+    assert.deepEqual((await snapshot()).extensionPorts.decisions.find(row => row.decision.id === name + '-decision').operation, writes[0])
   }
   record('visible-choice-and-unknown-result-reconciliation-use-one-backend-write-per-package')
   await updates.getByRole('button', { name: '查看原文', exact: true }).first().click(); await original.waitFor()
