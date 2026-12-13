@@ -31,7 +31,9 @@ export interface CandidateSeed {
 }
 export interface ToolResult { ok: boolean; raw: JsonValue; visible: JsonValue; imageRefs?: string[]; fields?: Record<string, string | number | boolean>; candidates?: readonly CandidateSeed[]; sourceMails?: readonly SourceMail[]
   /** A third-party original she asked to read (D2): handed to the model with this result only, never journaled. */
-  original?: string }
+  original?: string
+  /** Local references only, never accepted from model arguments. */
+  lifeFactIds?: readonly string[] }
 export interface HarnessTool {
   definition: ModelTool
   templateId: string

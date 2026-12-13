@@ -201,11 +201,17 @@ export interface BookLabView {
 }
 export interface WorldStoryView {
   pending: 'meet' | 'revisit' | null
-  firstMeeting?: { id: string; atMs: number; text: string }
-  latest?: { id: string; atMs: number; text: string }
+  firstMeeting?: { id: string; atMs: number; text: string; dayOnly?: boolean }
+  latest?: { id: string; atMs: number; text: string; dayOnly?: boolean }
+}
+export interface WorldInterludeView {
+  fromDay: string
+  untilDay: string
+  entries: readonly { visitId: string; dayKey: string; place: string; text: string }[]
 }
 export interface WorldLifeView extends Omit<WorldLifeState, 'agenda' | 'outings' | 'items'> {
   story?: WorldStoryView
+  interludes?: readonly WorldInterludeView[]
   people?: readonly WorldPersonView[]
   choices?: readonly WorldChoiceView[]
   bookLab?: BookLabView
