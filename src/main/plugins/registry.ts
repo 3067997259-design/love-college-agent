@@ -28,6 +28,7 @@ const resultSchema = z.strictObject({ ok: z.boolean(), raw: z.json(), visible: z
     deadlineIso: z.string().max(64).nullable(), eventStartIso: z.string().max(64).optional(), eventEndIso: z.string().max(64).optional(),
     locationText: z.string().max(1000).optional(), sourceLabel: z.string().min(1).max(1000), sourceAtMs: z.number().int().nonnegative().optional(),
     excerpt: z.string().min(1).max(64_000) })).max(32).optional() })
+const lifeRecallResult = resultSchema.extend({ lifeFactIds: z.array(z.string().min(1).max(240)).max(8).optional() })
 const hash = (text: string) => createHash('sha256').update(text).digest('hex')
 function contained(root: string, file: string) {
   const path = realpathSync(resolve(root, file)); const rel = relative(realpathSync(root), path)
@@ -70,7 +71,9 @@ export function createPluginRegistry(options: { root: string; settings: Settings
     const call = new AbortController(); (entry.calls ??= new Set()).add(call)
     const signal = AbortSignal.any([context.signal, call.signal])
     try {
-    const result = resultSchema.parse(await tool.run(input, { ...context, signal }))
+    const schema = entry.view.source === 'builtin' && entry.view.id === 'life-work' && tool.templateId === 'life.recall'
+      ? lifeRecallResult : resultSchema
+    const result = schema.parse(await tool.run(input, { ...context, signal }))
     signal.throwIfAborted()
     const currentFiltering = options.privacyEnabled?.() !== false && (entry.view.privacy === 'always' || (entry.view.privacy === 'optional' && options.fileFiltering?.()))
     if (currentFiltering !== filtering) return { ok: false, raw: { error: 'permission-changed' }, visible: { error: 'permission-changed' } }

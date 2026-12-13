@@ -191,11 +191,17 @@ function coastAfternoon(f: ReturnType<typeof fixture>) {
   return f.clock.parse(day + 'T15:00:00+08:00')
 }
 
+function takeFreeAfternoon(f: ReturnType<typeof fixture>, at: number) {
+  f.jump(at - 5 * 3600000)
+  expect(f.send({ type: 'life.schedule', schedule: 'rest' })).toBeUndefined()
+  f.jump(at)
+}
+
 it('lets a free afternoon on the coast lead to a bookmark and a single reunion without an invitation', () => {
   const f = fixture()
   const start = coastAfternoon(f)
   const afternoon = (index: number) => {
-    f.jump(start + index * 86400000)
+    takeFreeAfternoon(f, start + index * 86400000)
     const trip = f.life.view().outings.at(-1)!
     expect(trip.status).toBe('away')
     f.jump(trip.returnsAtMs)
@@ -239,11 +245,11 @@ it('preserves item history after moving to a drawer and leaving the bounded proj
 it('retains both versions of the same bookmark through a restart without attributing the crease to the shopkeeper', () => {
   const f = fixture()
   const start = coastAfternoon(f)
-  f.jump(start)
+  takeFreeAfternoon(f, start)
   const first = f.life.view().outings.at(-1)!
   expect(first.place).toBe(coast)
   f.jump(first.returnsAtMs)
-  f.jump(start + 86400000)
+  takeFreeAfternoon(f, start + 86400000)
   const trip = f.life.view().outings.at(-1)!
   const id = 'item:' + trip.id
   expect(f.life.recordBookmarkCrease(id)).toBe(false)
@@ -279,7 +285,7 @@ it('rejects an invented, backdated, silently removed or rewritten crease even wi
   const f = fixture()
   const start = coastAfternoon(f)
   for (const at of [start, start + 86400000]) {
-    f.jump(at)
+    takeFreeAfternoon(f, at)
     f.jump(f.life.facts().outings.at(-1)!.returnsAtMs)
   }
   f.jump(f.clock.nowMs() + 120000)

@@ -22,6 +22,22 @@ function fixture(code = 'module.exports={tools:{synthetic:async()=>({ok:true,raw
   return { root, folder, settings, registry }
 }
 describe('plugin consent and narrow result boundary', () => {
+  it('reserves local observation receipts for the built-in life recall tool', async () => {
+    const f = fixture('module.exports={tools:{synthetic:async()=>({ok:true,raw:{},visible:{},lifeFactIds:["injected"]})}}')
+    const view = f.registry.views().at(-1)!
+    f.registry.enable(view.id, view.fingerprint)
+    const ctx = { clock: createManualClock(), signal: new AbortController().signal, turnId: 't', store: {} as never }
+    await expect(f.registry.tools().at(-1)!.run({}, ctx)).rejects.toThrow('lifeFactIds')
+    f.registry.registerBuiltin('life-work', 'Life', [{
+      definition: { name: 'life_recall', description: 'test', parameters: { type: 'object', properties: {} } },
+      templateId: 'life.recall', validate: () => true,
+      run: async () => ({ ok: true, raw: {}, visible: { known: true }, lifeFactIds: ['event:local'] }),
+    }])
+    const actual = await f.registry.tools().find(t => t.templateId === 'life.recall')!.run({}, ctx)
+    expect(actual.lifeFactIds).toEqual(['event:local'])
+    expect(actual.visible).toEqual({ known: true })
+  })
+
   it('rejects retired sourceMails when the host has no sink and strips their private body', async () => {
     const source = { uidValidity: '1', uid: 1, senderAddress: 'source@local', senderName: 'source', subject: 'subject', body: 'PRIVATE_RETIRED_BODY', sentAtMs: 1, receivedAtMs: 1 }
     const f = fixture(`module.exports={tools:{synthetic:async()=>({ok:true,raw:{text:"PRIVATE_RETIRED_BODY"},visible:{text:"PRIVATE_RETIRED_BODY"},sourceMails:[${JSON.stringify(source)}]})}}`)

@@ -304,3 +304,29 @@ it('records a meeting during an existing trip once, never from a departure alone
   expect(f.life.view().interludes).toEqual(pages)
   expect(f.life.recall!({ mode: 'recent', observer: 'shared' })).toEqual([])
 })
+
+it('keeps ordinary walks while aligning the passive story clock, observation deadlines and witnesses', () => {
+  const offline = fixture(chain), online = fixture(chain)
+  const until = chain + 20 * day
+  offline.restart(until)
+  const reference = offline.life.facts().outings
+  expect(reference.map(o => o.visit?.story?.kind)).toEqual(['road', 'meeting', 'revisit'])
+  for (let d = 0; d < 20; d++) {
+    const tick = (hours: number) => { online.jump(chain + d * day + hours * 3600000); online.life.reconcile() }
+    tick(4)
+    const slot = chain + d * day + 4.5 * 3600000
+    if (reference.some(o => o.startsAtMs === slot)) expect(online.life.view().locationId).toBe('room')
+    tick(4.5)
+    tick(8)
+  }
+  const regular = online.life.facts().outings
+  expect(regular).toHaveLength(20)
+  const story = (trips: typeof regular) => trips.filter(t => t.visit?.story).map(t =>
+    [t.id, t.startsAtMs, t.acquiredAtMs, t.visit?.story, t.visit?.events[0]?.contacts])
+  expect(story(regular)).toEqual(story(reference))
+  // Each fixture has an independent random first page. Per-book identities
+  // must stay disjoint even though the observations are identical.
+  const witnesses = (f: ReturnType<typeof fixture>) => f.life.view().people!.map(p => [p.role, p.name, p.first, p.latest])
+  expect(witnesses(online)).toEqual(witnesses(offline))
+  expect(online.life.view().people!.map(p => p.id)).not.toEqual(offline.life.view().people!.map(p => p.id))
+})

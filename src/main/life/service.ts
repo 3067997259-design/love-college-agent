@@ -73,6 +73,7 @@ export function createLife(options: { store: SessionStore; clock: Clock; schedul
   }
   const working = (caller = departureCaller) => options.working(caller) || store.projection().sleeping || store.projection().mode !== 'rest' || store.projection().pomodoro.phase === 'focus' || (state.dayKey === calendarDay(clock) && state.userSchedule === 'work')
   // Weekdays included. Only a day the user marked as a work day keeps her in.
+  const freeDay = (at: number) => state.userSchedule === 'rest' && state.dayKey === calendarDay(clock, at)
   const walkDay = (day: string) => !(state.dayKey === day && state.userSchedule === 'work')
   const digestFor = (day: string) => createHash('sha256').update(JSON.stringify([store.scope.userId, store.scope.characterId, day])).digest('hex')
   /** Her walk varies a little: she is not a 60-minute metronome. Explicit trips keep the fixed hour. */
@@ -108,16 +109,19 @@ export function createLife(options: { store: SessionStore; clock: Clock; schedul
     if (!state.decisions.some((old) => old.id === id)) state.decisions.push(decision)
     return decision
   }
-  const beginVisit = (outing: WorldOutingRecord, choice?: WorldChoice) => {
+  const beginVisit = (outing: WorldOutingRecord, choice?: WorldChoice, storyAllowed = true) => {
     const decision = decisionFor(outing), destination = world.getPlace(outing.place, outing.worldId)
     // A pre-0B proposal can still depart, but acquires no invented rich story.
     if (!decision || !destination || outing.visit) return
     outing.source = { ...destination.source }
-    const plan = !choice && outing.worldId === 'local' ? book?.encounter(outing.place, !!decision.invitation, outing.acquiredAtMs, staged) : undefined
+    const plan = storyAllowed && !choice && outing.worldId === 'local' ? book?.encounter(outing.place, !!decision.invitation, outing.acquiredAtMs, staged) : undefined
     const selected = plan && storyPlace(destination, plan.kind)
     const direct = plan?.kind === 'meeting' && !plan.causeId
     const place = direct ? destination : selected ?? lab?.place(state, destination, !!decision.invitation, outing.startsAtMs, calendarDay(clock, outing.startsAtMs)) ?? destination
-    outing.visit = createVisit(outing, place, state.outings, store.scope, calendarDay(clock, outing.startsAtMs), deriveDaypart(outing.startsAtMs), decision.id)
+    const authored = !decision.invitation && (selected || choice)
+    const relevant = authored ? (other: WorldOutingRecord) =>
+      !!(other.visit?.story || other.visit?.choice || other.visit?.events.some(e => e.contacts) || decisionFor(other)?.invitation) : undefined
+    outing.visit = createVisit(outing, place, state.outings, store.scope, calendarDay(clock, outing.startsAtMs), deriveDaypart(outing.startsAtMs), decision.id, relevant)
     if (choice) {
       outing.visit.choice = choice
       decision.explanation = choice.reason
@@ -135,14 +139,17 @@ export function createLife(options: { store: SessionStore; clock: Clock; schedul
     }
     return changed
   }
-  const depart = (outing: WorldOutingRecord, now: number, caller?: WorldLifeActionContext, choice?: WorldChoice) => {
+  const depart = (outing: WorldOutingRecord, now: number, caller?: WorldLifeActionContext, choice?: WorldChoice, storyAllowed = true) => {
     if (!world.getPlace(outing.place, outing.worldId) || outing.authority !== 'local-rule' || outing.status !== 'proposed' || working(caller) || store.projection().pomodoro.status === 'running' || store.projection().lightsOut || state.outings.some((other) => other.status === 'away')) return false
     const delay = Math.max(0, now - outing.startsAtMs); outing.startsAtMs += delay; outing.returnsAtMs += delay; outing.acquiredAtMs += delay
-    outing.status = 'away'; departureCaller = caller; beginVisit(outing, choice); state.locationId = outing.place; return true
+    outing.status = 'away'; departureCaller = caller; beginVisit(outing, choice, storyAllowed); state.locationId = outing.place; return true
   }
   const observe = (outing: WorldOutingRecord, at: number) => {
     if (!observeVisit(outing, at)) return false
-    book?.observe(outing, staged)
+    // A routine stop at the shop is not an additional encounter draw.
+    if (outing.visit?.story || outing.visit?.choice || decisionFor(outing)?.invitation || freeDay(outing.startsAtMs)) {
+      book?.observe(outing, staged)
+    }
     return true
   }
   const settle = (outing: WorldOutingRecord, at: number, cutShort: boolean, evidence: 'observe' | 'recorded-only' = 'observe') => {
@@ -190,15 +197,23 @@ export function createLife(options: { store: SessionStore; clock: Clock; schedul
     const durationMs = walkDuration(today)
     const route = lab?.walk(state, durationMs)
     if (lab && !route) { item.state = 'skipped'; return true }
-    const continuation = book?.story()?.pending && world.getPlace(shop) ? shop : undefined
-    // A regular afternoon walk and a reconstructed window share the same
-    // calendar date and draw. An invitation or existing promise takes priority.
-    const possible = !continuation && book && interestAt(now)
-    const choice = possible && possible !== 'later' && calendarDay(clock, nextWindow(clock.parse(today + 'T00:00:00+08:00'))) === today ? possible : undefined
-    const outing = makeOuting(today, now, false, route?.place ?? continuation ?? (choice && choicePlace(choice)), route?.durationMs ?? durationMs)
+    // A day explicitly kept free is an interaction. With no user input the
+    // same sparse calendar governs both a running book and a sleeping one.
+    const window = nextWindow(clock.parse(today + 'T00:00:00+08:00'))
+    const eligible = calendarDay(clock, window) === today
+    const free = freeDay(now)
+    const candidate = !free && book && eligible ? routeAt(today, window) : undefined
+    const opportunity = candidate === 'later' ? undefined : candidate
+    // A 14:00 tick must not start the 14:30 encounter early. Its observation
+    // time starts the next 72-hour deadline, including across a restart.
+    if (opportunity && now < window) return false
+    const continuation = free && book?.story()?.pending && world.getPlace(shop) ? shop : undefined
+    const possible = free && !continuation && book && eligible && interestAt(now)
+    const choice = opportunity?.choice ?? (possible && possible !== 'later' ? possible : undefined)
+    const outing = makeOuting(today, now, false, route?.place ?? opportunity?.place ?? continuation ?? (choice && choicePlace(choice)), route?.durationMs ?? durationMs)
     if (!outing || state.outings.some((old) => old.id === outing.id)) return false
     decide(outing, now, false)
-    if (!depart(outing, now, undefined, choice)) return false
+    if (!depart(outing, now, undefined, choice, free || !!opportunity)) return false
     state.outings.push(outing); item.state = 'settled'; return true
   }
   // Only consequential windows are reconstructed. Once this lead goes quiet

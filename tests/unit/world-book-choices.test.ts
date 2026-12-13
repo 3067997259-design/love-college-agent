@@ -135,6 +135,7 @@ it('redirects a real autonomous afternoon walk and keeps the same causal choice 
   for (const sim of [f, control]) {
     sim.tick(at(37))
     sim.tick(at(37) + 4 * 3600000)
+    sim.tick(at(37) + 4.5 * 3600000)
   }
   const trip = f.trips()[0]
   expect(trip).toMatchObject({ status: 'away', offline: false, place: shop, visit: { choice: offline.trips()[0].visit!.choice } })

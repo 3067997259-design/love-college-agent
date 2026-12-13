@@ -11,8 +11,10 @@ const starts = ['empty', 'road', 'meeting', 'away', 'keepsake']
 const metrics = ['noVisitor', 'once', 'again', 'promiseKept', 'friendship']
 const prefix = 'world-book-holdout-13'
 const dir = 'test-results/world-book/13'
+const confirm = process.argv.includes('--confirm')
+const label = confirm ? 'confirm' : 'holdout'
 const pilot = process.argv.includes('--pilot')
-const single = process.argv.find(v => v.startsWith('--case='))?.split('=')[1]
+const single = workerData?.single ?? process.argv.find(v => v.startsWith('--case='))?.split('=')[1]
 const ids = single === undefined ? Array.from({ length: pilot ? 5 : 1000 }, (_, i) => i) : [Number(single)]
 assert.ok(ids.every(i => Number.isInteger(i) && i >= 0 && i < 1000))
 
@@ -70,7 +72,12 @@ async function sample(indices, namespace) {
             x.tick(now)
             assert.equal(x.life.view().locationId, shop)
           } else if (start !== 'empty') {
-            for (let at = first + 6 * hour; at < now; at += day) { x.tick(at); x.finish() }
+            for (let at = first + 6 * hour; at < now; at += day) {
+              x.tick(at - 5 * hour)
+              assert.equal(x.life.dispatch({ type: 'life.schedule', schedule: 'rest' }), undefined)
+              x.tick(at); x.finish()
+            }
+            assert.equal(x.life.dispatch({ type: 'life.schedule', schedule: 'auto' }), undefined)
             x.tick(now)
             if (start === 'road') assert.equal(x.life.story().pending, 'meet')
             if (start === 'meeting') assert.equal(x.life.story().pending, 'revisit')
@@ -94,7 +101,11 @@ async function sample(indices, namespace) {
             for (let d = 1; d <= 100; d++) {
               const evening = now + d * day
               if (mode === 'brief') { x.gap(evening - 3 * hour); x.tick(evening - 3 * hour + 60000) }
-              else { x.tick(evening - 4 * hour); x.tick(evening) }
+              else {
+                x.tick(evening - 4 * hour)
+                if (!x.rows.at(-1).patch?.outings.some(o => o.status === 'away')) x.tick(evening - 3.5 * hour)
+                x.tick(evening)
+              }
             }
             if (mode === 'brief') x.gap(end)
           }
@@ -105,16 +116,20 @@ async function sample(indices, namespace) {
             !!x.life.recall({ kind: 'revisit', mode: 'first' }).length, visitor.some(c => c.exchange === 'friendship')]
           const facts = { outings, items, people: x.life.view().people, choices: x.life.view().choices,
             story: x.life.story(), witnesses: x.life.recall({ mode: 'recent', observer: 'shopkeeper' }).map(f => [f.id, f.causeId, f.atMs]) }
-          return { bits: flags.map(Number).join(''), digest: hash(facts), facts }
+          const keyEvents = outings.filter(o => o.visit?.story || o.visit?.choice || o.visit?.events.some(e => e.contacts))
+            .map(o => [o.id, o.place, o.startsAtMs, o.visit.story, o.visit.choice, o.visit.events.map(e => [e.id, e.atMs, e.contacts, e.finding])])
+          const thread = hash([keyEvents, facts.people, facts.choices, facts.witnesses])
+          return { bits: flags.map(Number).join(''), digest: hash(facts), thread, facts }
         } finally { x.close() }
       }
       const results = ['continuous', 'brief', 'absent', 'split'].map(run)
       const [online, brief, absent, split] = results
       const exact = absent.digest === split.digest
-      if (!exact || single !== undefined) {
-        await writeFile(join(dir, namespace + '-' + index + '.json'), JSON.stringify({ index, start, now, rows, absent, split, ...(single !== undefined ? { online, brief } : {}) }))
+      const sameThread = results.every(r => r.thread === absent.thread)
+      if (!exact || !sameThread || single !== undefined) {
+        await writeFile(join(dir, namespace + '-' + index + '.json'), JSON.stringify({ index, start, now, rows, absent, split, ...(!sameThread || single !== undefined ? { online, brief } : {}) }))
       }
-      parentPort.postMessage({ index, start, now, outcomes: results.map(r => r.bits), exact, digests: results.map(r => r.digest) })
+      parentPort.postMessage({ index, start, now, outcomes: results.map(r => r.bits), exact, sameThread, digests: results.map(r => r.digest) })
     }
   } finally { await server.close() }
 }
@@ -139,10 +154,10 @@ if (!isMainThread) await sample(workerData.indices, workerData.namespace)
 else {
   await mkdir(dir, { recursive: true })
   const count = Math.min(ids.length, 5)
-  const namespace = pilot ? 'world-book-pilot-only-' : prefix
+  const namespace = pilot ? 'world-book-pilot-only-' : confirm ? 'world-book-confirm-13' : prefix
   const rows = [], started = performance.now()
   await Promise.all(Array.from({ length: count }, (_, offset) => new Promise((resolve, reject) => {
-    const worker = new Worker(new URL(import.meta.url), { workerData: { namespace, indices: ids.filter((_, i) => i % count === offset) } })
+    const worker = new Worker(new URL(import.meta.url), { workerData: { single, namespace, indices: ids.filter((_, i) => i % count === offset) } })
     worker.on('message', row => {
       rows.push(row)
       if (rows.length % 50 === 0) console.log(rows.length, 'pairs', Math.round((performance.now() - started) / 1000), 's')
@@ -155,16 +170,19 @@ else {
   const mismatches = rows.filter(r => !r.exact).map(r => r.index)
   const comparisons = rows.length === 1000 ? { briefVsContinuous: compare(rows, 1, 0), absentVsContinuous: compare(rows, 2, 0), absentVsBrief: compare(rows, 2, 1) } : {}
   const differences = rows.filter(r => new Set(r.outcomes).size > 1).map(r => r.index)
+  const threadDifferences = rows.filter(r => !r.sameThread).map(r => r.index)
   const summary = { namespace, size: rows.length, starts, metrics, modes: ['continuous', 'brief', 'absent', 'split'],
-    mismatches, differentOutcomes: differences.length, comparisons, sampleHash: hash(rows) }
+    mismatches, threadDifferences, differentOutcomes: differences.length, comparisons, sampleHash: hash(rows) }
   console.log(JSON.stringify(summary, null, 2))
   if (!pilot && single === undefined) {
-    await writeFile(join(dir, 'holdout.json'), JSON.stringify(summary, null, 2) + '\n')
-    await writeFile(join(dir, 'samples.jsonl'), rows.map(r => JSON.stringify(r)).join('\n') + '\n')
+    await writeFile(join(dir, label + '.json'), JSON.stringify(summary, null, 2) + '\n')
+    await writeFile(join(dir, label + '.jsonl'), rows.map(r => JSON.stringify(r)).join('\n') + '\n')
   }
   assert.equal(mismatches.length, 0, 'Different facts after segmentation. Reproduce with --case=N')
+  assert.equal(threadDifferences.length, 0, 'Different narrative evidence. Reproduce with --case=N')
   if (Object.values(comparisons).some(group => Object.values(group).some(metric => !metric.equivalent))) {
-    console.warn('DISTRIBUTION GATE NOT MET. See holdout.json.')
-    if (process.argv.includes('--require-equivalence')) process.exitCode = 1
+    console.warn('Distribution includes rare or non-equivalent outcomes. See', label + '.json')
+    if (process.argv.includes('--require-equivalence') || Object.values(comparisons).some(group =>
+      Object.values(group).some(metric => Math.abs(metric.ci95[0]) > 3 || Math.abs(metric.ci95[1]) > 3))) process.exitCode = 1
   }
 }

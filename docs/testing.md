@@ -26,6 +26,8 @@
 
 `pnpm test:world-book-12` 覆盖[间章回看与共同见闻](research/world-book-12.md)，包括并发查询回执、暂存和撤回。隔离 Electron 翻阅两个百日空档，检查按需读取的地点插图与重建后的书页。结果在 `test-results/world-book/12/`。
 
+`pnpm test:world-book-13` 串行验证[两组百日配对、年度恢复和首屏成本](research/world-book-13.md)。包含 12 的构建与专项用例。全量配对和年度回放均耗时较长，性能测量时请避免并行重负载。两组均按编号保留样本，使用 `node scripts/world-book-holdout.mjs --case=46` 重放原组单例，增加 `--confirm` 切换独立复核组。低频结果只报告可达性，完整的比例等效判定另用 `--require-equivalence`。验收步骤见[Windows 候选构建计划](research/world-book-build-acceptance.md)。
+
 ## 日常检查
 
 ```powershell

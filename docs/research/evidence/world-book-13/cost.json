@@ -1,0 +1,93 @@
+{
+  "disk": [
+    {
+      "days": 100,
+      "calendarInstants": 14,
+      "settlementMs": 24.637,
+      "readyMs": 34.534,
+      "answerMs": 35.011,
+      "calls": 0,
+      "queries": 400,
+      "p95Ms": 0.278,
+      "maxMs": 0.677,
+      "facts": "3fcda622b2d578de166b6c677ed81175cee80ae34e4bd5ef99ccdd09b3763aea",
+      "visits": 3,
+      "gapBytes": 9810,
+      "logBytes": 11309,
+      "extraLogBytes": 10472,
+      "indexBytes": 45056,
+      "extraIndexBytes": 12288,
+      "nodePeakKiB": 237728
+    },
+    {
+      "days": 365,
+      "calendarInstants": 14,
+      "settlementMs": 25.328,
+      "readyMs": 36.144,
+      "answerMs": 36.641,
+      "calls": 0,
+      "queries": 400,
+      "p95Ms": 0.299,
+      "maxMs": 0.61,
+      "facts": "3fcda622b2d578de166b6c677ed81175cee80ae34e4bd5ef99ccdd09b3763aea",
+      "visits": 3,
+      "gapBytes": 9810,
+      "logBytes": 11309,
+      "extraLogBytes": 10472,
+      "indexBytes": 45056,
+      "extraIndexBytes": 12288,
+      "nodePeakKiB": 237880
+    },
+    {
+      "days": 3650,
+      "calendarInstants": 14,
+      "settlementMs": 25.56,
+      "readyMs": 35.044,
+      "answerMs": 35.579,
+      "calls": 0,
+      "queries": 400,
+      "p95Ms": 0.316,
+      "maxMs": 0.711,
+      "facts": "3fcda622b2d578de166b6c677ed81175cee80ae34e4bd5ef99ccdd09b3763aea",
+      "visits": 3,
+      "gapBytes": 9810,
+      "logBytes": 11309,
+      "extraLogBytes": 10472,
+      "indexBytes": 45056,
+      "extraIndexBytes": 12288,
+      "nodePeakKiB": 237936
+    }
+  ],
+  "pairs": [
+    {
+      "baselineMs": 1778.471,
+      "hundredMs": 1956.414,
+      "deltaMs": 177.943
+    },
+    {
+      "baselineMs": 2064.222,
+      "hundredMs": 1799.288,
+      "deltaMs": -264.934
+    },
+    {
+      "baselineMs": 1722.961,
+      "hundredMs": 1826.905,
+      "deltaMs": 103.944
+    },
+    {
+      "baselineMs": 1817.867,
+      "hundredMs": 1630.344,
+      "deltaMs": -187.523
+    },
+    {
+      "baselineMs": 1628.865,
+      "hundredMs": 1830.908,
+      "deltaMs": 202.043
+    }
+  ],
+  "medianExtraMs": 103.944,
+  "long": {
+    "yearMs": 1633.932,
+    "decadeMs": 1825.056
+  }
+}

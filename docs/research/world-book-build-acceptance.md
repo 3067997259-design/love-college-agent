@@ -1,0 +1,75 @@
+# 从世界书到 Windows 候选版
+
+这是一份执行计划。第 12、13 批的源码回归只覆盖了其中一部分。候选包、真实服务和日用结论需要各自的回执。
+
+## 先固定能回退的起点
+
+1. 从 `codex/world-book-growth` 确定要验收的提交，记录完整 SHA、锁文件和 DSH 锁的 SHA-256、Node 和 pnpm 版本。冻结的比赛分支保持原位。用独立干净 checkout 构建，现有架构图草稿、未纳入版本库的美术及个人数据不随包带走。
+2. 使用新目录分别存放测试数据、输出、缓存和候选安装器。合成空书与非空书各保留一份输入副本和校验和。测试真实升级前先从旧版导出并核验私人存档，另保留旧程序。私人存档未加密，不把它或真实服务配置放入公开回执。不同版本不共用运行中的数据目录。
+3. 当前应用清单为 1.1.0。候选版本用独立预发布编号，后续每次修复更换编号。先在开发机确认原生 SQLite、Electron 和固定版本 DSH 都可用。安装和原生重建只在新的构建目录执行。
+
+```powershell
+git status --short --branch
+git rev-parse HEAD
+node --version
+pnpm --version
+pnpm install --frozen-lockfile
+pnpm setup:electron
+pnpm rebuild:native
+node scripts/prepare-dsh-runtime.mjs
+```
+
+## 按故障影响排序
+
+| 顺序 | 要回答的问题 | 执行和通过条件 |
+| --- | --- | --- |
+| 1 源码 | 是否破坏了别的系统 | `pnpm typecheck`、`pnpm lint`、`pnpm test --maxWorkers=2`、`pnpm build`。保留失败用例及其输入。超时先单独复现，分别记录首次和复测结果 |
+| 2 世界书 | 运行方式是否改变人生机会，长期存储能否承受 | 串行运行 `pnpm test:world-book-13`。检查原组和独立组差异清单、全部失败回放、重要变化可达性、年度存档、查询及首屏。性能测量期间不并跑构建、统计或其他 Electron。罕见事件的比例证据不足单列，严谨宣称等效前须补充独立样本 |
+| 3 主应用 | 一起做事时能否无缝切换 | 串行运行下方本地回归。只在合成数据目录中运行。逐项确认 DSH 实际交付、现实工作产物、撤回、隐私、文件授权、插件隔离、番茄钟和睡眠。记录不同应用模块的失败，不用世界书测试抵扣 |
+| 4 非空升级 | 历史是否可读、能否回去 | 旧格式的非空合成书升级，核对首次启动无追补，赴约后重启，导出，另一个目录恢复，再重启两次。核对不可变旧页、书签取得与折痕的先后、人物身份、撤回和共同见闻。中断恢复后回到最近一次完整存档。退回旧版只使用旧版备份 |
+| 5 包内 | 脱离开发目录后是否仍能启动和完成工作 | 见下方命令。记录打包回执、安装器 SHA-256、包内 EXE 的路径和原生模块检查。候选应从包内加载 UI 和 DSH，带非空记忆和存档往返。不能沿用源码 Electron 的结果 |
+| 6 真机 | 另一台电脑能否正确安装、升级、卸载 | 使用同一哈希的安装器，在可回滚的空白 Windows 环境运行初装、普通账户、非 ASCII 路径、断网启动、睡眠唤醒、升级、卸载和重装。观察用户数据保留，不在有同名安装的电脑绕过保护 |
+| 7 体验 | 一起生活的感受是否成立 | 先盲读，再单列获授权的真实模型、向量、隐私服务与生图小样，最后进行跨日和长期日用。预算、样本、允许的服务、原文范围和停止条件逐项记录，合成结果不自动放行真实调用 |
+
+### 主应用本地回归
+
+按 [测试说明](../testing.md)核对每个入口的本地夹具。每一步成功再进入下一步。脚本若需要真实凭据、邮箱、学校扫描或付费服务则移入单独验收。
+
+```powershell
+pnpm test:electron
+pnpm test:dsh-bridge
+pnpm test:model-routing
+pnpm test:recontinue
+pnpm test:pomodoro
+pnpm test:sleep
+pnpm test:documents
+pnpm test:campus
+pnpm test:memory
+pnpm test:backup
+pnpm test:extension-ports-book
+pnpm test:v12-recovery
+```
+
+### 构建与包内验证
+
+在同一 PowerShell 会话中指定新的绝对输出目录。以下版本号仅示意。先核对原生模块和 DSH 准备结果，再按[开发与打包](../deployment.md)执行。
+
+```powershell
+$env:LCA_PACKAGE_VERSION = '1.2.0-worldbook.1'
+$env:LCA_RELEASE_DIR = Join-Path (Get-Location).Path ('release-' + $env:LCA_PACKAGE_VERSION)
+if (Test-Path -LiteralPath $env:LCA_RELEASE_DIR) { throw '请为新候选指定空目录' }
+pnpm package:win
+if ($LASTEXITCODE) { throw '打包失败' }
+Get-ChildItem -LiteralPath $env:LCA_RELEASE_DIR -File -Filter '*.exe' | Get-FileHash -Algorithm SHA256
+pnpm test:package --unpacked-only
+if ($LASTEXITCODE) { throw '包内基础验证失败' }
+pnpm test:continuity:package
+```
+
+包内验证不会代替安装。另机再运行安装流程。每份验收表记录源码 SHA、候选版本、包哈希、操作系统、数据起点、服务类型、命令、结果与可复现差异。修复后重新构建，重新验证受影响的步骤。
+
+## 人工走读顺序
+
+观察者先不看离开天数和生成路径。准备一册安静的书、一册约定过期的书、一册赴约的书和一册后来选择改变的书，顺序打乱。先交代一个可验证的小工作，记录她是否强行打断。然后问「上次说的那箱书后来怎么样了」，标出实际见闻、明确不知道、凭空补写。追问「你当时告诉我了吗」并撤回一次，核对角色自己的经历仍在。最后才翻到间章，比较静态插图、历史原图和图片不可用时的叙述。单列对自然程度、重复和自主感的评价。
+
+出现跨用户泄漏、旧页丢失、重复结算、无授权外部操作或虚构现实工作完成时停止晋级，保留隔离现场和最小失败样本。性能超标保留环境和全部次序数据，避免只报告最快的一轮。

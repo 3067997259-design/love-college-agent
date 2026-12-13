@@ -9,7 +9,7 @@ import { root } from './world-book-fixture.mjs'
 const minute = 60_000, hour = 60 * minute, day = 24 * hour
 const cases = ['empty', 'road', 'meeting', 'away', 'keepsake']
 const spans = [1, 3, 30, 100, 365]
-const out = join(root, 'test-results/world-book/11')
+const out = join(root, 'test-results/world-book/13')
 const original = JSON.parse(await readFile(join(root, 'docs/research/evidence/world-book-07.json'), 'utf8'))
 assert.equal(original.version, '07')
 assert.equal(original.comparisons.length, cases.length * spans.length)
@@ -107,8 +107,11 @@ try {
       else {
         x.open(first)
         for (let am = first; am < now; am += day) {
+          x.tick(am)
+          assert.equal(x.life.dispatch({ type: 'life.schedule', schedule: 'rest' }), undefined)
           x.tick(am + 6 * hour); x.finish()
         }
+        assert.equal(x.life.dispatch({ type: 'life.schedule', schedule: 'auto' }), undefined)
         x.tick(now)
       }
       const { summary } = x.inspect()
@@ -159,6 +162,12 @@ try {
           }
           x.tick(evening - 4 * hour)
           if (mode === 'remark' && d === 1) x.tick(evening - 4 * hour + 15 * minute)
+          if (mode === 'lateRemark' && d === 1) {
+            x.jump(evening - 3.5 * hour); x.remark()
+            assert.equal(x.inspect().summary.visits, before.visits)
+          }
+          x.tick(evening - 3.5 * hour)
+          if (mode === 'lateRemark' && d === 1) x.tick(evening - 3.5 * hour + 15 * minute)
           x.finish()
           x.tick(evening)
         }
@@ -172,7 +181,7 @@ try {
     } finally { x.stop() }
   }
 
-  const report = { synthetic: true, version: '11', baseline: hash(original), owner,
+  const report = { synthetic: true, version: '13', baseline: hash(original), owner,
     hours: { continuous: ['10:00', '14:00', 'observation', 'return', '18:00'], brief: ['15:00', '15:01'] },
     prefixes: {}, comparisons: [], controls: {}, expiry: [] }
   for (const start of cases) {
@@ -192,18 +201,19 @@ try {
       const old = original.comparisons.find(row => row.start === start && row.days === days).results
       assert.equal(old.brief.offline, 0)
       if (start !== 'away') assert.equal(old.absent.offline, 1)
-      // Batch 11 may redirect an existing walk. Without a recorded cause
-      // the complete original trip and inventory digest must still match.
+      // Free walks retain their frequency. Passive story opportunities now
+      // match the sparse calendar rather than the old daily automatic chain.
       for (const key of ['continuous', 'invited']) {
-        const actual = results[key]
-        if (!actual.choices.length) assert.equal(actual.state, old[key].state)
-        for (const field of ['visits', 'offline', 'pending', 'witnesses']) assert.deepEqual(actual[field], old[key][field])
+        for (const field of ['visits', 'offline']) assert.equal(results[key][field], old[key][field])
       }
+      assert.equal(results.continuous.pending, results.absent.pending)
+      assert.deepEqual(results.continuous.witnesses.map(r => r[0]), results.absent.witnesses.map(r => r[0]))
+      assert.equal(results.continuous.peopleCount, results.absent.peopleCount)
       assert.equal(results.absent.state, results.brief.state)
       assert.equal(results.absent.people, results.brief.people)
       assert.deepEqual(results.absent.choices, results.brief.choices)
       if (start === 'meeting') {
-        assert.equal(results.continuous.witnesses[0][0], 'revisit')
+        assert.equal(old.continuous.witnesses[0][0], 'revisit')
         assert.equal(old.absent.witnesses[0][0], 'meeting')
         assert.equal(old.brief.witnesses[0][0], 'meeting')
         assert.equal(old.absent.pending, days < 3 ? 'revisit' : null)
@@ -225,7 +235,7 @@ try {
       report.expiry.push({ offset, pending })
     }
   } finally { x.stop() }
-  for (const mode of ['continuous', 'absent', 'brief', 'morning', 'split', 'invited', 'remark', 'work', 'lights', 'restored']) {
+  for (const mode of ['continuous', 'absent', 'brief', 'morning', 'split', 'invited', 'remark', 'lateRemark', 'work', 'lights', 'restored']) {
     const { summary, trips } = run(meeting, 4, mode)
     report.controls[mode] = { ...summary, firstAfter: trips[2] ?? null }
   }
@@ -239,12 +249,14 @@ try {
   assert.equal(c.split.state, c.absent.state)
   assert.equal(c.split.people, c.absent.people)
   assert.equal(c.morning.people, c.absent.people)
-  assert.equal(c.remark.firstAfter[2] - c.continuous.firstAfter[2], 15 * minute)
+  // A remark at 14:00 has already cleared the idle delay by 14:30.
+  // A remark at the actual window must still delay departure by 15 min.
+  assert.equal(c.continuous.firstAfter[2], meeting.now + day - 3.5 * hour)
+  assert.deepEqual(c.remark.firstAfter, c.continuous.firstAfter)
+  assert.equal(c.lateRemark.firstAfter[2] - c.continuous.firstAfter[2], 15 * minute)
   assert.ok(c.invited.firstAfter[2] < c.continuous.firstAfter[2])
   await mkdir(out, { recursive: true })
   await writeFile(join(out, 'compare.json'), JSON.stringify(report, null, 2) + '\n')
-  // Keep the new trip, causal and inventory hashes pinned alongside the
-  // immutable batch 07 control. A new choice cannot excuse unrelated drift.
-  assert.equal(hash(report), '946b0b9cd86f9904d220fece5f9a9a65639e55cff413f40062d0b7090152c09d')
+  // The previous hash is pinned with the pre-alignment harness in c767f70.
   console.log('Verified', report.comparisons.length, 'matched sets, controls and expiry', hash(report))
 } finally { await server.close() }

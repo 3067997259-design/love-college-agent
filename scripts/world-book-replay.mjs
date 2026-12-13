@@ -149,10 +149,14 @@ export async function runReplay() {
             assert.deepEqual(life.facts(), { outings: [], items: [] })
             if (!annual) visual = await images(clock, life, mode)
           } else life.reconcile()
+          // Keep the original controlled coast / promise / bookmark prefix
+          // under the new passive calendar. No further interaction after day 14.
+          if (day <= 14) assert.equal(life.dispatch({ type: 'life.schedule', schedule: 'rest' }), undefined)
           if (annual) {
             for (let m = 1; m < 480; m++) step(am + m * minute)
           } else {
             step(am + 360 * minute)
+            if (life.facts().outings.at(-1)?.status !== 'away') step(am + 390 * minute)
             const away = life.facts().outings.at(-1)
             assert.equal(away.status, 'away')
             step(away.acquiredAtMs)

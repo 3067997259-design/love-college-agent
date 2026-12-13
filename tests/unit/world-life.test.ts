@@ -11,6 +11,7 @@ import { projectJournal } from '../../src/main/journal/projection'
 import type { JournalRecord } from '../../src/main/journal/schema'
 import type { SessionStore } from '../../src/main/store/session'
 import { createLife } from '../../src/main/life/service'
+import { exploresBook, nextBookWindow } from '../../src/main/life/interlude'
 import { lifeSchema, normalizeLifeState } from '../../src/main/life/schema'
 import { lifeReference } from '../../src/main/life/reference'
 import { lifeTools } from '../../src/main/life/tools'
@@ -114,7 +115,7 @@ it('exposes registered tool choices while accepting old callers and rejecting un
   expect(JSON.stringify(outing.definition)).not.toMatch(/sha256|\.png|packVersion/)
 })
 
-it('covers all six destinations over 1000 days, preserving IDs and only acquiring event-backed items', () => {
+it.each(['rest', 'auto'] as const)('covers all six destinations over 1000 days with the %s schedule and only acquires event-backed items', schedule => {
   const registry = createBuiltinWorldRegistry(), clock = createManualClock(Date.parse(baseline.walks.from + 'T14:00:00+08:00'))
   const scheduler = createScheduler(clock); cleanups.push(scheduler.dispose)
   const walks = []
@@ -124,20 +125,32 @@ it('covers all six destinations over 1000 days, preserving IDs and only acquirin
     const store: SessionStore = { scope: { userId: baseline.walks.userId, characterId: baseline.walks.characterId, sessionId: 'synthetic' }, records: () => rows,
       projection: () => projectJournal(rows), append: input => { rows.push({ ...structuredClone(input), version: 1, seq: rows.length + 1, atMs: clock.nowMs() }) }, close: () => {} }
     const life = createLife({ store, clock, scheduler, world: registry, working: () => false, changed: () => {}, emit: () => {} }); scheduler.cancel('life.settle')
+    if (schedule === 'rest') expect(life.dispatch({ type: 'life.schedule', schedule } as AppCommand)).toBeUndefined()
+    const draw = (date: string) => createHash('sha256').update(JSON.stringify([store.scope.userId, store.scope.characterId, date])).digest('hex')
+    const slot = nextBookWindow(clock.nowMs(), at => draw(clock.iso(at + 8 * 3600000).slice(0, 10)))
+    const story = schedule === 'auto' && exploresBook(store.scope, day) && slot === clock.nowMs() + 30 * 60000
+    const ordinary = registry.walkPlaces()[parseInt(draw(day).slice(0, 2), 16) % registry.walkPlaces().length]
     clock.advanceBy(16 * 60000); life.reconcile()
+    if (story) {
+      expect(life.view().outings).toHaveLength(0)
+      clock.advanceBy(14 * 60000); life.reconcile()
+    }
     const outing = life.view().outings[0]
     expect(outing.status).toBe('away')
+    expect(outing.id).toBe('outing:' + draw(day))
+    expect(outing.place).toBe(story ? 'lca.place.coast' : ordinary.id)
     walks.push({ day, id: outing.id, place: outing.place.replace('lca.place.', '') })
     clock.advanceBy(60 * 60000); life.reconcile(); life.reconcile()
     const completed = life.view().outings[0]
     expect(completed.visit?.events).toHaveLength(1)
     expect(life.view().items).toHaveLength(completed.item ? 1 : 0)
     if (completed.item) expect(life.view().items[0]).toMatchObject({ id: 'item:' + outing.id, instance: { visitId: outing.id, eventId: completed.visit!.events[0].id } })
-    life.close(); clock.advanceBy(86400000 - 76 * 60000)
+    life.close(); clock.advanceBy(86400000 - (story ? 90 : 76) * 60000)
   }
   expect(new Set(walks.map((walk) => walk.place)).size).toBe(6)
-  expect(createHash('sha256').update(JSON.stringify(walks)).digest('hex')).toBe('6a888d5f0918171f09ad8dab620f523edd4320535daf5308b08575f266ea7f17')
-})
+  // Explicit free days keep the original six-place reference unchanged.
+  if (schedule === 'rest') expect(createHash('sha256').update(JSON.stringify(walks)).digest('hex')).toBe('6a888d5f0918171f09ad8dab620f523edd4320535daf5308b08575f266ea7f17')
+}, 30000)
 
 it('publishes current-place art only after updating the clock and location', () => {
   const raw = lifeSchema.parse(fixtures[0]); raw.outings[0].returnsAtMs = raw.settledUntilMs + 6 * 3600000

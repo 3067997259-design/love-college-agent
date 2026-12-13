@@ -114,6 +114,26 @@ const stableProvider = ({ instance: _instance, ...binding }: ArtifactProviderBin
   return binding
 }
 
+// The static book needs the approved location artwork, not a generation
+// request. Both paths use the same cutoff and observed detail selection.
+function visitArtwork(outing: WorldOutingRecord, registry: WorldRegistry, clock: Clock, nowMs: number) {
+  const visit = outing.visit
+  if (!visit || !['away', 'returned', 'cut_short'].includes(outing.status) || visit.departedAtMs > nowMs) return null
+  const place = registry.getPlace(outing.place, outing.worldId)
+  if (!place || place.authority === 'presentation') return null
+
+  const daypart: 'day' | 'evening' | 'night' = visit.selection.daypart === 'morning' ? 'day' : visit.selection.daypart
+  const ceil = outing.settledAtMs === null ? nowMs : Math.min(nowMs, outing.settledAtMs)
+  const happenedDetails = visit.details.filter(d => d.atMs <= ceil)
+  const templateIds = new Set(place.content?.details.map(t => t.id) ?? [])
+  const validDetails = happenedDetails.filter(d => templateIds.has(d.templateId))
+  const art = registry.artForPlace(outing.place, daypart, outing.worldId, validDetails.map(d => d.templateId))
+  const fallbackAssetKey = art?.key ?? null
+  const dayKey = dayKeyFor(clock, visit.departedAtMs)
+  const sourceLabel = `${place.name.zh} · ${DAYPART_LABEL[daypart]}`.slice(0, 120)
+  return { visit, place, daypart, ceil, happenedDetails, validDetails, fallbackAssetKey, dayKey, sourceLabel }
+}
+
 /**
  * Pure verified-fact compiler for runtime `visit-scene` generation.
  * Accepts ONLY active/settled outing & item facts plus WorldRegistry pack definitions;
@@ -127,17 +147,10 @@ export function compileVisitSceneBrief(input: {
   nowMs: number
 }): CompiledVisitScene | null {
   const { outing, items, registry, clock, nowMs } = input
-  const visit = outing.visit
-  if (!visit || !['away', 'returned', 'cut_short'].includes(outing.status) || visit.departedAtMs > nowMs) return null
-  const place = registry.getPlace(outing.place, outing.worldId)
-  if (!place || place.authority === 'presentation') return null
-
-  const daypart: 'day' | 'evening' | 'night' = visit.selection.daypart === 'morning' ? 'day' : visit.selection.daypart
-  const ceil = outing.settledAtMs === null ? nowMs : Math.min(nowMs, outing.settledAtMs)
-  const happenedDetails = visit.details.filter(d => d.atMs <= ceil)
+  const artwork = visitArtwork(outing, registry, clock, nowMs)
+  if (!artwork) return null
+  const { visit, place, daypart, ceil, happenedDetails, validDetails, fallbackAssetKey, dayKey, sourceLabel } = artwork
   const detailIdSet = new Set(happenedDetails.map(d => d.id))
-  const templateIds = new Set(place.content?.details.map(t => t.id) ?? [])
-  const validDetails = happenedDetails.filter(d => templateIds.has(d.templateId))
   const validDetailIdSet = new Set(validDetails.map(d => d.id))
 
   const eventTemplates = new Map((place.content?.events ?? []).map(t => [t.id, t]))
@@ -160,12 +173,8 @@ export function compileVisitSceneBrief(input: {
     eventTemplates.get(happenedEvents.find(e => e.id === item.instance!.eventId)!.templateId)?.souvenirId === item.kind,
   )
 
-  const art = registry.artForPlace(outing.place, daypart, outing.worldId, validDetails.map(d => d.templateId))
-  const fallbackAssetKey = art?.key ?? null
   const detailLabels = validDetails.map(d => place.content?.details.find(t => t.id === d.templateId)?.text.zh ?? d.templateId)
   const itemLabels = visitItems.map(item => registry.getSouvenir(item.kind, item.worldId)?.name.zh ?? item.kind)
-  const dayKey = dayKeyFor(clock, visit.departedAtMs)
-  const sourceLabel = `${place.name.zh} · ${DAYPART_LABEL[daypart]}`.slice(0, 120)
 
   const sceneInfo = registry.sceneLayoutForPlace(outing.place, outing.worldId)
   if (sceneInfo && sceneInfo.layout.location.packId === outing.source.packId &&
@@ -837,13 +846,10 @@ export function createWorldScenes(options: {
       if (!outing.visit || !['away', 'returned', 'cut_short'].includes(outing.status)) continue
       if (!visible.has(outing.id) || projected.has(outing.id)) continue
       const existing = vignettes.get(vignetteKey(currentOwner, outing.id))
-      const compiled = compileVisitSceneBrief({
-        outing,
-        items: facts.items,
-        registry,
-        clock,
-        nowMs: clock.nowMs(),
-      })
+      const settings = currentSettings(outing.worldId, currentOwner)
+      const compiled = !existing && !settings.enabled
+        ? visitArtwork(outing, registry, clock, clock.nowMs())
+        : compileVisitSceneBrief({ outing, items: facts.items, registry, clock, nowMs: clock.nowMs() })
       if (!compiled) {
         if (existing) {
           const info = existing.artifact ? hub.artifactInfo(existing.artifact.id) : null
@@ -874,10 +880,9 @@ export function createWorldScenes(options: {
         continue
       }
       const fallbackMediaUrl = fallbackMediaFor(compiled.fallbackAssetKey, outing.worldId)
-      const settings = currentSettings(outing.worldId, currentOwner)
-      const canRegenerate = canInspect(compiled.brief) && existing?.status !== 'outcome_unknown' && settings.enabled && !!settings.limit && !inFlight.has(outing.id) && existing?.status !== 'generating'
+      const canRegenerate = 'brief' in compiled && canInspect(compiled.brief) && existing?.status !== 'outcome_unknown' && settings.enabled && !!settings.limit && !inFlight.has(outing.id) && existing?.status !== 'generating'
         && !!options.worldScope(outing.worldId) && !!resolveBindingForTarget(settings.target)
-      if (existing) {
+      if (existing && 'brief' in compiled) {
         const info = existing.artifact ? hub.artifactInfo(existing.artifact.id) : null
         const missingReadyBlob = existing.status === 'ready' && (!existing.artifact ||
           !validOutput(existing.artifact, outing.id, extensionDigest(compiled.brief)))

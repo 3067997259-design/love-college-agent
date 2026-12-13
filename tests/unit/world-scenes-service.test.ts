@@ -272,6 +272,7 @@ describe('world scenes service (IM03)', () => {
     const h = setupHarness()
     await h.scenes.syncImageProvider()
     const facts = makeBookstoreOuting()
+    const layouts = vi.spyOn(h.registry, 'sceneLayoutForPlace')
     h.setLifeFacts([facts.outing], facts.items)
 
     h.scenes.reconcile()
@@ -285,6 +286,7 @@ describe('world scenes service (IM03)', () => {
     expect(view.items).toHaveLength(1)
     expect(view.items[0].status).toBe('static-fallback')
     expect(view.items[0].fallbackAssetKey).toBe('bookstore-window-day')
+    expect(layouts).not.toHaveBeenCalled()
     expect(view.items[0].artifact).toBeNull()
     h.scenes.close()
   })
