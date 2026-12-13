@@ -157,6 +157,8 @@ export interface WorldItemRecord extends WorldProvenance {
   display: 'desk' | 'drawer'
   /** Absent on legacy items; existing kind/source/time remain the only known facts. */
   instance?: WorldSouvenirInstance
+  /** Subsequent damage in the item's own coordinates. Never rewrite the acquired instance. */
+  crease?: { atMs: number; corner: 'bottom-right' }
   /** Preserved display label when the originating Place Pack or remote world mod is removed. */
   tombstone?: WorldItemTombstone
   /** External item identity for remote-world keepsake projections; never implies local tradable inventory. */

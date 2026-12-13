@@ -196,14 +196,19 @@ const outingFields = {
 const itemFields = {
   id: z.string().max(128), outingId: z.string().max(100), dayKey: z.iso.date(), acquiredAtMs: atMs, display: z.enum(['desk', 'drawer']),
   instance: worldSouvenirInstanceSchema.optional(),
+  crease: z.strictObject({ atMs, corner: z.literal('bottom-right') }).optional(),
   tombstone: worldItemTombstoneSchema.optional(),
   externalItemId: occurrenceId.optional(),
 }
 const validVisit = (outing: { status: string; startsAtMs: number; settledAtMs: number | null; visit?: z.infer<typeof worldVisitRecordSchema> }) => !outing.visit
   || (['away', 'returned', 'cut_short'].includes(outing.status) && outing.visit.departedAtMs === outing.startsAtMs
     && (outing.settledAtMs === null || [...outing.visit.details, ...outing.visit.events].every((fact) => fact.atMs <= outing.settledAtMs!)))
-const validInstance = (item: { outingId: string; kind: string; instance?: z.infer<typeof worldSouvenirInstanceSchema> }) => !item.instance
-  || (item.instance.visitId === item.outingId && item.instance.templateId === canonicalSouvenirId(item.kind))
+const validInstance = (item: { outingId: string; kind: string; acquiredAtMs: number; instance?: z.infer<typeof worldSouvenirInstanceSchema>
+  crease?: { atMs: number }; worldId?: string; authority?: string; place: string; source?: { packId: string } }) =>
+  (!item.instance || (item.instance.visitId === item.outingId && item.instance.templateId === canonicalSouvenirId(item.kind))) &&
+  (!item.crease || (!!item.instance && item.crease.atMs > item.acquiredAtMs && item.worldId === 'local' &&
+    item.authority === 'local-rule' && item.kind === 'lca.place.bookstore.bookmark' &&
+    item.place === 'lca.place.bookstore' && item.source?.packId === item.place))
 export const worldOutingRecordSchema = z.strictObject({
   ...outingFields, ...worldProvenanceSchema.shape, place: canonicalPlaceSchema, item: canonicalSouvenirSchema.nullable(),
 }).refine(validVisit, 'visit-requires-departure')
