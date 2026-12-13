@@ -1,0 +1,200 @@
+{
+  "namespace": "world-book-holdout-13",
+  "size": 1000,
+  "starts": [
+    "empty",
+    "road",
+    "meeting",
+    "away",
+    "keepsake"
+  ],
+  "metrics": [
+    "noVisitor",
+    "once",
+    "again",
+    "promiseKept",
+    "friendship"
+  ],
+  "modes": [
+    "continuous",
+    "brief",
+    "absent",
+    "split"
+  ],
+  "mismatches": [],
+  "differentOutcomes": 955,
+  "comparisons": {
+    "briefVsContinuous": {
+      "noVisitor": {
+        "left": 736,
+        "right": 12,
+        "pp": 72.4,
+        "ci95": [
+          69.514,
+          75.286
+        ],
+        "rare": true,
+        "equivalent": false
+      },
+      "once": {
+        "left": 221,
+        "right": 16,
+        "pp": 20.5,
+        "ci95": [
+          17.676,
+          23.324
+        ],
+        "rare": true,
+        "equivalent": false
+      },
+      "again": {
+        "left": 43,
+        "right": 972,
+        "pp": -92.9,
+        "ci95": [
+          -94.593,
+          -91.207
+        ],
+        "rare": false,
+        "equivalent": false
+      },
+      "promiseKept": {
+        "left": 491,
+        "right": 1000,
+        "pp": -50.9,
+        "ci95": [
+          -54.1,
+          -47.7
+        ],
+        "rare": false,
+        "equivalent": false
+      },
+      "friendship": {
+        "left": 4,
+        "right": 135,
+        "pp": -13.1,
+        "ci95": [
+          -15.329,
+          -10.871
+        ],
+        "rare": true,
+        "equivalent": false
+      }
+    },
+    "absentVsContinuous": {
+      "noVisitor": {
+        "left": 736,
+        "right": 12,
+        "pp": 72.4,
+        "ci95": [
+          69.514,
+          75.286
+        ],
+        "rare": true,
+        "equivalent": false
+      },
+      "once": {
+        "left": 221,
+        "right": 16,
+        "pp": 20.5,
+        "ci95": [
+          17.676,
+          23.324
+        ],
+        "rare": true,
+        "equivalent": false
+      },
+      "again": {
+        "left": 43,
+        "right": 972,
+        "pp": -92.9,
+        "ci95": [
+          -94.593,
+          -91.207
+        ],
+        "rare": false,
+        "equivalent": false
+      },
+      "promiseKept": {
+        "left": 491,
+        "right": 1000,
+        "pp": -50.9,
+        "ci95": [
+          -54.1,
+          -47.7
+        ],
+        "rare": false,
+        "equivalent": false
+      },
+      "friendship": {
+        "left": 4,
+        "right": 135,
+        "pp": -13.1,
+        "ci95": [
+          -15.329,
+          -10.871
+        ],
+        "rare": true,
+        "equivalent": false
+      }
+    },
+    "absentVsBrief": {
+      "noVisitor": {
+        "left": 736,
+        "right": 736,
+        "pp": 0,
+        "ci95": [
+          -0.1,
+          0.1
+        ],
+        "rare": false,
+        "equivalent": true
+      },
+      "once": {
+        "left": 221,
+        "right": 221,
+        "pp": 0,
+        "ci95": [
+          -0.1,
+          0.1
+        ],
+        "rare": false,
+        "equivalent": true
+      },
+      "again": {
+        "left": 43,
+        "right": 43,
+        "pp": 0,
+        "ci95": [
+          -0.1,
+          0.1
+        ],
+        "rare": false,
+        "equivalent": true
+      },
+      "promiseKept": {
+        "left": 491,
+        "right": 491,
+        "pp": 0,
+        "ci95": [
+          -0.1,
+          0.1
+        ],
+        "rare": false,
+        "equivalent": true
+      },
+      "friendship": {
+        "left": 4,
+        "right": 4,
+        "pp": 0,
+        "ci95": [
+          -0.1,
+          0.1
+        ],
+        "rare": true,
+        "equivalent": false
+      }
+    }
+  },
+  "sampleHash": "704f5437f728b4488cc4b090fa7e3cb5e9494a7f8ee8adfaf2f3f01151b09a91"
+}
