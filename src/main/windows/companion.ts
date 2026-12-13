@@ -33,7 +33,11 @@ export function createCompanionWindows(options: { book: BrowserWindow; clock: Cl
   }
   const present = () => {
     if (disposed || !wantMini || !mini || mini.isDestroyed() || !ready) return
-    mode = 'mini'; mini.setAlwaysOnTop(true, 'floating'); ignore(true); mini.showInactive(); options.book.hide(); options.changed()
+    mode = 'mini'; mini.setAlwaysOnTop(true, 'floating'); ignore(true); mini.showInactive()
+    // On Windows a floating window can report the change event without actually
+    // retaining the topmost style. Recheck once after showing it without focus.
+    if (process.platform === 'win32' && !mini.isAlwaysOnTop()) mini.setAlwaysOnTop(true, 'normal')
+    options.book.hide(); options.changed()
     options.scheduler.schedule('mini.pointer', options.clock.nowMs() + 200, () => {
       if (!mini || mini.isDestroyed() || mode !== 'mini') return
       const point = screen.getCursorScreenPoint(); const bounds = mini.getBounds()
