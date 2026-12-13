@@ -48,11 +48,18 @@ function probeArrivalDay(root: string) {
   const open = () => { const result = createLife({ store, clock, scheduler, working: () => false, changed: () => {}, emit: () => {} }); scheduler.cancel('life.settle'); return result }
   let life = open()
   try {
-    // Opening at 17:00 counts as being present, so Saturday has no online walk; Sunday's trip is offline.
+    // This identity gets Sunday's 14:30 road encounter and a 36-minute walk.
+    // The return settles at its scheduled end, before the 16:00 reopen.
     life.close(); scheduler.dispose(); store.close(); clock.advanceBy(23 * 3600000)
     store = openSessionStore(root, owner, clock); scheduler = createScheduler(clock); life = open()
-    const outing = life.view().outings.find((entry) => entry.offline)
-    if (!outing || outing.startsAtMs !== clock.parse('2026-10-18T15:00:00+08:00') || outing.returnsAtMs !== clock.nowMs() || outing.status !== 'returned' || life.view().items.length !== (outing.item ? 1 : 0) || !outing.visit?.events.length || life.view().locationId !== 'room') throw new Error('LIFE_ARRIVAL_DAY_FAILED')
+    const view = life.view()
+    const [outing] = view.outings
+    if (view.outings.length !== 1 || !outing?.offline || outing.startsAtMs !== clock.parse('2026-10-18T14:30:00+08:00') ||
+      outing.returnsAtMs !== clock.parse('2026-10-18T15:06:00+08:00') || outing.settledAtMs !== outing.returnsAtMs ||
+      outing.status !== 'returned' || outing.visit?.story?.kind !== 'road' || !outing.visit.events.length ||
+      view.items.length !== (outing.item ? 1 : 0) || view.locationId !== 'room' || view.settledUntilMs !== clock.nowMs()) {
+      throw new Error('LIFE_ARRIVAL_DAY_FAILED')
+    }
     const items = JSON.stringify(life.view().items); const outings = JSON.stringify(life.view().outings); life.close(); scheduler.dispose(); store.close()
     store = openSessionStore(root, owner, clock); scheduler = createScheduler(clock); life = open()
     if (JSON.stringify(life.view().items) !== items || JSON.stringify(life.view().outings) !== outings) throw new Error('LIFE_OFFLINE_REPLAYED')
