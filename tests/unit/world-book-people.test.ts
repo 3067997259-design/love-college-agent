@@ -253,7 +253,8 @@ it.each([
     expect(f.people().some(p => p.role === 'visitor')).toBe(met)
   }
   whole.restart(end)
-  const visit = whole.life.facts().outings.at(-1)!
+  // The first offline reunion can now lead to other outings in the same gap.
+  const visit = whole.life.facts().outings.find(o => o.offline)!
   expect(visit.offline).toBe(true)
   const prior = split.people()
   split.restart(visit.acquiredAtMs - 1)
@@ -263,11 +264,12 @@ it.each([
   expect(seen[1].latest.dayKey).toBe(when)
   if (met) expect(seen[1].id).toBe(prior[1].id)
   split.restart(end, true)
-  expect(split.people()).toEqual(seen)
-  expect(seen[1].latest).toEqual(whole.people()[1].latest)
+  expect(split.people()[1].id).toBe(seen[1].id)
+  expect(split.people()[1].latest).toEqual(whole.people()[1].latest)
   const rows = split.witnessed(seen[1].id)
-  expect(rows).toHaveLength(met ? 2 : 1)
-  expect(rows[0]).toMatchObject({ precision: 'day', causeId: met ? rows[1].id : null })
+  const atReunion = rows.filter(r => r.atMs <= visit.acquiredAtMs)
+  expect(atReunion).toHaveLength(met ? 2 : 1)
+  expect(atReunion[0]).toMatchObject({ precision: 'day', causeId: met ? atReunion[1].id : null, sourceEventId: seen[1].latest.eventId })
   expect(rows.map(r => r.text)).toEqual(whole.witnessed(whole.people()[1].id).map(r => r.text))
 })
 

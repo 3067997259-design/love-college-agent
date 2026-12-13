@@ -12,9 +12,11 @@ import type { SessionStore } from '../store/session'
 import { currentAppearanceVersion, createLifeLedger, digest, lifeKey, preserveOldPages, type LifeCalendar } from './ledger'
 import { coast, shop, storyWindow, type Encounter } from './story'
 import { contactId, peopleKey, peopleView, personId, recordContacts } from './people'
+import { choicesView, opportunity, stagedChoices } from './choices'
 
 export const recallSchema = z.strictObject({
-  kind: z.enum(['visit', 'detail', 'event', 'road', 'meeting', 'revisit', 'return', 'item', 'crease', 'display', 'contact']).optional(),
+  kind: z.enum(['visit', 'detail', 'event', 'road', 'meeting', 'revisit', 'return', 'item', 'crease', 'display', 'contact', 'choice', 'finding']).optional(),
+  factId: z.string().min(1).max(240).optional(),
   mode: z.enum(['first', 'latest', 'recent', 'at', 'current']),
   observer: z.enum(['taozi', 'shopkeeper', 'shared', 'person']).optional(),
   witnessId: z.string().regex(/^person:[a-f0-9]{64}$/).optional(),
@@ -46,7 +48,7 @@ interface Fact {
   precision?: 'day'
 }
 type Indexed = Fact & { sessionId: string; seq: number; recordedAtMs: number }
-type Frame = { oldItems: Map<string, WorldLifeState['items'][number]>; patch: WorldLifeState; legacy: boolean; calendar: boolean; book: string; sessionId: string; seq: number; atMs: number; hash: string }
+type Frame = { oldItems: Map<string, WorldLifeState['items'][number]>; patch: WorldLifeState; legacy: boolean; calendar: boolean; book: string; visitorId?: string; sessionId: string; seq: number; atMs: number; hash: string }
 
 function facts(frame: Frame) {
   const result: Fact[] = []
@@ -55,13 +57,20 @@ function facts(frame: Frame) {
     const { visit, place, source } = outing
     const start = 'visit:' + outing.id
     const fields = { ...(frame.calendar && outing.offline ? { precision: 'day' as const } : {}), place, entityId: outing.id, packId: source.packId, packVersion: source.packVersion, ruleVersion: visit?.selection.ruleVersion }
-    result.push({ ...fields, id: start, kind: 'visit', atMs: outing.startsAtMs, causeId: null })
+    const choice = visit?.choice, decision = 'choice:' + outing.id
+    if (choice) {
+      const causeId = choice.kind === 'exhibit' ? contactId(frame.visitorId!, choice.causeEventId) : 'finding:' + choice.causeEventId
+      result.push({ ...fields, id: decision, kind: 'choice', atMs: outing.startsAtMs, causeId, text: choice.reason })
+    }
+    result.push({ ...fields, id: start, kind: 'visit', atMs: outing.startsAtMs, causeId: choice ? decision : null })
     for (const detail of visit?.details ?? []) result.push({ ...fields, id: detail.id, kind: 'detail', atMs: detail.atMs, text: detail.text, causeId: start })
     for (const event of visit?.events ?? []) {
       const story = !frame.legacy && (!outing.offline || frame.calendar) && event.templateId === visit?.plannedEvent?.templateId ? visit?.story : undefined
       const witnessed = story && (story.kind === 'meeting' || story.kind === 'revisit') && place === shop
       result.push({ ...fields, id: event.id, kind: story?.kind ?? 'event', atMs: event.atMs, text: event.text,
         causeId: story?.causeId ?? start, ...(witnessed ? { shopkeeper: true, entityId: shop + '.keeper' } : {}) })
+      if (event.finding) result.push({ ...fields, id: 'finding:' + event.id, kind: 'finding',
+        atMs: event.atMs, causeId: decision, sourceEventId: event.id, text: event.finding.text })
       for (const contact of event.contacts ?? []) {
         const person = personId(frame.book, contact)
         result.push({ ...fields, id: contactId(person, event.id), kind: 'contact', entityId: person,
@@ -184,7 +193,9 @@ export function openChronicle(store: SessionStore, clock: Clock) {
       const prior = previous?.items.find(old => old.id === item.id)
       if (prior) oldItems.set(item.id, prior)
     }
-    return { patch, oldItems, book, sessionId, seq: row.seq, atMs: row.atMs, legacy: row.type === 'life/state', calendar: !!ledger.calendar, hash: ledger.head! }
+    const visitor = ledger.people.get('visitor')
+    return { patch, oldItems, book, visitorId: visitor && personId(book, visitor.first.contact),
+      sessionId, seq: row.seq, atMs: row.atMs, legacy: row.type === 'life/state', calendar: !!ledger.calendar, hash: ledger.head! }
   }
   const readFrames = () => {
     const frames: Frame[] = []
@@ -258,6 +269,7 @@ export function openChronicle(store: SessionStore, clock: Clock) {
     const at = Math.min(clock.nowMs(), query.atMs ?? clock.nowMs())
     const params: (number | string)[] = [at]
     let where = "json_extract(value,'$.atMs') <= ?"
+    if (query.factId) { where += ' AND id = ?'; params.push(query.factId) }
     for (const key of ['kind', 'place', 'entityId'] as const) if (query[key]) {
       if (key === 'kind' && query.kind === 'item' && (query.mode === 'at' || query.mode === 'current')) {
         where += " AND json_extract(value,'$.kind') IN ('item','display','crease')"
@@ -325,7 +337,9 @@ export function openChronicle(store: SessionStore, clock: Clock) {
   }
   return {
     initial: ledger.state && structuredClone(ledger.state),
-    people: () => peopleView(ledger.people, book, clock),
+    people: () => peopleView(ledger.people, book, clock, entityId => lookup({ mode: 'latest', kind: 'contact', entityId })[0]),
+    choices: () => choicesView(ledger.choices, clock),
+    opportunity: (at: number, staged?: readonly WorldOutingRecord[]) => opportunity(stagedChoices(ledger.choices, staged), at),
     observe: (trip: WorldOutingRecord, staged?: readonly WorldOutingRecord[]) => recordContacts(trip, ledger.people, staged),
     lookup,
     get calendar() { return ledger.calendar },

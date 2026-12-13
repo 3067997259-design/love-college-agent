@@ -79,12 +79,13 @@ export function lifeTools(life: LifeService): HarnessTool[] {
     {
       definition: {
         name: 'life_recall',
-        description: 'Read local observations. Use first, latest, recent (up to 8), at (through atMs) or current (by entityId). Find people with kind contact. Labels can change and are not names. To check what a person witnessed use observer person and their exact entityId as witnessId. Shared requires a delivered, still visible account. Empty means unknown. Never infer plans, work or user statements.',
+        description: 'Read local observations. Use first, latest, recent (up to 8), at (through atMs) or current (by entityId). A choice explains a departure. A finding requires an observation. Follow causeId with factId. Find people with kind contact. Labels are not names. Check a witness with observer person and their exact entityId as witnessId. Shared requires a delivered, still visible account. Empty means unknown.',
         parameters: { type: 'object', required: ['mode'], additionalProperties: false, properties: {
           mode: { type: 'string', enum: ['first', 'latest', 'recent', 'at', 'current'] },
           observer: { type: 'string', enum: ['taozi', 'shopkeeper', 'shared', 'person'] },
           witnessId: { type: 'string', pattern: '^person:[a-f0-9]{64}$' },
-          kind: { type: 'string', enum: ['visit', 'detail', 'event', 'road', 'meeting', 'revisit', 'return', 'item', 'crease', 'display', 'contact'] },
+          kind: { type: 'string', enum: ['visit', 'detail', 'event', 'road', 'meeting', 'revisit', 'return', 'item', 'crease', 'display', 'contact', 'choice', 'finding'] },
+          factId: { type: 'string', minLength: 1, maxLength: 240 },
           atMs: { type: 'integer', minimum: 0 }, place: { type: 'string' }, entityId: { type: 'string' },
         } },
       },

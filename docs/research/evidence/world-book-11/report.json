@@ -1,0 +1,51 @@
+{
+  "synthetic": true,
+  "ordinaryBook": true,
+  "firstDay": "2026-01-14",
+  "offerDay": "2026-02-18",
+  "daysSinceFirst": 100,
+  "daysSinceOffer": 65,
+  "intervalRows": 1,
+  "intervalBytes": 14472,
+  "choices": [
+    {
+      "dayKey": "2026-02-20",
+      "causeDayKey": "2026-02-18",
+      "place": "lca.place.bookstore",
+      "reason": "来客提过店里的植物小展。桃子想去看看那张没画完的图。",
+      "interrupted": false,
+      "finding": "两人把描图纸贴在展柜的灯前。来客教桃子沿着主脉往两边看，找到了漏描的一小截。"
+    },
+    {
+      "dayKey": "2026-02-25",
+      "causeDayKey": "2026-02-20",
+      "place": "lca.place.swing",
+      "reason": "看过展上的叶脉图，桃子想去秋千旁找片真叶子对着看。",
+      "interrupted": false,
+      "finding": "桃子在树下比了好一会儿。有一条细脉在叶缘拐了弯，和图上画的不一样。"
+    },
+    {
+      "dayKey": "2026-03-03",
+      "causeDayKey": "2026-02-25",
+      "place": "lca.place.bookstore",
+      "reason": "秋千旁的叶脉和图上有点不同。桃子想回书店，找那位一起看展的来客核对。",
+      "interrupted": false,
+      "finding": "桃子画出了叶脉转弯的地方，解开了那处疑问。朋友第一次向她翻开了那本从没给旁人看过的速写簿。"
+    },
+    {
+      "dayKey": "2026-03-22",
+      "causeDayKey": "2026-03-03",
+      "place": "lca.place.swing",
+      "reason": "翻过朋友的速写簿，桃子也想再画一回秋千边的树，看看枝头有没有花芽。",
+      "interrupted": false,
+      "finding": "桃子沿树枝慢慢找了一圈，记下了枝头的样子。她还分不清哪些芽会开花。"
+    }
+  ],
+  "stableIdentity": true,
+  "keeperUnchanged": true,
+  "rebuiltIndex": true,
+  "restores": 2,
+  "startsPerRestore": 2,
+  "earlierSaveOmitsChoices": true,
+  "screen": "choices.png"
+}

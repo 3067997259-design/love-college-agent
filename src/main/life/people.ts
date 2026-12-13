@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import type { Scope, WorldContact, WorldEventFact, WorldLifeState, WorldOutingRecord, WorldPersonView } from '../../shared'
 import type { Clock } from '../clock'
 import { shop } from './story'
+import { invitationAt, observeChoice } from './choices'
 
 type Role = WorldContact['role']
 type Moment = { eventId: string; atMs: number; contact: WorldContact }
@@ -69,19 +70,30 @@ export function advancePeople(saved: People, before: WorldLifeState | undefined,
  * The selection rule is not run on history, including books without contacts. */
 export function recordContacts(trip: WorldOutingRecord, saved: People, staged: readonly WorldOutingRecord[] = []) {
   const visit = trip.visit, event = visit?.events.at(-1)
-  if (!atBookstore(trip) || !visit || !event || event.contacts || event.templateId !== visit.plannedEvent?.templateId) return
+  if (!visit || !event || event.contacts || event.finding || event.templateId !== visit.plannedEvent?.templateId) return
+  if (visit.choice) event.finding = observeChoice(visit.choice, visit.selection.seed)
+  if (!atBookstore(trip)) return
   const people = new Map(saved)
   for (const other of staged) for (const seen of other.visit?.events ?? []) for (const contact of seen.contacts ?? []) {
     // An in-flight trip may already have been observed before suspension.
     if (people.get(contact.role)?.latest.eventId !== seen.id) extend(people, seen, contact)
   }
   const contacts: WorldContact[] = []
-  const meet = (role: Role, label: string, text: string) => {
+  const meet = (role: Role, label: string, text: string, exchange?: WorldContact['exchange']) => {
     const prior = people.get(role)
-    contacts.push({ schemaVersion: 1, role, firstEventId: prior?.first.eventId ?? event.id,
+    contacts.push({ schemaVersion: 1, role, ...(exchange ? { exchange } : {}), firstEventId: prior?.first.eventId ?? event.id,
       previousEventId: prior?.latest.eventId ?? null, label, text })
   }
   const keeper = people.get('keeper'), visitor = people.get('visitor')
+  if (visit.choice) {
+    if (event.finding?.kind === 'guided') {
+      meet('visitor', '一起看展的来客', '来客和桃子在小展上对着光看描图纸，帮她找到了漏描的一截叶脉。', 'guidance')
+    } else if (event.finding?.kind === 'friends') {
+      meet('visitor', '一起画叶子的朋友', '桃子画出了叶脉转弯的地方。对方把一直不敢给别人看的速写簿翻到第一页，请她做第一个读者。', 'friendship')
+    }
+    if (contacts.length) event.contacts = contacts
+    return
+  }
   if (visit.story?.kind === 'meeting') {
     meet('keeper', '店主', '店主和桃子约好，过几天再来看那箱旧书。')
   } else if (visit.story?.kind === 'revisit') {
@@ -98,12 +110,15 @@ export function recordContacts(trip: WorldOutingRecord, saved: People, staged: r
   if (!visitor && chance < 64) {
     meet('visitor', '翻图鉴的来客', '一位来客正翻着植物图鉴。桃子接住了从书页里滑下来的描图纸，递还给对方。')
   } else if (visitor && visitor.first.eventId === visitor.latest.eventId && chance < 96) {
-    meet('visitor', '上次那位来客', '来客认出了桃子，摊开那张描图纸，指给她看上次没描完的叶脉。')
+    const offer = invitationAt(visit.selection.seed)
+    meet('visitor', '上次那位来客', '来客认出了桃子，摊开那张描图纸，指给她看上次没描完的叶脉。' +
+      (offer ? '接下来两周店里有个植物小展，对方邀她有空来看看。' : ''), offer ? 'invitation' : undefined)
   }
   if (contacts.length) event.contacts = contacts
 }
 
-export function peopleView(people: People, book: string, clock: Clock): WorldPersonView[] {
+export function peopleView(people: People, book: string, clock: Clock, previous: (id: string) =>
+  { sourceEventId?: string; atMs: number; label?: string; text?: string } | undefined): WorldPersonView[] {
   const now = clock.nowMs()
   const brief = ({ eventId, atMs, contact }: Moment) => ({
     eventId, dayKey: clock.iso(atMs + 8 * 3600000).slice(0, 10), label: contact.label, text: contact.text,
@@ -111,8 +126,14 @@ export function peopleView(people: People, book: string, clock: Clock): WorldPer
   const visible: WorldPersonView[] = []
   for (const [role, { first, latest }] of people) {
     if (first.atMs > now) continue
-    visible.push({ id: personId(book, first.contact), role, name: null,
-      first: brief(first), latest: brief(latest.atMs <= now ? latest : first) })
+    const id = personId(book, first.contact)
+    // A rewound book can now fall between more than two encounters.
+    // Only that case needs an index read.
+    const at = latest.atMs > now ? previous(id) : undefined
+    visible.push({ id, role, name: null, first: brief(first),
+      latest: at?.sourceEventId && at.label && at.text
+        ? { eventId: at.sourceEventId, dayKey: clock.iso(at.atMs + 8 * 3600000).slice(0, 10), label: at.label, text: at.text }
+        : brief(latest.atMs <= now ? latest : first) })
   }
   return visible
 }

@@ -7,6 +7,7 @@ import { directory, regular } from '../backup/paths'
 import type { JournalInput, JournalRecord } from '../journal/schema'
 import { normalizeLifeState } from './schema'
 import { advancePeople } from './people'
+import { advanceChoices, type ChoiceHistory } from './choices'
 
 type Owner = Pick<Scope, 'userId' | 'characterId'>
 type Delta = Extract<JournalInput, { type: 'life/delta' }>
@@ -74,6 +75,7 @@ export function mergeChanges(prior: WorldLifeState | undefined, { patch, removed
 export function createLifeLedger(owner: Owner) {
   const key = lifeKey(owner)
   let people: ReturnType<typeof advancePeople> = new Map()
+  let choices: ChoiceHistory = { steps: [] }
   const applied = new Set<string>()
   let state: WorldLifeState | undefined, head: string | null = null
   let legacy = false
@@ -98,6 +100,7 @@ export function createLifeLedger(owner: Owner) {
     if (row.type === 'life/state') {
       const normalized = normalizeLifeState(row.view)
       advancePeople(people, state, normalized, true)
+      advanceChoices(choices, state, normalized, true)
       if (normalized.items.some(item => item.crease) || state?.items.some(item => item.crease)) throw new Error('LIFE_INVALID_CREASE')
       const patch = changes(state, normalized)?.patch
       head = digest(JSON.stringify([key, 'legacy', normalized]))
@@ -123,8 +126,10 @@ export function createLifeLedger(owner: Owner) {
         JSON.stringify({ ...item, crease: undefined })) throw new Error('LIFE_INVALID_CREASE')
     }
     const nextPeople = advancePeople(people, state, row.patch)
+    const nextChoices = advanceChoices(choices, state, row.patch)
     state = mergeChanges(state, row)
     people = nextPeople
+    choices = nextChoices
     if (row.calendar) {
       calendar = { opening: calendar?.opening ?? state.dayKey, sources: row.calendar.sources }
       restoring = false
@@ -138,6 +143,7 @@ export function createLifeLedger(owner: Owner) {
     ingest, get state() { return state }, get head() { return head }, get legacy() { return legacy },
     get calendar() { return calendar }, get restoring() { return restoring },
     get people() { return people },
+    get choices() { return choices },
     prepare(next: WorldLifeState, turnId?: string, span?: LifeCalendar): Delta | undefined {
       // Even an unchanged legacy snapshot needs a single, verifiable transition.
       const change = changes(state, next) ?? (legacy || span ? {
@@ -150,6 +156,7 @@ export function createLifeLedger(owner: Owner) {
         ...(span ? { calendar: span } : {}) }
       checkCalendar(frame)
       advancePeople(people, state, frame.patch)
+      advanceChoices(choices, state, frame.patch)
       return { ...frame, id: fingerprint(frame) }
     },
   }

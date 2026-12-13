@@ -122,6 +122,16 @@ export function ScheduleSheet({ snapshot, bridge }: { snapshot: AppSnapshot; bri
             </p>}
           </section>)}
         </details>}
+        {!!life?.choices?.length && <details className="book-people book-choices">
+          <summary>后来，她为什么去了那里</summary>
+          {life.choices.map(step => <section key={step.dayKey}>
+            <h3>{locationLabel(step.place, snapshot.world, 'local')}</h3>
+            <p><time dateTime={step.dayKey}>{encounterDate(step.dayKey)} · 想起了{encounterDate(step.causeDayKey)}的事</time>
+              {step.reason}</p>
+            {step.finding && <p>{step.finding}</p>}
+            {step.interrupted && <p>这趟提前回来了。</p>}
+          </section>)}
+        </details>}
         {life?.bookLab && <BookLab snapshot={snapshot} bridge={bridge} story={life.bookLab} />}
         <h2 className="sheet-section">{copy.schedule.focus}</h2>
         {plan ? (

@@ -34,7 +34,7 @@
 pnpm exec vitest run --maxWorkers=1 --reporter=verbose tests/unit/world-life.test.ts tests/unit/world-scenes-service.test.ts tests/unit/world-scenes-history.test.ts tests/unit/world-scenes.test.ts tests/unit/journal.test.ts tests/unit/session-carry.test.ts tests/unit/clock.test.ts tests/unit/life-work.test.ts
 ```
 
-对照输出在 `test-results/world-book/10/compare.json`，解析后按 `JSON.stringify` 计算的 SHA-256 为 `f0381c9633f69f4c0c64893957afc37cc1705e7fdebabb11234c2f0844306228`。年度回放在两处恢复修复前完成，生活日志比 09 多 2,486 字节。十年空档另用一例已无活动线索的书验证，重开只追加一条没有新出行或物品的生活增量。
+在提交 `b1d9672` 上复现本批对照，输出在 `test-results/world-book/10/compare.json`，解析后按 `JSON.stringify` 计算的 SHA-256 为 `f0381c9633f69f4c0c64893957afc37cc1705e7fdebabb11234c2f0844306228`。[第 11 批](world-book-11.md)开始单独对照有前因的改道。年度回放在两处恢复修复前完成，生活日志比 09 多 2,486 字节。十年空档另用一例已无活动线索的书验证，重开只追加一条没有新出行或物品的生活增量。
 
 **开机频率仍值得关注。** 在这五个百日起点里，常开和明确邀请组都遇见了两人。每天短开和整段离线组中，四个起点只见过店主，空书起点没有遇见任何人。另用指定日期分别复现间章初遇来客和间章再遇来客，比较一次结算与在观察前后分段重开，结果相同。指定样本只能证明分支可达。常开与离线的机会差异留给 13 做更大样本对照。
 
