@@ -16,7 +16,9 @@
 
 `pnpm test:world-book-06` 运行[百日回放与年度恢复](research/world-book-06.md)。按日比较关闭生图、正常图片和损坏图片三轮结果，用 Electron 检查第 13、64、100 天的礼物架和来源页。另生成 365 页生活日志，测打开、检索、导出、恢复和再次重启。原始报告和五张截图在 `test-results/world-book/06/`，使用独立开发者目录和手动时钟。
 
-`pnpm test:world-book-07` 对照[五种起点与不同打开方式](research/world-book-07.md)，保留普通启动的偏差样本。`pnpm test:world-book-08` 验证[隔离间章](research/world-book-08.md)的分段一致性、期限、见闻以及关闭 Electron 后的百日重开。手动试玩用 `pnpm demo:world-book-08`。两批结果分别在 `test-results/world-book/07/` 与 `test-results/world-book/08/`。
+`pnpm test:world-book-07` 对照[五种起点与不同打开方式](research/world-book-07.md)，读取原有偏差样本，用当前实现重跑同一矩阵，结果写到 `test-results/world-book/09/compare.json`。`pnpm test:world-book-08` 验证[隔离间章](research/world-book-08.md)的分段一致性、期限、见闻以及关闭 Electron 后的百日重开。手动试玩用 `pnpm demo:world-book-08`。隔离演示回执保存在 `test-results/world-book/08/`。
+
+`pnpm test:world-book-09` 验证[普通间章写入和恢复](research/world-book-09.md)，覆盖旧档起点、时点查询、写入中断、时钟回拨、休眠事件、存档和索引重建。隔离 Electron 书本采用普通生活服务。运行结果在 `test-results/world-book/09/report.json`。操作系统休眠使用 Electron 事件模拟。
 
 ## 日常检查
 

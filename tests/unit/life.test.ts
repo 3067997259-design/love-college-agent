@@ -7,18 +7,19 @@ import { openJournal } from '../../src/main/journal/file'
 import { projectJournal } from '../../src/main/journal/projection'
 import { createScheduler } from '../../src/main/scheduler'
 import { createLife } from '../../src/main/life/service'
+import { createBuiltinWorldRegistry } from '../../src/main/world/builtin'
 import { createAcquiringWorld } from '../../src/main/validation/world-fixture'
 import { idleTimer } from '../../src/main/pomodoro/schema'
 import type { SessionStore } from '../../src/main/store/session'
 import type { AppCommand } from '../../src/shared'
 const cleanups: (() => void)[] = []
 afterEach(() => cleanups.splice(0).reverse().forEach((cleanup) => cleanup()))
-function fixture() {
+function fixture(story = false) {
   const root = mkdtempSync(join(tmpdir(), 'lca-life-')); cleanups.push(() => { if (!resolve(root).startsWith(join(resolve(tmpdir()), 'lca-life-'))) throw new Error('UNSAFE'); rmSync(root, { recursive: true, force: true }) })
   const clock = createManualClock(0); clock.advanceBy(clock.parse('2026-10-17T10:00:00+08:00')); const journal = openJournal(root, { userId: 'u', characterId: 'c' }, clock)
   const store: SessionStore = { scope: journal.scope, records: journal.records, append: journal.append, projection: () => projectJournal(journal.records()), close: journal.close }
   // These lifecycle cases require acquisition. Real six-pool rotation/no-item cases live in world-visits.test.
-  const world = createAcquiringWorld()
+  const world = story ? createBuiltinWorldRegistry() : createAcquiringWorld()
   const scheduler = createScheduler(clock); let working = false; const emit = vi.fn(); const options = { store, clock, scheduler, world, working: () => working, emit, changed: () => {} }
   const life = createLife(options); scheduler.cancel('life.settle'); cleanups.push(store.close); cleanups.push(scheduler.dispose)
   const dispatch = (body: Record<string, unknown>) => life.dispatch({ ...body, protocolVersion: 1, epoch: 'x', requestId: 'x' } as AppCommand)
@@ -44,7 +45,7 @@ it('settles once with provenance; work and lights override fiction', () => {
   f.store.append({ type: 'companion/lights', lightsOut: true, requestId: 'off', commandHash: 'x' }); const count = f.life.view().items.length; f.clock.advanceBy(10 * 86400000); f.life.reconcile(); expect(f.life.view().items).toHaveLength(count)
 })
 it('bounds offline fiction, does not replay it, and skips the restored archive gap', () => {
-  const f = fixture(); f.clock.advanceBy(15 * 86400000)
+  const f = fixture(true); f.clock.advanceBy(15 * 86400000)
   const offline = createLife(f.options); f.scheduler.cancel('life.settle'); const view = offline.view()
   expect(view.outings.filter((outing) => outing.offline).length).toBeLessThanOrEqual(3); expect(view.outings.length).toBeGreaterThan(0)
   expect(createLife(f.options).view().items).toEqual(view.items); f.scheduler.cancel('life.settle')
@@ -87,29 +88,29 @@ it('uses a single departure guard and repairs legacy overlapping outings on rest
   expect(restarted.view().locationId).toBe('room'); expect(restarted.view().items).toHaveLength(0)
 })
 it.each(['2026-10-17T17:00:00+08:00', '2026-10-17T23:50:00+08:00'])(
-  'settles a completed arrival-day outing when closed at %s', (closedAt) => {
-    const f = fixture(); f.clock.advanceBy(f.clock.parse(closedAt) - f.clock.nowMs()); f.life.close()
-    f.clock.advanceBy(f.clock.parse('2026-10-18T16:00:00+08:00') - f.clock.nowMs())
+  'settles the first eligible calendar window after closing at %s', (closedAt) => {
+    const f = fixture(true); f.clock.advanceBy(f.clock.parse(closedAt) - f.clock.nowMs()); f.life.close()
+    f.clock.advanceBy(f.clock.parse('2026-10-19T16:00:00+08:00') - f.clock.nowMs())
     const restarted = createLife(f.options); f.scheduler.cancel('life.settle')
-    expect(restarted.view().outings).toMatchObject([{ offline: true, status: 'returned', startsAtMs: f.clock.parse('2026-10-18T15:00:00+08:00'), returnsAtMs: f.clock.nowMs() }])
-    expect(restarted.view().items).toHaveLength(1); expect(restarted.view().locationId).toBe('room')
+    expect(restarted.view().outings).toMatchObject([{ offline: true, status: 'returned', startsAtMs: f.clock.parse('2026-10-19T14:30:00+08:00') }])
+    expect(restarted.view().items).toHaveLength(0); expect(restarted.view().locationId).toBe('room')
     expect(createLife(f.options).view()).toEqual(restarted.view()); f.scheduler.cancel('life.settle')
   },
 )
-it('settles at most the latest fully covered offline outing across midnight within 72 hours', () => {
-  const f = fixture(); f.clock.advanceBy(f.clock.parse('2026-10-17T23:50:00+08:00') - f.clock.nowMs()); f.life.close()
+it('does not redraw an opportunity across midnight or force a souvenir from an incomplete story pack', () => {
+  const f = fixture(true); f.clock.advanceBy(f.clock.parse('2026-10-17T23:50:00+08:00') - f.clock.nowMs()); f.life.close()
   f.clock.advanceBy(20 * 60000)
   const midnight = createLife(f.options); f.scheduler.cancel('life.settle'); expect(midnight.view().outings).toHaveLength(0)
   f.clock.advanceBy(f.clock.parse('2026-10-20T16:00:00+08:00') - f.clock.nowMs())
   const restarted = createLife(f.options); f.scheduler.cancel('life.settle')
-  const latest = f.clock.parse('2026-10-20T15:00:00+08:00')
-  expect(restarted.view().outings).toMatchObject([{ offline: true, startsAtMs: latest }])
-  expect(restarted.view().items.length).toBeLessThanOrEqual(1)
-  // With an older saved watermark the window starts Saturday 16:00: Saturday's 15:00 trip is outside it.
-  const older = fixture(); older.life.close(); older.clock.advanceBy(3 * 86400000 + 6 * 3600000)
-  const bounded = createLife(older.options); older.scheduler.cancel('life.settle')
-  expect(bounded.view().outings.filter((outing) => outing.offline)).toHaveLength(1)
-  expect(bounded.view().outings[0].startsAtMs).toBe(older.clock.parse('2026-10-20T15:00:00+08:00'))
+  expect(restarted.view().outings).toMatchObject([{ offline: true, startsAtMs: f.clock.parse('2026-10-19T14:30:00+08:00') }])
+  const older = fixture(true); older.life.close(); older.clock.advanceBy(3 * 86400000 + 6 * 3600000)
+  const continuousGap = createLife(older.options); older.scheduler.cancel('life.settle')
+  expect(continuousGap.view().outings).toEqual(restarted.view().outings)
+  const incomplete = fixture(); incomplete.life.close(); incomplete.clock.advanceBy(3 * 86400000 + 6 * 3600000)
+  const quiet = createLife(incomplete.options); incomplete.scheduler.cancel('life.settle')
+  expect(quiet.view().outings).toEqual([])
+  expect(quiet.view().items).toEqual([])
 })
 
 const walkState = (f: ReturnType<typeof fixture>) => f.life.view().agenda.find((item) => item.kind === 'walk')?.state

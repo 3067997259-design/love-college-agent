@@ -43,11 +43,15 @@ try {
     totals.deltaBytes += Buffer.byteLength(JSON.stringify({ ...frame, type: 'probe/delta', head, changes }) + '\n')
   }
 
+  // The live ledger reads the committed timestamp back after a checkpoint.
+  // Keep only the last actual row for this streaming size measurement.
+  let lastRow
   const store = {
-    scope, records: () => [],
+    scope, records: () => lastRow ? [lastRow] : [],
     projection: () => ({ lightsOut: false, sleeping: false, mode: 'rest', pomodoro: { status: 'idle' } }),
     append(input) {
       const row = { ...inputSchema.parse(input), version: 1, seq: ++seq, atMs: clock.nowMs() }
+      lastRow = row
       const line = JSON.stringify(row) + '\n'
       lines.push(line)
       if (row.type === 'life/state' || row.type === 'life/delta') {

@@ -277,7 +277,7 @@ export function createWorldScenes(options: {
   atomic<T>(fn: () => T): T
   budget: ArtifactBudget
   hub: ArtifactHub
-  life: { facts(): { outings: readonly WorldOutingRecord[]; items: readonly WorldItemRecord[] } }
+  life: { facts(): { outings: readonly WorldOutingRecord[]; items: readonly WorldItemRecord[] }; endedWhileAway?(id: string): boolean }
   registry: WorldRegistry
   worldScope(worldId: string): ExtensionScope | null
   readImageService(): Promise<ImageServiceConfig | null>
@@ -753,6 +753,8 @@ export function createWorldScenes(options: {
     if (!owner) return
     const facts = options.life.facts()
     for (const outing of facts.outings) {
+      // A catch-up interval is not an instruction to render past scenes.
+      if (outing.offline || options.life.endedWhileAway?.(outing.id)) continue
       if (!outing.visit || !['away', 'returned', 'cut_short'].includes(outing.status)) continue
       const settings = currentSettings(outing.worldId, owner)
       if (!settings.enabled || !settings.limit) continue

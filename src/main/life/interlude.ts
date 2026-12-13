@@ -1,3 +1,5 @@
+import { digest } from './ledger'
+import type { Scope } from '../../shared'
 import type { BookLabView } from '../../shared/world'
 
 const day = 86_400_000
@@ -6,7 +8,13 @@ const afternoon = 14.5 * 3_600_000
 type Chapter = NonNullable<BookLabView['interlude']>
 type Entry = BookLabView['entries'][number]
 
-// Isolated experiment only. Anchor windows in the calendar, never to app
+// A single optional lead for the book. Opening more often cannot reroll it.
+export function exploresBook(scope: Pick<Scope, 'userId' | 'characterId'>, opening: string) {
+  const idea = digest(JSON.stringify(['book-08', scope.userId, scope.characterId, opening]))
+  return parseInt(idea.slice(0, 2), 16) % 4 !== 0
+}
+
+// Anchor windows in the calendar, never to app
 // startup or to how many times the reader has opened a chapter. Each four-day
 // block has a possible afternoon, not a guaranteed encounter or destination.
 export function nextBookWindow(afterMs: number, digestAt: (atMs: number) => string) {

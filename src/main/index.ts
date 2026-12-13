@@ -1154,6 +1154,14 @@ void app.whenReady().then(async () => {
     controller.attachModelSettings(modelSettings)
     // Without DSH nothing sends a thinking level; the settings say the provider decides.
     if (!dshExecution) modelSettings.setLevels(null)
+    let wakePending = false
+    const resumeLife = () => {
+      if (!wakePending || backup?.isBusy()) return
+      wakePending = false
+      life?.resume()
+      pomodoro?.reconcile()
+      scheduler?.reconcile()
+    }
     backup = createBackupService({ root: dataDir, store, clock, source: prepared.developer ? 'fake' : 'real', fileFilteringEnabled: () => prepared.pluginSettings.read().fileFilteringEnabled, credentials: privateCredentials, onboarding: () => controller!.getSnapshot().onboarding!,
       continuity: () => exportContinuity({ root: dataDir, owner: workOwner, memory: () => memoryFacts.archive(privateCredentials) }),
       extensionHistory: () => exportExtensionHistory(dataDir, { userId: store!.scope.userId, characterId: store!.scope.characterId }, extensionPorts?.view(), artifactHub?.archiveArtifacts() ?? []),
@@ -1164,7 +1172,7 @@ void app.whenReady().then(async () => {
       freeze: async () => { scheduler!.pauseBackground(true); voice?.interrupt(); memory!.foreground(); diary?.foreground(); lifeWork?.foreground(); worldReading?.foreground(); optical?.foreground(); await Promise.all([memory!.idle(), diary?.idle(), photos?.idle(), lifeWork?.idle(), worldReading?.idle(), optical?.idle(), worldScenes?.idle()]); if (herBusy() || gifts?.isBusy() || modelSettings?.isBusy() || memorySettings?.isBusy() || worldReading?.busy() || worldScenes?.busy() || contentPacks?.busy() || extensions?.busy() || extensionPorts?.busy() || artifactHub?.busy() || campus!.view().status === 'scanning' || documents!.view().jobs.some((job) => job.status === 'processing')) { scheduler!.pauseBackground(store!.projection().lightsOut); throw new Error('BACKUP_BUSY') }; return () => { scheduler!.pauseBackground(store!.projection().lightsOut); pomodoro?.reconcile() } },
       chooseExport: async (name) => { const selected = await dialog.showSaveDialog({ title: '导出私人存档', defaultPath: name, filters: [{ name: '私人存档', extensions: ['lca-save'] }] }); return selected.canceled ? null : selected.filePath ?? null },
       chooseImport: async () => { const selected = await dialog.showOpenDialog({ title: '选择私人存档', properties: ['openFile'], filters: [{ name: '私人存档', extensions: ['lca-save'] }] }); return selected.canceled ? null : selected.filePaths[0] ?? null },
-      restart: () => { systemClock.after(100, () => { app.relaunch(); app.quit() }) }, changed: () => { continuousWork?.stateChanged(); controller?.refresh('restore') } })
+      restart: () => { systemClock.after(100, () => { app.relaunch(); app.quit() }) }, changed: () => { resumeLife(); continuousWork?.stateChanged(); controller?.refresh('restore') } })
     controller.attachBackup(backup)
     quill = createQuillService({ clock, store, scheduler, artifacts, memory: memoryRepository, isBusy: () => herBusy() || !!minecraft?.active(), emit: (source, text, id) => postEvent(source, text, id), changed: () => controller?.refresh('task') })
     controller.attachQuill(quill)
@@ -1195,7 +1203,8 @@ void app.whenReady().then(async () => {
       locked: () => backup?.isBusy() ?? false,
       mcpPort: Number(process.env.LCA_MCP_PORT ?? 5175), cdpPort,
       restart: () => { systemClock.after(100, () => { app.relaunch(); app.quit() }) } })
-    powerMonitor.on('resume', () => { if (!backup?.isBusy()) { pomodoro?.reconcile(); scheduler?.reconcile() } })
+    powerMonitor.on('suspend', () => { life?.suspend(!backup?.isBusy()) })
+    powerMonitor.on('resume', () => { wakePending = true; resumeLife() })
   } catch {
     console.error('Application storage unavailable; existing data preserved.')
     app.exit(1)

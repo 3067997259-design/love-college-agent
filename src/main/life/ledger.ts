@@ -9,6 +9,7 @@ import { normalizeLifeState } from './schema'
 
 type Owner = Pick<Scope, 'userId' | 'characterId'>
 type Delta = Extract<JournalInput, { type: 'life/delta' }>
+export type LifeCalendar = NonNullable<Delta['calendar']>
 export type LifePatch = Pick<Delta, 'patch' | 'removed'>
 export const digest = (data: string | Buffer) => createHash('sha256').update(data).digest('hex')
 export const appearanceVersion = (item: WorldLifeState['items'][number]) =>
@@ -74,8 +75,23 @@ export function createLifeLedger(owner: Owner) {
   const applied = new Set<string>()
   let state: WorldLifeState | undefined, head: string | null = null
   let legacy = false
-  const fingerprint = (row: Omit<Delta, 'id'>) => digest(JSON.stringify([key, row.schemaVersion, row.base, row.turnId, row.patch, row.removed]))
+  let calendar: { opening: string; sources: string } | undefined
+  let restoring = false
+  const fingerprint = (row: Omit<Delta, 'id'>) => digest(JSON.stringify([key, row.schemaVersion, row.base, row.turnId, row.patch, row.removed,
+    ...(row.calendar ? [row.calendar] : [])]))
+  function checkCalendar(row: Omit<Delta, 'id'>) {
+    const span = row.calendar
+    const until = row.patch.settledUntilMs
+    if (calendar && state && until < state.settledUntilMs) throw new Error('LIFE_CLOCK_REVERSED')
+    if (!span) return
+    if (span.kind === 'gap') {
+      if (!calendar || restoring || span.sources !== calendar.sources || span.fromMs !== state?.settledUntilMs || span.fromMs >= until) {
+        throw new Error('LIFE_INVALID_INTERVAL')
+      }
+    } else if (span.fromMs !== until) throw new Error('LIFE_INVALID_ANCHOR')
+  }
   const ingest = (row: JournalRecord) => {
+    if (row.type === 'save/restored') restoring = true
     if (row.type === 'life/checkpoint' && state) state.settledUntilMs = Math.max(state.settledUntilMs, row.atMs)
     if (row.type === 'life/state') {
       const normalized = normalizeLifeState(row.view)
@@ -83,6 +99,7 @@ export function createLifeLedger(owner: Owner) {
       const patch = changes(state, normalized)?.patch
       head = digest(JSON.stringify([key, 'legacy', normalized]))
       legacy = true
+      calendar = undefined
       state = normalized
       return patch
     }
@@ -90,6 +107,7 @@ export function createLifeLedger(owner: Owner) {
     if (row.id !== fingerprint(row)) throw new Error('LIFE_DELTA_HASH')
     if (applied.has(row.id)) return
     if (row.base !== head) throw new Error('LIFE_DELTA_GAP')
+    checkCalendar(row)
     for (const item of row.patch.items) {
       const prior = state?.items.find(old => old.id === item.id)
       if (!prior?.crease && !item.crease) continue
@@ -102,6 +120,10 @@ export function createLifeLedger(owner: Owner) {
         JSON.stringify({ ...item, crease: undefined })) throw new Error('LIFE_INVALID_CREASE')
     }
     state = mergeChanges(state, row)
+    if (row.calendar) {
+      calendar = { opening: calendar?.opening ?? state.dayKey, sources: row.calendar.sources }
+      restoring = false
+    }
     head = row.id
     applied.add(head)
     legacy = false
@@ -109,15 +131,18 @@ export function createLifeLedger(owner: Owner) {
   }
   return {
     ingest, get state() { return state }, get head() { return head }, get legacy() { return legacy },
-    prepare(next: WorldLifeState, turnId?: string): Delta | undefined {
+    get calendar() { return calendar }, get restoring() { return restoring },
+    prepare(next: WorldLifeState, turnId?: string, span?: LifeCalendar): Delta | undefined {
       // Even an unchanged legacy snapshot needs a single, verifiable transition.
-      const change = changes(state, next) ?? (legacy ? {
+      const change = changes(state, next) ?? (legacy || span ? {
         patch: { ...next, outings: [], items: [], ...(next.decisions ? { decisions: [] } : {}) },
         removed: { outings: [], items: [], decisions: [] },
       } : undefined)
       if (!change) return
       const frame = { type: 'life/delta' as const, schemaVersion: 1 as const, base: head,
-        ...(turnId ? { turnId } : {}), patch: worldLifeStateSchema.parse(change.patch), removed: change.removed }
+        ...(turnId ? { turnId } : {}), patch: worldLifeStateSchema.parse(change.patch), removed: change.removed,
+        ...(span ? { calendar: span } : {}) }
+      checkCalendar(frame)
       return { ...frame, id: fingerprint(frame) }
     },
   }

@@ -8,7 +8,7 @@ import type { Clock } from '../clock'
 import type { JournalRecord } from '../journal/schema'
 import { continuationPolicy } from '../recontinue/policy'
 import type { SessionStore } from '../store/session'
-import { currentAppearanceVersion, createLifeLedger, digest, lifeKey, preserveOldPages } from './ledger'
+import { currentAppearanceVersion, createLifeLedger, digest, lifeKey, preserveOldPages, type LifeCalendar } from './ledger'
 import { coast, shop, storyWindow, type Encounter } from './story'
 
 export const recallSchema = z.strictObject({
@@ -36,9 +36,10 @@ interface Fact {
   packId: string
   packVersion: string
   ruleVersion?: string
+  precision?: 'day'
 }
 type Indexed = Fact & { sessionId: string; seq: number; recordedAtMs: number }
-type Frame = { oldItems: Map<string, WorldLifeState['items'][number]>; patch: WorldLifeState; legacy: boolean; sessionId: string; seq: number; atMs: number; hash: string }
+type Frame = { oldItems: Map<string, WorldLifeState['items'][number]>; patch: WorldLifeState; legacy: boolean; calendar: boolean; sessionId: string; seq: number; atMs: number; hash: string }
 
 function facts(frame: Frame) {
   const result: Fact[] = []
@@ -46,11 +47,11 @@ function facts(frame: Frame) {
     if (outing.worldId !== LOCAL_WORLD_ID || outing.authority !== 'local-rule' || ['cancelled', 'proposed'].includes(outing.status)) continue
     const { visit, place, source } = outing
     const start = 'visit:' + outing.id
-    const fields = { place, entityId: outing.id, packId: source.packId, packVersion: source.packVersion, ruleVersion: visit?.selection.ruleVersion }
+    const fields = { ...(frame.calendar && outing.offline ? { precision: 'day' as const } : {}), place, entityId: outing.id, packId: source.packId, packVersion: source.packVersion, ruleVersion: visit?.selection.ruleVersion }
     result.push({ ...fields, id: start, kind: 'visit', atMs: outing.startsAtMs, causeId: null })
     for (const detail of visit?.details ?? []) result.push({ ...fields, id: detail.id, kind: 'detail', atMs: detail.atMs, text: detail.text, causeId: start })
     for (const event of visit?.events ?? []) {
-      const story = !frame.legacy && !outing.offline && event.templateId === visit?.plannedEvent?.templateId ? visit?.story : undefined
+      const story = !frame.legacy && (!outing.offline || frame.calendar) && event.templateId === visit?.plannedEvent?.templateId ? visit?.story : undefined
       const witnessed = story && (story.kind === 'meeting' || story.kind === 'revisit') && place === shop
       result.push({ ...fields, id: event.id, kind: story?.kind ?? 'event', atMs: event.atMs, text: event.text,
         causeId: story?.causeId ?? start, ...(witnessed ? { shopkeeper: true, entityId: shop + '.keeper' } : {}) })
@@ -70,6 +71,7 @@ function facts(frame: Frame) {
     const appearance = item.instance?.appearance
     result.push({ id: folded ? 'crease:' + item.id : old ? 'display:' + digest(frame.hash + item.id) : item.id,
       kind: folded ? 'crease' : old ? 'display' : 'item',
+      ...(frame.calendar && outing?.offline && !old ? { precision: 'day' as const } : {}),
       entityId: item.id, place: item.place, atMs: folded ? folded.atMs : old ? frame.atMs : acquired, display: item.display,
       causeId: old ? item.id : item.instance?.eventId ?? null, souvenir: item.kind,
       packId: item.source.packId, packVersion: item.source.packVersion,
@@ -145,6 +147,7 @@ function indexWriter(db: Database.Database) {
 export function openChronicle(store: SessionStore, clock: Clock) {
   let ledger = createLifeLedger(store.scope)
   const invitations = new Map<string, string>()
+  const endedWhileAway = new Set<string>()
   const noteOrigins = (row: JournalRecord) => {
     if (row.type === 'life/delta' && row.turnId) for (const decision of row.patch.decisions ?? []) {
       if (decision.invitation) invitations.set(decision.id, row.turnId)
@@ -154,13 +157,19 @@ export function openChronicle(store: SessionStore, clock: Clock) {
     const previous = ledger.state
     const patch = ledger.ingest(row)
     if (!patch) return
+    if (row.type === 'life/delta') {
+      for (const id of row.removed.outings) endedWhileAway.delete(id)
+      if (row.calendar) for (const trip of patch.outings) {
+        if (!trip.offline && trip.settledAtMs !== null) endedWhileAway.add(trip.id)
+      }
+    }
     noteOrigins(row)
     const oldItems = new Map<string, WorldLifeState['items'][number]>()
     for (const item of patch.items) {
       const prior = previous?.items.find(old => old.id === item.id)
       if (prior) oldItems.set(item.id, prior)
     }
-    return { patch, oldItems, sessionId, seq: row.seq, atMs: row.atMs, legacy: row.type === 'life/state', hash: ledger.head! }
+    return { patch, oldItems, sessionId, seq: row.seq, atMs: row.atMs, legacy: row.type === 'life/state', calendar: !!ledger.calendar, hash: ledger.head! }
   }
   const readFrames = () => {
     const frames: Frame[] = []
@@ -266,33 +275,55 @@ export function openChronicle(store: SessionStore, clock: Clock) {
   // A first observation is immutable for this journal. Cache the three
   // qualifying rows until the next durable change, still honoring clock seeks.
   const beginnings = new Map<string, Indexed | undefined>()
-  const first = (kind: NonNullable<Query['kind']>) => {
+  const first = (kind: NonNullable<Query['kind']>, at: number) => {
     if (!beginnings.has(kind)) {
       const row = db.prepare("SELECT value FROM facts WHERE json_extract(value,'$.kind') = ? ORDER BY json_extract(value,'$.atMs'), rowid LIMIT 1")
         .get(kind) as { value: string } | undefined
       beginnings.set(kind, row && JSON.parse(row.value) as Indexed)
     }
     const event = beginnings.get(kind)
-    return event && event.atMs <= clock.nowMs() ? event : undefined
+    return event && event.atMs <= at ? event : undefined
   }
-  function thread() {
-    const meeting = first('meeting'), road = first('road'), revisit = first('revisit')
+  // Only observations since this settlement started can supplement the index.
+  // No speculative plan or legacy outing is reinterpreted as a new encounter.
+  function thread(at: number, observed: readonly WorldLifeState['outings'][number][] = []) {
+    function earliest(kind: Encounter['kind']) {
+      const saved = first(kind, at)
+      if (saved) return saved
+      for (const { visit } of observed) {
+        if (visit?.story?.kind !== kind) continue
+        const event = visit.events.find(e => e.atMs <= at && e.templateId === visit.plannedEvent?.templateId)
+        if (event) return event
+      }
+    }
+    const meeting = earliest('meeting'), road = earliest('road'), revisit = earliest('revisit')
     const cause = revisit ? undefined : meeting ?? road
-    const active = cause && clock.nowMs() < cause.atMs + storyWindow ? cause : undefined
+    const active = cause && at < cause.atMs + storyWindow ? cause : undefined
     const pending = active ? (meeting ? 'revisit' : 'meet') : null
     return { meeting, road, revisit, pending, active } as const
   }
   return {
     initial: ledger.state && structuredClone(ledger.state),
     lookup,
+    get calendar() { return ledger.calendar },
+    get restoring() { return ledger.restoring },
+    endedWhileAway: (id: string) => endedWhileAway.has(id),
+    checkpoint() {
+      store.append({ type: 'life/checkpoint' })
+      const row = store.records().at(-1)
+      if (row?.type !== 'life/checkpoint') throw new Error('LIFE_CHECKPOINT_MISSING')
+      ledger.ingest(row)
+      return ledger.state!.settledUntilMs
+    },
+    thread,
     story(): WorldStoryView | undefined {
-      const { meeting, road, revisit, pending } = thread()
+      const { meeting, road, revisit, pending } = thread(clock.nowMs())
       const latest = revisit ?? meeting ?? road
-      const brief = (fact: Indexed) => ({ id: fact.id, text: fact.text!, atMs: fact.atMs })
+      const brief = (fact: Pick<Indexed, 'id' | 'text' | 'atMs'>) => ({ id: fact.id, text: fact.text!, atMs: fact.atMs })
       if (latest) return { pending, ...(meeting ? { firstMeeting: brief(meeting) } : {}), latest: brief(latest) }
     },
-    encounter(place: string, invited: boolean): Encounter | undefined {
-      const { meeting, road, pending, active } = thread()
+    encounter(place: string, invited: boolean, at = clock.nowMs(), observed?: WorldLifeState['outings']): Encounter | undefined {
+      const { meeting, road, pending, active } = thread(at, observed)
       if (!invited && place === coast && !road && !meeting) return { kind: 'road', causeId: null }
       if (place === shop && !meeting) return { kind: 'meeting', causeId: active?.id ?? null }
       if (place === shop && pending === 'revisit') return { kind: 'revisit', causeId: active!.id }
@@ -301,8 +332,8 @@ export function openChronicle(store: SessionStore, clock: Clock) {
       const turn = invitations.get(decisionId)
       return !!turn && eligibility().turns.has(turn)
     },
-    persist(next: WorldLifeState, turnId?: string) {
-      const input = ledger.prepare(next, turnId)
+    persist(next: WorldLifeState, turnId?: string, span?: LifeCalendar) {
+      const input = ledger.prepare(next, turnId, span)
       if (!input) return
       if (store.dataDir && ledger.legacy) preserveOldPages(store.dataDir, store.scope, store.dayKey!(), ledger.head!)
       store.append(input)

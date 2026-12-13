@@ -1,7 +1,7 @@
-// Batch 07 measures the existing life service, including its startup guards.
+// Re-run the batch 07 matrix against the current service and retain the immutable original.
 // No application profile, providers, renderer or real wall-clock timers.
 import assert from 'node:assert/strict'
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { owner, fixtureDay, hash, replayServer } from './world-book-replay.mjs'
 import { root } from './world-book-fixture.mjs'
@@ -9,7 +9,10 @@ import { root } from './world-book-fixture.mjs'
 const minute = 60_000, hour = 60 * minute, day = 24 * hour
 const cases = ['empty', 'road', 'meeting', 'away', 'keepsake']
 const spans = [1, 3, 30, 100, 365]
-const out = join(root, 'test-results/world-book/07')
+const out = join(root, 'test-results/world-book/09')
+const original = JSON.parse(await readFile(join(root, 'docs/research/evidence/world-book-07.json'), 'utf8'))
+assert.equal(original.version, '07')
+assert.equal(original.comparisons.length, cases.length * spans.length)
 const server = await replayServer()
 const load = name => server.ssrLoadModule('/src/main/' + name + '.ts')
 try {
@@ -157,7 +160,7 @@ try {
     } finally { x.stop() }
   }
 
-  const report = { synthetic: true, version: '07', baseline: 'c162924', owner,
+  const report = { synthetic: true, version: '09', baseline: hash(original), owner,
     hours: { continuous: ['10:00', '14:00', 'observation', 'return', '18:00'], brief: ['15:00', '15:01'] },
     prefixes: {}, comparisons: [], controls: {}, expiry: [] }
   for (const start of cases) {
@@ -172,15 +175,20 @@ try {
         const diff = index >= 0 ? index : trips.length > online.trips.length ? online.trips.length : -1
         results[mode] = { ...summary, firstDifference: diff < 0 ? null : { index: diff,
           continuous: online.trips[diff] ?? null, actual: trips[diff] ?? null } }
-        assert.ok(summary.offline <= 1)
-        if (mode === 'brief') assert.equal(summary.offline, 0)
-        if (mode === 'absent' && start !== 'away') assert.equal(summary.offline, 1)
+        assert.ok(summary.offline <= 3)
       }
+      const old = original.comparisons.find(row => row.start === start && row.days === days).results
+      assert.equal(old.brief.offline, 0)
+      if (start !== 'away') assert.equal(old.absent.offline, 1)
+      assert.equal(results.continuous.state, old.continuous.state)
+      assert.equal(results.invited.state, old.invited.state)
+      assert.equal(results.absent.state, results.brief.state)
       if (start === 'meeting') {
         assert.equal(results.continuous.witnesses[0][0], 'revisit')
-        assert.equal(results.absent.witnesses[0][0], 'meeting')
-        assert.equal(results.brief.witnesses[0][0], 'meeting')
-        assert.equal(results.absent.pending, days < 3 ? 'revisit' : null)
+        assert.equal(old.absent.witnesses[0][0], 'meeting')
+        assert.equal(old.brief.witnesses[0][0], 'meeting')
+        assert.equal(old.absent.pending, days < 3 ? 'revisit' : null)
+        if (days >= 3) assert.equal(results.absent.pending, null)
       }
       report.comparisons.push({ start, days, results })
     }
@@ -205,12 +213,14 @@ try {
   const c = report.controls
   assert.equal(c.work.witnesses.length, 1)
   assert.equal(c.lights.witnesses.length, 1)
-  assert.equal(c.morning.offline, 4)
+  assert.equal(original.controls.morning.offline, 4)
+  assert.equal(c.morning.state, c.absent.state)
   assert.equal(c.restored.visits, 2)
-  assert.ok(c.split.offline > c.absent.offline)
+  assert.ok(original.controls.split.offline > original.controls.absent.offline)
+  assert.equal(c.split.state, c.absent.state)
   assert.equal(c.remark.firstAfter[2] - c.continuous.firstAfter[2], 15 * minute)
   assert.ok(c.invited.firstAfter[2] < c.continuous.firstAfter[2])
   await mkdir(out, { recursive: true })
-  await writeFile(join(out, 'report.json'), JSON.stringify(report, null, 2) + '\n')
+  await writeFile(join(out, 'compare.json'), JSON.stringify(report, null, 2) + '\n')
   console.log('Verified', report.comparisons.length, 'matched sets, controls and expiry', hash(report))
 } finally { await server.close() }

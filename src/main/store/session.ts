@@ -47,7 +47,14 @@ function closedFacts(pages: { records: ReturnType<Journal['records']> }[]) {
 export function openSessionStore(dataDir: string, owner: Pick<Scope, 'userId' | 'characterId'>, clock: Clock): SessionStore {
   const resumePath = sessionResumePath(dataDir, owner)
   const resumed = existsSync(resumePath) ? (() => { if (lstatSync(resumePath).isSymbolicLink() || lstatSync(resumePath).size > 1024) throw new Error('SESSION_ANCHOR_INVALID'); return resumeSchema.parse(JSON.parse(readFileSync(resumePath, 'utf8'))) })() : undefined
-  let dayKey = resumed?.dayKey ?? sessionDayKey(clock)
+  // Clock rollback must not reopen and append to a closed page in the middle
+  // of a life-delta chain. A restore has its own explicit session anchor.
+  const { folder } = journalLocation(dataDir, owner, clock)
+  const latest = !resumed && existsSync(folder)
+    ? readdirSync(folder).filter(name => /^\d{4}-\d{2}-\d{2}\.jsonl$/.test(name)).sort().at(-1)?.slice(0, 10)
+    : undefined
+  const today = sessionDayKey(clock)
+  let dayKey = resumed?.dayKey ?? (latest && latest > today ? latest : today)
   let journal = openJournal(dataDir, owner, clock, dayKey)
   if (resumed && journal.scope.sessionId !== resumed.sessionId) { journal.close(); throw new Error('SESSION_ANCHOR_INVALID') }
   let database: Database.Database | undefined

@@ -92,7 +92,12 @@ export function lifeTools(life: LifeService): HarnessTool[] {
       run: async (input, context) => {
         context.signal.throwIfAborted()
         const results = life.recall?.(recallSchema.parse(input)) ?? []
-        const facts = results.map(row => Object.fromEntries(Object.entries(row).filter(([key]) => key !== 'sessionId' && key !== 'seq')))
+        const facts = results.map(row => {
+          const hidden = row.precision === 'day' ? ['sessionId', 'seq', 'atMs', 'recordedAtMs'] : ['sessionId', 'seq']
+          const fact = Object.fromEntries(Object.entries(row).filter(([key]) => !hidden.includes(key)))
+          if (row.precision === 'day') fact.dayKey = context.clock.iso(row.atMs + 8 * 3600000).slice(0, 10)
+          return fact
+        })
         const visible: Visible = { ok: true, known: facts.length > 0, facts: JSON.stringify(facts) }
         return { ok: true, raw: visible, visible }
       },

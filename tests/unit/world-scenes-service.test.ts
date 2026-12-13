@@ -289,6 +289,21 @@ describe('world scenes service (IM03)', () => {
     h.scenes.close()
   })
 
+  it('never spends a generation call to illustrate an offline interval automatically', async () => {
+    const h = setupHarness(imageServiceConfig)
+    const fetchSpy = vi.fn()
+    vi.stubGlobal('fetch', fetchSpy)
+    const { outing, items } = makeBookstoreOuting()
+    h.setLifeFacts([{ ...outing, offline: true }], items)
+    await h.scenes.syncImageProvider()
+    expect(h.scenes.command(enableImageService, 'book:1')).toBeUndefined()
+    h.scenes.reconcile()
+    await h.scenes.idle()
+    expect(fetchSpy).not.toHaveBeenCalled()
+    expect(h.scenes.view().settings.usageToday.reservedCalls).toBe(0)
+    h.scenes.close()
+  })
+
   it('replays generation settings only for the configured character and shares the root usage and ceiling', async () => {
     const first = setupHarness()
     const fetchSpy = vi.fn(async () => new Response('rate limit', { status: 429 }))

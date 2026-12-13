@@ -5,9 +5,9 @@ import type { Clock } from '../clock'
 import type { SessionStore } from '../store/session'
 import type { RegisteredWorldPlace } from '../world/registry'
 
-import { changes, digest, mergeChanges } from './ledger'
+import { changes, mergeChanges } from './ledger'
 import { coast, shop, bookmark, storyPlace, storyWindow } from './story'
-import { chapterView } from './interlude'
+import { chapterView, exploresBook } from './interlude'
 
 const dayMs = 86_400_000
 type Entry = BookLabView['entries'][number]
@@ -33,8 +33,7 @@ export function openBookLab(store: SessionStore, clock: Clock, interludes = fals
   // One optional idea for this demonstration. Neither reopening nor waiting
   // longer rolls it again. An explicit invitation can still start the story.
   const opening = firstDay ?? clock.iso(clock.nowMs() + 8 * 3600000).slice(0, 10)
-  const idea = digest(JSON.stringify(['book-08', store.scope.userId, store.scope.characterId, opening]))
-  const explore = !interludes || parseInt(idea.slice(0, 2), 16) % 4 !== 0
+  const explore = !interludes || exploresBook(store.scope, opening)
 
   const persist = (current: WorldLifeState, interludeFromMs?: number) => {
     const change = changes(saved, current)
