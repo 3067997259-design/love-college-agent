@@ -81,7 +81,7 @@ GitHub `Engineering checks` 在 Windows runner 上执行锁文件安装、类型
 | `test:developer` | 开发者 profile、调试 MCP、脚本模型经本地接口跑在 DSH 上、场景导出与展位拒绝 |
 | `test:providers`、`test:model-slots`、`test:model-routing` | 配置、热路由、隔离、上下文、候选和重启；`test:providers` 另覆盖经 DSH 的连接测试、错误密钥的三角警示与详情对话框（服务商原话、请求地址、Esc 关闭后焦点返回）及快照不含密钥 |
 | `test:documents`、`test:campus` | 文件解析、原文边界、版本确认与真实本地交付 |
-| `test:plugins`、`test:mcp`、`test:student-hub`、`test:student-hub-candidates` | 安装、指纹、工具白名单与兼容入口 |
+| `test:plugins`、`test:mcp`、`test:student-hub`、`test:student-hub-candidates` | 安装、指纹、工具白名单。旧校园插件的测试副本从合成库读取一条事项，首次启用和重启均核对实际写入尝试、零新增卡片与交付、快照无原文。此项不验证真实校园服务和旧插件的中文解码 |
 | `test:memory`、`test:history`、`test:optical` | 来源、摘要、旧页、可选光学守卫和恢复 |
 | `test:pomodoro`、`test:mini`、`test:resources` | 计时、双窗口、显示器边界与资源准入 |
 | `test:dsh-bridge` | 真实 DSH 运行时 + 本地脚本模型：引用及本地时间 / 时区随开场消息、下一轮退役（含重启后）；第三方结果降级本轮、下一轮退役（含重启后）；聊天与工作模型交接、思考档位、自主额度、事件步数上限、项目信任；`probe` 场景经真实适配器做连接测试（一条路由通过，另一条返回 401 与服务商原话） |

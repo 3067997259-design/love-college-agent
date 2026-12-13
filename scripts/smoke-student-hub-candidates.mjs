@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { mkdir, rm, writeFile } from 'node:fs/promises'
+import { appendFile, cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import Database from 'better-sqlite3'
@@ -11,7 +11,8 @@ import { testDataRoot, runtimeEnv, initializeTestBook, electronLaunchTarget } fr
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const data = join(testDataRoot(root), `student-hub-candidates-${randomUUID()}`)
 const hub = join(testDataRoot(root), `student-hub-fixture-${randomUUID()}`)
-const pluginSource = join(root, 'plugin-packages', 'student-hub-candidates')
+const pluginSource = join(hub, 'plugin')
+const attempts = join(hub, 'attempts.log')
 const dbPath = join(hub, 'var', 'student_hub.sqlite3')
 const env = { ...runtimeEnv(root), LCA_DATA_DIR: data, LCA_PROVIDERS_FILE: join(data, 'absent-test-providers.json'),
   LCA_MCP_PORT: '0', LCA_CDP_PORT: '0', LCA_STUDENT_HUB_ROOT: hub, LCA_STUDENT_HUB_DB: dbPath }
@@ -29,13 +30,30 @@ async function waitFor(test, message) {
 try {
   await mkdir(join(hub, 'config'), { recursive: true })
   await mkdir(join(hub, 'var'), { recursive: true })
+  // Instrument a disposable copy only. A dead helper or an empty database must
+  // not pass as proof that the host rejected a real v1 ingestion attempt.
+  await cp(join(root, 'plugin-packages', 'student-hub-candidates'), pluginSource, { recursive: true })
+  await writeFile(attempts, '')
+  await appendFile(join(pluginSource, 'index.cjs'), `
+const originalActivate = module.exports.activate
+module.exports.activate = context => originalActivate({
+  ...context, nowMs: () => Date.parse('2026-12-01T09:00:00+08:00'),
+  ingestCandidates(seeds) {
+    context.ingestCandidates(seeds)
+    const valid = seeds.length === 1 && seeds[0].kind === 'deadline' &&
+      seeds[0].sourceLabel === 'Student Hub · Course A' && seeds[0].excerpt.includes('PRIVATE_STUDENT_HUB_EXCERPT')
+    require('node:fs').appendFileSync(require('node:path').join(process.env.LCA_STUDENT_HUB_ROOT, 'attempts.log'), valid ? '1' : '0')
+  }
+})
+`)
   await writeFile(join(hub, 'config', 'sources.toml'), '[database]\npath = "var/student_hub.sqlite3"\n')
   const db = new Database(dbPath)
   db.exec(`CREATE TABLE items (id TEXT PRIMARY KEY, item_type TEXT NOT NULL, title TEXT NOT NULL, course TEXT, status TEXT NOT NULL,
     deadline_at TEXT, event_start TEXT, event_end TEXT, calendar_role TEXT, source_summary TEXT, created_at TEXT NOT NULL);
     CREATE TABLE item_evidence (item_id TEXT NOT NULL, artifact_id INTEGER NOT NULL);
     CREATE TABLE raw_artifacts (id INTEGER PRIMARY KEY, subject TEXT, payload_json TEXT NOT NULL);`)
-  db.prepare('INSERT INTO items VALUES (?,?,?,?,?,?,?,?,?,?,?)').run('item_fixture', 'deadline', '提交 Student Hub 候选测试', '测试课程', 'confirmed',
+  // The retired helper uses the local Python pipe encoding, which may be GBK on Windows.
+  db.prepare('INSERT INTO items VALUES (?,?,?,?,?,?,?,?,?,?,?)').run('item_fixture', 'deadline', 'Legacy assignment', 'Course A', 'confirmed',
     '2027-01-05T23:00:00+08:00', null, null, null, 'PRIVATE_STUDENT_HUB_EXCERPT', '2026-10-18T00:00:00+08:00')
   db.close()
 
@@ -62,30 +80,27 @@ try {
   await approval.getByRole('button', { name: '确认并启用', exact: true }).click()
   await waitFor(async () => (await row.getByRole('switch').getAttribute('aria-checked')) === 'true', 'CANDIDATE_PLUGIN_NOT_ENABLED')
 
-  await waitFor(async () => (await snapshot()).candidates.length === 1, 'CANDIDATE_NOT_INGESTED')
-  const proposed = await snapshot()
-  assert.equal(proposed.candidates[0].source, 'real')
-  assert.equal(proposed.candidates[0].kind, 'deadline')
-  assert.equal(proposed.candidates[0].sourceLabel, 'Student Hub · 测试课程')
-  assert.ok(!JSON.stringify(proposed).includes('PRIVATE_STUDENT_HUB_EXCERPT'), 'EXCERPT_LEAKED_TO_SNAPSHOT')
-
-  await page.locator('.bookmarks').getByRole('button', { name: /^对话/ }).click()
-  const card = page.locator('.card-candidate[data-kind="deadline"]')
-  await card.waitFor()
-  assert.match(await card.locator('.card-title').innerText(), /Student Hub/)
-  await card.getByRole('button', { name: '看原文', exact: true }).click()
-  await card.locator('.evidence-body').waitFor()
-  assert.match(await card.locator('.evidence-body').innerText(), /PRIVATE_STUDENT_HUB_EXCERPT/)
+  async function verifyRetired(count) {
+    await waitFor(async () => (await readFile(attempts, 'utf8')).length >= count, 'LEGACY_ACTIVATION_MISSING')
+    assert.equal(await readFile(attempts, 'utf8'), '1'.repeat(count))
+    const state = await snapshot()
+    assert.equal(state.candidates.length, 0, 'RETIRED_CANDIDATE_WRITTEN')
+    assert.equal(state.deliveries.length, 0)
+    assert.ok(!JSON.stringify(state).includes('PRIVATE_STUDENT_HUB_EXCERPT'), 'EXCERPT_LEAKED_TO_SNAPSHOT')
+    await page.locator('.bookmarks').getByRole('button', { name: /^对话/ }).click()
+    assert.equal(await page.locator('.card-candidate').count(), 0)
+  }
+  await verifyRetired(1)
 
   await instance.close()
   instance = await _electron.launch({ ...electronLaunchTarget(root, electronPath), env })
   page = await instance.firstWindow()
   await initializeTestBook(page)
   await page.locator('[data-mode][data-pose]').waitFor()
-  await waitFor(async () => (await snapshot()).candidates.length === 1, 'CANDIDATE_DUPLICATED_ON_RESTART')
+  await verifyRetired(2)
 
-  console.log(JSON.stringify({ ok: true, probe: 'student-hub-candidates', pluginInstalled: true, candidateCount: proposed.candidates.length,
-    cardVisible: true, userEvidence: true, snapshotExcludesExcerpt: true, restartIdempotent: true, syntheticStudentHub: true }))
+  console.log(JSON.stringify({ ok: true, probe: 'student-hub-candidates', pluginInstalled: true, ingestionAttempts: 2,
+    candidateCount: 0, snapshotExcludesExcerpt: true, retiredAfterRestart: true, syntheticStudentHub: true }))
 } finally {
   await instance?.close().catch(() => {})
   for (const path of [data, hub]) {
