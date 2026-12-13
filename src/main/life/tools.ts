@@ -79,11 +79,12 @@ export function lifeTools(life: LifeService): HarnessTool[] {
     {
       definition: {
         name: 'life_recall',
-        description: 'Read observed local life facts. Use first, latest, recent (up to 8), at (through atMs) or current (last known for entityId). The shopkeeper knows only witnessed encounters. Shared requires a delivered, still visible account. Empty means unknown. Never infer future plans, work, or user statements from these facts.',
+        description: 'Read local observations. Use first, latest, recent (up to 8), at (through atMs) or current (by entityId). Find people with kind contact. Labels can change and are not names. To check what a person witnessed use observer person and their exact entityId as witnessId. Shared requires a delivered, still visible account. Empty means unknown. Never infer plans, work or user statements.',
         parameters: { type: 'object', required: ['mode'], additionalProperties: false, properties: {
           mode: { type: 'string', enum: ['first', 'latest', 'recent', 'at', 'current'] },
-          observer: { type: 'string', enum: ['taozi', 'shopkeeper', 'shared'] },
-          kind: { type: 'string', enum: ['visit', 'detail', 'event', 'road', 'meeting', 'revisit', 'return', 'item', 'crease', 'display'] },
+          observer: { type: 'string', enum: ['taozi', 'shopkeeper', 'shared', 'person'] },
+          witnessId: { type: 'string', pattern: '^person:[a-f0-9]{64}$' },
+          kind: { type: 'string', enum: ['visit', 'detail', 'event', 'road', 'meeting', 'revisit', 'return', 'item', 'crease', 'display', 'contact'] },
           atMs: { type: 'integer', minimum: 0 }, place: { type: 'string' }, entityId: { type: 'string' },
         } },
       },
@@ -91,9 +92,11 @@ export function lifeTools(life: LifeService): HarnessTool[] {
       validate: input => recallSchema.safeParse(input).success,
       run: async (input, context) => {
         context.signal.throwIfAborted()
-        const results = life.recall?.(recallSchema.parse(input)) ?? []
+        const query = recallSchema.parse(input)
+        const results = life.recall?.(query) ?? []
         const facts = results.map(row => {
           const hidden = row.precision === 'day' ? ['sessionId', 'seq', 'atMs', 'recordedAtMs'] : ['sessionId', 'seq']
+          if (query.observer === 'person') hidden.push('sourceEventId', 'recordedAtMs')
           const fact = Object.fromEntries(Object.entries(row).filter(([key]) => !hidden.includes(key)))
           if (row.precision === 'day') fact.dayKey = context.clock.iso(row.atMs + 8 * 3600000).slice(0, 10)
           return fact

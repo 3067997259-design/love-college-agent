@@ -2,7 +2,8 @@ import Database from 'better-sqlite3'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { z } from 'zod'
-import { LOCAL_WORLD_ID, type WorldLifeState, type WorldStoryView } from '../../shared/world'
+import { LOCAL_WORLD_ID, type WorldLifeState, type WorldOutingRecord, type WorldStoryView } from '../../shared/world'
+import type { WorldContact } from '../../shared/world-visits'
 import { directory, regular } from '../backup/paths'
 import type { Clock } from '../clock'
 import type { JournalRecord } from '../journal/schema'
@@ -10,14 +11,17 @@ import { continuationPolicy } from '../recontinue/policy'
 import type { SessionStore } from '../store/session'
 import { currentAppearanceVersion, createLifeLedger, digest, lifeKey, preserveOldPages, type LifeCalendar } from './ledger'
 import { coast, shop, storyWindow, type Encounter } from './story'
+import { contactId, peopleKey, peopleView, personId, recordContacts } from './people'
 
 export const recallSchema = z.strictObject({
-  kind: z.enum(['visit', 'detail', 'event', 'road', 'meeting', 'revisit', 'return', 'item', 'crease', 'display']).optional(),
+  kind: z.enum(['visit', 'detail', 'event', 'road', 'meeting', 'revisit', 'return', 'item', 'crease', 'display', 'contact']).optional(),
   mode: z.enum(['first', 'latest', 'recent', 'at', 'current']),
-  observer: z.enum(['taozi', 'shopkeeper', 'shared']).optional(),
+  observer: z.enum(['taozi', 'shopkeeper', 'shared', 'person']).optional(),
+  witnessId: z.string().regex(/^person:[a-f0-9]{64}$/).optional(),
   atMs: z.number().int().nonnegative().optional(),
   place: z.string().min(1).max(160).optional(), entityId: z.string().min(1).max(200).optional(),
-}).refine(query => (query.mode !== 'at' || query.atMs !== undefined) && (query.mode !== 'current' || (!!query.entityId && query.atMs === undefined)))
+}).refine(query => (query.mode !== 'at' || query.atMs !== undefined) && (query.mode !== 'current' || (!!query.entityId && query.atMs === undefined))
+  && (query.observer === 'person') === !!query.witnessId)
 type Query = z.infer<typeof recallSchema>
 interface Fact {
   id: string
@@ -33,13 +37,16 @@ interface Fact {
   crease?: WorldLifeState['items'][number]['crease']
   souvenir?: string
   shopkeeper?: true
+  role?: WorldContact['role']
+  label?: string
+  sourceEventId?: string
   packId: string
   packVersion: string
   ruleVersion?: string
   precision?: 'day'
 }
 type Indexed = Fact & { sessionId: string; seq: number; recordedAtMs: number }
-type Frame = { oldItems: Map<string, WorldLifeState['items'][number]>; patch: WorldLifeState; legacy: boolean; calendar: boolean; sessionId: string; seq: number; atMs: number; hash: string }
+type Frame = { oldItems: Map<string, WorldLifeState['items'][number]>; patch: WorldLifeState; legacy: boolean; calendar: boolean; book: string; sessionId: string; seq: number; atMs: number; hash: string }
 
 function facts(frame: Frame) {
   const result: Fact[] = []
@@ -55,6 +62,12 @@ function facts(frame: Frame) {
       const witnessed = story && (story.kind === 'meeting' || story.kind === 'revisit') && place === shop
       result.push({ ...fields, id: event.id, kind: story?.kind ?? 'event', atMs: event.atMs, text: event.text,
         causeId: story?.causeId ?? start, ...(witnessed ? { shopkeeper: true, entityId: shop + '.keeper' } : {}) })
+      for (const contact of event.contacts ?? []) {
+        const person = personId(frame.book, contact)
+        result.push({ ...fields, id: contactId(person, event.id), kind: 'contact', entityId: person,
+          role: contact.role, label: contact.label, text: contact.text, atMs: event.atMs, sourceEventId: event.id,
+          causeId: contact.previousEventId ? contactId(person, contact.previousEventId) : null })
+      }
     }
     if (outing.settledAtMs !== null && (outing.status === 'returned' || outing.status === 'cut_short')) {
       result.push({ ...fields, id: 'return:' + outing.id, kind: 'return', atMs: outing.settledAtMs, causeId: start })
@@ -112,7 +125,7 @@ function openCache(store: SessionStore) {
 }
 
 const initial = { cursor: 0, chain: '', proof: '' }
-const advance = (chain: string, frame: Frame) => digest(JSON.stringify([chain, frame.sessionId, frame.seq, frame.atMs, frame.hash]))
+const advance = (chain: string, frame: Frame) => digest(JSON.stringify([chain, frame.book, frame.sessionId, frame.seq, frame.atMs, frame.hash]))
 function indexWriter(db: Database.Database) {
   const put = db.prepare('INSERT OR IGNORE INTO facts(id,value) VALUES (?,?)')
   const progress = db.prepare('INSERT OR REPLACE INTO progress VALUES(1,?,?,?)')
@@ -146,6 +159,8 @@ function indexWriter(db: Database.Database) {
 
 export function openChronicle(store: SessionStore, clock: Clock) {
   let ledger = createLifeLedger(store.scope)
+  const firstPage = (store.history?.() ?? store.records()).find(r => r.type === 'session/header')
+  const book = peopleKey(store.scope, firstPage?.sessionId ?? store.scope.sessionId)
   const invitations = new Map<string, string>()
   const endedWhileAway = new Set<string>()
   const noteOrigins = (row: JournalRecord) => {
@@ -169,7 +184,7 @@ export function openChronicle(store: SessionStore, clock: Clock) {
       const prior = previous?.items.find(old => old.id === item.id)
       if (prior) oldItems.set(item.id, prior)
     }
-    return { patch, oldItems, sessionId, seq: row.seq, atMs: row.atMs, legacy: row.type === 'life/state', calendar: !!ledger.calendar, hash: ledger.head! }
+    return { patch, oldItems, book, sessionId, seq: row.seq, atMs: row.atMs, legacy: row.type === 'life/state', calendar: !!ledger.calendar, hash: ledger.head! }
   }
   const readFrames = () => {
     const frames: Frame[] = []
@@ -251,7 +266,13 @@ export function openChronicle(store: SessionStore, clock: Clock) {
       where += " AND json_extract(value,'$." + key + "') = ?"
       params.push(query[key])
     }
-    if (query.observer === 'shopkeeper') where += " AND json_extract(value,'$.shopkeeper') = 1"
+    if (query.observer === 'person') {
+      if (!query.witnessId) return []
+      where += " AND json_extract(value,'$.kind') = 'contact' AND json_extract(value,'$.entityId') = ?"
+      params.push(query.witnessId)
+    } else if (query.witnessId) return []
+    if (query.observer === 'shopkeeper') where += query.kind === 'contact'
+      ? " AND json_extract(value,'$.role') = 'keeper'" : " AND json_extract(value,'$.shopkeeper') = 1"
     const order = query.mode === 'first' ? 'ASC' : 'DESC'
     const limit = query.mode === 'recent' ? 8 : 1
     const sql = "SELECT value FROM facts WHERE " + where + " ORDER BY json_extract(value,'$.atMs') " + order + ', rowid ' + order
@@ -304,6 +325,8 @@ export function openChronicle(store: SessionStore, clock: Clock) {
   }
   return {
     initial: ledger.state && structuredClone(ledger.state),
+    people: () => peopleView(ledger.people, book, clock),
+    observe: (trip: WorldOutingRecord, staged?: readonly WorldOutingRecord[]) => recordContacts(trip, ledger.people, staged),
     lookup,
     get calendar() { return ledger.calendar },
     get restoring() { return ledger.restoring },

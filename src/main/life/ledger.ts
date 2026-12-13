@@ -6,6 +6,7 @@ import { worldLifeStateSchema } from '../../shared/world-schema'
 import { directory, regular } from '../backup/paths'
 import type { JournalInput, JournalRecord } from '../journal/schema'
 import { normalizeLifeState } from './schema'
+import { advancePeople } from './people'
 
 type Owner = Pick<Scope, 'userId' | 'characterId'>
 type Delta = Extract<JournalInput, { type: 'life/delta' }>
@@ -72,6 +73,7 @@ export function mergeChanges(prior: WorldLifeState | undefined, { patch, removed
 // Checkpoints update presence only and are deliberately outside this chain.
 export function createLifeLedger(owner: Owner) {
   const key = lifeKey(owner)
+  let people: ReturnType<typeof advancePeople> = new Map()
   const applied = new Set<string>()
   let state: WorldLifeState | undefined, head: string | null = null
   let legacy = false
@@ -95,6 +97,7 @@ export function createLifeLedger(owner: Owner) {
     if (row.type === 'life/checkpoint' && state) state.settledUntilMs = Math.max(state.settledUntilMs, row.atMs)
     if (row.type === 'life/state') {
       const normalized = normalizeLifeState(row.view)
+      advancePeople(people, state, normalized, true)
       if (normalized.items.some(item => item.crease) || state?.items.some(item => item.crease)) throw new Error('LIFE_INVALID_CREASE')
       const patch = changes(state, normalized)?.patch
       head = digest(JSON.stringify([key, 'legacy', normalized]))
@@ -119,7 +122,9 @@ export function createLifeLedger(owner: Owner) {
         JSON.stringify({ ...prior, display: item.display, crease: undefined }) !==
         JSON.stringify({ ...item, crease: undefined })) throw new Error('LIFE_INVALID_CREASE')
     }
+    const nextPeople = advancePeople(people, state, row.patch)
     state = mergeChanges(state, row)
+    people = nextPeople
     if (row.calendar) {
       calendar = { opening: calendar?.opening ?? state.dayKey, sources: row.calendar.sources }
       restoring = false
@@ -132,6 +137,7 @@ export function createLifeLedger(owner: Owner) {
   return {
     ingest, get state() { return state }, get head() { return head }, get legacy() { return legacy },
     get calendar() { return calendar }, get restoring() { return restoring },
+    get people() { return people },
     prepare(next: WorldLifeState, turnId?: string, span?: LifeCalendar): Delta | undefined {
       // Even an unchanged legacy snapshot needs a single, verifiable transition.
       const change = changes(state, next) ?? (legacy || span ? {
@@ -143,6 +149,7 @@ export function createLifeLedger(owner: Owner) {
         ...(turnId ? { turnId } : {}), patch: worldLifeStateSchema.parse(change.patch), removed: change.removed,
         ...(span ? { calendar: span } : {}) }
       checkCalendar(frame)
+      advancePeople(people, state, frame.patch)
       return { ...frame, id: fingerprint(frame) }
     },
   }
@@ -151,7 +158,9 @@ export function createLifeLedger(owner: Owner) {
 export function replayLife(rows: readonly JournalRecord[], owner: Owner) {
   const ledger = createLifeLedger(owner)
   for (const row of rows) ledger.ingest(row)
-  return ledger.state
+  // The merge reuses event objects from immutable pages. An editable view of
+  // an old book must never be able to change the source of a later replay.
+  return ledger.state && structuredClone(ledger.state)
 }
 
 // Retain an exact pre-delta journal set once, scoped to the local profile.

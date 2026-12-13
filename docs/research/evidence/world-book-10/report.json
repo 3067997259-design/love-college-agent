@@ -1,0 +1,25 @@
+{
+  "synthetic": true,
+  "ordinaryBook": true,
+  "daysToRestore": 100,
+  "observations": 4,
+  "distinctPeople": 2,
+  "firstLabels": [
+    "店主",
+    "翻图鉴的来客"
+  ],
+  "laterLabels": [
+    "老板",
+    "上次那位来客"
+  ],
+  "identitiesStable": true,
+  "noInventedNames": true,
+  "rebuiltIndex": true,
+  "separateProfileRestores": 2,
+  "startsPerRestore": 2,
+  "earlierSaveOmitsReunion": true,
+  "screens": [
+    "first.png",
+    "reunion.png"
+  ]
+}

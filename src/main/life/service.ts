@@ -134,9 +134,16 @@ export function createLife(options: { store: SessionStore; clock: Clock; schedul
     const delay = Math.max(0, now - outing.startsAtMs); outing.startsAtMs += delay; outing.returnsAtMs += delay; outing.acquiredAtMs += delay
     outing.status = 'away'; departureCaller = caller; beginVisit(outing); state.locationId = outing.place; return true
   }
-  const settle = (outing: WorldOutingRecord, at: number, cutShort: boolean) => {
+  const observe = (outing: WorldOutingRecord, at: number) => {
+    if (!observeVisit(outing, at)) return false
+    book?.observe(outing, staged)
+    return true
+  }
+  const settle = (outing: WorldOutingRecord, at: number, cutShort: boolean, evidence: 'observe' | 'recorded-only' = 'observe') => {
     if (outing.status !== 'away' && !outing.offline) return
-    observeVisit(outing, at)
+    // A close or suspend can advance the watermark without a scheduler tick.
+    // Restoring a plan must not turn that timestamp into a new encounter.
+    if (evidence === 'observe') observe(outing, at)
     departureCaller = undefined
     outing.status = cutShort ? 'cut_short' : 'returned'; outing.settledAtMs = at; state.locationId = state.outings.findLast((other) => other.status === 'away')?.place ?? 'room'
     const selected = outing.visit?.plannedEvent?.souvenir, event = outing.visit?.events.find((entry) => entry.templateId === outing.visit?.plannedEvent?.templateId)
@@ -211,7 +218,7 @@ export function createLife(options: { store: SessionStore; clock: Clock; schedul
       if (!depart(outing, at)) break
       state.outings.push(outing)
       changed = true
-      if (until < outing.returnsAtMs) { observeVisit(outing, until); break }
+      if (until < outing.returnsAtMs) { observe(outing, until); break }
       settle(outing, outing.returnsAtMs, false)
       if (!outing.visit?.events.length) break
       staged?.push(outing)
@@ -233,7 +240,7 @@ export function createLife(options: { store: SessionStore; clock: Clock; schedul
     // departure from a trusted book is resolved before considering new windows.
     if (overlapping.length > 1 || restoring || (anchor && now > from)) {
       for (const outing of overlapping) {
-        settle(outing, Math.max(outing.startsAtMs, from), true)
+        settle(outing, Math.max(outing.startsAtMs, from), true, 'recorded-only')
         changed = true
       }
       state.locationId = 'room'
@@ -242,7 +249,7 @@ export function createLife(options: { store: SessionStore; clock: Clock; schedul
     if (away) {
       if (wasLightsOut || working()) { settle(away, startup ? from : now, true); changed = true }
       else if (now >= away.returnsAtMs) { settle(away, away.returnsAtMs, false); changed = true }
-      else if (observeVisit(away, now)) changed = true
+      else if (observe(away, now)) changed = true
       if (away.visit?.events.length) staged?.push(away)
     }
     if (startup && book && !anchor && !restoring && (!away || away.status !== 'away')) {
@@ -352,6 +359,7 @@ export function createLife(options: { store: SessionStore; clock: Clock; schedul
     facts: () => ({ outings: structuredClone(state.outings), items: structuredClone(state.items) }),
     view: () => {
       const retained = options.retainedSouvenirMedia?.(state.items)
+      const people = book?.people()
       const view = structuredClone(state)
       if (view.decisions && book) {
         const revoked = new Set<string>()
@@ -364,6 +372,7 @@ export function createLife(options: { store: SessionStore; clock: Clock; schedul
       }
       return {
         ...view,
+        ...(people?.length ? { people } : {}),
         ...(lab ? { bookLab: lab.view(state) } : {}),
         ...(options.work ? { work: options.work.view() } : {}),
         ...(readingPort ? { readings: readingPort.view() } : {}),

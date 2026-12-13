@@ -15,6 +15,8 @@ import { ExtensionRecords } from './ExtensionRecords'
 import { VisitSceneVignette } from './VisitSceneVignette'
 import { BookLab } from './BookLab'
 
+const encounterDate = (day: string) => day.slice(0, 4) + '年' + dayKeyLabel(day)
+
 type TimelineRow =
   | { key: string; sortMs: number; tag: string; title: string; timeText: string; focusToken: null }
   | { key: string; sortMs: number; tag: string; title: string; timeText: string; focusToken: string | null }
@@ -108,6 +110,17 @@ export function ScheduleSheet({ snapshot, bridge }: { snapshot: AppSnapshot; bri
           <summary>{life.story.pending === 'meet' ? '木牌指向的旧书店' : life.story.pending === 'revisit' ? '和店主的约定' : '旧书店的经历'}</summary>
           {life.story.firstMeeting && <p>初遇店主 · {formatDateTime(life.story.firstMeeting.atMs)}<br />{life.story.firstMeeting.text}</p>}
           {life.story.latest && life.story.latest.id !== life.story.firstMeeting?.id && <p>{formatDateTime(life.story.latest.atMs)}<br />{life.story.latest.text}</p>}
+        </details>}
+        {!!life?.people?.length && <details className="book-people">
+          <summary>在旧书店遇见的人</summary>
+          {life.people.map(person => <section key={person.id}>
+            <h3>{person.latest.label}</h3>
+            <p><time dateTime={person.first.dayKey}>初遇 · {encounterDate(person.first.dayKey)}
+              {person.latest.label !== person.first.label && ' · ' + person.first.label}</time>{person.first.text}</p>
+            {person.latest.eventId !== person.first.eventId && <p>
+              <time dateTime={person.latest.dayKey}>再遇 · {encounterDate(person.latest.dayKey)}</time>{person.latest.text}
+            </p>}
+          </section>)}
         </details>}
         {life?.bookLab && <BookLab snapshot={snapshot} bridge={bridge} story={life.bookLab} />}
         <h2 className="sheet-section">{copy.schedule.focus}</h2>

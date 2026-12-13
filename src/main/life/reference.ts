@@ -49,7 +49,10 @@ export function outingReference(outing: WorldOutingInput, items: readonly WorldI
       : outing.status === 'cancelled' ? {} : { plannedReturnAt: time(outing.returnsAtMs),
         ...(!outing.visit || clock.nowMs() >= outing.acquiredAtMs && outing.visit.events.length ? { possibleSouvenir: outing.item === null ? null : canonicalSouvenirId(outing.item) } : {}) }),
     details: departed ? outing.visit?.details.map(({ id, templateId, atMs, text }) => ({ id, templateId, at: time(atMs), text })) ?? [] : [],
-    events: departed ? outing.visit?.events.map(({ id, templateId, atMs, text, detailFactIds }) => ({ id, templateId, at: time(atMs), text, detailFactIds: [...detailFactIds] })) ?? [] : [],
+    events: departed ? outing.visit?.events.map(({ id, templateId, atMs, text, detailFactIds, contacts }) => ({
+      id, templateId, at: time(atMs), text, detailFactIds: [...detailFactIds],
+      ...(contacts ? { contacts: contacts.map(({ label, text }) => ({ label, text, name: null })) } : {}),
+    })) ?? [] : [],
     broughtItems: ended ? items.filter(item => item.outingId === outing.id && (item.worldId ?? LOCAL_WORLD_ID) === worldId).map(item => ({ ...itemReference({ ...item, crease: undefined }, registry, outing.offline), acquiredAt: time(item.acquiredAtMs) })) : [],
   }
 }

@@ -131,6 +131,12 @@
 .visit-observations p { margin: 0 0 4px; }
 .visit-observations ul { margin: 0; padding-left: 16px; line-height: 1.8; }
 
+.book-people summary { cursor: pointer; }
+.book-people section { margin: 12px 0 0 5px; padding-left: 14px; border-left: 1px solid var(--pencil); color: var(--ink-her); }
+.book-people h3 { margin: 0; font: normal 21px var(--font-hand); }
+.book-people p { margin: 6px 0 0; font-size: var(--fs-sm); line-height: 1.65; overflow-wrap: anywhere; }
+.book-people time { display: block; font-size: var(--fs-xs); color: var(--graphite); }
+
 /* 对话里送出的礼物：左边是它本身（有 3D 就能拖着转），右边是它来自哪段经历 */
 .card-gift-made { display: grid; grid-template-columns: 150px 1fr; gap: 16px; align-items: center; }
 .gift-model { width: 150px; height: 140px; }

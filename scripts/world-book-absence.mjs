@@ -9,7 +9,7 @@ import { root } from './world-book-fixture.mjs'
 const minute = 60_000, hour = 60 * minute, day = 24 * hour
 const cases = ['empty', 'road', 'meeting', 'away', 'keepsake']
 const spans = [1, 3, 30, 100, 365]
-const out = join(root, 'test-results/world-book/09')
+const out = join(root, 'test-results/world-book/10')
 const original = JSON.parse(await readFile(join(root, 'docs/research/evidence/world-book-07.json'), 'utf8'))
 assert.equal(original.version, '07')
 assert.equal(original.comparisons.length, cases.length * spans.length)
@@ -75,7 +75,11 @@ try {
       const pending = life.story()?.pending ?? null
       assert.equal(new Set(items.map(item => item.id)).size, items.length)
       assert.ok(items.every(item => outings.some(o => o.id === item.outingId && o.settledAtMs != null)))
-      return { trips, summary: { visits: trips.length, offline: outings.filter(o => o.offline).length, items: items.length,
+      const people = (life.view().people ?? []).map(person => ({ ...person, witnessed: life.recall({
+        mode: 'recent', observer: 'person', witnessId: person.id,
+      }).map(e => [e.id, e.atMs, e.causeId, e.label, e.text]) }))
+      return { trips, summary: { people: hash(people), peopleCount: people.length,
+        visits: trips.length, offline: outings.filter(o => o.offline).length, items: items.length,
         pending, witnesses, state: hash({ trips, possessions, pending, witnesses }) } }
     }
     return { open, tick, close, stop, finish, invite, inspect, jump, history,
@@ -160,7 +164,7 @@ try {
     } finally { x.stop() }
   }
 
-  const report = { synthetic: true, version: '09', baseline: hash(original), owner,
+  const report = { synthetic: true, version: '10', baseline: hash(original), owner,
     hours: { continuous: ['10:00', '14:00', 'observation', 'return', '18:00'], brief: ['15:00', '15:01'] },
     prefixes: {}, comparisons: [], controls: {}, expiry: [] }
   for (const start of cases) {
@@ -183,6 +187,7 @@ try {
       assert.equal(results.continuous.state, old.continuous.state)
       assert.equal(results.invited.state, old.invited.state)
       assert.equal(results.absent.state, results.brief.state)
+      assert.equal(results.absent.people, results.brief.people)
       if (start === 'meeting') {
         assert.equal(results.continuous.witnesses[0][0], 'revisit')
         assert.equal(old.absent.witnesses[0][0], 'meeting')
@@ -218,6 +223,8 @@ try {
   assert.equal(c.restored.visits, 2)
   assert.ok(original.controls.split.offline > original.controls.absent.offline)
   assert.equal(c.split.state, c.absent.state)
+  assert.equal(c.split.people, c.absent.people)
+  assert.equal(c.morning.people, c.absent.people)
   assert.equal(c.remark.firstAfter[2] - c.continuous.firstAfter[2], 15 * minute)
   assert.ok(c.invited.firstAfter[2] < c.continuous.firstAfter[2])
   await mkdir(out, { recursive: true })
