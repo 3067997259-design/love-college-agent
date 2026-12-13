@@ -1,6 +1,6 @@
 # 从世界书到 Windows 候选版
 
-本计划的前四项已有[源码整体验收回执](world-book-source-acceptance.md)，含修复、复测和性能波动。候选包、真实服务和日用结论需要各自的回执。
+前四项见[源码整体验收回执](world-book-source-acceptance.md)。第五项见 [Windows 候选版构建与包内验收](world-book-windows-candidate.md)。真实安装、真实服务和日用结论需要各自的回执。
 
 ## 先固定能回退的起点
 
@@ -84,7 +84,22 @@ Get-ChildItem -LiteralPath $env:LCA_RELEASE_DIR -File -Filter '*.exe' | Get-File
 pnpm test:package --unpacked-only
 if ($LASTEXITCODE) { throw '包内基础验证失败' }
 pnpm test:continuity:package
+if ($LASTEXITCODE) { throw '包内连续性验证失败' }
+
+# 只在下列场景中指定包内 EXE，不让后续源码测试继承。
+$priorExecutable = $env:LCA_TEST_EXECUTABLE
+try {
+  $env:LCA_TEST_EXECUTABLE = Join-Path $env:LCA_RELEASE_DIR 'win-unpacked\LoveCollegeAgent.exe'
+  foreach ($script in 'smoke-world-book-calendar', 'smoke-world-book-upgrade', 'smoke-world-book-archive', 'world-book-cost') {
+    node "scripts/$script.mjs"
+    if ($LASTEXITCODE) { throw "包内验证失败 $script" }
+  }
+} finally {
+  $env:LCA_TEST_EXECUTABLE = $priorExecutable
+}
 ```
+
+世界书场景通过 `electronLaunchTarget` 选择可执行文件，启动后再校验窗口实际来自该目录的 `resources/app.asar/out/renderer/index.html`。非空升级中的旧记录和受控折痕由源码夹具准备。成本脚本的磁盘及查询测量仍使用源码服务，首屏配对使用指定的 EXE。保留 `test-results/world-book/13/cost.json` 后再开始下一轮，避免覆盖原始读数。
 
 包内验证不会代替安装。另机再运行安装流程。每份验收表记录源码 SHA、候选版本、包哈希、操作系统、数据起点、服务类型、命令、结果与可复现差异。修复后重新构建，重新验证受影响的步骤。
 
