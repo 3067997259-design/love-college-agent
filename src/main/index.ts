@@ -665,7 +665,8 @@ void app.whenReady().then(async () => {
       : mutableWorld
     const bookLab = !app.isPackaged && prepared.developer && !!prepared.profile.id &&
       !!process.env.LCA_DATA_DIR && /^book-[a-zA-Z0-9]{6}$/.test(basename(dataRoot)) && process.env.LCA_BOOK_LAB === prepared.profile.id
-    life = createLife({ store, clock, scheduler, world: lifeWorld, work: lifeWork, bookLab, restored: restoreReceipt?.status === 'restored',
+    const interludes = bookLab && process.env.LCA_BOOK_INTERLUDES === prepared.profile.id
+    life = createLife({ store, clock, scheduler, world: lifeWorld, work: lifeWork, bookLab: interludes ? 'interludes' : bookLab, restored: restoreReceipt?.status === 'restored',
       retainedSouvenirMedia: (items) => contentPacks?.retainedSouvenirMedia(items),
       working: (caller) => !!dshExecution?.busy(caller) || !!continuousWork?.busy() || !!extensions?.busy() || !!skills?.busy() || !!recontinue?.busy() || !!lifeWork?.active() || !!worldReading?.activeReading() || !!minecraft?.active(),
       changed: () => { controller?.refresh('mode'); if (!retiringContentPack) worldScenes?.reconcile() }, emit: (id, facts) => { if (!bookLab) postEvent('autonomous', facts, id) } })

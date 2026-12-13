@@ -1,0 +1,12 @@
+{
+  "synthetic": true,
+  "cases": [
+    "ordinary and 02 isolation",
+    "100 days, revisit and restart",
+    "quiet aftermath",
+    "missed appointment",
+    "closed Electron, same history and one interval delta"
+  ],
+  "pages": 2,
+  "intervalBytes": 2768
+}

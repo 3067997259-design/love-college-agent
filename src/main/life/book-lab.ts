@@ -5,35 +5,50 @@ import type { Clock } from '../clock'
 import type { SessionStore } from '../store/session'
 import type { RegisteredWorldPlace } from '../world/registry'
 
-import { changes, mergeChanges } from './ledger'
+import { changes, digest, mergeChanges } from './ledger'
 import { coast, shop, bookmark, storyPlace, storyWindow } from './story'
+import { chapterView } from './interlude'
 
 const dayMs = 86_400_000
 type Entry = BookLabView['entries'][number]
 
-export function openBookLab(store: SessionStore, clock: Clock) {
+export function openBookLab(store: SessionStore, clock: Clock, interludes = false) {
   let saved: WorldLifeState | undefined
   let mentioned: string | undefined
+  let firstDay: string | undefined
+  let period: { fromMs: number; untilMs: number } | undefined
   for (const row of store.history?.() ?? store.records()) {
     if (row.type === 'life/state' || row.type === 'life/delta') throw new Error('BOOK_LAB_REQUIRES_FRESH_PROFILE')
     if (row.type === 'developer/book-mention') mentioned = row.dayKey
+    if (interludes && row.type === 'life/checkpoint' && saved) saved.settledUntilMs = Math.max(saved.settledUntilMs, row.atMs)
     if (row.type !== 'developer/book-delta') continue
     saved = mergeChanges(saved, row)
+    firstDay ??= saved.dayKey
+    if (row.interludeFromMs !== undefined) {
+      if (!interludes || row.interludeFromMs >= saved.settledUntilMs) throw new Error('BOOK_LAB_INTERVAL_INVALID')
+      period = { fromMs: row.interludeFromMs, untilMs: saved.settledUntilMs }
+    }
   }
   if (saved) saved = worldLifeStateSchema.parse(saved)
+  // One optional idea for this demonstration. Neither reopening nor waiting
+  // longer rolls it again. An explicit invitation can still start the story.
+  const opening = firstDay ?? clock.iso(clock.nowMs() + 8 * 3600000).slice(0, 10)
+  const idea = digest(JSON.stringify(['book-08', store.scope.userId, store.scope.characterId, opening]))
+  const explore = !interludes || parseInt(idea.slice(0, 2), 16) % 4 !== 0
 
-  const persist = (current: WorldLifeState) => {
+  const persist = (current: WorldLifeState, interludeFromMs?: number) => {
     const change = changes(saved, current)
     if (!change) return
-    store.append({ type: 'developer/book-delta', ...change })
+    store.append({ type: 'developer/book-delta', ...change, ...(interludeFromMs !== undefined ? { interludeFromMs } : {}) })
+    if (interludeFromMs !== undefined) period = { fromMs: interludeFromMs, untilMs: current.settledUntilMs }
     saved = structuredClone(current)
   }
 
   // Derive the one unfinished thread from observed events. A selected future
   // event, the invitation itself and an early return never constitute a meeting.
-  function thread(state: WorldLifeState) {
+  function thread(state: WorldLifeState, asOf = clock.nowMs()) {
     const entries: Entry[] = []
-    let pending: BookLabView['pending'] = 'explore'
+    let pending: BookLabView['pending'] = explore ? 'explore' : null
     let cause: Entry | undefined
     let met = false
     const expire = (atMs: number) => {
@@ -46,9 +61,11 @@ export function openBookLab(store: SessionStore, clock: Clock) {
       cause = undefined
     }
     for (const outing of state.outings) {
-      if (outing.worldId !== LOCAL_WORLD_ID || !outing.visit || outing.offline || outing.status === 'cancelled') continue
+      if (outing.worldId !== LOCAL_WORLD_ID || !outing.visit || (outing.offline && !interludes) || outing.status === 'cancelled' || outing.startsAtMs > asOf) continue
       expire(outing.startsAtMs)
       const event = outing.visit.events[0]
+      if (event && event.atMs > asOf) continue
+      if (event && interludes) expire(event.atMs)
       if (event && outing.place === coast && !met && (pending === 'explore' || !cause)) {
         cause = { id: event.id, kind: 'road', atMs: event.atMs, witnesses: ['taozi'],
           text: event.text }
@@ -69,12 +86,12 @@ export function openBookLab(store: SessionStore, clock: Clock) {
           pending = null
         }
         const item = state.items.find(value => value.kind === bookmark && value.outingId === outing.id && value.instance?.eventId === event.id)
-        if (item?.instance && outing.settledAtMs !== null) {
+        if (item?.instance && outing.settledAtMs !== null && outing.settledAtMs <= asOf) {
           entries.push({ id: item.id, kind: 'bookmark', atMs: outing.settledAtMs, witnesses: ['taozi'],
             text: '她把书签带回了房间。' + item.instance.appearance })
         }
       }
-      if (!event && outing.status === 'cut_short' && outing.settledAtMs !== null && [coast, shop].includes(outing.place)) {
+      if (!event && outing.status === 'cut_short' && outing.settledAtMs !== null && outing.settledAtMs <= asOf && [coast, shop].includes(outing.place)) {
         const interrupted: Entry = { id: outing.id, kind: 'interruption', atMs: outing.settledAtMs,
           witnesses: ['taozi'], text: outing.place === shop ? '她提前回来了，还没来得及跟店主说话。' : '她在半路折返，打算下次再走完那条路。' }
         entries.push(interrupted)
@@ -84,8 +101,8 @@ export function openBookLab(store: SessionStore, clock: Clock) {
         }
       }
     }
-    expire(clock.nowMs())
-    return { entries, pending, causeId: cause?.id ?? null, met }
+    expire(asOf)
+    return { entries, pending, causeId: cause?.id ?? null, met, expires: cause ? cause.atMs + storyWindow : undefined }
   }
 
   return {
@@ -96,21 +113,23 @@ export function openBookLab(store: SessionStore, clock: Clock) {
       store.append({ type: 'developer/book-mention', dayKey: day })
       mentioned = day
     },
-    walk(state: WorldLifeState, durationMs: number) {
-      const { pending } = thread(state)
+    walk(state: WorldLifeState, durationMs: number, atMs = clock.nowMs(), day = state.dayKey) {
+      const { pending, expires } = thread(state, atMs)
+      const duration = durationMs + (pending === 'explore' && mentioned === day ? 10 * 60000 : 0)
+      if (interludes && expires !== undefined && atMs + Math.round(duration * 0.6) >= expires) return
       // A passing remark can cost her a detour on this walk, never a booking.
-      if (pending === 'explore') return { place: coast, durationMs: durationMs + (mentioned === state.dayKey ? 10 * 60000 : 0) }
+      if (pending === 'explore') return { place: coast, durationMs: duration }
       if (pending === 'meet' || pending === 'revisit') return { place: shop, durationMs }
       return undefined
     },
     // Narrow the existing fixture pools without mutating a pack. Normal visit
     // selection, observation thresholds and settlement still grant the item.
-    place(state: WorldLifeState, place: RegisteredWorldPlace, invited: boolean): RegisteredWorldPlace {
+    place(state: WorldLifeState, place: RegisteredWorldPlace, invited: boolean, atMs: number, day: string): RegisteredWorldPlace {
       if (!place.content || place.worldId !== LOCAL_WORLD_ID || ![shop, coast].includes(place.id)) return place
-      const { pending, met } = thread(state)
+      const { pending, met } = thread(state, atMs)
       const kind = place.id === coast ? 'road' : !met ? 'meeting' : pending === 'revisit' ? 'revisit' : null
       if (!kind) return place
-      const selected = storyPlace(place, kind, !invited && mentioned === state.dayKey)
+      const selected = storyPlace(place, kind, !invited && mentioned === day)
       if (!selected) throw new Error('BOOK_LAB_TEMPLATE_MISMATCH')
       return selected
     },
@@ -135,7 +154,8 @@ export function openBookLab(store: SessionStore, clock: Clock) {
       const next = away ? { atMs: away.returnsAtMs, label: '等她回来' }
         : now < afternoon && !walked && !busy ? { atMs: afternoon, label: '到午后' }
           : { atMs: today + dayMs, label: '到次日早上' }
-      return { remarkToday, pending, causeId, entries: entries.slice(-6), thought, next }
+      return { remarkToday, pending, causeId, entries: entries.slice(-6), thought, next,
+        ...(interludes ? { interlude: chapterView(now, entries, period) } : {}) }
     },
   }
 }

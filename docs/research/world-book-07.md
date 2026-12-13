@@ -1,6 +1,6 @@
 # 第 07 批 · 打开书的次数会改变故事吗
 
-2026-12-13 · [第二阶段排期](world-book-interludes-20261213.md) · [对照脚本](../../scripts/world-book-absence.mjs)
+2026-12-13 · [第二阶段排期](world-book-interludes-20261213.md) · [对照脚本](../../scripts/world-book-absence.mjs) · [逐组结果与第一处分歧](evidence/world-book-07.json)
 
 现有实现会受开机时刻影响。以空书为例，同一百天，常开有 100 次出行，每天 15 时打开一分钟有 0 次，最后一次性打开有 1 次。这个差异是后面要消除的偏差。07 保留它作为反例，不改普通启动。
 

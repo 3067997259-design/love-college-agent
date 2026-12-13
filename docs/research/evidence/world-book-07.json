@@ -1,0 +1,3606 @@
+{
+  "synthetic": true,
+  "version": "07",
+  "baseline": "c162924",
+  "owner": {
+    "userId": "local-user",
+    "characterId": "default-character"
+  },
+  "hours": {
+    "continuous": [
+      "10:00",
+      "14:00",
+      "observation",
+      "return",
+      "18:00"
+    ],
+    "brief": [
+      "15:00",
+      "15:01"
+    ]
+  },
+  "prefixes": {
+    "empty": {
+      "at": 1774000800000,
+      "digest": "d4384580310b1ab4dc6ac352fbb9e315016a32cec55f0dcab26c21baeeadbad1"
+    },
+    "road": {
+      "at": 1774000800000,
+      "digest": "37a4d40876ec7c6e505a5ad6ae90da48fce06be7f1d9957c48376a93dcd505c0"
+    },
+    "meeting": {
+      "at": 1774087200000,
+      "digest": "f2efb32795a3fcfdf78a551d03bf24326e83245b380bf61401393ba0f7e4818b"
+    },
+    "away": {
+      "at": 1774000800000,
+      "digest": "da4b3023e3bcd82492ef7613756ea4ad01300672b28cc52bb3deebb85fa069d3"
+    },
+    "keepsake": {
+      "at": 1774173600000,
+      "digest": "219558131bd7a105015a5f721d6643d6c1d44db28f5dd337046326897d9c468a"
+    }
+  },
+  "comparisons": [
+    {
+      "start": "empty",
+      "days": 1,
+      "results": {
+        "continuous": {
+          "visits": 1,
+          "offline": 0,
+          "items": 0,
+          "pending": "meet",
+          "witnesses": [],
+          "state": "5f1978df39d90e5d97f6a3fc0776d3c5cfa03a22816047cc084febc5d1c75f73"
+        },
+        "brief": {
+          "visits": 0,
+          "offline": 0,
+          "items": 0,
+          "pending": null,
+          "witnesses": [],
+          "state": "08c2b0ff27930efc0a074620b750de7bd6c2f31fd9419154166b38db6ebff2b0",
+          "firstDifference": {
+            "index": 0,
+            "continuous": [
+              "outing:934327a574757d9d4e8bc4e6c84c089b3eed764e7d111b1503b44fe63d8b6280",
+              "lca.place.coast",
+              1774072800000,
+              "returned",
+              false,
+              [
+                "event:01d3014a7d33cd0be3f6a2bf950d0ae6d46248d3ff2c13f90e1ff5972d59145e"
+              ]
+            ],
+            "actual": null
+          }
+        },
+        "absent": {
+          "visits": 1,
+          "offline": 1,
+          "items": 0,
+          "pending": null,
+          "witnesses": [],
+          "state": "fc63f3d9ef97b6e95caadc6d29d29c4a38b4e23ff7e3f7e272deee172985114e",
+          "firstDifference": {
+            "index": 0,
+            "continuous": [
+              "outing:934327a574757d9d4e8bc4e6c84c089b3eed764e7d111b1503b44fe63d8b6280",
+              "lca.place.coast",
+              1774072800000,
+              "returned",
+              false,
+              [
+                "event:01d3014a7d33cd0be3f6a2bf950d0ae6d46248d3ff2c13f90e1ff5972d59145e"
+              ]
+            ],
+            "actual": [
+              "outing:934327a574757d9d4e8bc4e6c84c089b3eed764e7d111b1503b44fe63d8b6280",
+              "lca.place.coast",
+              1774076400000,
+              "returned",
+              true,
+              [
+                "event:fe78960fb33b05cff82fa8fe41555f39a0feed0a5efb69b38625e5b0ca6578d3"
+              ]
+            ]
+          }
+        },
+        "invited": {
+          "visits": 1,
+          "offline": 0,
+          "items": 0,
+          "pending": "revisit",
+          "witnesses": [
+            [
+              "meeting",
+              "event:5666db92dbb3e1f01a449b3408bcef66cb22b319fac30e0f6c88baa8ccd2f726",
+              "visit:outing:934327a574757d9d4e8bc4e6c84c089b3eed764e7d111b1503b44fe63d8b6280",
+              1774060560000
+            ]
+          ],
+          "state": "27cc3b2aab87acd26a57caf741c0c1d584d55e414bb0af37e5759d2cd0a767bc",
+          "firstDifference": {
+            "index": 0,
+            "continuous": [
+              "outing:934327a574757d9d4e8bc4e6c84c089b3eed764e7d111b1503b44fe63d8b6280",
+              "lca.place.coast",
+              1774072800000,
+              "returned",
+              false,
+              [
+                "event:01d3014a7d33cd0be3f6a2bf950d0ae6d46248d3ff2c13f90e1ff5972d59145e"
+              ]
+            ],
+            "actual": [
+              "outing:934327a574757d9d4e8bc4e6c84c089b3eed764e7d111b1503b44fe63d8b6280",
+              "lca.place.bookstore",
+              1774058400000,
+              "returned",
+              false,
+              [
+                "event:5666db92dbb3e1f01a449b3408bcef66cb22b319fac30e0f6c88baa8ccd2f726"
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "start": "empty",
+      "days": 3,
+      "results": {
+        "continuous": {
+          "visits": 3,
+          "offline": 0,
+          "items": 1,
+          "pending": null,
+          "witnesses": [
+            [
+              "revisit",
+              "event:ddbe95f894458623ea52a51873cbcc8b0aa5e1f13144b2aae80fdb225b727823",
+              "event:e8ad9ef346e87cd187293f8f33d0ad82d00173673dabfb4bdc4fdfa448ed783d",
+              1774247004000
+            ],
+            [
+              "meeting",
+              "event:e8ad9ef346e87cd187293f8f33d0ad82d00173673dabfb4bdc4fdfa448ed783d",
+              "event:01d3014a7d33cd0be3f6a2bf950d0ae6d46248d3ff2c13f90e1ff5972d59145e",
+              1774161144000
+            ]
+          ],
+          "state": "b7ba5ad18ef0ec19eaf140c3244d38a38c08cc3ec6a12a1381919764fd13ba89"
+        },
+        "brief": {
+          "visits": 0,
+          "offline": 0,
+          "items": 0,
+          "pending": null,
+          "witnesses": [],
+          "state": "08c2b0ff27930efc0a074620b750de7bd6c2f31fd9419154166b38db6ebff2b0",
+          "firstDifference": {
+            "index": 0,
+            "continuous": [
+              "outing:934327a574757d9d4e8bc4e6c84c089b3eed764e7d111b1503b44fe63d8b6280",
+              "lca.place.coast",
+              1774072800000,
+              "returned",
+              false,
+              [
+                "event:01d3014a7d33cd0be3f6a2bf950d0ae6d46248d3ff2c13f90e1ff5972d59145e"
+              ]
+            ],
+            "actual": null
+          }
+        },
+        "absent": {
+          "visits": 1,
+          "offline": 1,
+          "items": 0,
+          "pending": null,
+          "witnesses": [],
+          "state": "f20c703e67706283428839ce38db159c308cda90030c60cf4f6a9b18f75170b9",
+          "firstDifference": {
+            "index": 0,
+            "continuous": [
+              "outing:934327a574757d9d4e8bc4e6c84c089b3eed764e7d111b1503b44fe63d8b6280",
+              "lca.place.coast",
+              1774072800000,
+              "returned",
+              false,
+              [
+                "event:01d3014a7d33cd0be3f6a2bf950d0ae6d46248d3ff2c13f90e1ff5972d59145e"
+              ]
+            ],
+            "actual": [
+              "outing:8754c453afa94c25eb35a5ac2ebc11bee81d3590bea8614ab9eba596b64e64bc",
+              "lca.place.coast",
+              1774249200000,
+              "returned",
+              true,
+              [
+                "event:63b52078861bcdc7e58ae6147e77e1a1a177f8c487b86accfb154d0127e2ab14"
+              ]
+            ]
+          }
+        },
+        "invited": {
+          "visits": 3,
+          "offline": 0,
+          "items": 0,
+          "pending": null,
+          "witnesses": [
+            [
+              "revisit",
+              "event:909dd59dc774fe02cde217c68b1b98e0d60bdbbc1e8aefd257328827ddbc8a91",
+              "event:5666db92dbb3e1f01a449b3408bcef66cb22b319fac30e0f6c88baa8ccd2f726",
+              1774161144000
+            ],
+            [
+              "meeting",
+              "event:5666db92dbb3e1f01a449b3408bcef66cb22b319fac30e0f6c88baa8ccd2f726",
+              "visit:outing:934327a574757d9d4e8bc4e6c84c089b3eed764e7d111b1503b44fe63d8b6280",
+              1774060560000
+            ]
+          ],
+          "state": "09411bb2cf88842e04002bd325332cb5a2a76a8710c708803e0fccd649a9270e",
+          "firstDifference": {
+            "index": 0,
+            "continuous": [
+              "outing:934327a574757d9d4e8bc4e6c84c089b3eed764e7d111b1503b44fe63d8b6280",
+              "lca.place.coast",
+              1774072800000,
+              "returned",
+              false,
+              [
+                "event:01d3014a7d33cd0be3f6a2bf950d0ae6d46248d3ff2c13f90e1ff5972d59145e"
+              ]
+            ],
+            "actual": [
+              "outing:934327a574757d9d4e8bc4e6c84c089b3eed764e7d111b1503b44fe63d8b6280",
+              "lca.place.bookstore",
+              1774058400000,
+              "returned",
+              false,
+              [
+                "event:5666db92dbb3e1f01a449b3408bcef66cb22b319fac30e0f6c88baa8ccd2f726"
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "start": "empty",
+      "days": 30,
+      "results": {
+        "continuous": {
+          "visits": 30,
+          "offline": 0,
+          "items": 9,
+          "pending": null,
+          "witnesses": [
+            [
+              "revisit",
+              "event:ddbe95f894458623ea52a51873cbcc8b0aa5e1f13144b2aae80fdb225b727823",
+              "event:e8ad9ef346e87cd187293f8f33d0ad82d00173673dabfb4bdc4fdfa448ed783d",
+              1774247004000
+            ],
+            [
+              "meeting",
+              "event:e8ad9ef346e87cd187293f8f33d0ad82d00173673dabfb4bdc4fdfa448ed783d",
+              "event:01d3014a7d33cd0be3f6a2bf950d0ae6d46248d3ff2c13f90e1ff5972d59145e",
+              1774161144000
+            ]
+          ],
+          "state": "4aaafe586a1d4c265e18586a7458a2426d567fc8d1cb5115078a0c8c305b44eb"
+        },
+        "brief": {
+          "visits": 0,
+          "offline": 0,
+          "items": 0,
+          "pending": null,
+          "witnesses": [],
+          "state": "08c2b0ff27930efc0a074620b750de7bd6c2f31fd9419154166b38db6ebff2b0",
+          "firstDifference": {
+            "index": 0,
+            "continuous": [
+              "outing:934327a574757d9d4e8bc4e6c84c089b3eed764e7d111b1503b44fe63d8b6280",
+              "lca.place.coast",
+              1774072800000,
+              "returned",
+              false,
+              [
+                "event:01d3014a7d33cd0be3f6a2bf950d0ae6d46248d3ff2c13f90e1ff5972d59145e"
+              ]
+            ],
+            "actual": null
+          }
+        },
+        "absent": {
+          "visits": 1,
+          "offline": 1,
+          "items": 0,
+          "pending": null,
+          "witnesses": [],
+          "state": "87e4b3f58bb36938654eed6fadac219883bd92b90c0f997b49d1b7236b65495a",
+          "firstDifference": {
+            "index": 0,
+            "continuous": [
+              "outing:934327a574757d9d4e8bc4e6c84c089b3eed764e7d111b1503b44fe63d8b6280",
+              "lca.place.coast",
+              1774072800000,
+              "returned",
+              false,
+              [
+                "event:01d3014a7d33cd0be3f6a2bf950d0ae6d46248d3ff2c13f90e1ff5972d59145e"
+              ]
+            ],
+            "actual": [
+              "outing:189a958cbb1963a6e33ef3c89268d9d3d67234df761018d9a5dbcbbf6b7968f7",
+              "lca.place.swing",
+              1776582000000,
+              "returned",
+              true,
+              [
+                "event:f5b797458e58f50683894a997b496b0b3c8ec6a2d35a4ec6b6698acb667e9e58"
+              ]
+            ]
+          }
+        },
+        "invited": {
+          "visits": 30,
+          "offline": 0,
+          "items": 7,
+          "pending": null,
+          "witnesses": [
+            [
+              "revisit",
+              "event:909dd59dc774fe02cde217c68b1b98e0d60bdbbc1e8aefd257328827ddbc8a91",
+              "event:5666db92dbb3e1f01a449b3408bcef66cb22b319fac30e0f6c88baa8ccd2f726",
+              1774161144000
+            ],
+            [
+              "meeting",
+              "event:5666db92dbb3e1f01a449b3408bcef66cb22b319fac30e0f6c88baa8ccd2f726",
+              "visit:outing:934327a574757d9d4e8bc4e6c84c089b3eed764e7d111b1503b44fe63d8b6280",
+              1774060560000
+            ]
+          ],
+          "state": "e8366398d381d4bf25a6b039194939ddc3ed555d8b6a780e59e1fb0ef1d77ed5",
+          "firstDifference": {
+            "index": 0,
+            "continuous": [
+              "outing:934327a574757d9d4e8bc4e6c84c089b3eed764e7d111b1503b44fe63d8b6280",
+              "lca.place.coast",
+              1774072800000,
+              "returned",
+              false,
+              [
+                "event:01d3014a7d33cd0be3f6a2bf950d0ae6d46248d3ff2c13f90e1ff5972d59145e"
+              ]
+            ],
+            "actual": [
+              "outing:934327a574757d9d4e8bc4e6c84c089b3eed764e7d111b1503b44fe63d8b6280",
+              "lca.place.bookstore",
+              1774058400000,
+              "returned",
+              false,
+              [
+                "event:5666db92dbb3e1f01a449b3408bcef66cb22b319fac30e0f6c88baa8ccd2f726"
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "start": "empty",
+      "days": 100,
+      "results": {
+        "continuous": {
+          "visits": 100,
+          "offline": 0,
+          "items": 30,
+          "pending": null,
+          "witnesses": [
+            [
+              "revisit",
+              "event:ddbe95f894458623ea52a51873cbcc8b0aa5e1f13144b2aae80fdb225b727823",
+              "event:e8ad9ef346e87cd187293f8f33d0ad82d00173673dabfb4bdc4fdfa448ed783d",
+              1774247004000
+            ],
+            [
+              "meeting",
+              "event:e8ad9ef346e87cd187293f8f33d0ad82d00173673dabfb4bdc4fdfa448ed783d",
+              "event:01d3014a7d33cd0be3f6a2bf950d0ae6d46248d3ff2c13f90e1ff5972d59145e",
+              1774161144000
+            ]
+          ],
+          "state": "5801b4f5a79af0f87f4285e5d519005783be8f42dc2ac233d073b09c4b79f28f"
+        },
+        "brief": {
+          "visits": 0,
+          "offline": 0,
+          "items": 0,
+          "pending": null,
+          "witnesses": [],
+          "state": "08c2b0ff27930efc0a074620b750de7bd6c2f31fd9419154166b38db6ebff2b0",
+          "firstDifference": {
+            "index": 0,
+            "continuous": [
+              "outing:934327a574757d9d4e8bc4e6c84c089b3eed764e7d111b1503b44fe63d8b6280",
+              "lca.place.coast",
+              1774072800000,
+              "returned",
+              false,
+              [
+                "event:01d3014a7d33cd0be3f6a2bf950d0ae6d46248d3ff2c13f90e1ff5972d59145e"
+              ]
+            ],
+            "actual": null
+          }
+        },
+        "absent": {
+          "visits": 1,
+          "offline": 1,
+          "items": 0,
+          "pending": null,
+          "witnesses": [],
+          "state": "f92a48b79129b04c8e906e9c82efdd072ec1b6214431b97c06669f9075fa0402",
+          "firstDifference": {
+            "index": 0,
+            "continuous": [
+              "outing:934327a574757d9d4e8bc4e6c84c089b3eed764e7d111b1503b44fe63d8b6280",
+              "lca.place.coast",
+              1774072800000,
+              "returned",
+              false,
+              [
+                "event:01d3014a7d33cd0be3f6a2bf950d0ae6d46248d3ff2c13f90e1ff5972d59145e"
+              ]
+            ],
+            "actual": [
+              "outing:f6bc839bfd63b9cfb12d3436297b7f6d5bf292f1416bd0286ee6b62b966fcbc2",
+              "lca.place.swing",
+              1782630000000,
+              "returned",
+              true,
+              [
+                "event:895955ade49a06a6200b7d1884adf0602cb9c99f5b2a1fc88f66b6a59da020e5"
+              ]
+            ]
+          }
+        },
+        "invited": {
+          "visits": 100,
+          "offline": 0,
+          "items": 28,
+          "pending": null,
+          "witnesses": [
+            [
+              "revisit",
+              "event:909dd59dc774fe02cde217c68b1b98e0d60bdbbc1e8aefd257328827ddbc8a91",
+              "event:5666db92dbb3e1f01a449b3408bcef66cb22b319fac30e0f6c88baa8ccd2f726",
+              1774161144000
+            ],
+            [
+              "meeting",
+              "event:5666db92dbb3e1f01a449b3408bcef66cb22b319fac30e0f6c88baa8ccd2f726",
+              "visit:outing:934327a574757d9d4e8bc4e6c84c089b3eed764e7d111b1503b44fe63d8b6280",
+              1774060560000
+            ]
+          ],
+          "state": "a379909bf534c55e78d18ae41880fd2ec5338f52d459525d3afaebd36c9055ed",
+          "firstDifference": {
+            "index": 0,
+            "continuous": [
+              "outing:934327a574757d9d4e8bc4e6c84c089b3eed764e7d111b1503b44fe63d8b6280",
+              "lca.place.coast",
+              1774072800000,
+              "returned",
+              false,
+              [
+                "event:01d3014a7d33cd0be3f6a2bf950d0ae6d46248d3ff2c13f90e1ff5972d59145e"
+              ]
+            ],
+            "actual": [
+              "outing:934327a574757d9d4e8bc4e6c84c089b3eed764e7d111b1503b44fe63d8b6280",
+              "lca.place.bookstore",
+              1774058400000,
+              "returned",
+              false,
+              [
+                "event:5666db92dbb3e1f01a449b3408bcef66cb22b319fac30e0f6c88baa8ccd2f726"
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "start": "empty",
+      "days": 365,
+      "results": {
+        "continuous": {
+          "visits": 365,
+          "offline": 0,
+          "items": 97,
+          "pending": null,
+          "witnesses": [
+            [
+              "revisit",
+              "event:ddbe95f894458623ea52a51873cbcc8b0aa5e1f13144b2aae80fdb225b727823",
+              "event:e8ad9ef346e87cd187293f8f33d0ad82d00173673dabfb4bdc4fdfa448ed783d",
+              1774247004000
+            ],
+            [
+              "meeting",
+              "event:e8ad9ef346e87cd187293f8f33d0ad82d00173673dabfb4bdc4fdfa448ed783d",
+              "event:01d3014a7d33cd0be3f6a2bf950d0ae6d46248d3ff2c13f90e1ff5972d59145e",
+              1774161144000
+            ]
+          ],
+          "state": "aee4df91059689042fb81723d6a7d4b589cfa4a7b9eb17d16c764dc014c747be"
+        },
+        "brief": {
+          "visits": 0,
+          "offline": 0,
+          "items": 0,
+          "pending": null,
+          "witnesses": [],
+          "state": "08c2b0ff27930efc0a074620b750de7bd6c2f31fd9419154166b38db6ebff2b0",
+          "firstDifference": {
+            "index": 0,
+            "continuous": [
+              "outing:934327a574757d9d4e8bc4e6c84c089b3eed764e7d111b1503b44fe63d8b6280",
+              "lca.place.coast",
+              1774072800000,
+              "returned",
+              false,
+              [
+                "event:01d3014a7d33cd0be3f6a2bf950d0ae6d46248d3ff2c13f90e1ff5972d59145e"
+              ]
+            ],
+            "actual": null
+          }
+        },
+        "absent": {
+          "visits": 1,
+          "offline": 1,
+          "items": 1,
+          "pending": null,
+          "witnesses": [],
+          "state": "4ff4deee433bfdcbdbc36f49404bef034792ae13462589bc6d6d28dd4f66cc79",
+          "firstDifference": {
+            "index": 0,
+            "continuous": [
+              "outing:934327a574757d9d4e8bc4e6c84c089b3eed764e7d111b1503b44fe63d8b6280",
+              "lca.place.coast",
+              1774072800000,
+              "returned",
+              false,
+              [
+                "event:01d3014a7d33cd0be3f6a2bf950d0ae6d46248d3ff2c13f90e1ff5972d59145e"
+              ]
+            ],
+            "actual": [
+              "outing:1e419289b8b51c71d3a0f22583822d221429bde6d795bc9313fac06935b0e308",
+              "lca.place.swing",
+              1805526000000,
+              "returned",
+              true,
+              [
+                "event:5cccbae91dea25c394772f6ce40a046b99a09e43778f28f5407c5e1768ad0c8a"
+              ]
+            ]
+          }
+        },
+        "invited": {
+          "visits": 365,
+          "offline": 0,
+          "items": 95,
+          "pending": null,
+          "witnesses": [
+            [
+              "revisit",
+              "event:909dd59dc774fe02cde217c68b1b98e0d60bdbbc1e8aefd257328827ddbc8a91",
+              "event:5666db92dbb3e1f01a449b3408bcef66cb22b319fac30e0f6c88baa8ccd2f726",
+              1774161144000
+            ],
+            [
+              "meeting",
+              "event:5666db92dbb3e1f01a449b3408bcef66cb22b319fac30e0f6c88baa8ccd2f726",
+              "visit:outing:934327a574757d9d4e8bc4e6c84c089b3eed764e7d111b1503b44fe63d8b6280",
+              1774060560000
+            ]
+          ],
+          "state": "1325edee179b6db9101172a372ed2d217acc461a8321a1938422d90b02e952c9",
+          "firstDifference": {
+            "index": 0,
+            "continuous": [
+              "outing:934327a574757d9d4e8bc4e6c84c089b3eed764e7d111b1503b44fe63d8b6280",
+              "lca.place.coast",
+              1774072800000,
+              "returned",
+              false,
+              [
+                "event:01d3014a7d33cd0be3f6a2bf950d0ae6d46248d3ff2c13f90e1ff5972d59145e"
+              ]
+            ],
+            "actual": [
+              "outing:934327a574757d9d4e8bc4e6c84c089b3eed764e7d111b1503b44fe63d8b6280",
+              "lca.place.bookstore",
+              1774058400000,
+              "returned",
+              false,
+              [
+                "event:5666db92dbb3e1f01a449b3408bcef66cb22b319fac30e0f6c88baa8ccd2f726"
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "start": "road",
+      "days": 1,
+      "results": {
+        "continuous": {
+          "visits": 2,
+          "offline": 0,
+          "items": 1,
+          "pending": "revisit",
+          "witnesses": [
+            [
+              "meeting",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              "event:31a8efc3b3b72dcc97ce585513e5d4650c49bd6712e6bfdba430985ea0f585f2",
+              1774074492000
+            ]
+          ],
+          "state": "fe8c51ed7ac67a4f16f412b883ac92737a665344daabe07f7f5a74fcc87cfcb5"
+        },
+        "brief": {
+          "visits": 1,
+          "offline": 0,
+          "items": 0,
+          "pending": "meet",
+          "witnesses": [],
+          "state": "f9e484f049c59db2ee1d1b636dcad7ef827c353904cfe719c78352440fa49a85",
+          "firstDifference": {
+            "index": 1,
+            "continuous": [
+              "outing:934327a574757d9d4e8bc4e6c84c089b3eed764e7d111b1503b44fe63d8b6280",
+              "lca.place.bookstore",
+              1774072800000,
+              "returned",
+              false,
+              [
+                "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83"
+              ]
+            ],
+            "actual": null
+          }
+        },
+        "absent": {
+          "visits": 2,
+          "offline": 1,
+          "items": 0,
+          "pending": "meet",
+          "witnesses": [],
+          "state": "c124954c0c7cb9fea74a1361a154da2db5470116d56febbd8e6bba89c9372ba9",
+          "firstDifference": {
+            "index": 1,
+            "continuous": [
+              "outing:934327a574757d9d4e8bc4e6c84c089b3eed764e7d111b1503b44fe63d8b6280",
+              "lca.place.bookstore",
+              1774072800000,
+              "returned",
+              false,
+              [
+                "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83"
+              ]
+            ],
+            "actual": [
+              "outing:934327a574757d9d4e8bc4e6c84c089b3eed764e7d111b1503b44fe63d8b6280",
+              "lca.place.coast",
+              1774076400000,
+              "returned",
+              true,
+              [
+                "event:debab4f48b8bbee9b5bc8500360c3552516c2d9a9a86da1b747145cb0feb80dc"
+              ]
+            ]
+          }
+        },
+        "invited": {
+          "visits": 2,
+          "offline": 0,
+          "items": 1,
+          "pending": "revisit",
+          "witnesses": [
+            [
+              "meeting",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              "event:31a8efc3b3b72dcc97ce585513e5d4650c49bd6712e6bfdba430985ea0f585f2",
+              1774060560000
+            ]
+          ],
+          "state": "aae5dae7dfe162728db7b7d3b7f8637c1b467105bbb3dda6e351736d71d6e8c7",
+          "firstDifference": {
+            "index": 1,
+            "continuous": [
+              "outing:934327a574757d9d4e8bc4e6c84c089b3eed764e7d111b1503b44fe63d8b6280",
+              "lca.place.bookstore",
+              1774072800000,
+              "returned",
+              false,
+              [
+                "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83"
+              ]
+            ],
+            "actual": [
+              "outing:934327a574757d9d4e8bc4e6c84c089b3eed764e7d111b1503b44fe63d8b6280",
+              "lca.place.bookstore",
+              1774058400000,
+              "returned",
+              false,
+              [
+                "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83"
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "start": "road",
+      "days": 3,
+      "results": {
+        "continuous": {
+          "visits": 4,
+          "offline": 0,
+          "items": 1,
+          "pending": null,
+          "witnesses": [
+            [
+              "revisit",
+              "event:909dd59dc774fe02cde217c68b1b98e0d60bdbbc1e8aefd257328827ddbc8a91",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              1774161144000
+            ],
+            [
+              "meeting",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              "event:31a8efc3b3b72dcc97ce585513e5d4650c49bd6712e6bfdba430985ea0f585f2",
+              1774074492000
+            ]
+          ],
+          "state": "349603c9fcbd2c32bbe45492cf5c0730a4485d3df7ed3c55c1ae29591730f9e4"
+        },
+        "brief": {
+          "visits": 1,
+          "offline": 0,
+          "items": 0,
+          "pending": null,
+          "witnesses": [],
+          "state": "c480d26ea5f56181d9b551a3b8280cec4a717d98fdd8f47dbb1b0d53ca6a6771",
+          "firstDifference": {
+            "index": 1,
+            "continuous": [
+              "outing:934327a574757d9d4e8bc4e6c84c089b3eed764e7d111b1503b44fe63d8b6280",
+              "lca.place.bookstore",
+              1774072800000,
+              "returned",
+              false,
+              [
+                "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83"
+              ]
+            ],
+            "actual": null
+          }
+        },
+        "absent": {
+          "visits": 2,
+          "offline": 1,
+          "items": 0,
+          "pending": null,
+          "witnesses": [],
+          "state": "987250f10055d6d92b8ee0fe157e5b8a2b220a4a7ceee46d463573d8e6b04b67",
+          "firstDifference": {
+            "index": 1,
+            "continuous": [
+              "outing:934327a574757d9d4e8bc4e6c84c089b3eed764e7d111b1503b44fe63d8b6280",
+              "lca.place.bookstore",
+              1774072800000,
+              "returned",
+              false,
+              [
+                "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83"
+              ]
+            ],
+            "actual": [
+              "outing:8754c453afa94c25eb35a5ac2ebc11bee81d3590bea8614ab9eba596b64e64bc",
+              "lca.place.coast",
+              1774249200000,
+              "returned",
+              true,
+              [
+                "event:6650851ef46ec24b4ceb3d1cdd257f98ab6032aed35f6c638b719ed11b00e490"
+              ]
+            ]
+          }
+        },
+        "invited": {
+          "visits": 4,
+          "offline": 0,
+          "items": 1,
+          "pending": null,
+          "witnesses": [
+            [
+              "revisit",
+              "event:909dd59dc774fe02cde217c68b1b98e0d60bdbbc1e8aefd257328827ddbc8a91",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              1774161144000
+            ],
+            [
+              "meeting",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              "event:31a8efc3b3b72dcc97ce585513e5d4650c49bd6712e6bfdba430985ea0f585f2",
+              1774060560000
+            ]
+          ],
+          "state": "3e636cf251885c18281bf3f3a13bff59194f9aac75634d86247bf61c69f542d8",
+          "firstDifference": {
+            "index": 1,
+            "continuous": [
+              "outing:934327a574757d9d4e8bc4e6c84c089b3eed764e7d111b1503b44fe63d8b6280",
+              "lca.place.bookstore",
+              1774072800000,
+              "returned",
+              false,
+              [
+                "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83"
+              ]
+            ],
+            "actual": [
+              "outing:934327a574757d9d4e8bc4e6c84c089b3eed764e7d111b1503b44fe63d8b6280",
+              "lca.place.bookstore",
+              1774058400000,
+              "returned",
+              false,
+              [
+                "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83"
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "start": "road",
+      "days": 30,
+      "results": {
+        "continuous": {
+          "visits": 31,
+          "offline": 0,
+          "items": 9,
+          "pending": null,
+          "witnesses": [
+            [
+              "revisit",
+              "event:909dd59dc774fe02cde217c68b1b98e0d60bdbbc1e8aefd257328827ddbc8a91",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              1774161144000
+            ],
+            [
+              "meeting",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              "event:31a8efc3b3b72dcc97ce585513e5d4650c49bd6712e6bfdba430985ea0f585f2",
+              1774074492000
+            ]
+          ],
+          "state": "1e8196d8509b28d17b6a05cf9cf61f53a90977aeaffb438147a2c328e2c0494b"
+        },
+        "brief": {
+          "visits": 1,
+          "offline": 0,
+          "items": 0,
+          "pending": null,
+          "witnesses": [],
+          "state": "c480d26ea5f56181d9b551a3b8280cec4a717d98fdd8f47dbb1b0d53ca6a6771",
+          "firstDifference": {
+            "index": 1,
+            "continuous": [
+              "outing:934327a574757d9d4e8bc4e6c84c089b3eed764e7d111b1503b44fe63d8b6280",
+              "lca.place.bookstore",
+              1774072800000,
+              "returned",
+              false,
+              [
+                "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83"
+              ]
+            ],
+            "actual": null
+          }
+        },
+        "absent": {
+          "visits": 2,
+          "offline": 1,
+          "items": 0,
+          "pending": null,
+          "witnesses": [],
+          "state": "1122ad5f6e8bcfd591fce14e1a08d7b28fe48c0a4a0eb073bbd9cd60df501d3f",
+          "firstDifference": {
+            "index": 1,
+            "continuous": [
+              "outing:934327a574757d9d4e8bc4e6c84c089b3eed764e7d111b1503b44fe63d8b6280",
+              "lca.place.bookstore",
+              1774072800000,
+              "returned",
+              false,
+              [
+                "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83"
+              ]
+            ],
+            "actual": [
+              "outing:189a958cbb1963a6e33ef3c89268d9d3d67234df761018d9a5dbcbbf6b7968f7",
+              "lca.place.swing",
+              1776582000000,
+              "returned",
+              true,
+              [
+                "event:f5b797458e58f50683894a997b496b0b3c8ec6a2d35a4ec6b6698acb667e9e58"
+              ]
+            ]
+          }
+        },
+        "invited": {
+          "visits": 31,
+          "offline": 0,
+          "items": 9,
+          "pending": null,
+          "witnesses": [
+            [
+              "revisit",
+              "event:909dd59dc774fe02cde217c68b1b98e0d60bdbbc1e8aefd257328827ddbc8a91",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              1774161144000
+            ],
+            [
+              "meeting",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              "event:31a8efc3b3b72dcc97ce585513e5d4650c49bd6712e6bfdba430985ea0f585f2",
+              1774060560000
+            ]
+          ],
+          "state": "977cb7e8bf2fcad9eb9504cc7a7678f2d7ace5f16ddb789b9d86cddc38942594",
+          "firstDifference": {
+            "index": 1,
+            "continuous": [
+              "outing:934327a574757d9d4e8bc4e6c84c089b3eed764e7d111b1503b44fe63d8b6280",
+              "lca.place.bookstore",
+              1774072800000,
+              "returned",
+              false,
+              [
+                "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83"
+              ]
+            ],
+            "actual": [
+              "outing:934327a574757d9d4e8bc4e6c84c089b3eed764e7d111b1503b44fe63d8b6280",
+              "lca.place.bookstore",
+              1774058400000,
+              "returned",
+              false,
+              [
+                "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83"
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "start": "road",
+      "days": 100,
+      "results": {
+        "continuous": {
+          "visits": 101,
+          "offline": 0,
+          "items": 30,
+          "pending": null,
+          "witnesses": [
+            [
+              "revisit",
+              "event:909dd59dc774fe02cde217c68b1b98e0d60bdbbc1e8aefd257328827ddbc8a91",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              1774161144000
+            ],
+            [
+              "meeting",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              "event:31a8efc3b3b72dcc97ce585513e5d4650c49bd6712e6bfdba430985ea0f585f2",
+              1774074492000
+            ]
+          ],
+          "state": "3bc9a63f7c4522b6a30a5c4896cf9955fb271cae7b4b4ce77ec4fc3f3268bd4b"
+        },
+        "brief": {
+          "visits": 1,
+          "offline": 0,
+          "items": 0,
+          "pending": null,
+          "witnesses": [],
+          "state": "c480d26ea5f56181d9b551a3b8280cec4a717d98fdd8f47dbb1b0d53ca6a6771",
+          "firstDifference": {
+            "index": 1,
+            "continuous": [
+              "outing:934327a574757d9d4e8bc4e6c84c089b3eed764e7d111b1503b44fe63d8b6280",
+              "lca.place.bookstore",
+              1774072800000,
+              "returned",
+              false,
+              [
+                "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83"
+              ]
+            ],
+            "actual": null
+          }
+        },
+        "absent": {
+          "visits": 2,
+          "offline": 1,
+          "items": 0,
+          "pending": null,
+          "witnesses": [],
+          "state": "ab62ddbe6ce97d79fc0dd0cfdd1423fa3ab050b2d2b97f3537cdf70beb28b730",
+          "firstDifference": {
+            "index": 1,
+            "continuous": [
+              "outing:934327a574757d9d4e8bc4e6c84c089b3eed764e7d111b1503b44fe63d8b6280",
+              "lca.place.bookstore",
+              1774072800000,
+              "returned",
+              false,
+              [
+                "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83"
+              ]
+            ],
+            "actual": [
+              "outing:f6bc839bfd63b9cfb12d3436297b7f6d5bf292f1416bd0286ee6b62b966fcbc2",
+              "lca.place.swing",
+              1782630000000,
+              "returned",
+              true,
+              [
+                "event:895955ade49a06a6200b7d1884adf0602cb9c99f5b2a1fc88f66b6a59da020e5"
+              ]
+            ]
+          }
+        },
+        "invited": {
+          "visits": 101,
+          "offline": 0,
+          "items": 30,
+          "pending": null,
+          "witnesses": [
+            [
+              "revisit",
+              "event:909dd59dc774fe02cde217c68b1b98e0d60bdbbc1e8aefd257328827ddbc8a91",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              1774161144000
+            ],
+            [
+              "meeting",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              "event:31a8efc3b3b72dcc97ce585513e5d4650c49bd6712e6bfdba430985ea0f585f2",
+              1774060560000
+            ]
+          ],
+          "state": "77be0e2df518b0f0fbbee211645ce1f4a9162278f6e917a90028e2dbd0e647e7",
+          "firstDifference": {
+            "index": 1,
+            "continuous": [
+              "outing:934327a574757d9d4e8bc4e6c84c089b3eed764e7d111b1503b44fe63d8b6280",
+              "lca.place.bookstore",
+              1774072800000,
+              "returned",
+              false,
+              [
+                "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83"
+              ]
+            ],
+            "actual": [
+              "outing:934327a574757d9d4e8bc4e6c84c089b3eed764e7d111b1503b44fe63d8b6280",
+              "lca.place.bookstore",
+              1774058400000,
+              "returned",
+              false,
+              [
+                "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83"
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "start": "road",
+      "days": 365,
+      "results": {
+        "continuous": {
+          "visits": 366,
+          "offline": 0,
+          "items": 97,
+          "pending": null,
+          "witnesses": [
+            [
+              "revisit",
+              "event:909dd59dc774fe02cde217c68b1b98e0d60bdbbc1e8aefd257328827ddbc8a91",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              1774161144000
+            ],
+            [
+              "meeting",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              "event:31a8efc3b3b72dcc97ce585513e5d4650c49bd6712e6bfdba430985ea0f585f2",
+              1774074492000
+            ]
+          ],
+          "state": "ba846039956aba50f580e604e1a02a222513e60c5f83e1ea78c002fe6fb11671"
+        },
+        "brief": {
+          "visits": 1,
+          "offline": 0,
+          "items": 0,
+          "pending": null,
+          "witnesses": [],
+          "state": "c480d26ea5f56181d9b551a3b8280cec4a717d98fdd8f47dbb1b0d53ca6a6771",
+          "firstDifference": {
+            "index": 1,
+            "continuous": [
+              "outing:934327a574757d9d4e8bc4e6c84c089b3eed764e7d111b1503b44fe63d8b6280",
+              "lca.place.bookstore",
+              1774072800000,
+              "returned",
+              false,
+              [
+                "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83"
+              ]
+            ],
+            "actual": null
+          }
+        },
+        "absent": {
+          "visits": 2,
+          "offline": 1,
+          "items": 1,
+          "pending": null,
+          "witnesses": [],
+          "state": "1180ab72e9e43bfc7e413412b486fec2bcfaea344e170ec8f18a31ae409f95d4",
+          "firstDifference": {
+            "index": 1,
+            "continuous": [
+              "outing:934327a574757d9d4e8bc4e6c84c089b3eed764e7d111b1503b44fe63d8b6280",
+              "lca.place.bookstore",
+              1774072800000,
+              "returned",
+              false,
+              [
+                "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83"
+              ]
+            ],
+            "actual": [
+              "outing:1e419289b8b51c71d3a0f22583822d221429bde6d795bc9313fac06935b0e308",
+              "lca.place.swing",
+              1805526000000,
+              "returned",
+              true,
+              [
+                "event:5cccbae91dea25c394772f6ce40a046b99a09e43778f28f5407c5e1768ad0c8a"
+              ]
+            ]
+          }
+        },
+        "invited": {
+          "visits": 366,
+          "offline": 0,
+          "items": 97,
+          "pending": null,
+          "witnesses": [
+            [
+              "revisit",
+              "event:909dd59dc774fe02cde217c68b1b98e0d60bdbbc1e8aefd257328827ddbc8a91",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              1774161144000
+            ],
+            [
+              "meeting",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              "event:31a8efc3b3b72dcc97ce585513e5d4650c49bd6712e6bfdba430985ea0f585f2",
+              1774060560000
+            ]
+          ],
+          "state": "d723b0785eabee800be3545138f958b34c6f7a8fe680443f55812018dc93b15b",
+          "firstDifference": {
+            "index": 1,
+            "continuous": [
+              "outing:934327a574757d9d4e8bc4e6c84c089b3eed764e7d111b1503b44fe63d8b6280",
+              "lca.place.bookstore",
+              1774072800000,
+              "returned",
+              false,
+              [
+                "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83"
+              ]
+            ],
+            "actual": [
+              "outing:934327a574757d9d4e8bc4e6c84c089b3eed764e7d111b1503b44fe63d8b6280",
+              "lca.place.bookstore",
+              1774058400000,
+              "returned",
+              false,
+              [
+                "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83"
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "start": "meeting",
+      "days": 1,
+      "results": {
+        "continuous": {
+          "visits": 3,
+          "offline": 0,
+          "items": 1,
+          "pending": null,
+          "witnesses": [
+            [
+              "revisit",
+              "event:909dd59dc774fe02cde217c68b1b98e0d60bdbbc1e8aefd257328827ddbc8a91",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              1774161144000
+            ],
+            [
+              "meeting",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              "event:31a8efc3b3b72dcc97ce585513e5d4650c49bd6712e6bfdba430985ea0f585f2",
+              1774074492000
+            ]
+          ],
+          "state": "27ca448f339d10a97aaaa334ccbc71ce217b47e902ca86a14e44d59c8e2ee2f5"
+        },
+        "brief": {
+          "visits": 2,
+          "offline": 0,
+          "items": 1,
+          "pending": "revisit",
+          "witnesses": [
+            [
+              "meeting",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              "event:31a8efc3b3b72dcc97ce585513e5d4650c49bd6712e6bfdba430985ea0f585f2",
+              1774074492000
+            ]
+          ],
+          "state": "fe8c51ed7ac67a4f16f412b883ac92737a665344daabe07f7f5a74fcc87cfcb5",
+          "firstDifference": {
+            "index": 2,
+            "continuous": [
+              "outing:f231132fa971f7b888048617616d665805e4f776df605ae3947b9888a4f4126a",
+              "lca.place.bookstore",
+              1774159200000,
+              "returned",
+              false,
+              [
+                "event:909dd59dc774fe02cde217c68b1b98e0d60bdbbc1e8aefd257328827ddbc8a91"
+              ]
+            ],
+            "actual": null
+          }
+        },
+        "absent": {
+          "visits": 3,
+          "offline": 1,
+          "items": 1,
+          "pending": "revisit",
+          "witnesses": [
+            [
+              "meeting",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              "event:31a8efc3b3b72dcc97ce585513e5d4650c49bd6712e6bfdba430985ea0f585f2",
+              1774074492000
+            ]
+          ],
+          "state": "471279ffdc72a3e739e4adc8a093dcef4e2597ed2398271635d0bbe6391a5284",
+          "firstDifference": {
+            "index": 2,
+            "continuous": [
+              "outing:f231132fa971f7b888048617616d665805e4f776df605ae3947b9888a4f4126a",
+              "lca.place.bookstore",
+              1774159200000,
+              "returned",
+              false,
+              [
+                "event:909dd59dc774fe02cde217c68b1b98e0d60bdbbc1e8aefd257328827ddbc8a91"
+              ]
+            ],
+            "actual": [
+              "outing:f231132fa971f7b888048617616d665805e4f776df605ae3947b9888a4f4126a",
+              "lca.place.rooftop",
+              1774162800000,
+              "returned",
+              true,
+              [
+                "event:2c429a46a2d11536ae86328c3871456e48ab8441fe1f755752c0183d91ec67a3"
+              ]
+            ]
+          }
+        },
+        "invited": {
+          "visits": 3,
+          "offline": 0,
+          "items": 1,
+          "pending": null,
+          "witnesses": [
+            [
+              "revisit",
+              "event:909dd59dc774fe02cde217c68b1b98e0d60bdbbc1e8aefd257328827ddbc8a91",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              1774146960000
+            ],
+            [
+              "meeting",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              "event:31a8efc3b3b72dcc97ce585513e5d4650c49bd6712e6bfdba430985ea0f585f2",
+              1774074492000
+            ]
+          ],
+          "state": "225d355a003b0da6a6d1f14481f0142e7ed01db17d9064469fbf266f862d5e22",
+          "firstDifference": {
+            "index": 2,
+            "continuous": [
+              "outing:f231132fa971f7b888048617616d665805e4f776df605ae3947b9888a4f4126a",
+              "lca.place.bookstore",
+              1774159200000,
+              "returned",
+              false,
+              [
+                "event:909dd59dc774fe02cde217c68b1b98e0d60bdbbc1e8aefd257328827ddbc8a91"
+              ]
+            ],
+            "actual": [
+              "outing:f231132fa971f7b888048617616d665805e4f776df605ae3947b9888a4f4126a",
+              "lca.place.bookstore",
+              1774144800000,
+              "returned",
+              false,
+              [
+                "event:909dd59dc774fe02cde217c68b1b98e0d60bdbbc1e8aefd257328827ddbc8a91"
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "start": "meeting",
+      "days": 3,
+      "results": {
+        "continuous": {
+          "visits": 5,
+          "offline": 0,
+          "items": 1,
+          "pending": null,
+          "witnesses": [
+            [
+              "revisit",
+              "event:909dd59dc774fe02cde217c68b1b98e0d60bdbbc1e8aefd257328827ddbc8a91",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              1774161144000
+            ],
+            [
+              "meeting",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              "event:31a8efc3b3b72dcc97ce585513e5d4650c49bd6712e6bfdba430985ea0f585f2",
+              1774074492000
+            ]
+          ],
+          "state": "447ed1069ec11156456a27a14271185968f857571cdefd695222dee375a27309"
+        },
+        "brief": {
+          "visits": 2,
+          "offline": 0,
+          "items": 1,
+          "pending": null,
+          "witnesses": [
+            [
+              "meeting",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              "event:31a8efc3b3b72dcc97ce585513e5d4650c49bd6712e6bfdba430985ea0f585f2",
+              1774074492000
+            ]
+          ],
+          "state": "fb534cad5d42453f0c075cb4cf855e8c6c634f3bd87426f0112ded6a45482acd",
+          "firstDifference": {
+            "index": 2,
+            "continuous": [
+              "outing:f231132fa971f7b888048617616d665805e4f776df605ae3947b9888a4f4126a",
+              "lca.place.bookstore",
+              1774159200000,
+              "returned",
+              false,
+              [
+                "event:909dd59dc774fe02cde217c68b1b98e0d60bdbbc1e8aefd257328827ddbc8a91"
+              ]
+            ],
+            "actual": null
+          }
+        },
+        "absent": {
+          "visits": 3,
+          "offline": 1,
+          "items": 1,
+          "pending": null,
+          "witnesses": [
+            [
+              "meeting",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              "event:31a8efc3b3b72dcc97ce585513e5d4650c49bd6712e6bfdba430985ea0f585f2",
+              1774074492000
+            ]
+          ],
+          "state": "5d8a8325275b790e1c5bb8ba80a9d280f8225f65666c66f281a4346abb7bf8c0",
+          "firstDifference": {
+            "index": 2,
+            "continuous": [
+              "outing:f231132fa971f7b888048617616d665805e4f776df605ae3947b9888a4f4126a",
+              "lca.place.bookstore",
+              1774159200000,
+              "returned",
+              false,
+              [
+                "event:909dd59dc774fe02cde217c68b1b98e0d60bdbbc1e8aefd257328827ddbc8a91"
+              ]
+            ],
+            "actual": [
+              "outing:1eda234a40b7f8d05336e7f35cac7bacee0fa75ade3934073a3e4994dec54cc7",
+              "lca.place.swing",
+              1774335600000,
+              "returned",
+              true,
+              [
+                "event:417ebac767a29281f39ad306b9c48149659f15fcaa28dffd52eaadf1d790ede7"
+              ]
+            ]
+          }
+        },
+        "invited": {
+          "visits": 5,
+          "offline": 0,
+          "items": 1,
+          "pending": null,
+          "witnesses": [
+            [
+              "revisit",
+              "event:909dd59dc774fe02cde217c68b1b98e0d60bdbbc1e8aefd257328827ddbc8a91",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              1774146960000
+            ],
+            [
+              "meeting",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              "event:31a8efc3b3b72dcc97ce585513e5d4650c49bd6712e6bfdba430985ea0f585f2",
+              1774074492000
+            ]
+          ],
+          "state": "9751e1f252d290d61e4dba53e87b0502cd2f159df861eaa82648f14c0f68e0e8",
+          "firstDifference": {
+            "index": 2,
+            "continuous": [
+              "outing:f231132fa971f7b888048617616d665805e4f776df605ae3947b9888a4f4126a",
+              "lca.place.bookstore",
+              1774159200000,
+              "returned",
+              false,
+              [
+                "event:909dd59dc774fe02cde217c68b1b98e0d60bdbbc1e8aefd257328827ddbc8a91"
+              ]
+            ],
+            "actual": [
+              "outing:f231132fa971f7b888048617616d665805e4f776df605ae3947b9888a4f4126a",
+              "lca.place.bookstore",
+              1774144800000,
+              "returned",
+              false,
+              [
+                "event:909dd59dc774fe02cde217c68b1b98e0d60bdbbc1e8aefd257328827ddbc8a91"
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "start": "meeting",
+      "days": 30,
+      "results": {
+        "continuous": {
+          "visits": 32,
+          "offline": 0,
+          "items": 9,
+          "pending": null,
+          "witnesses": [
+            [
+              "revisit",
+              "event:909dd59dc774fe02cde217c68b1b98e0d60bdbbc1e8aefd257328827ddbc8a91",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              1774161144000
+            ],
+            [
+              "meeting",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              "event:31a8efc3b3b72dcc97ce585513e5d4650c49bd6712e6bfdba430985ea0f585f2",
+              1774074492000
+            ]
+          ],
+          "state": "83d6ac52fc9577b87c0ba9026a5b263e306c29e7f5b3794ced4a24cf3449b222"
+        },
+        "brief": {
+          "visits": 2,
+          "offline": 0,
+          "items": 1,
+          "pending": null,
+          "witnesses": [
+            [
+              "meeting",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              "event:31a8efc3b3b72dcc97ce585513e5d4650c49bd6712e6bfdba430985ea0f585f2",
+              1774074492000
+            ]
+          ],
+          "state": "fb534cad5d42453f0c075cb4cf855e8c6c634f3bd87426f0112ded6a45482acd",
+          "firstDifference": {
+            "index": 2,
+            "continuous": [
+              "outing:f231132fa971f7b888048617616d665805e4f776df605ae3947b9888a4f4126a",
+              "lca.place.bookstore",
+              1774159200000,
+              "returned",
+              false,
+              [
+                "event:909dd59dc774fe02cde217c68b1b98e0d60bdbbc1e8aefd257328827ddbc8a91"
+              ]
+            ],
+            "actual": null
+          }
+        },
+        "absent": {
+          "visits": 3,
+          "offline": 1,
+          "items": 1,
+          "pending": null,
+          "witnesses": [
+            [
+              "meeting",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              "event:31a8efc3b3b72dcc97ce585513e5d4650c49bd6712e6bfdba430985ea0f585f2",
+              1774074492000
+            ]
+          ],
+          "state": "25f414d54ff359fd168ae743e392ed1824a013d984da92d8937ce25745eae312",
+          "firstDifference": {
+            "index": 2,
+            "continuous": [
+              "outing:f231132fa971f7b888048617616d665805e4f776df605ae3947b9888a4f4126a",
+              "lca.place.bookstore",
+              1774159200000,
+              "returned",
+              false,
+              [
+                "event:909dd59dc774fe02cde217c68b1b98e0d60bdbbc1e8aefd257328827ddbc8a91"
+              ]
+            ],
+            "actual": [
+              "outing:2a3c3731f78c143b2e2b0238059cf4f9c9cf1febad0d5cf8f4891efa8a9805e1",
+              "lca.place.swing",
+              1776668400000,
+              "returned",
+              true,
+              [
+                "event:7a0d8e68a9445dfc22b6bf068522faee979f15b076b0a9fd10ac47be76b8b4ae"
+              ]
+            ]
+          }
+        },
+        "invited": {
+          "visits": 32,
+          "offline": 0,
+          "items": 9,
+          "pending": null,
+          "witnesses": [
+            [
+              "revisit",
+              "event:909dd59dc774fe02cde217c68b1b98e0d60bdbbc1e8aefd257328827ddbc8a91",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              1774146960000
+            ],
+            [
+              "meeting",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              "event:31a8efc3b3b72dcc97ce585513e5d4650c49bd6712e6bfdba430985ea0f585f2",
+              1774074492000
+            ]
+          ],
+          "state": "11187855d20998b3336276d06873952544b0e1513b3b92aa539c632330f7b1ba",
+          "firstDifference": {
+            "index": 2,
+            "continuous": [
+              "outing:f231132fa971f7b888048617616d665805e4f776df605ae3947b9888a4f4126a",
+              "lca.place.bookstore",
+              1774159200000,
+              "returned",
+              false,
+              [
+                "event:909dd59dc774fe02cde217c68b1b98e0d60bdbbc1e8aefd257328827ddbc8a91"
+              ]
+            ],
+            "actual": [
+              "outing:f231132fa971f7b888048617616d665805e4f776df605ae3947b9888a4f4126a",
+              "lca.place.bookstore",
+              1774144800000,
+              "returned",
+              false,
+              [
+                "event:909dd59dc774fe02cde217c68b1b98e0d60bdbbc1e8aefd257328827ddbc8a91"
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "start": "meeting",
+      "days": 100,
+      "results": {
+        "continuous": {
+          "visits": 102,
+          "offline": 0,
+          "items": 31,
+          "pending": null,
+          "witnesses": [
+            [
+              "revisit",
+              "event:909dd59dc774fe02cde217c68b1b98e0d60bdbbc1e8aefd257328827ddbc8a91",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              1774161144000
+            ],
+            [
+              "meeting",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              "event:31a8efc3b3b72dcc97ce585513e5d4650c49bd6712e6bfdba430985ea0f585f2",
+              1774074492000
+            ]
+          ],
+          "state": "aad14df9b68c90d07cf6baa4427b849b0d392865446263d24f255cf40c9b619b"
+        },
+        "brief": {
+          "visits": 2,
+          "offline": 0,
+          "items": 1,
+          "pending": null,
+          "witnesses": [
+            [
+              "meeting",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              "event:31a8efc3b3b72dcc97ce585513e5d4650c49bd6712e6bfdba430985ea0f585f2",
+              1774074492000
+            ]
+          ],
+          "state": "fb534cad5d42453f0c075cb4cf855e8c6c634f3bd87426f0112ded6a45482acd",
+          "firstDifference": {
+            "index": 2,
+            "continuous": [
+              "outing:f231132fa971f7b888048617616d665805e4f776df605ae3947b9888a4f4126a",
+              "lca.place.bookstore",
+              1774159200000,
+              "returned",
+              false,
+              [
+                "event:909dd59dc774fe02cde217c68b1b98e0d60bdbbc1e8aefd257328827ddbc8a91"
+              ]
+            ],
+            "actual": null
+          }
+        },
+        "absent": {
+          "visits": 3,
+          "offline": 1,
+          "items": 2,
+          "pending": null,
+          "witnesses": [
+            [
+              "meeting",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              "event:31a8efc3b3b72dcc97ce585513e5d4650c49bd6712e6bfdba430985ea0f585f2",
+              1774074492000
+            ]
+          ],
+          "state": "3b2302ab3deca89b8a229aebfeca708f2d5800c5a52aa332714ca4bb243b081a",
+          "firstDifference": {
+            "index": 2,
+            "continuous": [
+              "outing:f231132fa971f7b888048617616d665805e4f776df605ae3947b9888a4f4126a",
+              "lca.place.bookstore",
+              1774159200000,
+              "returned",
+              false,
+              [
+                "event:909dd59dc774fe02cde217c68b1b98e0d60bdbbc1e8aefd257328827ddbc8a91"
+              ]
+            ],
+            "actual": [
+              "outing:c2e428444973baf50f7f6b3cb23cfb952b1542fc117596c9e5fc1762d8411b08",
+              "lca.place.rooftop",
+              1782716400000,
+              "returned",
+              true,
+              [
+                "event:a9402c3468b29862c6c17005dc7ab3dd9611666c42561b9dd85a8c1bfa3630f9"
+              ]
+            ]
+          }
+        },
+        "invited": {
+          "visits": 102,
+          "offline": 0,
+          "items": 31,
+          "pending": null,
+          "witnesses": [
+            [
+              "revisit",
+              "event:909dd59dc774fe02cde217c68b1b98e0d60bdbbc1e8aefd257328827ddbc8a91",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              1774146960000
+            ],
+            [
+              "meeting",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              "event:31a8efc3b3b72dcc97ce585513e5d4650c49bd6712e6bfdba430985ea0f585f2",
+              1774074492000
+            ]
+          ],
+          "state": "79d546755eebb4289a7e0e41a3a0e9d5257b59f0b22b1d0bde4f07f52dae6bd0",
+          "firstDifference": {
+            "index": 2,
+            "continuous": [
+              "outing:f231132fa971f7b888048617616d665805e4f776df605ae3947b9888a4f4126a",
+              "lca.place.bookstore",
+              1774159200000,
+              "returned",
+              false,
+              [
+                "event:909dd59dc774fe02cde217c68b1b98e0d60bdbbc1e8aefd257328827ddbc8a91"
+              ]
+            ],
+            "actual": [
+              "outing:f231132fa971f7b888048617616d665805e4f776df605ae3947b9888a4f4126a",
+              "lca.place.bookstore",
+              1774144800000,
+              "returned",
+              false,
+              [
+                "event:909dd59dc774fe02cde217c68b1b98e0d60bdbbc1e8aefd257328827ddbc8a91"
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "start": "meeting",
+      "days": 365,
+      "results": {
+        "continuous": {
+          "visits": 367,
+          "offline": 0,
+          "items": 97,
+          "pending": null,
+          "witnesses": [
+            [
+              "revisit",
+              "event:909dd59dc774fe02cde217c68b1b98e0d60bdbbc1e8aefd257328827ddbc8a91",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              1774161144000
+            ],
+            [
+              "meeting",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              "event:31a8efc3b3b72dcc97ce585513e5d4650c49bd6712e6bfdba430985ea0f585f2",
+              1774074492000
+            ]
+          ],
+          "state": "b1000a74ab567f64830f814a0a8317cd46fcdfbe845f9e2ad2ed0da4b787cb56"
+        },
+        "brief": {
+          "visits": 2,
+          "offline": 0,
+          "items": 1,
+          "pending": null,
+          "witnesses": [
+            [
+              "meeting",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              "event:31a8efc3b3b72dcc97ce585513e5d4650c49bd6712e6bfdba430985ea0f585f2",
+              1774074492000
+            ]
+          ],
+          "state": "fb534cad5d42453f0c075cb4cf855e8c6c634f3bd87426f0112ded6a45482acd",
+          "firstDifference": {
+            "index": 2,
+            "continuous": [
+              "outing:f231132fa971f7b888048617616d665805e4f776df605ae3947b9888a4f4126a",
+              "lca.place.bookstore",
+              1774159200000,
+              "returned",
+              false,
+              [
+                "event:909dd59dc774fe02cde217c68b1b98e0d60bdbbc1e8aefd257328827ddbc8a91"
+              ]
+            ],
+            "actual": null
+          }
+        },
+        "absent": {
+          "visits": 3,
+          "offline": 1,
+          "items": 1,
+          "pending": null,
+          "witnesses": [
+            [
+              "meeting",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              "event:31a8efc3b3b72dcc97ce585513e5d4650c49bd6712e6bfdba430985ea0f585f2",
+              1774074492000
+            ]
+          ],
+          "state": "321801a4accc7557881cd8d0382fc60c2eefddd2e16b01755fd51c4025f805b2",
+          "firstDifference": {
+            "index": 2,
+            "continuous": [
+              "outing:f231132fa971f7b888048617616d665805e4f776df605ae3947b9888a4f4126a",
+              "lca.place.bookstore",
+              1774159200000,
+              "returned",
+              false,
+              [
+                "event:909dd59dc774fe02cde217c68b1b98e0d60bdbbc1e8aefd257328827ddbc8a91"
+              ]
+            ],
+            "actual": [
+              "outing:963f2a86b2f4a123406abff7bad0d6d10b517714f5750163ddc909ae627014fb",
+              "lca.place.swing",
+              1805612400000,
+              "returned",
+              true,
+              [
+                "event:79003603a950abe28712aa2c511758db3dc49f821143863928409e00f30ca95a"
+              ]
+            ]
+          }
+        },
+        "invited": {
+          "visits": 367,
+          "offline": 0,
+          "items": 97,
+          "pending": null,
+          "witnesses": [
+            [
+              "revisit",
+              "event:909dd59dc774fe02cde217c68b1b98e0d60bdbbc1e8aefd257328827ddbc8a91",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              1774146960000
+            ],
+            [
+              "meeting",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              "event:31a8efc3b3b72dcc97ce585513e5d4650c49bd6712e6bfdba430985ea0f585f2",
+              1774074492000
+            ]
+          ],
+          "state": "6c8c097b3a9b399ee0e20d90e4af32f3dca51812a9f1cac91a5cbdda4127c31b",
+          "firstDifference": {
+            "index": 2,
+            "continuous": [
+              "outing:f231132fa971f7b888048617616d665805e4f776df605ae3947b9888a4f4126a",
+              "lca.place.bookstore",
+              1774159200000,
+              "returned",
+              false,
+              [
+                "event:909dd59dc774fe02cde217c68b1b98e0d60bdbbc1e8aefd257328827ddbc8a91"
+              ]
+            ],
+            "actual": [
+              "outing:f231132fa971f7b888048617616d665805e4f776df605ae3947b9888a4f4126a",
+              "lca.place.bookstore",
+              1774144800000,
+              "returned",
+              false,
+              [
+                "event:909dd59dc774fe02cde217c68b1b98e0d60bdbbc1e8aefd257328827ddbc8a91"
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "start": "away",
+      "days": 1,
+      "results": {
+        "continuous": {
+          "visits": 2,
+          "offline": 0,
+          "items": 0,
+          "pending": null,
+          "witnesses": [
+            [
+              "revisit",
+              "event:9440d5a670ed257a073b04ba55279308897e6e4b35592e6a2863206df65eb684",
+              "event:ddf603b71599e7cfe4b22c4ae8ae06d4ead9e4b91972cd1bccacaad665b56b88",
+              1774074492000
+            ],
+            [
+              "meeting",
+              "event:ddf603b71599e7cfe4b22c4ae8ae06d4ead9e4b91972cd1bccacaad665b56b88",
+              "visit:outing:f3fa2b81c9027f01b7eb524c0fc10e40c199084e9da78bc70cc07521ce6a9f4f",
+              1774002660000
+            ]
+          ],
+          "state": "fdd25d9e99ee6534a76a8c8331d373b29746fc7cc8b6c5ccf0b6044d76755bea"
+        },
+        "brief": {
+          "visits": 1,
+          "offline": 0,
+          "items": 0,
+          "pending": "revisit",
+          "witnesses": [
+            [
+              "meeting",
+              "event:ddf603b71599e7cfe4b22c4ae8ae06d4ead9e4b91972cd1bccacaad665b56b88",
+              "visit:outing:f3fa2b81c9027f01b7eb524c0fc10e40c199084e9da78bc70cc07521ce6a9f4f",
+              1774002660000
+            ]
+          ],
+          "state": "5bfe308777689d105542db871fdf1c35bbb6f0b049026c9b661e141a78595764",
+          "firstDifference": {
+            "index": 1,
+            "continuous": [
+              "outing:934327a574757d9d4e8bc4e6c84c089b3eed764e7d111b1503b44fe63d8b6280",
+              "lca.place.bookstore",
+              1774072800000,
+              "returned",
+              false,
+              [
+                "event:9440d5a670ed257a073b04ba55279308897e6e4b35592e6a2863206df65eb684"
+              ]
+            ],
+            "actual": null
+          }
+        },
+        "absent": {
+          "visits": 1,
+          "offline": 0,
+          "items": 0,
+          "pending": "revisit",
+          "witnesses": [
+            [
+              "meeting",
+              "event:ddf603b71599e7cfe4b22c4ae8ae06d4ead9e4b91972cd1bccacaad665b56b88",
+              "visit:outing:f3fa2b81c9027f01b7eb524c0fc10e40c199084e9da78bc70cc07521ce6a9f4f",
+              1774002660000
+            ]
+          ],
+          "state": "5bfe308777689d105542db871fdf1c35bbb6f0b049026c9b661e141a78595764",
+          "firstDifference": {
+            "index": 1,
+            "continuous": [
+              "outing:934327a574757d9d4e8bc4e6c84c089b3eed764e7d111b1503b44fe63d8b6280",
+              "lca.place.bookstore",
+              1774072800000,
+              "returned",
+              false,
+              [
+                "event:9440d5a670ed257a073b04ba55279308897e6e4b35592e6a2863206df65eb684"
+              ]
+            ],
+            "actual": null
+          }
+        },
+        "invited": {
+          "visits": 2,
+          "offline": 0,
+          "items": 0,
+          "pending": null,
+          "witnesses": [
+            [
+              "revisit",
+              "event:9440d5a670ed257a073b04ba55279308897e6e4b35592e6a2863206df65eb684",
+              "event:ddf603b71599e7cfe4b22c4ae8ae06d4ead9e4b91972cd1bccacaad665b56b88",
+              1774060560000
+            ],
+            [
+              "meeting",
+              "event:ddf603b71599e7cfe4b22c4ae8ae06d4ead9e4b91972cd1bccacaad665b56b88",
+              "visit:outing:f3fa2b81c9027f01b7eb524c0fc10e40c199084e9da78bc70cc07521ce6a9f4f",
+              1774002660000
+            ]
+          ],
+          "state": "27c25cbd4db8be1a29d68f7fccddc591ba6b58972519eb7fd394a955131df20b",
+          "firstDifference": {
+            "index": 1,
+            "continuous": [
+              "outing:934327a574757d9d4e8bc4e6c84c089b3eed764e7d111b1503b44fe63d8b6280",
+              "lca.place.bookstore",
+              1774072800000,
+              "returned",
+              false,
+              [
+                "event:9440d5a670ed257a073b04ba55279308897e6e4b35592e6a2863206df65eb684"
+              ]
+            ],
+            "actual": [
+              "outing:934327a574757d9d4e8bc4e6c84c089b3eed764e7d111b1503b44fe63d8b6280",
+              "lca.place.bookstore",
+              1774058400000,
+              "returned",
+              false,
+              [
+                "event:9440d5a670ed257a073b04ba55279308897e6e4b35592e6a2863206df65eb684"
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "start": "away",
+      "days": 3,
+      "results": {
+        "continuous": {
+          "visits": 4,
+          "offline": 0,
+          "items": 0,
+          "pending": null,
+          "witnesses": [
+            [
+              "revisit",
+              "event:9440d5a670ed257a073b04ba55279308897e6e4b35592e6a2863206df65eb684",
+              "event:ddf603b71599e7cfe4b22c4ae8ae06d4ead9e4b91972cd1bccacaad665b56b88",
+              1774074492000
+            ],
+            [
+              "meeting",
+              "event:ddf603b71599e7cfe4b22c4ae8ae06d4ead9e4b91972cd1bccacaad665b56b88",
+              "visit:outing:f3fa2b81c9027f01b7eb524c0fc10e40c199084e9da78bc70cc07521ce6a9f4f",
+              1774002660000
+            ]
+          ],
+          "state": "54153bde2eeb6cc9f9ba9c5a8b27ed93bcee41328dbca7e376cb7b1ef3a61436"
+        },
+        "brief": {
+          "visits": 1,
+          "offline": 0,
+          "items": 0,
+          "pending": "revisit",
+          "witnesses": [
+            [
+              "meeting",
+              "event:ddf603b71599e7cfe4b22c4ae8ae06d4ead9e4b91972cd1bccacaad665b56b88",
+              "visit:outing:f3fa2b81c9027f01b7eb524c0fc10e40c199084e9da78bc70cc07521ce6a9f4f",
+              1774002660000
+            ]
+          ],
+          "state": "5bfe308777689d105542db871fdf1c35bbb6f0b049026c9b661e141a78595764",
+          "firstDifference": {
+            "index": 1,
+            "continuous": [
+              "outing:934327a574757d9d4e8bc4e6c84c089b3eed764e7d111b1503b44fe63d8b6280",
+              "lca.place.bookstore",
+              1774072800000,
+              "returned",
+              false,
+              [
+                "event:9440d5a670ed257a073b04ba55279308897e6e4b35592e6a2863206df65eb684"
+              ]
+            ],
+            "actual": null
+          }
+        },
+        "absent": {
+          "visits": 1,
+          "offline": 0,
+          "items": 0,
+          "pending": "revisit",
+          "witnesses": [
+            [
+              "meeting",
+              "event:ddf603b71599e7cfe4b22c4ae8ae06d4ead9e4b91972cd1bccacaad665b56b88",
+              "visit:outing:f3fa2b81c9027f01b7eb524c0fc10e40c199084e9da78bc70cc07521ce6a9f4f",
+              1774002660000
+            ]
+          ],
+          "state": "5bfe308777689d105542db871fdf1c35bbb6f0b049026c9b661e141a78595764",
+          "firstDifference": {
+            "index": 1,
+            "continuous": [
+              "outing:934327a574757d9d4e8bc4e6c84c089b3eed764e7d111b1503b44fe63d8b6280",
+              "lca.place.bookstore",
+              1774072800000,
+              "returned",
+              false,
+              [
+                "event:9440d5a670ed257a073b04ba55279308897e6e4b35592e6a2863206df65eb684"
+              ]
+            ],
+            "actual": null
+          }
+        },
+        "invited": {
+          "visits": 4,
+          "offline": 0,
+          "items": 0,
+          "pending": null,
+          "witnesses": [
+            [
+              "revisit",
+              "event:9440d5a670ed257a073b04ba55279308897e6e4b35592e6a2863206df65eb684",
+              "event:ddf603b71599e7cfe4b22c4ae8ae06d4ead9e4b91972cd1bccacaad665b56b88",
+              1774060560000
+            ],
+            [
+              "meeting",
+              "event:ddf603b71599e7cfe4b22c4ae8ae06d4ead9e4b91972cd1bccacaad665b56b88",
+              "visit:outing:f3fa2b81c9027f01b7eb524c0fc10e40c199084e9da78bc70cc07521ce6a9f4f",
+              1774002660000
+            ]
+          ],
+          "state": "94715892dde6605cc092e7dd1778dbf4788bf0a8149cc06b4c17d990901a09a0",
+          "firstDifference": {
+            "index": 1,
+            "continuous": [
+              "outing:934327a574757d9d4e8bc4e6c84c089b3eed764e7d111b1503b44fe63d8b6280",
+              "lca.place.bookstore",
+              1774072800000,
+              "returned",
+              false,
+              [
+                "event:9440d5a670ed257a073b04ba55279308897e6e4b35592e6a2863206df65eb684"
+              ]
+            ],
+            "actual": [
+              "outing:934327a574757d9d4e8bc4e6c84c089b3eed764e7d111b1503b44fe63d8b6280",
+              "lca.place.bookstore",
+              1774058400000,
+              "returned",
+              false,
+              [
+                "event:9440d5a670ed257a073b04ba55279308897e6e4b35592e6a2863206df65eb684"
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "start": "away",
+      "days": 30,
+      "results": {
+        "continuous": {
+          "visits": 31,
+          "offline": 0,
+          "items": 7,
+          "pending": null,
+          "witnesses": [
+            [
+              "revisit",
+              "event:9440d5a670ed257a073b04ba55279308897e6e4b35592e6a2863206df65eb684",
+              "event:ddf603b71599e7cfe4b22c4ae8ae06d4ead9e4b91972cd1bccacaad665b56b88",
+              1774074492000
+            ],
+            [
+              "meeting",
+              "event:ddf603b71599e7cfe4b22c4ae8ae06d4ead9e4b91972cd1bccacaad665b56b88",
+              "visit:outing:f3fa2b81c9027f01b7eb524c0fc10e40c199084e9da78bc70cc07521ce6a9f4f",
+              1774002660000
+            ]
+          ],
+          "state": "41a3f34729f6ebcd7d7e32a6a19490cd23e8c4495478ddfb1e23b9be9deebca7"
+        },
+        "brief": {
+          "visits": 1,
+          "offline": 0,
+          "items": 0,
+          "pending": null,
+          "witnesses": [
+            [
+              "meeting",
+              "event:ddf603b71599e7cfe4b22c4ae8ae06d4ead9e4b91972cd1bccacaad665b56b88",
+              "visit:outing:f3fa2b81c9027f01b7eb524c0fc10e40c199084e9da78bc70cc07521ce6a9f4f",
+              1774002660000
+            ]
+          ],
+          "state": "57013bf7da8d7221db9e2ced6e35a7325801b2529a42b704606593a531686a9e",
+          "firstDifference": {
+            "index": 1,
+            "continuous": [
+              "outing:934327a574757d9d4e8bc4e6c84c089b3eed764e7d111b1503b44fe63d8b6280",
+              "lca.place.bookstore",
+              1774072800000,
+              "returned",
+              false,
+              [
+                "event:9440d5a670ed257a073b04ba55279308897e6e4b35592e6a2863206df65eb684"
+              ]
+            ],
+            "actual": null
+          }
+        },
+        "absent": {
+          "visits": 1,
+          "offline": 0,
+          "items": 0,
+          "pending": null,
+          "witnesses": [
+            [
+              "meeting",
+              "event:ddf603b71599e7cfe4b22c4ae8ae06d4ead9e4b91972cd1bccacaad665b56b88",
+              "visit:outing:f3fa2b81c9027f01b7eb524c0fc10e40c199084e9da78bc70cc07521ce6a9f4f",
+              1774002660000
+            ]
+          ],
+          "state": "57013bf7da8d7221db9e2ced6e35a7325801b2529a42b704606593a531686a9e",
+          "firstDifference": {
+            "index": 1,
+            "continuous": [
+              "outing:934327a574757d9d4e8bc4e6c84c089b3eed764e7d111b1503b44fe63d8b6280",
+              "lca.place.bookstore",
+              1774072800000,
+              "returned",
+              false,
+              [
+                "event:9440d5a670ed257a073b04ba55279308897e6e4b35592e6a2863206df65eb684"
+              ]
+            ],
+            "actual": null
+          }
+        },
+        "invited": {
+          "visits": 31,
+          "offline": 0,
+          "items": 7,
+          "pending": null,
+          "witnesses": [
+            [
+              "revisit",
+              "event:9440d5a670ed257a073b04ba55279308897e6e4b35592e6a2863206df65eb684",
+              "event:ddf603b71599e7cfe4b22c4ae8ae06d4ead9e4b91972cd1bccacaad665b56b88",
+              1774060560000
+            ],
+            [
+              "meeting",
+              "event:ddf603b71599e7cfe4b22c4ae8ae06d4ead9e4b91972cd1bccacaad665b56b88",
+              "visit:outing:f3fa2b81c9027f01b7eb524c0fc10e40c199084e9da78bc70cc07521ce6a9f4f",
+              1774002660000
+            ]
+          ],
+          "state": "f06ffc14d6812af5fb8142b9502007af10c8d994dd60d72697f3e07d00d41729",
+          "firstDifference": {
+            "index": 1,
+            "continuous": [
+              "outing:934327a574757d9d4e8bc4e6c84c089b3eed764e7d111b1503b44fe63d8b6280",
+              "lca.place.bookstore",
+              1774072800000,
+              "returned",
+              false,
+              [
+                "event:9440d5a670ed257a073b04ba55279308897e6e4b35592e6a2863206df65eb684"
+              ]
+            ],
+            "actual": [
+              "outing:934327a574757d9d4e8bc4e6c84c089b3eed764e7d111b1503b44fe63d8b6280",
+              "lca.place.bookstore",
+              1774058400000,
+              "returned",
+              false,
+              [
+                "event:9440d5a670ed257a073b04ba55279308897e6e4b35592e6a2863206df65eb684"
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "start": "away",
+      "days": 100,
+      "results": {
+        "continuous": {
+          "visits": 101,
+          "offline": 0,
+          "items": 28,
+          "pending": null,
+          "witnesses": [
+            [
+              "revisit",
+              "event:9440d5a670ed257a073b04ba55279308897e6e4b35592e6a2863206df65eb684",
+              "event:ddf603b71599e7cfe4b22c4ae8ae06d4ead9e4b91972cd1bccacaad665b56b88",
+              1774074492000
+            ],
+            [
+              "meeting",
+              "event:ddf603b71599e7cfe4b22c4ae8ae06d4ead9e4b91972cd1bccacaad665b56b88",
+              "visit:outing:f3fa2b81c9027f01b7eb524c0fc10e40c199084e9da78bc70cc07521ce6a9f4f",
+              1774002660000
+            ]
+          ],
+          "state": "87d295c9783f82dda96b30734e8f7c6f19a6ee825427e0e112e6174ca8d0fcaa"
+        },
+        "brief": {
+          "visits": 1,
+          "offline": 0,
+          "items": 0,
+          "pending": null,
+          "witnesses": [
+            [
+              "meeting",
+              "event:ddf603b71599e7cfe4b22c4ae8ae06d4ead9e4b91972cd1bccacaad665b56b88",
+              "visit:outing:f3fa2b81c9027f01b7eb524c0fc10e40c199084e9da78bc70cc07521ce6a9f4f",
+              1774002660000
+            ]
+          ],
+          "state": "57013bf7da8d7221db9e2ced6e35a7325801b2529a42b704606593a531686a9e",
+          "firstDifference": {
+            "index": 1,
+            "continuous": [
+              "outing:934327a574757d9d4e8bc4e6c84c089b3eed764e7d111b1503b44fe63d8b6280",
+              "lca.place.bookstore",
+              1774072800000,
+              "returned",
+              false,
+              [
+                "event:9440d5a670ed257a073b04ba55279308897e6e4b35592e6a2863206df65eb684"
+              ]
+            ],
+            "actual": null
+          }
+        },
+        "absent": {
+          "visits": 1,
+          "offline": 0,
+          "items": 0,
+          "pending": null,
+          "witnesses": [
+            [
+              "meeting",
+              "event:ddf603b71599e7cfe4b22c4ae8ae06d4ead9e4b91972cd1bccacaad665b56b88",
+              "visit:outing:f3fa2b81c9027f01b7eb524c0fc10e40c199084e9da78bc70cc07521ce6a9f4f",
+              1774002660000
+            ]
+          ],
+          "state": "57013bf7da8d7221db9e2ced6e35a7325801b2529a42b704606593a531686a9e",
+          "firstDifference": {
+            "index": 1,
+            "continuous": [
+              "outing:934327a574757d9d4e8bc4e6c84c089b3eed764e7d111b1503b44fe63d8b6280",
+              "lca.place.bookstore",
+              1774072800000,
+              "returned",
+              false,
+              [
+                "event:9440d5a670ed257a073b04ba55279308897e6e4b35592e6a2863206df65eb684"
+              ]
+            ],
+            "actual": null
+          }
+        },
+        "invited": {
+          "visits": 101,
+          "offline": 0,
+          "items": 28,
+          "pending": null,
+          "witnesses": [
+            [
+              "revisit",
+              "event:9440d5a670ed257a073b04ba55279308897e6e4b35592e6a2863206df65eb684",
+              "event:ddf603b71599e7cfe4b22c4ae8ae06d4ead9e4b91972cd1bccacaad665b56b88",
+              1774060560000
+            ],
+            [
+              "meeting",
+              "event:ddf603b71599e7cfe4b22c4ae8ae06d4ead9e4b91972cd1bccacaad665b56b88",
+              "visit:outing:f3fa2b81c9027f01b7eb524c0fc10e40c199084e9da78bc70cc07521ce6a9f4f",
+              1774002660000
+            ]
+          ],
+          "state": "17211a0a52340186df32fdaea6efde35acc144c899d7aaed70d82d4cc251598f",
+          "firstDifference": {
+            "index": 1,
+            "continuous": [
+              "outing:934327a574757d9d4e8bc4e6c84c089b3eed764e7d111b1503b44fe63d8b6280",
+              "lca.place.bookstore",
+              1774072800000,
+              "returned",
+              false,
+              [
+                "event:9440d5a670ed257a073b04ba55279308897e6e4b35592e6a2863206df65eb684"
+              ]
+            ],
+            "actual": [
+              "outing:934327a574757d9d4e8bc4e6c84c089b3eed764e7d111b1503b44fe63d8b6280",
+              "lca.place.bookstore",
+              1774058400000,
+              "returned",
+              false,
+              [
+                "event:9440d5a670ed257a073b04ba55279308897e6e4b35592e6a2863206df65eb684"
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "start": "away",
+      "days": 365,
+      "results": {
+        "continuous": {
+          "visits": 366,
+          "offline": 0,
+          "items": 95,
+          "pending": null,
+          "witnesses": [
+            [
+              "revisit",
+              "event:9440d5a670ed257a073b04ba55279308897e6e4b35592e6a2863206df65eb684",
+              "event:ddf603b71599e7cfe4b22c4ae8ae06d4ead9e4b91972cd1bccacaad665b56b88",
+              1774074492000
+            ],
+            [
+              "meeting",
+              "event:ddf603b71599e7cfe4b22c4ae8ae06d4ead9e4b91972cd1bccacaad665b56b88",
+              "visit:outing:f3fa2b81c9027f01b7eb524c0fc10e40c199084e9da78bc70cc07521ce6a9f4f",
+              1774002660000
+            ]
+          ],
+          "state": "3689ec16f282e183bcbbc58028163550773bb5cbe675a756c497fc83483f70d1"
+        },
+        "brief": {
+          "visits": 1,
+          "offline": 0,
+          "items": 0,
+          "pending": null,
+          "witnesses": [
+            [
+              "meeting",
+              "event:ddf603b71599e7cfe4b22c4ae8ae06d4ead9e4b91972cd1bccacaad665b56b88",
+              "visit:outing:f3fa2b81c9027f01b7eb524c0fc10e40c199084e9da78bc70cc07521ce6a9f4f",
+              1774002660000
+            ]
+          ],
+          "state": "57013bf7da8d7221db9e2ced6e35a7325801b2529a42b704606593a531686a9e",
+          "firstDifference": {
+            "index": 1,
+            "continuous": [
+              "outing:934327a574757d9d4e8bc4e6c84c089b3eed764e7d111b1503b44fe63d8b6280",
+              "lca.place.bookstore",
+              1774072800000,
+              "returned",
+              false,
+              [
+                "event:9440d5a670ed257a073b04ba55279308897e6e4b35592e6a2863206df65eb684"
+              ]
+            ],
+            "actual": null
+          }
+        },
+        "absent": {
+          "visits": 1,
+          "offline": 0,
+          "items": 0,
+          "pending": null,
+          "witnesses": [
+            [
+              "meeting",
+              "event:ddf603b71599e7cfe4b22c4ae8ae06d4ead9e4b91972cd1bccacaad665b56b88",
+              "visit:outing:f3fa2b81c9027f01b7eb524c0fc10e40c199084e9da78bc70cc07521ce6a9f4f",
+              1774002660000
+            ]
+          ],
+          "state": "57013bf7da8d7221db9e2ced6e35a7325801b2529a42b704606593a531686a9e",
+          "firstDifference": {
+            "index": 1,
+            "continuous": [
+              "outing:934327a574757d9d4e8bc4e6c84c089b3eed764e7d111b1503b44fe63d8b6280",
+              "lca.place.bookstore",
+              1774072800000,
+              "returned",
+              false,
+              [
+                "event:9440d5a670ed257a073b04ba55279308897e6e4b35592e6a2863206df65eb684"
+              ]
+            ],
+            "actual": null
+          }
+        },
+        "invited": {
+          "visits": 366,
+          "offline": 0,
+          "items": 95,
+          "pending": null,
+          "witnesses": [
+            [
+              "revisit",
+              "event:9440d5a670ed257a073b04ba55279308897e6e4b35592e6a2863206df65eb684",
+              "event:ddf603b71599e7cfe4b22c4ae8ae06d4ead9e4b91972cd1bccacaad665b56b88",
+              1774060560000
+            ],
+            [
+              "meeting",
+              "event:ddf603b71599e7cfe4b22c4ae8ae06d4ead9e4b91972cd1bccacaad665b56b88",
+              "visit:outing:f3fa2b81c9027f01b7eb524c0fc10e40c199084e9da78bc70cc07521ce6a9f4f",
+              1774002660000
+            ]
+          ],
+          "state": "827b1478fa172ae486181489fb5b8fa2cf66bbe913f7bd3c5791b414e9e81c57",
+          "firstDifference": {
+            "index": 1,
+            "continuous": [
+              "outing:934327a574757d9d4e8bc4e6c84c089b3eed764e7d111b1503b44fe63d8b6280",
+              "lca.place.bookstore",
+              1774072800000,
+              "returned",
+              false,
+              [
+                "event:9440d5a670ed257a073b04ba55279308897e6e4b35592e6a2863206df65eb684"
+              ]
+            ],
+            "actual": [
+              "outing:934327a574757d9d4e8bc4e6c84c089b3eed764e7d111b1503b44fe63d8b6280",
+              "lca.place.bookstore",
+              1774058400000,
+              "returned",
+              false,
+              [
+                "event:9440d5a670ed257a073b04ba55279308897e6e4b35592e6a2863206df65eb684"
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "start": "keepsake",
+      "days": 1,
+      "results": {
+        "continuous": {
+          "visits": 4,
+          "offline": 0,
+          "items": 1,
+          "pending": null,
+          "witnesses": [
+            [
+              "revisit",
+              "event:909dd59dc774fe02cde217c68b1b98e0d60bdbbc1e8aefd257328827ddbc8a91",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              1774161144000
+            ],
+            [
+              "meeting",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              "event:31a8efc3b3b72dcc97ce585513e5d4650c49bd6712e6bfdba430985ea0f585f2",
+              1774074492000
+            ]
+          ],
+          "state": "5ce5f91ae9c6336ec36b4429b2c685005b7a9c5d76c8ac98d0efe65dec53f99c"
+        },
+        "brief": {
+          "visits": 3,
+          "offline": 0,
+          "items": 1,
+          "pending": null,
+          "witnesses": [
+            [
+              "revisit",
+              "event:909dd59dc774fe02cde217c68b1b98e0d60bdbbc1e8aefd257328827ddbc8a91",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              1774161144000
+            ],
+            [
+              "meeting",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              "event:31a8efc3b3b72dcc97ce585513e5d4650c49bd6712e6bfdba430985ea0f585f2",
+              1774074492000
+            ]
+          ],
+          "state": "b61a61ff4c1e13c32a066ca07d46de13f83df291705e4bc17dd398a521a96a51",
+          "firstDifference": {
+            "index": 3,
+            "continuous": [
+              "outing:8754c453afa94c25eb35a5ac2ebc11bee81d3590bea8614ab9eba596b64e64bc",
+              "lca.place.coast",
+              1774245600000,
+              "returned",
+              false,
+              [
+                "event:6650851ef46ec24b4ceb3d1cdd257f98ab6032aed35f6c638b719ed11b00e490"
+              ]
+            ],
+            "actual": null
+          }
+        },
+        "absent": {
+          "visits": 4,
+          "offline": 1,
+          "items": 1,
+          "pending": null,
+          "witnesses": [
+            [
+              "revisit",
+              "event:909dd59dc774fe02cde217c68b1b98e0d60bdbbc1e8aefd257328827ddbc8a91",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              1774161144000
+            ],
+            [
+              "meeting",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              "event:31a8efc3b3b72dcc97ce585513e5d4650c49bd6712e6bfdba430985ea0f585f2",
+              1774074492000
+            ]
+          ],
+          "state": "1781b44aba99c7019d3a1aa7fb874c20e0e007503bfe34430a03acef1ad80891",
+          "firstDifference": {
+            "index": 3,
+            "continuous": [
+              "outing:8754c453afa94c25eb35a5ac2ebc11bee81d3590bea8614ab9eba596b64e64bc",
+              "lca.place.coast",
+              1774245600000,
+              "returned",
+              false,
+              [
+                "event:6650851ef46ec24b4ceb3d1cdd257f98ab6032aed35f6c638b719ed11b00e490"
+              ]
+            ],
+            "actual": [
+              "outing:8754c453afa94c25eb35a5ac2ebc11bee81d3590bea8614ab9eba596b64e64bc",
+              "lca.place.coast",
+              1774249200000,
+              "returned",
+              true,
+              [
+                "event:6650851ef46ec24b4ceb3d1cdd257f98ab6032aed35f6c638b719ed11b00e490"
+              ]
+            ]
+          }
+        },
+        "invited": {
+          "visits": 4,
+          "offline": 0,
+          "items": 1,
+          "pending": null,
+          "witnesses": [
+            [
+              "revisit",
+              "event:909dd59dc774fe02cde217c68b1b98e0d60bdbbc1e8aefd257328827ddbc8a91",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              1774161144000
+            ],
+            [
+              "meeting",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              "event:31a8efc3b3b72dcc97ce585513e5d4650c49bd6712e6bfdba430985ea0f585f2",
+              1774074492000
+            ]
+          ],
+          "state": "44f1178fc0715cad0cda7643c00dc9a43954b75d2941a852e2503b2697b3d52f",
+          "firstDifference": {
+            "index": 3,
+            "continuous": [
+              "outing:8754c453afa94c25eb35a5ac2ebc11bee81d3590bea8614ab9eba596b64e64bc",
+              "lca.place.coast",
+              1774245600000,
+              "returned",
+              false,
+              [
+                "event:6650851ef46ec24b4ceb3d1cdd257f98ab6032aed35f6c638b719ed11b00e490"
+              ]
+            ],
+            "actual": [
+              "outing:8754c453afa94c25eb35a5ac2ebc11bee81d3590bea8614ab9eba596b64e64bc",
+              "lca.place.bookstore",
+              1774231200000,
+              "returned",
+              false,
+              [
+                "event:ddbe95f894458623ea52a51873cbcc8b0aa5e1f13144b2aae80fdb225b727823"
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "start": "keepsake",
+      "days": 3,
+      "results": {
+        "continuous": {
+          "visits": 6,
+          "offline": 0,
+          "items": 1,
+          "pending": null,
+          "witnesses": [
+            [
+              "revisit",
+              "event:909dd59dc774fe02cde217c68b1b98e0d60bdbbc1e8aefd257328827ddbc8a91",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              1774161144000
+            ],
+            [
+              "meeting",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              "event:31a8efc3b3b72dcc97ce585513e5d4650c49bd6712e6bfdba430985ea0f585f2",
+              1774074492000
+            ]
+          ],
+          "state": "579c05843a0961264f88bdfdafa97d20af892750ee9cd6f4e80c564958820887"
+        },
+        "brief": {
+          "visits": 3,
+          "offline": 0,
+          "items": 1,
+          "pending": null,
+          "witnesses": [
+            [
+              "revisit",
+              "event:909dd59dc774fe02cde217c68b1b98e0d60bdbbc1e8aefd257328827ddbc8a91",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              1774161144000
+            ],
+            [
+              "meeting",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              "event:31a8efc3b3b72dcc97ce585513e5d4650c49bd6712e6bfdba430985ea0f585f2",
+              1774074492000
+            ]
+          ],
+          "state": "b61a61ff4c1e13c32a066ca07d46de13f83df291705e4bc17dd398a521a96a51",
+          "firstDifference": {
+            "index": 3,
+            "continuous": [
+              "outing:8754c453afa94c25eb35a5ac2ebc11bee81d3590bea8614ab9eba596b64e64bc",
+              "lca.place.coast",
+              1774245600000,
+              "returned",
+              false,
+              [
+                "event:6650851ef46ec24b4ceb3d1cdd257f98ab6032aed35f6c638b719ed11b00e490"
+              ]
+            ],
+            "actual": null
+          }
+        },
+        "absent": {
+          "visits": 4,
+          "offline": 1,
+          "items": 1,
+          "pending": null,
+          "witnesses": [
+            [
+              "revisit",
+              "event:909dd59dc774fe02cde217c68b1b98e0d60bdbbc1e8aefd257328827ddbc8a91",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              1774161144000
+            ],
+            [
+              "meeting",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              "event:31a8efc3b3b72dcc97ce585513e5d4650c49bd6712e6bfdba430985ea0f585f2",
+              1774074492000
+            ]
+          ],
+          "state": "8d0c97eb1c4922976a87f54b1dea5da965bac1c4e0d6f5007ff27cbf3befd0fc",
+          "firstDifference": {
+            "index": 3,
+            "continuous": [
+              "outing:8754c453afa94c25eb35a5ac2ebc11bee81d3590bea8614ab9eba596b64e64bc",
+              "lca.place.coast",
+              1774245600000,
+              "returned",
+              false,
+              [
+                "event:6650851ef46ec24b4ceb3d1cdd257f98ab6032aed35f6c638b719ed11b00e490"
+              ]
+            ],
+            "actual": [
+              "outing:e193ddcf217a57e66b8270560cf43198b44820486490e2916b40fd6c6beb4a54",
+              "lca.place.coast",
+              1774422000000,
+              "returned",
+              true,
+              [
+                "event:770d4aeb2db8dafe44fe93c35d01431c7f89df76fac7cd1bf667f896d34b91b4"
+              ]
+            ]
+          }
+        },
+        "invited": {
+          "visits": 6,
+          "offline": 0,
+          "items": 1,
+          "pending": null,
+          "witnesses": [
+            [
+              "revisit",
+              "event:909dd59dc774fe02cde217c68b1b98e0d60bdbbc1e8aefd257328827ddbc8a91",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              1774161144000
+            ],
+            [
+              "meeting",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              "event:31a8efc3b3b72dcc97ce585513e5d4650c49bd6712e6bfdba430985ea0f585f2",
+              1774074492000
+            ]
+          ],
+          "state": "540b51f9deb28f016ae13f8b9db00a5cc1e0d6594810d2884c5d08804eebaf52",
+          "firstDifference": {
+            "index": 3,
+            "continuous": [
+              "outing:8754c453afa94c25eb35a5ac2ebc11bee81d3590bea8614ab9eba596b64e64bc",
+              "lca.place.coast",
+              1774245600000,
+              "returned",
+              false,
+              [
+                "event:6650851ef46ec24b4ceb3d1cdd257f98ab6032aed35f6c638b719ed11b00e490"
+              ]
+            ],
+            "actual": [
+              "outing:8754c453afa94c25eb35a5ac2ebc11bee81d3590bea8614ab9eba596b64e64bc",
+              "lca.place.bookstore",
+              1774231200000,
+              "returned",
+              false,
+              [
+                "event:ddbe95f894458623ea52a51873cbcc8b0aa5e1f13144b2aae80fdb225b727823"
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "start": "keepsake",
+      "days": 30,
+      "results": {
+        "continuous": {
+          "visits": 33,
+          "offline": 0,
+          "items": 9,
+          "pending": null,
+          "witnesses": [
+            [
+              "revisit",
+              "event:909dd59dc774fe02cde217c68b1b98e0d60bdbbc1e8aefd257328827ddbc8a91",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              1774161144000
+            ],
+            [
+              "meeting",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              "event:31a8efc3b3b72dcc97ce585513e5d4650c49bd6712e6bfdba430985ea0f585f2",
+              1774074492000
+            ]
+          ],
+          "state": "13bc22bc8e3a0adbe9c13191fa8657e304c5f97270376d2e89943db54124c906"
+        },
+        "brief": {
+          "visits": 3,
+          "offline": 0,
+          "items": 1,
+          "pending": null,
+          "witnesses": [
+            [
+              "revisit",
+              "event:909dd59dc774fe02cde217c68b1b98e0d60bdbbc1e8aefd257328827ddbc8a91",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              1774161144000
+            ],
+            [
+              "meeting",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              "event:31a8efc3b3b72dcc97ce585513e5d4650c49bd6712e6bfdba430985ea0f585f2",
+              1774074492000
+            ]
+          ],
+          "state": "b61a61ff4c1e13c32a066ca07d46de13f83df291705e4bc17dd398a521a96a51",
+          "firstDifference": {
+            "index": 3,
+            "continuous": [
+              "outing:8754c453afa94c25eb35a5ac2ebc11bee81d3590bea8614ab9eba596b64e64bc",
+              "lca.place.coast",
+              1774245600000,
+              "returned",
+              false,
+              [
+                "event:6650851ef46ec24b4ceb3d1cdd257f98ab6032aed35f6c638b719ed11b00e490"
+              ]
+            ],
+            "actual": null
+          }
+        },
+        "absent": {
+          "visits": 4,
+          "offline": 1,
+          "items": 2,
+          "pending": null,
+          "witnesses": [
+            [
+              "revisit",
+              "event:909dd59dc774fe02cde217c68b1b98e0d60bdbbc1e8aefd257328827ddbc8a91",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              1774161144000
+            ],
+            [
+              "meeting",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              "event:31a8efc3b3b72dcc97ce585513e5d4650c49bd6712e6bfdba430985ea0f585f2",
+              1774074492000
+            ]
+          ],
+          "state": "14451a96a7580770fcee02245b44e7276d65ef92d6dc23b9ccc67843925b229f",
+          "firstDifference": {
+            "index": 3,
+            "continuous": [
+              "outing:8754c453afa94c25eb35a5ac2ebc11bee81d3590bea8614ab9eba596b64e64bc",
+              "lca.place.coast",
+              1774245600000,
+              "returned",
+              false,
+              [
+                "event:6650851ef46ec24b4ceb3d1cdd257f98ab6032aed35f6c638b719ed11b00e490"
+              ]
+            ],
+            "actual": [
+              "outing:da303613db65e0cc04196f54f0654bbb7cc1d6ebb32f3b2dc1b14a306563867b",
+              "lca.place.rooftop",
+              1776754800000,
+              "returned",
+              true,
+              [
+                "event:b7dc9e5b584922662a5c640623eda82cf5b500cd64259427d5bf0833b537ef68"
+              ]
+            ]
+          }
+        },
+        "invited": {
+          "visits": 33,
+          "offline": 0,
+          "items": 9,
+          "pending": null,
+          "witnesses": [
+            [
+              "revisit",
+              "event:909dd59dc774fe02cde217c68b1b98e0d60bdbbc1e8aefd257328827ddbc8a91",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              1774161144000
+            ],
+            [
+              "meeting",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              "event:31a8efc3b3b72dcc97ce585513e5d4650c49bd6712e6bfdba430985ea0f585f2",
+              1774074492000
+            ]
+          ],
+          "state": "0e1ed892a03cccb191c165aabcbdfac86550fac0db023896e31b1c4b8037f1f4",
+          "firstDifference": {
+            "index": 3,
+            "continuous": [
+              "outing:8754c453afa94c25eb35a5ac2ebc11bee81d3590bea8614ab9eba596b64e64bc",
+              "lca.place.coast",
+              1774245600000,
+              "returned",
+              false,
+              [
+                "event:6650851ef46ec24b4ceb3d1cdd257f98ab6032aed35f6c638b719ed11b00e490"
+              ]
+            ],
+            "actual": [
+              "outing:8754c453afa94c25eb35a5ac2ebc11bee81d3590bea8614ab9eba596b64e64bc",
+              "lca.place.bookstore",
+              1774231200000,
+              "returned",
+              false,
+              [
+                "event:ddbe95f894458623ea52a51873cbcc8b0aa5e1f13144b2aae80fdb225b727823"
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "start": "keepsake",
+      "days": 100,
+      "results": {
+        "continuous": {
+          "visits": 103,
+          "offline": 0,
+          "items": 31,
+          "pending": null,
+          "witnesses": [
+            [
+              "revisit",
+              "event:909dd59dc774fe02cde217c68b1b98e0d60bdbbc1e8aefd257328827ddbc8a91",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              1774161144000
+            ],
+            [
+              "meeting",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              "event:31a8efc3b3b72dcc97ce585513e5d4650c49bd6712e6bfdba430985ea0f585f2",
+              1774074492000
+            ]
+          ],
+          "state": "715295689a4cd308afc3ae2619f28a3998b8759d45ef86748b33e89ee292772c"
+        },
+        "brief": {
+          "visits": 3,
+          "offline": 0,
+          "items": 1,
+          "pending": null,
+          "witnesses": [
+            [
+              "revisit",
+              "event:909dd59dc774fe02cde217c68b1b98e0d60bdbbc1e8aefd257328827ddbc8a91",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              1774161144000
+            ],
+            [
+              "meeting",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              "event:31a8efc3b3b72dcc97ce585513e5d4650c49bd6712e6bfdba430985ea0f585f2",
+              1774074492000
+            ]
+          ],
+          "state": "b61a61ff4c1e13c32a066ca07d46de13f83df291705e4bc17dd398a521a96a51",
+          "firstDifference": {
+            "index": 3,
+            "continuous": [
+              "outing:8754c453afa94c25eb35a5ac2ebc11bee81d3590bea8614ab9eba596b64e64bc",
+              "lca.place.coast",
+              1774245600000,
+              "returned",
+              false,
+              [
+                "event:6650851ef46ec24b4ceb3d1cdd257f98ab6032aed35f6c638b719ed11b00e490"
+              ]
+            ],
+            "actual": null
+          }
+        },
+        "absent": {
+          "visits": 4,
+          "offline": 1,
+          "items": 1,
+          "pending": null,
+          "witnesses": [
+            [
+              "revisit",
+              "event:909dd59dc774fe02cde217c68b1b98e0d60bdbbc1e8aefd257328827ddbc8a91",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              1774161144000
+            ],
+            [
+              "meeting",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              "event:31a8efc3b3b72dcc97ce585513e5d4650c49bd6712e6bfdba430985ea0f585f2",
+              1774074492000
+            ]
+          ],
+          "state": "877662feecf434506e2887c99bc1ddf8e77168d5fa53370fcd833149d3813d38",
+          "firstDifference": {
+            "index": 3,
+            "continuous": [
+              "outing:8754c453afa94c25eb35a5ac2ebc11bee81d3590bea8614ab9eba596b64e64bc",
+              "lca.place.coast",
+              1774245600000,
+              "returned",
+              false,
+              [
+                "event:6650851ef46ec24b4ceb3d1cdd257f98ab6032aed35f6c638b719ed11b00e490"
+              ]
+            ],
+            "actual": [
+              "outing:660114984c836b258a9ea0513ca6d82624c686cb16b7042f9db754154b52b424",
+              "lca.place.swing",
+              1782802800000,
+              "returned",
+              true,
+              [
+                "event:a45b6cbe98dfc92643b217aa0d21fcb38a6df65f534bc99b26f9080aaf716b90"
+              ]
+            ]
+          }
+        },
+        "invited": {
+          "visits": 103,
+          "offline": 0,
+          "items": 31,
+          "pending": null,
+          "witnesses": [
+            [
+              "revisit",
+              "event:909dd59dc774fe02cde217c68b1b98e0d60bdbbc1e8aefd257328827ddbc8a91",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              1774161144000
+            ],
+            [
+              "meeting",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              "event:31a8efc3b3b72dcc97ce585513e5d4650c49bd6712e6bfdba430985ea0f585f2",
+              1774074492000
+            ]
+          ],
+          "state": "612fe2977c2007fabae3d36cb8645fe0af42c75d25b7f9ad264596b9e69bb880",
+          "firstDifference": {
+            "index": 3,
+            "continuous": [
+              "outing:8754c453afa94c25eb35a5ac2ebc11bee81d3590bea8614ab9eba596b64e64bc",
+              "lca.place.coast",
+              1774245600000,
+              "returned",
+              false,
+              [
+                "event:6650851ef46ec24b4ceb3d1cdd257f98ab6032aed35f6c638b719ed11b00e490"
+              ]
+            ],
+            "actual": [
+              "outing:8754c453afa94c25eb35a5ac2ebc11bee81d3590bea8614ab9eba596b64e64bc",
+              "lca.place.bookstore",
+              1774231200000,
+              "returned",
+              false,
+              [
+                "event:ddbe95f894458623ea52a51873cbcc8b0aa5e1f13144b2aae80fdb225b727823"
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "start": "keepsake",
+      "days": 365,
+      "results": {
+        "continuous": {
+          "visits": 368,
+          "offline": 0,
+          "items": 97,
+          "pending": null,
+          "witnesses": [
+            [
+              "revisit",
+              "event:909dd59dc774fe02cde217c68b1b98e0d60bdbbc1e8aefd257328827ddbc8a91",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              1774161144000
+            ],
+            [
+              "meeting",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              "event:31a8efc3b3b72dcc97ce585513e5d4650c49bd6712e6bfdba430985ea0f585f2",
+              1774074492000
+            ]
+          ],
+          "state": "3cc51397c2e35d506cdff39173cf0f6ae052a89faf227f19f281ee6813e34fcd"
+        },
+        "brief": {
+          "visits": 3,
+          "offline": 0,
+          "items": 1,
+          "pending": null,
+          "witnesses": [
+            [
+              "revisit",
+              "event:909dd59dc774fe02cde217c68b1b98e0d60bdbbc1e8aefd257328827ddbc8a91",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              1774161144000
+            ],
+            [
+              "meeting",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              "event:31a8efc3b3b72dcc97ce585513e5d4650c49bd6712e6bfdba430985ea0f585f2",
+              1774074492000
+            ]
+          ],
+          "state": "b61a61ff4c1e13c32a066ca07d46de13f83df291705e4bc17dd398a521a96a51",
+          "firstDifference": {
+            "index": 3,
+            "continuous": [
+              "outing:8754c453afa94c25eb35a5ac2ebc11bee81d3590bea8614ab9eba596b64e64bc",
+              "lca.place.coast",
+              1774245600000,
+              "returned",
+              false,
+              [
+                "event:6650851ef46ec24b4ceb3d1cdd257f98ab6032aed35f6c638b719ed11b00e490"
+              ]
+            ],
+            "actual": null
+          }
+        },
+        "absent": {
+          "visits": 4,
+          "offline": 1,
+          "items": 2,
+          "pending": null,
+          "witnesses": [
+            [
+              "revisit",
+              "event:909dd59dc774fe02cde217c68b1b98e0d60bdbbc1e8aefd257328827ddbc8a91",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              1774161144000
+            ],
+            [
+              "meeting",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              "event:31a8efc3b3b72dcc97ce585513e5d4650c49bd6712e6bfdba430985ea0f585f2",
+              1774074492000
+            ]
+          ],
+          "state": "62926cd62672fa20dd779af8414d85c2d95c195c9de7b1012f78c1844909f1df",
+          "firstDifference": {
+            "index": 3,
+            "continuous": [
+              "outing:8754c453afa94c25eb35a5ac2ebc11bee81d3590bea8614ab9eba596b64e64bc",
+              "lca.place.coast",
+              1774245600000,
+              "returned",
+              false,
+              [
+                "event:6650851ef46ec24b4ceb3d1cdd257f98ab6032aed35f6c638b719ed11b00e490"
+              ]
+            ],
+            "actual": [
+              "outing:df9c970cd1c6a1c0307ccced16faa3530d05a11236c4083483fa036448fd3065",
+              "lca.place.store",
+              1805698800000,
+              "returned",
+              true,
+              [
+                "event:57e4c58b0466bcecee7c05e5c7b7674e1ac5ef0d4f69d92d56dd9376b113e011"
+              ]
+            ]
+          }
+        },
+        "invited": {
+          "visits": 368,
+          "offline": 0,
+          "items": 97,
+          "pending": null,
+          "witnesses": [
+            [
+              "revisit",
+              "event:909dd59dc774fe02cde217c68b1b98e0d60bdbbc1e8aefd257328827ddbc8a91",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              1774161144000
+            ],
+            [
+              "meeting",
+              "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+              "event:31a8efc3b3b72dcc97ce585513e5d4650c49bd6712e6bfdba430985ea0f585f2",
+              1774074492000
+            ]
+          ],
+          "state": "57e2c193bff41e9c1a25045993e535d6efeea0ab40ddf7b3861a8eb24e7f4558",
+          "firstDifference": {
+            "index": 3,
+            "continuous": [
+              "outing:8754c453afa94c25eb35a5ac2ebc11bee81d3590bea8614ab9eba596b64e64bc",
+              "lca.place.coast",
+              1774245600000,
+              "returned",
+              false,
+              [
+                "event:6650851ef46ec24b4ceb3d1cdd257f98ab6032aed35f6c638b719ed11b00e490"
+              ]
+            ],
+            "actual": [
+              "outing:8754c453afa94c25eb35a5ac2ebc11bee81d3590bea8614ab9eba596b64e64bc",
+              "lca.place.bookstore",
+              1774231200000,
+              "returned",
+              false,
+              [
+                "event:ddbe95f894458623ea52a51873cbcc8b0aa5e1f13144b2aae80fdb225b727823"
+              ]
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "controls": {
+    "continuous": {
+      "visits": 6,
+      "offline": 0,
+      "items": 1,
+      "pending": null,
+      "witnesses": [
+        [
+          "revisit",
+          "event:909dd59dc774fe02cde217c68b1b98e0d60bdbbc1e8aefd257328827ddbc8a91",
+          "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+          1774161144000
+        ],
+        [
+          "meeting",
+          "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+          "event:31a8efc3b3b72dcc97ce585513e5d4650c49bd6712e6bfdba430985ea0f585f2",
+          1774074492000
+        ]
+      ],
+      "state": "8971ee65370fcf84f60fc974717c7009575d4014e122689052cf0e1a71bcfd8b",
+      "firstAfter": [
+        "outing:f231132fa971f7b888048617616d665805e4f776df605ae3947b9888a4f4126a",
+        "lca.place.bookstore",
+        1774159200000,
+        "returned",
+        false,
+        [
+          "event:909dd59dc774fe02cde217c68b1b98e0d60bdbbc1e8aefd257328827ddbc8a91"
+        ]
+      ]
+    },
+    "absent": {
+      "visits": 3,
+      "offline": 1,
+      "items": 1,
+      "pending": null,
+      "witnesses": [
+        [
+          "meeting",
+          "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+          "event:31a8efc3b3b72dcc97ce585513e5d4650c49bd6712e6bfdba430985ea0f585f2",
+          1774074492000
+        ]
+      ],
+      "state": "4a9f1d29f1af6e84d15d3d3ff72b8155b03df2fc467a6ce5878fc76d7152c3d6",
+      "firstAfter": [
+        "outing:e193ddcf217a57e66b8270560cf43198b44820486490e2916b40fd6c6beb4a54",
+        "lca.place.coast",
+        1774422000000,
+        "returned",
+        true,
+        [
+          "event:770d4aeb2db8dafe44fe93c35d01431c7f89df76fac7cd1bf667f896d34b91b4"
+        ]
+      ]
+    },
+    "brief": {
+      "visits": 2,
+      "offline": 0,
+      "items": 1,
+      "pending": null,
+      "witnesses": [
+        [
+          "meeting",
+          "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+          "event:31a8efc3b3b72dcc97ce585513e5d4650c49bd6712e6bfdba430985ea0f585f2",
+          1774074492000
+        ]
+      ],
+      "state": "fb534cad5d42453f0c075cb4cf855e8c6c634f3bd87426f0112ded6a45482acd",
+      "firstAfter": null
+    },
+    "morning": {
+      "visits": 6,
+      "offline": 4,
+      "items": 1,
+      "pending": null,
+      "witnesses": [
+        [
+          "meeting",
+          "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+          "event:31a8efc3b3b72dcc97ce585513e5d4650c49bd6712e6bfdba430985ea0f585f2",
+          1774074492000
+        ]
+      ],
+      "state": "f1110288676290448abd7cd7054d486392249d544dd20098364b7486c40ae778",
+      "firstAfter": [
+        "outing:f231132fa971f7b888048617616d665805e4f776df605ae3947b9888a4f4126a",
+        "lca.place.rooftop",
+        1774162800000,
+        "returned",
+        true,
+        [
+          "event:2c429a46a2d11536ae86328c3871456e48ab8441fe1f755752c0183d91ec67a3"
+        ]
+      ]
+    },
+    "split": {
+      "visits": 5,
+      "offline": 3,
+      "items": 1,
+      "pending": null,
+      "witnesses": [
+        [
+          "meeting",
+          "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+          "event:31a8efc3b3b72dcc97ce585513e5d4650c49bd6712e6bfdba430985ea0f585f2",
+          1774074492000
+        ]
+      ],
+      "state": "c418cba4cf1c26d5aa7d8e6774f7e5f3af651661140131306f819e0e14849268",
+      "firstAfter": [
+        "outing:f231132fa971f7b888048617616d665805e4f776df605ae3947b9888a4f4126a",
+        "lca.place.rooftop",
+        1774162800000,
+        "returned",
+        true,
+        [
+          "event:2c429a46a2d11536ae86328c3871456e48ab8441fe1f755752c0183d91ec67a3"
+        ]
+      ]
+    },
+    "invited": {
+      "visits": 6,
+      "offline": 0,
+      "items": 1,
+      "pending": null,
+      "witnesses": [
+        [
+          "revisit",
+          "event:909dd59dc774fe02cde217c68b1b98e0d60bdbbc1e8aefd257328827ddbc8a91",
+          "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+          1774146960000
+        ],
+        [
+          "meeting",
+          "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+          "event:31a8efc3b3b72dcc97ce585513e5d4650c49bd6712e6bfdba430985ea0f585f2",
+          1774074492000
+        ]
+      ],
+      "state": "666019889130868f8a8a665d8768b71104ca72afef05111a796b78ce09e4ac91",
+      "firstAfter": [
+        "outing:f231132fa971f7b888048617616d665805e4f776df605ae3947b9888a4f4126a",
+        "lca.place.bookstore",
+        1774144800000,
+        "returned",
+        false,
+        [
+          "event:909dd59dc774fe02cde217c68b1b98e0d60bdbbc1e8aefd257328827ddbc8a91"
+        ]
+      ]
+    },
+    "remark": {
+      "visits": 6,
+      "offline": 0,
+      "items": 1,
+      "pending": null,
+      "witnesses": [
+        [
+          "revisit",
+          "event:909dd59dc774fe02cde217c68b1b98e0d60bdbbc1e8aefd257328827ddbc8a91",
+          "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+          1774162044000
+        ],
+        [
+          "meeting",
+          "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+          "event:31a8efc3b3b72dcc97ce585513e5d4650c49bd6712e6bfdba430985ea0f585f2",
+          1774074492000
+        ]
+      ],
+      "state": "38407b448229459c4abddd01f318df73dd1d2e83f40f3ec7dc2a7617fcd705be",
+      "firstAfter": [
+        "outing:f231132fa971f7b888048617616d665805e4f776df605ae3947b9888a4f4126a",
+        "lca.place.bookstore",
+        1774160100000,
+        "returned",
+        false,
+        [
+          "event:909dd59dc774fe02cde217c68b1b98e0d60bdbbc1e8aefd257328827ddbc8a91"
+        ]
+      ]
+    },
+    "work": {
+      "visits": 3,
+      "offline": 0,
+      "items": 1,
+      "pending": null,
+      "witnesses": [
+        [
+          "meeting",
+          "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+          "event:31a8efc3b3b72dcc97ce585513e5d4650c49bd6712e6bfdba430985ea0f585f2",
+          1774074492000
+        ]
+      ],
+      "state": "6e79d8ab7b5caa5ff01a16e9c6077dced77932207d3055374fd3e7a4ec80ce07",
+      "firstAfter": [
+        "outing:e193ddcf217a57e66b8270560cf43198b44820486490e2916b40fd6c6beb4a54",
+        "lca.place.coast",
+        1774418400000,
+        "returned",
+        false,
+        [
+          "event:770d4aeb2db8dafe44fe93c35d01431c7f89df76fac7cd1bf667f896d34b91b4"
+        ]
+      ]
+    },
+    "lights": {
+      "visits": 3,
+      "offline": 0,
+      "items": 1,
+      "pending": null,
+      "witnesses": [
+        [
+          "meeting",
+          "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+          "event:31a8efc3b3b72dcc97ce585513e5d4650c49bd6712e6bfdba430985ea0f585f2",
+          1774074492000
+        ]
+      ],
+      "state": "6e79d8ab7b5caa5ff01a16e9c6077dced77932207d3055374fd3e7a4ec80ce07",
+      "firstAfter": [
+        "outing:e193ddcf217a57e66b8270560cf43198b44820486490e2916b40fd6c6beb4a54",
+        "lca.place.coast",
+        1774418400000,
+        "returned",
+        false,
+        [
+          "event:770d4aeb2db8dafe44fe93c35d01431c7f89df76fac7cd1bf667f896d34b91b4"
+        ]
+      ]
+    },
+    "restored": {
+      "visits": 2,
+      "offline": 0,
+      "items": 1,
+      "pending": null,
+      "witnesses": [
+        [
+          "meeting",
+          "event:91a765ac701672a2dd7c69db2b89dba298f13f47d9cb3af40fb3e3285e492f83",
+          "event:31a8efc3b3b72dcc97ce585513e5d4650c49bd6712e6bfdba430985ea0f585f2",
+          1774074492000
+        ]
+      ],
+      "state": "fb534cad5d42453f0c075cb4cf855e8c6c634f3bd87426f0112ded6a45482acd",
+      "firstAfter": null
+    }
+  },
+  "expiry": [
+    {
+      "offset": -1,
+      "pending": "revisit"
+    },
+    {
+      "offset": 0,
+      "pending": null
+    },
+    {
+      "offset": 1,
+      "pending": null
+    }
+  ]
+}

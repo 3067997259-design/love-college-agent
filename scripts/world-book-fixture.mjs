@@ -9,7 +9,8 @@ import { runtimeEnv, testDataRoot, initializeTestBook, whenIdle } from './runtim
 
 export const root = resolve(import.meta.dirname, '..')
 export const start = Date.parse('2026-01-05T10:00:00+08:00')
-export async function newBook({ lab = false } = {}) {
+export async function newBook({ lab = false, interludes = false } = {}) {
+  assert.ok(!interludes || lab)
   const parent = testDataRoot(root)
   await mkdir(parent, { recursive: true })
   const data = await mkdtemp(join(parent, 'book-'))
@@ -19,7 +20,8 @@ export async function newBook({ lab = false } = {}) {
   await writeFile(join(data, 'settings.json'), JSON.stringify({ version: 1, developer: true, booth: false, plugins: {}, sceneId }))
   await writeFile(join(profile, 'clock.json'), JSON.stringify({ nowMs: start, frozen: true, rate: 1 }))
   if (lab) await writeFile(join(data, 'book-lab.id'), sceneId, { flag: 'wx' })
-  return fixture(data, sceneId, lab)
+  if (interludes) await writeFile(join(data, 'interludes.id'), sceneId, { flag: 'wx' })
+  return fixture(data, sceneId, lab, interludes)
 }
 
 export async function resumeBook(code) {
@@ -31,15 +33,20 @@ export async function resumeBook(code) {
   const settings = JSON.parse(await readFile(join(data, 'settings.json'), 'utf8'))
   assert.ok(settings.developer && !settings.booth && settings.sceneId === sceneId)
   assert.ok((await lstat(join(data, 'developer', sceneId))).isDirectory())
-  return fixture(data, sceneId, true)
+  const marker = await readFile(join(data, 'interludes.id'), 'utf8').catch(error => {
+    if (error.code !== 'ENOENT') throw error
+  })
+  if (marker !== undefined) assert.equal(marker, sceneId)
+  return fixture(data, sceneId, true, marker === sceneId)
 }
 
-function fixture(data, sceneId, lab) {
+function fixture(data, sceneId, lab, interludes) {
   const env = runtimeEnv(root)
   Object.assign(env, { LCA_DATA_DIR: data, LCA_PROVIDERS_FILE: join(data, 'absent.json'),
     LCA_MCP_CONFIG: join(data, 'absent-mcp.json'), LCA_CDP_PORT: '0', LCA_MCP_PORT: '0', LCA_BOOTH: '0' })
-  for (const key of ['LCA_DEV_ANIMATION_FIXTURE', 'LCA_TEST_CONTENT_PACK_DIR', 'LCA_BOOK_LAB', 'ELECTRON_RENDERER_URL']) delete env[key]
+  for (const key of ['LCA_DEV_ANIMATION_FIXTURE', 'LCA_TEST_CONTENT_PACK_DIR', 'LCA_BOOK_LAB', 'LCA_BOOK_INTERLUDES', 'ELECTRON_RENDERER_URL']) delete env[key]
   if (lab) env.LCA_BOOK_LAB = sceneId
+  if (interludes) env.LCA_BOOK_INTERLUDES = sceneId
   return { data, profile: join(data, 'developer', sceneId), code: basename(data), sceneId, env }
 }
 
