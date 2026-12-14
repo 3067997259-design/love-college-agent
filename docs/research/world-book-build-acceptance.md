@@ -1,6 +1,6 @@
 # 从世界书到 Windows 候选版
 
-前四项见[源码整体验收回执](world-book-source-acceptance.md)。第五项见 [Windows 候选版构建与包内验收](world-book-windows-candidate.md)。真实安装、真实服务和日用结论需要各自的回执。
+前四项见[源码整体验收回执](world-book-source-acceptance.md)。第五项见 [Windows 候选版构建与包内验收](world-book-windows-candidate.md)。第六项的[本机实装、升级与回退](world-book-windows-installed.md)单独记录。另一台电脑、真实服务和日用仍需各自的回执。
 
 ## 先固定能回退的起点
 

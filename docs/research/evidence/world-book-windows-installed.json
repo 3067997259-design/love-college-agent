@@ -1,0 +1,487 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-12-14",
+  "platform": "Windows 11 x64 10.0.26300",
+  "baselineInstallerSha256": "e6b23c25afbd329d880302f0d15f6c7388f9366097e813cd214b5a0cd5c9b403",
+  "candidate": {
+    "version": 1,
+    "appVersion": "1.2.0-worldbook.6",
+    "installerFileName": "Love-College-Agent-1.2.0-worldbook.6-Setup.exe",
+    "sourceRevision": "b0585b16021398d27557ddb0f7f7ea9da4b161f8",
+    "trackedDirty": false,
+    "runtimePreparation": "installed-from-lock",
+    "runtimeLockSha256": "24ad4811684fcc9cc7fb4cde42aa02be3a096ef99a0557f730493100b219d5de",
+    "builtAtIso": "2026-12-14T02:27:11.119Z",
+    "installerBytes": 384377420,
+    "installerSha256": "ea3207de12560018b0c99cab80ecc15842ea94a21a1b4670de1e8ee0285dcf52",
+    "asarSha256": "64ddce1c3cb0929fc0e28e5f1df9e75d12b701e3cd5a82476d460216ebf9e171"
+  },
+  "executableSha256": "df550f879aacbfa801149cd5d2071f75ec9c03c0ca0cc3ed51b0b277fe610580",
+  "bridgeRuntimeToolsSha256": "fd42f6514ab6eaa105a72a225f24b645db57fcb93371f52bc5f4eb030b5a2b94",
+  "standardUser": true,
+  "nonAsciiInstallRoot": true,
+  "usedSyntheticProfiles": true,
+  "previous": {
+    "candidate": {
+      "version": 1,
+      "appVersion": "1.2.0-worldbook.3",
+      "installerFileName": "Love-College-Agent-1.2.0-worldbook.3-Setup.exe",
+      "sourceRevision": "59096b4bec709261e80fdc5c4fdf1ef7ae864001",
+      "trackedDirty": false,
+      "runtimePreparation": "installed-from-lock",
+      "runtimeLockSha256": "24ad4811684fcc9cc7fb4cde42aa02be3a096ef99a0557f730493100b219d5de",
+      "builtAtIso": "2026-12-13T17:00:13.051Z",
+      "installerBytes": 384376932,
+      "installerSha256": "35483d9faec42a2c7e4efc74956e796ac466681fc6d2835902bbdf9aa90746a2",
+      "asarSha256": "4ee642cc0f72515ef79e4a23cb47c67e1ee3027737398a18bd5b8373c0427f51"
+    },
+    "firstOfflineTest": {
+      "stage": "installed-offline-window",
+      "checks": [
+        "registry-version-and-installed-binary-hashes"
+      ],
+      "reason": "window still reported online after Playwright offline setting and reload"
+    },
+    "secondAttempt": {
+      "stage": "scenario:extensions",
+      "checks": [
+        "registry-version-and-installed-binary-hashes",
+        "chromium-dns-failure-start-offline-window-and-loopback-control",
+        "uninstall-reinstall-same-session-and-quiet-mode",
+        "world-book-calendar",
+        "world-book-upgrade"
+      ],
+      "completedScenarios": 31,
+      "error": "NODE_BUILD_FAILED",
+      "postinstallExitCode": 3
+    }
+  },
+  "previousExportFailure": {
+    "candidate": {
+      "version": 1,
+      "appVersion": "1.2.0-worldbook.4",
+      "installerFileName": "Love-College-Agent-1.2.0-worldbook.4-Setup.exe",
+      "sourceRevision": "5ed77dcbb1b5d3436e8748730d9a401aedaf2059",
+      "trackedDirty": false,
+      "runtimePreparation": "installed-from-lock",
+      "runtimeLockSha256": "24ad4811684fcc9cc7fb4cde42aa02be3a096ef99a0557f730493100b219d5de",
+      "builtAtIso": "2026-12-14T01:03:23.722Z",
+      "installerBytes": 384377083,
+      "installerSha256": "cfba7516ca600abb2addb25209fcf78754bd271d4fdc1f4c088792e93f778804",
+      "asarSha256": "2de5af68b42fce97f4433baf2163e860738b72f89966507ef2b38f1d630605bf"
+    },
+    "stage": "scenario:minecraft-stdio",
+    "completedScenarios": 13,
+    "error": "EXPORT_FAILED",
+    "timing": {
+      "stageCreatedMs": 1797211298838,
+      "stageLastWriteMs": 1797211299116,
+      "journal": [
+        {
+          "type": "turn/start",
+          "trigger": "autonomous",
+          "atMs": 1797211298428
+        },
+        {
+          "type": "user/message",
+          "trigger": null,
+          "atMs": 1797211298518
+        },
+        {
+          "type": "turn/end",
+          "trigger": null,
+          "atMs": 1797211298634
+        },
+        {
+          "type": "turn/start",
+          "trigger": "user",
+          "atMs": 1797211298842
+        },
+        {
+          "type": "turn/end",
+          "trigger": null,
+          "atMs": 1797211298991
+        }
+      ]
+    }
+  },
+  "previousFifth": {
+    "candidate": {
+      "version": 1,
+      "appVersion": "1.2.0-worldbook.5",
+      "installerFileName": "Love-College-Agent-1.2.0-worldbook.5-Setup.exe",
+      "sourceRevision": "db760b94ca642ac05193d608d06cdad9e4908b55",
+      "trackedDirty": false,
+      "runtimePreparation": "installed-from-lock",
+      "runtimeLockSha256": "24ad4811684fcc9cc7fb4cde42aa02be3a096ef99a0557f730493100b219d5de",
+      "builtAtIso": "2026-12-14T01:30:05.643Z",
+      "installerBytes": 384377283,
+      "installerSha256": "ee154efbcb5cecef6f61867f3bee6af3e6826b0d8500688dac6c2fe4df016075",
+      "asarSha256": "80d2ed9ff8bf071b346cd01d6f1ea163bbcfc21b29e3d7d59c990e24478f5b05"
+    },
+    "upgradePassed": 7,
+    "fullCommand": {
+      "exitCode": 1,
+      "completed": [
+        "model-routing",
+        "model-slots",
+        "documents",
+        "campus",
+        "memory",
+        "harness",
+        "gifts",
+        "onboarding",
+        "life-work",
+        "sleep",
+        "optical",
+        "minecraft",
+        "minecraft-images",
+        "minecraft-stdio",
+        "minecraft-mining",
+        "voice",
+        "booth",
+        "mini",
+        "showcase",
+        "life-port",
+        "resources",
+        "questions",
+        "settings",
+        "failure-narrator",
+        "privacy-probe",
+        "providers",
+        "plugins",
+        "student-hub-package",
+        "student-hub-candidates",
+        "pomodoro",
+        "room"
+      ],
+      "stage": "scenario:extensions",
+      "reason": "PACKAGE_CHECK_TIMEOUT"
+    },
+    "recheck": {
+      "exitCode": 1,
+      "completed": [
+        "extensions",
+        "collaboration",
+        "v12-recovery",
+        "state-routing"
+      ],
+      "stage": "scenario:model-capabilities",
+      "uninstallTimeout": true,
+      "externalRegistryAndProcessCheckPassed": true,
+      "extensionDurationMs": 422000
+    },
+    "frozenSourcesSha256": "a7da88c190f102a9e3fdd51e5271e0894fe5c93b26396e7355a432246c509462",
+    "capabilities": {
+      "failure": "context-too-large",
+      "requests": 0,
+      "sourceDiagnostic": {
+        "window": 65536,
+        "output": 512,
+        "budget": 169,
+        "historyReserve": 32768,
+        "overhead": 32087,
+        "system": 13410,
+        "tools": 17639,
+        "input": 14,
+        "mandatory": 1469
+      }
+    },
+    "unpackedFragmented": [
+      {
+        "ok": true,
+        "atIso": "2026-12-14T01:29:36.189Z",
+        "mode": "booth",
+        "transport": "stdio",
+        "pngBytes": 1049476,
+        "width": 512,
+        "height": 512,
+        "imageResponses": 2,
+        "maxResponseBytes": 1400394,
+        "maxWrites": 342,
+        "syntheticMcpAndPixelsAndModel": true,
+        "nativeImageDecoded": true,
+        "actualCompatibleMultimodalHttp": true,
+        "imageCounts": [
+          0,
+          1,
+          2
+        ],
+        "sharedImageReservations": true,
+        "ordinaryContextAndPrivateSaveExcluded": true,
+        "stopAndRestartConsistent": true,
+        "realMinecraftOrProviderUsed": false
+      },
+      {
+        "ok": true,
+        "atIso": "2026-12-14T01:29:55.577Z",
+        "mode": "booth",
+        "transport": "stdio",
+        "pngBytes": 1049476,
+        "width": 512,
+        "height": 512,
+        "imageResponses": 2,
+        "maxResponseBytes": 1400394,
+        "maxWrites": 342,
+        "syntheticMcpAndPixelsAndModel": true,
+        "nativeImageDecoded": true,
+        "actualCompatibleMultimodalHttp": true,
+        "imageCounts": [
+          0,
+          1,
+          2
+        ],
+        "sharedImageReservations": true,
+        "ordinaryContextAndPrivateSaveExcluded": true,
+        "stopAndRestartConsistent": true,
+        "realMinecraftOrProviderUsed": false
+      },
+      {
+        "ok": true,
+        "atIso": "2026-12-14T01:30:11.929Z",
+        "mode": "booth",
+        "transport": "stdio",
+        "pngBytes": 1049476,
+        "width": 512,
+        "height": 512,
+        "imageResponses": 2,
+        "maxResponseBytes": 1400394,
+        "maxWrites": 342,
+        "syntheticMcpAndPixelsAndModel": true,
+        "nativeImageDecoded": true,
+        "actualCompatibleMultimodalHttp": true,
+        "imageCounts": [
+          0,
+          1,
+          2
+        ],
+        "sharedImageReservations": true,
+        "ordinaryContextAndPrivateSaveExcluded": true,
+        "stopAndRestartConsistent": true,
+        "realMinecraftOrProviderUsed": false
+      }
+    ]
+  },
+  "stateRouting": [
+    "text state change without a worker-model continuation",
+    "manual work sign keeps the foreground chat route",
+    "stale response refused",
+    "restart persists mode without replay",
+    "LCA clock tool roundtrip"
+  ],
+  "modelCapabilities": {
+    "requests": 9,
+    "checks": [
+      "saved declaration reported separately from actual DSH metadata without a probe",
+      "actual HTTP reasoning value mapped and output bounded",
+      "off can omit the parameter or send the explicitly declared API value",
+      "declared image capability reaches a real multimodal HTTP request",
+      "text-only declaration rejects image tool locally and sends only its text error",
+      "model switch does not inherit declarations; switching back restores its saved declaration",
+      "runtime default off mapping is stated in UI and verified on the wire",
+      "restart persistence, zero replay and credential-safe projection",
+      "reset removes manual request behavior even when the unsaved draft is invalid"
+    ]
+  },
+  "family": [
+    {
+      "recovery": false,
+      "checks": [
+        "foreground-and-worker-family-independent",
+        "selected-worker-members-and-on-demand-steps-without-raw-target-leak",
+        "board-receipt-is-not-work-completion",
+        "family-switch-does-not-merge-roots",
+        "work-stop-releases-only-its-family",
+        "restart-preserves-work-without-member-resurrection"
+      ]
+    },
+    {
+      "recovery": true,
+      "checks": [
+        "foreground-and-worker-family-independent",
+        "selected-worker-members-and-on-demand-steps-without-raw-target-leak",
+        "board-receipt-is-not-work-completion",
+        "family-switch-does-not-merge-roots",
+        "cold-start-reconciles-without-execution",
+        "explicit-continue-starts-fresh-generation",
+        "nonempty-work-restore-and-second-start-never-replay"
+      ]
+    }
+  ],
+  "unpackedContinuity": [
+    "sqlite",
+    "continuity",
+    "memory",
+    "v12-recovery"
+  ],
+  "installed": {
+    "ok": true,
+    "status": "passed",
+    "atIso": "2026-12-14T02:57:36.926Z",
+    "bytes": 384377420,
+    "sha256": "ea3207de12560018b0c99cab80ecc15842ea94a21a1b4670de1e8ee0285dcf52",
+    "executionTarget": "installed",
+    "appVersion": "1.2.0-worldbook.6",
+    "unsigned": true,
+    "secretsExcluded": true,
+    "nativeUnpacked": true,
+    "unpackedProbes": true,
+    "installedProbes": true,
+    "privateSaveProbe": true,
+    "installedUiRestart": true,
+    "unpackedUiRestart": false,
+    "historyQuoteAndPhoto": true,
+    "secondCircleProbes": [
+      "memory",
+      "life"
+    ],
+    "thirdCircleScenarios": [
+      "model-routing",
+      "model-slots",
+      "documents",
+      "campus",
+      "memory",
+      "harness",
+      "gifts",
+      "onboarding",
+      "life-work",
+      "sleep",
+      "optical",
+      "minecraft",
+      "minecraft-images",
+      "minecraft-stdio",
+      "minecraft-mining",
+      "voice",
+      "booth",
+      "mini",
+      "showcase",
+      "life-port",
+      "resources",
+      "questions",
+      "settings",
+      "failure-narrator",
+      "privacy-probe",
+      "providers",
+      "plugins",
+      "student-hub-package",
+      "student-hub-candidates",
+      "pomodoro",
+      "room",
+      "extensions",
+      "collaboration",
+      "v12-recovery"
+    ],
+    "installedChecks": [
+      "registry-version-and-installed-binary-and-bridge-hashes",
+      "chromium-dns-failure-start-offline-window-and-loopback-control",
+      "uninstall-reinstall-same-session-and-quiet-mode",
+      "state-routing",
+      "model-capabilities",
+      "world-book-calendar",
+      "world-book-upgrade",
+      "uninstalled-and-registry-cleared"
+    ],
+    "nonAsciiInstall": true,
+    "syntheticServices": true,
+    "realProviderQualityAccepted": false
+  },
+  "upgrade": {
+    "syntheticOnly": true,
+    "installed": true,
+    "upgraded": true,
+    "secondMachine": false,
+    "baselineVersion": "1.1.0",
+    "checks": [
+      "actual-1.1.0-installer-and-normal-book-with-synthetic-chat-project-and-save",
+      "same-install-path-upgrade-preserves-onboarding-mode-project-session-and-append-only-history",
+      "upgraded-book-can-complete-a-new-DSH-turn-and-preserve-user-profile-configuration",
+      "upgraded-cold-restart-preserves-new-history-without-model-replay",
+      "1.1.0-private-save-restores-in-candidate-with-safety-backup-and-no-replay",
+      "uninstall-preserves-book",
+      "rollback-installs-original-and-restores-only-its-verified-save-in-empty-profile"
+    ],
+    "cleanup": "owned-test-install-uninstalled",
+    "archiveSha256": "b0e55dd080c707339c1d25258bd8ad84d64a4cc1f8c0c87e0c4aa32f117dff26",
+    "profileConfigurationPreserved": true,
+    "ok": true,
+    "modelRequests": 2,
+    "archiveBytes": 5064
+  },
+  "installedFragmented": {
+    "ok": true,
+    "atIso": "2026-12-14T02:47:36.864Z",
+    "mode": "booth",
+    "transport": "stdio",
+    "pngBytes": 1049476,
+    "width": 512,
+    "height": 512,
+    "imageResponses": 2,
+    "maxResponseBytes": 1400394,
+    "maxWrites": 342,
+    "syntheticMcpAndPixelsAndModel": true,
+    "nativeImageDecoded": true,
+    "actualCompatibleMultimodalHttp": true,
+    "imageCounts": [
+      0,
+      1,
+      2
+    ],
+    "sharedImageReservations": true,
+    "ordinaryContextAndPrivateSaveExcluded": true,
+    "stopAndRestartConsistent": true,
+    "realMinecraftOrProviderUsed": false
+  },
+  "calendar": {
+    "synthetic": true,
+    "days": 100,
+    "intervalRows": 1,
+    "intervalBytes": 3477,
+    "offlineVisits": 1,
+    "meeting": "event:a5287b39025f73d09bb9a93d655d60997a4f1ed3a91a219a6663130b41bdb599",
+    "revisit": "event:ce80e860db6c60ae0a167a7ecd1617ce57c83671a80b0de97b02379caec09163",
+    "cacheRebuilt": true,
+    "restores": 2,
+    "startsPerRestore": 2,
+    "simulatedResumeMatches": true
+  },
+  "worldBook": {
+    "synthetic": true,
+    "localDsh": true,
+    "empty": "b6b4c95312336c79a4c63dc6da24e16c8aa6dae71756619d84b582bb720b0b1c",
+    "legacy": "13108b461e867191c395dfb28636a8a2e9f170dd15da25949c7b379dfd51cfa6",
+    "preservedOldPage": true,
+    "noUpgradeBackfill": true,
+    "noRestoreBackfill": true,
+    "bookmarkThenCrease": true,
+    "restores": 2,
+    "startsPerRestore": 2,
+    "sharedBeforeWithdrawal": true,
+    "ownOnlyAfterWithdrawal": true
+  },
+  "extensions": {
+    "nodeBuildWithoutSystemNode": true,
+    "checks": [
+      "protected-core-has-no-mutation-controls",
+      "cancel-approval-without-installing",
+      "install-enable-restart-loads-real-bundle-skill",
+      "markdown-import-scope-priority-invalid-missing-and-no-ambient-home",
+      "remove-falls-back-delete-and-edit-refresh-model-content",
+      "cross-project-catalog-does-not-retain-old-project",
+      "mcp-page-connects-single-lca-owner-and-dsh-executes-tool",
+      "disable-restart-remove-through-page",
+      "separate-build-approval-visible-and-refusable",
+      "approved-node-build-uses-bundled-electron-and-removes-cleanly",
+      "lost-receipt-unknown-ui-blocks-retry-and-reconciles-same-id",
+      "cold-restart-preserves-skill-and-removal-no-mcp-reconnect",
+      "safe-projection-and-narrow-page"
+    ]
+  },
+  "temporaryAccountsRemoved": true,
+  "limits": {
+    "secondMachine": false,
+    "physicalSuspend": false,
+    "systemOffline": false,
+    "realServices": false,
+    "dailyProfile": false
+  }
+}
