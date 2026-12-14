@@ -104,9 +104,15 @@ export function retireSources(session, state, authorizationId, position) {
     const raw = entry.data.message ?? entry.data
     // Preserve the user's own words in a reference message. Derived calls retire together with
     // their results; copied arguments and streams remain only in the original execution log.
-    const content = entry.reference && entry.type === 'user/message' && raw.source?.lcaReferences
-      ? [{ type: 'text', text: SOURCE_RETIRED }, ...(raw.content ?? []).slice(1)]
-      : [{ type: 'text', text: SOURCE_RETIRED }]
+    const content = [{ type: 'text', text: SOURCE_RETIRED }]
+    if (entry.reference && entry.type === 'user/message' && raw.source?.lcaReferences) {
+      // Without the retired reply a previous request otherwise looks unanswered.
+      // Delimit only the projection. Keep the original text and its source intact.
+      const historical = raw.source.kind === 'user'
+      if (historical) content.push({ type: 'text', text: '\n[历史用户消息，仅供理解上下文。除非当前用户明确要求继续，不再回答或执行这条旧请求。]\n' })
+      content.push(...(raw.content ?? []).slice(1))
+      if (historical) content.push({ type: 'text', text: '\n[历史用户消息结束]' })
+    }
     const source = { ...raw.source, lcaProvenance: { retired: true } }; delete source.lcaReferences
     // This replacement is a retirement notice, not another compaction checkpoint.
     // DSH V4 replay requires each compact-checkpoint inside its matching open bracket.
