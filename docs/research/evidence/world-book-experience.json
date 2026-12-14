@@ -1,0 +1,419 @@
+{
+  "date": "2026-12-14",
+  "host": "Windows 11 x64",
+  "scope": "isolated packaged Electron, primary chat only, synthetic books, no real day-to-day data",
+  "builds": [
+    {
+      "appVersion": "1.2.0-worldbook.6",
+      "sourceRevision": "b0585b16021398d27557ddb0f7f7ea9da4b161f8",
+      "installerSha256": "ea3207de12560018b0c99cab80ecc15842ea94a21a1b4670de1e8ee0285dcf52",
+      "asarSha256": "64ddce1c3cb0929fc0e28e5f1df9e75d12b701e3cd5a82476d460216ebf9e171",
+      "trackedDirty": false
+    },
+    {
+      "appVersion": "1.2.0-worldbook.7",
+      "sourceRevision": "e13d2537dff82e93f11d0c2797659738e7412e40",
+      "installerSha256": "5173a62312b1c7412e1c66520a798441ab6fc7ecd683898ae04b2bde52ee1c23",
+      "asarSha256": "ea6d0517b21f2bd6635ef3e3b3d7f5d04176dcc599339810fd74af74b8f84474",
+      "trackedDirty": false
+    },
+    {
+      "appVersion": "1.2.0-worldbook.8",
+      "sourceRevision": "281f5294476143c5c747224b0760a2e6a94fa4b3",
+      "installerSha256": "5cb563ba6f92d7daf2c92e816bba5135ac7a911df9d683962fe309eee88617b5",
+      "asarSha256": "8fbd14ecc5d8d6a535aa562833f6aed3a0c8c879bc667d7f3e73ace90519fb10",
+      "trackedDirty": false
+    }
+  ],
+  "live": {
+    "calls": 26,
+    "completedRequests": 24,
+    "reservedUnits": 295351,
+    "autonomousUnits": 0,
+    "sampleFields": [
+      "case",
+      "reservedUnits",
+      "httpStatus",
+      "gatewayMs",
+      "outcome"
+    ],
+    "batches": [
+      {
+        "maxCalls": 12,
+        "maxReserved": 256000,
+        "calls": 12,
+        "completedRequests": 11,
+        "reserved": 122965,
+        "results": [
+          {
+            "version": 6,
+            "completedTurns": [
+              "a-work",
+              "a-book"
+            ],
+            "runnerSha256": "c439c0778f9598b4a33dba32275242f51d32f42a66004c75b3f0ceac3057c15d",
+            "gatewaySha256": "430d00ab80c9dac4ccdcb1dd5e4570bb3af2c6052376904567bbf06e022404b1",
+            "denials": [],
+            "samples": [
+              [
+                "a-work",
+                16000,
+                200,
+                10669,
+                "complete"
+              ],
+              [
+                "a-book",
+                8346,
+                200,
+                10619,
+                "complete"
+              ],
+              [
+                "a-book",
+                8392,
+                200,
+                9430,
+                "complete"
+              ],
+              [
+                "b-book",
+                16000,
+                null,
+                null,
+                "unresolved"
+              ]
+            ]
+          },
+          {
+            "version": 6,
+            "completedTurns": [
+              "b-book",
+              "c-book"
+            ],
+            "runnerSha256": "17b0c4b70525ce487acc9532a30bb6aeca730ccac2bf05ac969c3cf08d112a47",
+            "gatewaySha256": "d901982623d9ce4432b2b8a743921e3694bb66760ffd79b56a9885f94c5fd00f",
+            "denials": [
+              {
+                "caseId": "d-book",
+                "code": "UNADMITTED_REQUEST"
+              }
+            ],
+            "samples": [
+              [
+                "b-book",
+                16000,
+                200,
+                15805,
+                "complete"
+              ],
+              [
+                "b-book",
+                8663,
+                200,
+                29718,
+                "complete"
+              ],
+              [
+                "c-book",
+                16000,
+                200,
+                9737,
+                "complete"
+              ],
+              [
+                "c-book",
+                9828,
+                200,
+                9600,
+                "complete"
+              ],
+              [
+                "c-book",
+                5535,
+                200,
+                9971,
+                "complete"
+              ],
+              [
+                "c-book",
+                5147,
+                200,
+                6959,
+                "complete"
+              ],
+              [
+                "c-book",
+                5996,
+                200,
+                11389,
+                "complete"
+              ],
+              [
+                "c-book",
+                7058,
+                200,
+                7414,
+                "complete"
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "maxCalls": 12,
+        "maxReserved": 256000,
+        "calls": 11,
+        "completedRequests": 10,
+        "reserved": 138073,
+        "results": [
+          {
+            "version": 7,
+            "completedTurns": [
+              "d-book",
+              "b-book",
+              "b-shared",
+              "a-work",
+              "a-book",
+              "c-book"
+            ],
+            "runnerSha256": "8a156dea73d191093c767249f6384b34df4229aeeee518f9aacf31c2a4d74bb6",
+            "gatewaySha256": "c4671ff1849f988142cc190b9516ec38aabb6dc77c4679b806afe65c72538934",
+            "denials": [],
+            "samples": [
+              [
+                "d-book",
+                16000,
+                200,
+                46339,
+                "complete"
+              ],
+              [
+                "b-book",
+                16000,
+                200,
+                7019,
+                "complete"
+              ],
+              [
+                "b-book",
+                8432,
+                200,
+                7832,
+                "complete"
+              ],
+              [
+                "b-shared",
+                16000,
+                200,
+                9418,
+                "complete"
+              ],
+              [
+                "b-shared",
+                8405,
+                200,
+                8040,
+                "complete"
+              ],
+              [
+                "a-work",
+                16000,
+                200,
+                12079,
+                "complete"
+              ],
+              [
+                "a-book",
+                8422,
+                200,
+                8905,
+                "complete"
+              ],
+              [
+                "a-book",
+                8279,
+                200,
+                5903,
+                "complete"
+              ],
+              [
+                "c-book",
+                16000,
+                200,
+                25894,
+                "complete"
+              ]
+            ]
+          },
+          {
+            "version": 8,
+            "completedTurns": [
+              "a-work"
+            ],
+            "runnerSha256": "92d03c5c0019ea6e93bf4984e8e3e3c3189e9199654ab73b3f732b9a4c863a8c",
+            "gatewaySha256": "2249e3dac51508b66ce3ac9224237ce4549fbaad1317a5af5381457300ccb013",
+            "denials": [],
+            "samples": [
+              [
+                "a-work",
+                16000,
+                200,
+                10234,
+                "complete"
+              ],
+              [
+                "a-book",
+                8535,
+                null,
+                2146,
+                "UND_ERR_SOCKET"
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "maxCalls": 3,
+        "maxReserved": 64000,
+        "calls": 3,
+        "completedRequests": 3,
+        "reserved": 34313,
+        "results": [
+          {
+            "version": 8,
+            "completedTurns": [
+              "a-work",
+              "a-book"
+            ],
+            "runnerSha256": "0c7ff42c39600089030b8c6298843f7ceda6973ecfdafe58969df024d824e16a",
+            "gatewaySha256": "39a51f03f19773c36c1d5c204a61daf8301e38ad3230263abf3a4d02f379172a",
+            "denials": [],
+            "samples": [
+              [
+                "a-work",
+                16000,
+                200,
+                11133,
+                "complete"
+              ],
+              [
+                "a-book",
+                8553,
+                200,
+                27098,
+                "complete"
+              ],
+              [
+                "a-book",
+                9760,
+                200,
+                8264,
+                "complete"
+              ]
+            ]
+          }
+        ]
+      }
+    ],
+    "choiceRecallCalls": {
+      "before": 15,
+      "after": 0
+    },
+    "withdrawalOn7": {
+      "before": [
+        1,
+        1
+      ],
+      "after": [
+        1,
+        0
+      ],
+      "originalPreserved": true
+    }
+  },
+  "local": {
+    "offline": [
+      {
+        "version": 7,
+        "probes": [
+          "sqlite",
+          "journal",
+          "pomodoro",
+          "backup",
+          "memory",
+          "life",
+          "documents",
+          "questions",
+          "dsh-spike"
+        ],
+        "quietPage": true,
+        "sharedAfterRestart": true,
+        "ownOnlyAfterWithdrawal": true,
+        "oldPagePreserved": true,
+        "restores": 2
+      },
+      {
+        "version": 8,
+        "probes": [
+          "sqlite",
+          "journal",
+          "pomodoro",
+          "backup",
+          "memory",
+          "life",
+          "documents",
+          "questions",
+          "dsh-spike"
+        ],
+        "quietPage": true,
+        "sharedAfterRestart": true,
+        "ownOnlyAfterWithdrawal": true,
+        "oldPagePreserved": true,
+        "restores": 2
+      }
+    ],
+    "bridgeScenarios": 36,
+    "allFourOn8": true,
+    "replayOn7": {
+      "days": 365,
+      "deltas": 2205,
+      "deltaBytes": 3499814,
+      "checkpoints": 173010,
+      "checkpointBytes": 12073133,
+      "lifeBytes": 15572947,
+      "freshIndexStartupMs": 7426.13,
+      "retainedOutings": 365,
+      "retainedItems": 98,
+      "query": {
+        "openMs": 711.609,
+        "rawRows": 175581,
+        "projectedRows": 5229,
+        "queries": 400,
+        "p50Ms": 0.186,
+        "p95Ms": 0.383,
+        "maxMs": 1.019
+      },
+      "indexBytes": 1523712,
+      "pageBytes": 15636457,
+      "existingIndexStartupMs": 7436.03,
+      "exportMs": 6634.871,
+      "archiveBytes": 1773332,
+      "formatVersion": 2,
+      "stageMs": 3340.5,
+      "restoreAndRestartMs": 12730.226,
+      "identicalClosedPages": 364,
+      "activePrefixPreserved": true,
+      "restoredQuery": {
+        "openMs": 910.043,
+        "rawRows": 175585,
+        "projectedRows": 5233,
+        "queries": 400,
+        "p50Ms": 0.233,
+        "p95Ms": 0.493,
+        "maxMs": 0.919
+      },
+      "secondRestart": true
+    }
+  }
+}
