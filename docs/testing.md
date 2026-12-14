@@ -182,7 +182,7 @@ Windows 上 `LCA_TEST_DATA_ROOT` 未设置时，合成 profile 默认放在盘�
 
 所有支持 `LCA_TEST_EXECUTABLE` 的书页检查都必须启动指定的包内 EXE；共同初始化还会核对实际页面来自该 EXE 的 `resources/app.asar`。不能把源码 Electron 的结果记到候选包上。若完整检查中断，保留失败回执；只有固定同一个 app.asar 哈希、逐项记录脚本与辅助函数哈希，才能续跑未完成的矩阵。续跑集合通过不等于原来中断的整条命令退出码为 0。
 
-包内矩阵的扩展场景加 `--verify-node-build`：应用 PATH 仅保留 Windows 目录，确认 `node` / `pnpm` 无法解析，再经书页分别批准安装和 JavaScript 构建，核对实际构建产物与执行二进制属于同一 Electron。可以用 `node scripts/smoke-extensions.mjs --verify-node-build` 单独复跑；此项仍是本机隔离证据，不代替第二机验收。
+包内和实装矩阵的扩展场景加 `--verify-node-build`。应用 PATH 仅保留 Windows 目录，确认 `node` / `pnpm` 无法解析，再经书页分别批准安装和 JavaScript 构建，核对实际构建产物与执行二进制属于同一 Electron。多次批准、构建、重启和回执核对串行执行，该场景的总超时为 15 分钟。其他应用场景仍为 5 分钟，各项内部等待和断言不变。可以用 `node scripts/smoke-extensions.mjs --verify-node-build` 单独复跑，此项仍是本机隔离证据，不代替第二机验收。
 
 rc.2 之后的候选还需补跑门牌 / 前台状态与模型能力书页；它们目前未列入 `smoke-package.mjs` 的 34 项矩阵。连续协作者版本的门牌测试验证状态协议、过时凭据拒绝和重启，门牌切到 work 后前台仍用 chat，不再期待旧的同回合模型交接。完整矩阵已包含 `smoke-collaboration.mjs` 及 `smoke-v12-recovery.mjs`，应核对报告中的实际 EXE、工作选择及恢复检查和同一 app.asar 哈希。以下命令按顺序执行，`LCA_RELEASE_DIR` 先指向本轮候选的干净绝对输出目录：
 

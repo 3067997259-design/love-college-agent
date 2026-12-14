@@ -45,7 +45,10 @@ function run(exe, args) {
     const child = spawn(exe, args, { env, cwd: root, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
     let output = ''; let errors = ''; child.stdout?.on('data', (chunk) => { output = (output + chunk.toString()).slice(-16_384) }); child.stderr?.on('data', (chunk) => { errors = (errors + chunk.toString()).slice(-16_384) })
     const installerProcess = /(?:-Setup|Uninstall LoveCollegeAgent)\.exe$/i.test(exe)
-    const deadline = setTimeout(() => { child.kill(); reject(new Error('PACKAGE_CHECK_TIMEOUT')) }, installerProcess ? 900_000 : 300_000)
+    // Extension approval, cold restarts, pnpm builds and reconciliation run serially.
+    // Their aggregate exceeded five minutes on a clean Windows standard account.
+    const extensions = args.some(arg => /[\\/]smoke-extensions\.mjs$/.test(arg))
+    const deadline = setTimeout(() => { child.kill(); reject(new Error('PACKAGE_CHECK_TIMEOUT')) }, installerProcess || extensions ? 900_000 : 300_000)
     child.on('error', () => { clearTimeout(deadline); reject(new Error('PACKAGE_CHECK_LAUNCH_FAILED')) })
     child.on('exit', (code) => { clearTimeout(deadline); if (code === 0) resolve(output); else reject(new Error('PACKAGE_CHECK_FAILED: ' + (args.find((arg) => arg.endsWith('.mjs'))?.split(/[\\/]/).at(-1) ?? args.find((arg) => arg.startsWith('--lca-probe=')) ?? (exe.endsWith('powershell.exe') ? 'registry' : 'installer-or-uninstaller')) + ':' + code + ' OUT=' + output.slice(-3000) + ' ERR=' + errors.slice(-3000))) })
   })
