@@ -357,6 +357,19 @@ export function openChronicle(store: SessionStore, clock: Clock) {
       return ledger.state!.settledUntilMs
     },
     thread,
+    // The most recent three trips may no longer include either observation.
+    // Only the indexed encounter can resolve the promise. Visiting the same
+    // shop again for another reason does not count. This says nothing about delivery.
+    closedAppointment() {
+      const { meeting, revisit, pending } = thread(clock.nowMs())
+      if (!meeting || pending) return
+      const day = (at: number) => clock.iso(at + 8 * 3600000).slice(0, 10)
+      return {
+        agreedDay: day(meeting.atMs), agreement: meeting.text,
+        ...(revisit ? { outcome: '已赴约', day: day(revisit.atMs), observation: revisit.text }
+          : { outcome: '约定已过期，没有赴约记录' }),
+      }
+    },
     story(): WorldStoryView | undefined {
       const { meeting, road, revisit, pending } = thread(clock.nowMs())
       const latest = revisit ?? meeting ?? road

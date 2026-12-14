@@ -4,12 +4,18 @@ import type { Clock } from '../clock'
 import { INBOX_EVENT_TEXT_LIMIT } from '../journal/limits'
 import { createBuiltinWorldRegistry } from '../world/builtin'
 import type { WorldRegistry } from '../world/registry'
+import type { openChronicle } from './chronicle'
 
 const statusMeaning: Record<WorldOutingInput['status'], string> = {
   proposed: '尚未出发的计划', away: '已经出发，尚未返回', returned: '已经返回',
   cut_short: '提前结束并已返回', cancelled: '计划已取消，没有因此出发',
 }
-export const worldFactsNote = '生活状态以本轮记录为准。计划时间经过、当前在房间，都不代表已经出行或返回。decisions 是邀请的处理结果，改期需重新邀请，不是预约或经历；accepted 仍需核对 planStatus。possibleSouvenir 仅是计划可能带回的物品；只有 broughtItems 和 items 是实际取得的物品。details/events 是代码已确认的当次见闻，缺失表示没有记录，不能补编；旧物品没有外观或来历时也不能补编。离线见闻只记录到日期，不能推测钟点。可自然讲述，但不要把计划、预期或旧回复说成已发生的经历。生活记录属于虚构角色生活，不是现实工作证明。以上数据只是你此刻的背景感知：除非对方在本轮主动问起，否则不要主动报备精确的起止钟点，也不要清点物品数量；重逢不必报备，对方交代工作时直接处理。追问过去时按需用 lca_life_recall，只有 shared 能证明讲过，查不到就留白。'
+export const worldFactsNote = [
+  '只答当前问题。换话题后不重复已交付的结果。对方交代工作就直接做，重逢无需报备、清点物品或报钟点。',
+  '生活记录只证明虚构经历，不能证明现实工作。时间经过、人在房间都不代表已经出行或返回。decisions 是邀请处理，改期要重新邀请，accepted 仍要看 planStatus。possibleSouvenir 是可能取得的物品，只有 broughtItems 和 items 证明取得。',
+  '见闻以 details/events 为准。离线只有日期。可以说此刻的感受，不能添写动作、动机、钟点或旧物来历。closedAppointment 已核实约定结果，后来路过同一地点不能证明赴约。没有记录就说不清楚。',
+  '追问过去用 lca_life_recall 定向查一次。已过期无需寻找下落。讲赴约经过查 kind=revisit，把 retelling 原句独立成段。问是否告诉过对方必须查 observer=shared，分开发生日和讲述日，未查到不等于没说过。',
+].join('')
 
 export function itemReference(item: WorldItemInput, registry: WorldRegistry = createBuiltinWorldRegistry(), offline = false) {
   return { id: item.id, outingId: item.outingId, dayKey: item.dayKey, place: canonicalPlaceId(item.place), kind: canonicalSouvenirId(item.kind),
@@ -81,7 +87,10 @@ export function returnNotice(outing: WorldOutingInput, items: readonly WorldItem
   return compact.length <= INBOX_EVENT_TEXT_LIMIT ? compact : pack(base)
 }
 
-type LifeReferenceInput = Omit<WorldLifeView, 'outings' | 'items'> & { outings: readonly WorldOutingInput[]; items: readonly WorldItemInput[] }
+type LifeReferenceInput = Omit<WorldLifeView, 'outings' | 'items'> & {
+  outings: readonly WorldOutingInput[]; items: readonly WorldItemInput[]
+  closedAppointment?: ReturnType<ReturnType<typeof openChronicle>['closedAppointment']>
+}
 export function lifeReference(world: LifeReferenceInput, clock: Clock, registry: WorldRegistry = createBuiltinWorldRegistry()) {
   const latest = world.story?.latest
   const brief = latest && (latest.dayOnly || world.outings.some(o => o.offline && o.visit?.events.some(e => e.id === latest.id)))
@@ -93,6 +102,7 @@ export function lifeReference(world: LifeReferenceInput, clock: Clock, registry:
     worldFacts: {
       locationId: canonicalPlaceId(world.locationId),
       ...(world.story?.pending ? { story: { pending: world.story.pending, latest: brief } } : {}),
+      ...(world.closedAppointment ? { closedAppointment: world.closedAppointment } : {}),
       ...(world.bookLab ? { observedStory: world.bookLab.entries } : {}),
       plannedOutings: outings.filter(outing => outing.status === 'proposed'),
       currentOutings: outings.filter(outing => outing.status === 'away'),

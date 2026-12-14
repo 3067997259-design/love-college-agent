@@ -61,6 +61,34 @@ function fixture(at = start, init?: (store: SessionStore) => void) {
     busy(value: boolean) { busy = value }, rows: () => store.history!() }
 }
 
+it.each([true, false])('keeps a resolved appointment outside the three-trip window without implying disclosure (kept=%s)', kept => {
+  const f = fixture(kept ? start : start + 9 * day)
+  const reference = () => lifeReference({ ...f.life.view(), outings: [], story: f.life.story(),
+    closedAppointment: f.life.closedAppointment() }, f.clock)
+  expect(reference().worldFacts).not.toHaveProperty('closedAppointment')
+  f.invite()
+  expect(reference().worldFacts.story?.pending).toBe('revisit')
+  expect(reference().worldFacts).not.toHaveProperty('closedAppointment')
+  f.restart(end)
+  if (!kept) f.invite()
+  const before = reference()
+  expect(before.worldFacts.story).toBeUndefined()
+  const appointment = before.worldFacts.closedAppointment!
+  expect(appointment.agreement).toContain('那箱旧书')
+  if (kept) expect(appointment).toMatchObject({ outcome: '已赴约', day: '2026-01-07', observation: expect.stringContaining('窗边') })
+  else {
+    expect(appointment.outcome).toContain('已过期')
+    expect(appointment).not.toHaveProperty('observation')
+  }
+  expect(JSON.stringify(appointment)).not.toMatch(/atMs|sharedDay|sessionId|\d\d:\d\d/)
+  expect(f.life.recall!({ mode: 'latest', observer: 'shared' })).toEqual([])
+  expect(before.worldFactsNote).toContain('不重复已交付的结果')
+  expect(before.worldFactsNote).toContain('不能添写动作')
+  expect(before.worldFactsNote).toContain('observer=shared')
+  f.restart()
+  expect(reference().worldFacts.closedAppointment).toEqual(appointment)
+})
+
 it('delivers a rich bookstore return through the real inbox without truncating its journal history', () => {
   const f = fixture()
   f.emit.mockImplementation((id: string, text: string) => f.store.append({ type: 'inbox/event', id, source: 'autonomous', text }))

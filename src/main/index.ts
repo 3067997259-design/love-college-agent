@@ -208,7 +208,7 @@ const herBusy = (): boolean => !!dshExecution?.busy() || !!continuousWork?.busy(
  */
 const worldReference = (): Record<string, unknown> | null => {
   const world = life?.view(); if (!world) return null
-  return lifeReference({ ...world, story: life?.story() }, clock, life?.world)
+  return lifeReference({ ...world, story: life?.story(), closedAppointment: life?.closedAppointment() }, clock, life?.world)
 }
 /**
  * Something happened she may speak about (pomodoro, mail, documents, her own life, a game round ending). It goes to

@@ -370,6 +370,7 @@ export function createLife(options: { store: SessionStore; clock: Clock; schedul
     world,
     endedWhileAway: book?.endedWhileAway,
     story: () => book?.story(),
+    closedAppointment: () => book?.closedAppointment(),
     recall: book?.lookup,
     // An observed local event only. No renderer/model command or day-based timer.
     recordBookmarkCrease(itemId: string) {
