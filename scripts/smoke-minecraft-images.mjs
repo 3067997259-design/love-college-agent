@@ -138,10 +138,18 @@ try {
   await accepted({ type: 'minecraft.stop' }); await waitFor((s) => s.minecraft.status === 'idle' && s.minecraft.stopVerified, 'STOP_NOT_VERIFIED')
   await waitFor((s) => s.task?.status !== 'running', 'ORDINARY_EVENT_DID_NOT_SETTLE')
   await accepted({ type: 'message.send', text: '普通上下文再次核对。' }); await waitFor((s) => s.task?.status === 'completed', 'ORDINARY_RETURN_FAILED')
-  const ordinary = requests.filter((item) => !item.game).at(-1); assert.equal(ordinary.images.length, 0); assert.ok(!JSON.stringify(ordinary.body).includes('GAME_IMAGE_ONLY')); assert.ok(!JSON.stringify(ordinary.body).includes('game-frame:'))
   const archive = join(data, 'game-image-exclusion.lca-save')
   await instance.evaluate(({ dialog }, file) => { dialog.showSaveDialog = async () => ({ canceled: false, filePath: file }) }, archive)
-  assert.equal((await whenIdle(send, { type: 'backup.export' })).status, 'accepted'); await waitFor((s) => s.backup.status === 'exported', 'EXPORT_FAILED')
+  assert.equal((await whenIdle(send, { type: 'backup.export' })).status, 'accepted')
+  await waitFor(({ backup }) => {
+    if (backup.status === 'failed') throw new Error('EXPORT_FAILED:' + backup.error?.code)
+    return backup.status === 'exported'
+  }, 'EXPORT_TIMEOUT')
+  // An autonomous turn may finish just before DSH takes the user's queued input.
+  // Check the request containing this message, not the last completed event.
+  const ordinary = requests.findLast(item => !item.game && JSON.stringify(item.body.messages).includes('普通上下文再次核对。'))
+  assert.ok(ordinary, 'ORDINARY_INPUT_NOT_CONSUMED_BEFORE_SAVE')
+  assert.equal(ordinary.images.length, 0); assert.ok(!JSON.stringify(ordinary.body).includes('GAME_IMAGE_ONLY')); assert.ok(!JSON.stringify(ordinary.body).includes('game-frame:'))
   const zip = await JSZip.loadAsync(await readFile(archive)); assert.ok(Object.keys(zip.files).every((name) => !name.startsWith('minecraft/')))
   for (const file of Object.values(zip.files).filter((file) => !file.dir && /\.(json|jsonl|md)$/.test(file.name))) { const value = await file.async('string'); assert.ok(!value.includes('game-frame:') && !value.includes('GAME_IMAGE_ONLY') && !value.includes('data:image/jpeg')) }
   await stop(); await launch(); assert.equal((await snapshot()).minecraft.status, 'idle'); assert.equal((await snapshot()).task?.status === 'running', false)

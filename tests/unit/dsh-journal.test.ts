@@ -80,6 +80,32 @@ function setup(dataDir?: string, admit?: (input: { bucket: 'work' | 'autonomous'
   return { root, clock, journal, store, execution, host, emit, approval, asked, opened, questions, question, command, referenceAsks, startedTurns, answeredCalls, hooks, get runtimeRestarts() { return runtimeRestarts }, setProject: (next: string) => { project = next }, setPersona: (next: string, suffix = '') => { personaText = next; suffixText = suffix }, nextDay: () => { currentScope = { ...currentScope, sessionId: 'next-day' } }, setAnswer: (next: typeof answer) => { answer = next } }
 }
 
+it.each(['next-turn', 'same-turn', 'cancelled', 'disconnected'])('keeps backup out of the gap before queued user input is consumed: %s', async outcome => {
+  const f = setup()
+  try {
+    f.execution.postEvent('autonomous', 'synthetic event', 'event-before-save')
+    await f.opened()
+    f.emit({ t: 'turn-start' })
+    f.execution.send('message before save', 'queued-user', 'hash')
+    await f.opened()
+    expect(f.host.modes).toEqual(['followup', 'steer'])
+    if (outcome === 'same-turn') f.emit({ t: 'user-message' })
+    f.emit({ t: 'turn-end', reason: { kind: outcome === 'cancelled' ? 'cancelled' : 'completed' } })
+    if (outcome === 'next-turn' || outcome === 'disconnected') {
+      expect(f.execution.busy()).toBe(true)
+      expect(f.execution.turnBusy()).toBe(true)
+      if (outcome === 'disconnected') f.emit({ t: 'host-unavailable' })
+      else {
+        f.emit({ t: 'turn-start' })
+        f.emit({ t: 'user-message' })
+        f.emit({ t: 'turn-end', reason: { kind: 'completed' } })
+      }
+    }
+    expect(f.execution.busy()).toBe(false)
+    expect(f.execution.turnBusy()).toBe(false)
+  } finally { await f.execution.close(); f.store.close() }
+})
+
 it.each(['cancelled', 'error', 'completed'])('admits a user after an extension ends before its first reply: %s', async (kind) => {
   const f = setup(); let valid = true
   try {

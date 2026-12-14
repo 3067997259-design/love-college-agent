@@ -188,7 +188,7 @@ export function createDshExecution(options: {
   let closing: Promise<void> | undefined
   let pendingWorkSettlement = false
   const settleWorkerIfIdle = () => {
-    if (!pendingWorkSettlement || closed || turn || opening || preparing || starts.length || maintaining || collaboration.busy()) return
+    if (!pendingWorkSettlement || closed || turn || opening || preparing || queuedTurn() || maintaining || collaboration.busy()) return
     pendingWorkSettlement = false; options.settled?.()
   }
   const focus = createMemberFocus(clock, (name) => toolKind(name, lcaTools()), (view) => { if (!closed) collaboration.accept(view) })
@@ -328,7 +328,12 @@ export function createDshExecution(options: {
   // which of your messages).
   const held: { id: string; source: DshEventSource; text: string }[] = []
   const starts: { trigger: Trigger; requestId: string | null; memoryDerived?: boolean }[] = []
+  // DSH may take a steer in its next turn. Between turn-end and turn-start the
+  // journal is still in use, even though only followups have an entry in starts.
+  let awaitingSteer = false
+  const queuedTurn = () => starts.length > 0 || awaitingSteer
   const begin = (lcaTurnId: string, start: { trigger: Trigger; requestId: string | null } | undefined) => {
+    awaitingSteer = false
     record({ type: 'turn/start', turnId: lcaTurnId, trigger: start?.trigger ?? 'user' })
     if (start?.requestId) options.started?.({ turnId: lcaTurnId, requestId: start.requestId })
     drain()
@@ -512,7 +517,7 @@ export function createDshExecution(options: {
       pending = []; pendingText.clear(); eventIds.clear()
       for (let index = 0; index < undelivered.length; index += 32) record({ type: 'inbox/drop', ids: undelivered.slice(index, index + 32) })
       if (turn || starts.length || undelivered.length) fail('connection-failed')
-      starts.length = 0
+      starts.length = 0; awaitingSteer = false
       clearExtensionTurn(); options.disconnected?.()
       return
     }
@@ -623,6 +628,7 @@ export function createDshExecution(options: {
         // Stopped because the autonomous allowance ran out: say so instead of a silent stop.
         if (turn.denied) { fail(turn.denied); break }
         if (reason?.kind === 'blocked' || reason?.kind === 'refusal') { fail('permission-denied'); break }
+        awaitingSteer = pending.length > 0 && !turn.asks.signal.aborted && reason?.kind !== 'aborted' && reason?.kind !== 'cancelled'
         turn.asks.abort()
         recordSeen(turn)
         record({ type: 'turn/end', turnId: turn.lcaTurnId, reason: reason?.kind === 'aborted' || reason?.kind === 'cancelled' ? 'aborted' : 'completed' })
@@ -630,7 +636,7 @@ export function createDshExecution(options: {
         session.seenSeq = store.records().at(-1)?.seq ?? session.seenSeq; saveSession({ seenSeq: session.seenSeq })
         turn = undefined; options.changed('task')
         if (options.rootPolicy?.role === 'worker') { pendingWorkSettlement = true; settleWorkerIfIdle() }
-        else options.settled?.()
+        else if (!awaitingSteer) options.settled?.()
         kick(); break
       }
       default: break
@@ -855,7 +861,7 @@ export function createDshExecution(options: {
         commit()
         session = { ...previous, id: nextRootId, fresh: true, seenSeq: store.records().at(-1)!.seq }
         residentRoots.add(nextRootId)
-        starts.length = 0; pending.length = 0; pendingText.clear(); eventIds.clear(); held.length = 0; turn = undefined
+        starts.length = 0; awaitingSteer = false; pending.length = 0; pendingText.clear(); eventIds.clear(); held.length = 0; turn = undefined
         resetCollaboration()
         // This is a cache. The committed journal mapping repairs a failed write.
         try { writeDay(previous.day, [{ id: nextRootId, cwd: previous.cwd, seenSeq: session.seenSeq, revision: continuationPolicy(store.records()).revision, persona: session.persona }]) } catch { /* replay on next open */ }
@@ -895,7 +901,7 @@ export function createDshExecution(options: {
         // changes that arrive while disposal of the old fork is still pending.
         residentRoots.add(opened)
         session = { ...previous, id: opened, cwd: commit.cwd, fresh: true, seenSeq: store.records().at(-1)!.seq }
-        starts.length = 0; pending.length = 0; pendingText.clear(); eventIds.clear(); held.length = 0; turn = undefined
+        starts.length = 0; awaitingSteer = false; pending.length = 0; pendingText.clear(); eventIds.clear(); held.length = 0; turn = undefined
         try { writeDay(previous.day, [{ id: opened, cwd: commit.cwd, seenSeq: session.seenSeq, revision: continuationPolicy(store.records()).revision, persona: session.persona }]) } catch { /* replay on next open */ }
         try { resetCollaboration() }
         finally { await releaseInactiveRoot(running, previous.id) }
@@ -903,7 +909,7 @@ export function createDshExecution(options: {
     },
     compact: async (operationId: string): Promise<{ rootSessionId: string; outcome: RootCompactionOutcome }> => {
       const rootSessionId = session?.id ?? ''
-      if (closed || maintaining || turn || opening || preparing || starts.length || collaboration.busy()) return { rootSessionId, outcome: 'busy' }
+      if (closed || maintaining || turn || opening || preparing || queuedTurn() || collaboration.busy()) return { rootSessionId, outcome: 'busy' }
       if (!session || !host || !currentScope()) return { rootSessionId, outcome: 'no_range' }
       maintaining = true
       try { return await host.compact(rootSessionId, operationId) }
@@ -976,7 +982,7 @@ export function createDshExecution(options: {
     },
     /** The owning durable queue controls TTL and replay. This input is never copied into the legacy inbox. */
     deliverExtension: async (input: { id: string; text: string; valid(): boolean }) => {
-      if (closed || maintaining || turn || starts.length || opening || preparing || quiet() || store.projection().lightsOut || !input.valid()) return false
+      if (closed || maintaining || turn || queuedTurn() || opening || preparing || quiet() || store.projection().lightsOut || !input.valid()) return false
       preparing++
       try {
         const current = await ensureSession()
@@ -1007,10 +1013,10 @@ export function createDshExecution(options: {
     },
     /** Default guards keep every turn busy. Life may exclude only its own live user/chat caller. */
     busy: (lifeCaller?: WorldLifeActionContext) => !!(turn && !(lifeCaller?.turnId === turn.lcaTurnId && turn.role === 'chat' && turn.trigger === 'user' && options.rootPolicy?.role !== 'worker' && !turn.asks.signal.aborted))
-      || !!opening || preparing > 0 || starts.length > 0 || maintaining || collaboration.busy(),
-    turnBusy: () => !!turn || !!opening || preparing > 0 || starts.length > 0 || collaboration.busy(),
+      || !!opening || preparing > 0 || queuedTurn() || maintaining || collaboration.busy(),
+    turnBusy: () => !!turn || !!opening || preparing > 0 || queuedTurn() || collaboration.busy(),
     withExtensions: async <T>(job: (runtime: ExtensionRuntime) => Promise<T>): Promise<T> => {
-      if (closed || maintaining || turn || opening || preparing || starts.length || collaboration.busy()) throw new Error('DSH_BUSY')
+      if (closed || maintaining || turn || opening || preparing || queuedTurn() || collaboration.busy()) throw new Error('DSH_BUSY')
       maintaining = true
       const restart = async () => {
         const previous = host; host = undefined; session = undefined; residentRoots.clear()
