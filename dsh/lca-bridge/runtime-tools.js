@@ -16,8 +16,9 @@ export function packageManagerEnvironment(profile, executable = process.execPath
   const file = join(bin, 'node.cmd'), current = stat(file)
   if (current && (!current.isFile() || current.isSymbolicLink() || !readFileSync(file, 'utf8').startsWith(marker + '\r\n'))) throw new Error('LCA_RUNTIME_TOOL_CONFLICT')
   // Electron's binary has the app's name. pnpm runs on it already, but lifecycle commands such as
-  // "node build.js" need a command named node. Disable ! expansion and escape literal % in the path.
-  const content = `${marker}\r\n@echo off\r\nsetlocal DisableDelayedExpansion\r\nset "ELECTRON_RUN_AS_NODE=1"\r\n"${executable.replaceAll('%', '%%')}" %*\r\nexit /b %errorlevel%\r\n`
+  // "node build.js" need a command named node. cmd reads scripts using the active code page.
+  // Keep the file ASCII and pass the Unicode path through the child environment instead.
+  const content = `${marker}\r\n@echo off\r\nsetlocal DisableDelayedExpansion\r\nset "ELECTRON_RUN_AS_NODE=1"\r\nif not defined LCA_BUNDLED_NODE_EXE exit /b 1\r\n"%LCA_BUNDLED_NODE_EXE%" %*\r\nexit /b %errorlevel%\r\n`
   if (!current || readFileSync(file, 'utf8') !== content) {
     const temp = `${file}.${randomUUID()}.tmp`
     let created = false
@@ -25,5 +26,5 @@ export function packageManagerEnvironment(profile, executable = process.execPath
     finally { if (created) unlinkSync(temp) }
   }
   const path = [bin, process.env.Path ?? process.env.PATH ?? ''].filter(Boolean).join(';')
-  return { ...env, Path: path, PATH: path }
+  return { ...env, LCA_BUNDLED_NODE_EXE: executable, Path: path, PATH: path }
 }
