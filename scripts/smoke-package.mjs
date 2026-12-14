@@ -95,7 +95,9 @@ async function uninstallOwned() {
   assert.equal(await realpath(path), path)
   uninstalling = true
   await run(path, ['/S', '/currentuser'])
-  for (let i = 0; i < 120; i++) {
+  // NSIS can return while the detached uninstaller is still removing resources.
+  const deadline = performance.now() + 180_000
+  while (performance.now() < deadline) {
     const files = await readdir(installDir).catch(error => { if (error.code !== 'ENOENT') throw error; return [] })
     if (!files.some(file => /\.exe$/i.test(file)) && !(await registry()).length) { installed = false; uninstalling = false; return }
     await new Promise(done => setTimeout(done, 250))
@@ -156,7 +158,7 @@ try {
   const thirdCircleScenarios = [...new Set(['model-routing', 'model-slots', 'documents', 'campus', 'memory', 'harness', 'gifts', 'onboarding', 'life-work', 'sleep', 'optical', 'minecraft', 'minecraft-images', 'minecraft-stdio', 'minecraft-mining', 'voice', 'booth', 'mini', 'showcase', 'life-port', 'resources', 'questions', 'settings', 'failure-narrator', 'privacy-probe', 'providers', 'plugins', 'student-hub-package', 'student-hub-candidates', 'pomodoro', 'room', 'extensions', 'collaboration', 'v12-recovery'])]
   env.LCA_TEST_EXECUTABLE = exe
   if (installed) {
-    for (const name of ['world-book-calendar', 'world-book-upgrade']) {
+    for (const name of ['state-routing', 'model-capabilities', 'world-book-calendar', 'world-book-upgrade']) {
       stage = 'installed:' + name
       await run(process.execPath, [join(root, 'scripts/smoke-' + name + '.mjs')])
       installedChecks.push(name)

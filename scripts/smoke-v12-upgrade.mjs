@@ -56,7 +56,8 @@ async function uninstallOwned() {
   assert.ok(name)
   uninstalling = true
   await run(join(install, name), ['/S', '/currentuser'])
-  for (let i = 0; i < 120; i++) {
+  const deadline = performance.now() + 180_000
+  while (performance.now() < deadline) {
     const exists = await stat(join(install, 'LoveCollegeAgent.exe')).then(() => true, e => { if (e.code !== 'ENOENT') throw e; return false })
     if (!exists && !(await registry()).length) { owned = false; uninstalling = false; report.cleanup = 'owned-test-install-uninstalled'; return }
     await new Promise(done => setTimeout(done, 250))
