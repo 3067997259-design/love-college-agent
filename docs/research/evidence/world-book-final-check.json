@@ -1,0 +1,238 @@
+{
+  "date": "2026-12-14",
+  "scope": "Windows 11 x64, current machine, synthetic profiles and loopback services only",
+  "release": {
+    "version": 1,
+    "appVersion": "1.2.0-worldbook.8",
+    "installerFileName": "Love-College-Agent-1.2.0-worldbook.8-Setup.exe",
+    "sourceRevision": "281f5294476143c5c747224b0760a2e6a94fa4b3",
+    "trackedDirty": false,
+    "runtimePreparation": "installed-from-lock",
+    "runtimeLockSha256": "24ad4811684fcc9cc7fb4cde42aa02be3a096ef99a0557f730493100b219d5de",
+    "builtAtIso": "2026-12-14T07:28:21.790Z",
+    "installerBytes": 384378036,
+    "installerSha256": "5cb563ba6f92d7daf2c92e816bba5135ac7a911df9d683962fe309eee88617b5",
+    "asarSha256": "8fbd14ecc5d8d6a535aa562833f6aed3a0c8c879bc667d7f3e73ace90519fb10",
+    "exeSha256": "d874fa5910a42682ca3bceadc9838f967fb4c9ed9f64f9c9221b79e715be1b8b",
+    "bridgeSha256": "fd42f6514ab6eaa105a72a225f24b645db57fcb93371f52bc5f4eb030b5a2b94"
+  },
+  "unpacked": {
+    "probes": 9,
+    "uiRestart": true,
+    "historyQuoteAndPhoto": true,
+    "scenarios": [
+      "model-routing",
+      "model-slots",
+      "documents",
+      "campus",
+      "memory",
+      "harness",
+      "gifts",
+      "onboarding",
+      "life-work",
+      "sleep",
+      "optical",
+      "minecraft",
+      "minecraft-images",
+      "minecraft-stdio",
+      "minecraft-mining",
+      "voice",
+      "booth",
+      "mini",
+      "showcase",
+      "life-port",
+      "resources",
+      "questions",
+      "settings",
+      "failure-narrator",
+      "privacy-probe",
+      "providers",
+      "plugins",
+      "student-hub-package",
+      "student-hub-candidates",
+      "pomodoro",
+      "room",
+      "extensions",
+      "collaboration",
+      "v12-recovery"
+    ],
+    "continuity": [
+      "sqlite",
+      "continuity",
+      "memory",
+      "v12-recovery"
+    ]
+  },
+  "calendar": {
+    "days": 100,
+    "intervalRows": 1,
+    "intervalBytes": 3477,
+    "offlineVisits": 1,
+    "cacheRebuilt": true,
+    "restores": 2,
+    "startsPerRestore": 2,
+    "simulatedResumeMatches": true
+  },
+  "legacyBook": {
+    "synthetic": true,
+    "localDsh": true,
+    "empty": "1bd4d93e816fc8071d2b4b4ae38731f8ed05e1350c7b6dda603f9ea918b96353",
+    "legacy": "4afe255d0e9e98ae51a5a7e458c3d2781d3e37779bdba45415b84d2b40908fe3",
+    "preservedOldPage": true,
+    "noUpgradeBackfill": true,
+    "noRestoreBackfill": true,
+    "bookmarkThenCrease": true,
+    "restores": 2,
+    "startsPerRestore": 2,
+    "sharedBeforeWithdrawal": true,
+    "ownOnlyAfterWithdrawal": true
+  },
+  "largeArchive": {
+    "synthetic": true,
+    "capacity": {
+      "formatVersion": 3,
+      "fileCount": 2020,
+      "archiveBytes": 144842881,
+      "unpackedBytes": 615253480,
+      "blockCount": 199
+    },
+    "readOnlyInspection": true,
+    "safetyBackup": true,
+    "preimagePreserved": true,
+    "historicalPagesChecked": 2001,
+    "activePrefixPreserved": true,
+    "secondStartup": true
+  },
+  "launch": {
+    "pairsMs": [
+      {
+        "baselineMs": 1988.041,
+        "hundredMs": 1824.093,
+        "deltaMs": -163.948
+      },
+      {
+        "baselineMs": 1887.914,
+        "hundredMs": 1967.703,
+        "deltaMs": 79.789
+      },
+      {
+        "baselineMs": 1926.253,
+        "hundredMs": 2742.846,
+        "deltaMs": 816.593
+      },
+      {
+        "baselineMs": 1869.01,
+        "hundredMs": 2010.508,
+        "deltaMs": 141.498
+      },
+      {
+        "baselineMs": 1977.948,
+        "hundredMs": 2143.874,
+        "deltaMs": 165.926
+      }
+    ],
+    "medianExtraMs": 141.498,
+    "maximumMedianExtraMs": 200,
+    "long": {
+      "yearMs": 2116.524,
+      "decadeMs": 3471.852
+    }
+  },
+  "sourceLookups": [
+    {
+      "days": 100,
+      "queries": 400,
+      "p95Ms": 0.919
+    },
+    {
+      "days": 365,
+      "queries": 400,
+      "p95Ms": 0.336
+    },
+    {
+      "days": 3650,
+      "queries": 400,
+      "p95Ms": 0.356
+    }
+  ],
+  "trialCheck": {
+    "launches": 2,
+    "normal": true,
+    "firstRun": true,
+    "unsetName": true,
+    "imageOff": true,
+    "emptyModels": true,
+    "systemClock": true,
+    "noItems": true,
+    "noReservation": 0,
+    "zeroReservations": true,
+    "zeroUserTurns": true,
+    "programFiles": 12650,
+    "programBytes": 953618944,
+    "sha256OfSortedFileChecksums": "00482aceeab6d90c986fe48a95c9401d9ef2e0ea22d89d59ea5900edbe566f74",
+    "invalidExeHashRejected": true,
+    "shortcutReadback": true,
+    "entryBookEmpty": true
+  },
+  "noLiveServices": true,
+  "secondMachine": false,
+  "physicalOfflineOrSuspend": false,
+  "dailyTrialStarted": false,
+  "harnessIssues": [
+    "A removed dependency stopped the retired build directory before launch. Recreated locked test directories.",
+    "The temporary account could not read user-only dependency hardlinks. Missing subprocess status invalidated that attempt. Reran with copied dependencies and checked non-null exit codes.",
+    "A present but empty Electron environment override prevented the preflight app from starting. Removed inherited overrides and reran on the separate preflight profile."
+  ],
+  "upgrade": {
+    "baselineVersion": "1.1.0",
+    "checks": [
+      "actual-1.1.0-installer-and-normal-book-with-synthetic-chat-project-and-save",
+      "same-install-path-upgrade-preserves-onboarding-mode-project-session-and-append-only-history",
+      "upgraded-book-can-complete-a-new-DSH-turn-and-preserve-user-profile-configuration",
+      "upgraded-cold-restart-preserves-new-history-without-model-replay",
+      "1.1.0-private-save-restores-in-candidate-with-safety-backup-and-no-replay",
+      "uninstall-preserves-book",
+      "rollback-installs-original-and-restores-only-its-verified-save-in-empty-profile"
+    ],
+    "modelRequests": 2,
+    "archiveBytes": 5080,
+    "profileConfigurationPreserved": true,
+    "cleanup": "owned-test-install-uninstalled",
+    "baselineInstallerSha256": "e6b23c25afbd329d880302f0d15f6c7388f9366097e813cd214b5a0cd5c9b403"
+  },
+  "photoFollowup": {
+    "failedStage": "history",
+    "failedCapture": "PHOTO_CAPTURE_FAILED",
+    "rootCauseConfirmed": false,
+    "testRevision": "517d3db9583c9470390c1fdc5e133ed996e9ea45",
+    "unpackedPhotoSpotChecks": 3,
+    "unpackedFullHistoryRetests": 2,
+    "unchangedRuntime": true
+  },
+  "installed": {
+    "probes": 9,
+    "count": 34,
+    "sameScenariosAsUnpacked": true,
+    "checks": [
+      "registry-version-and-installed-binary-and-bridge-hashes",
+      "chromium-dns-failure-start-offline-window-and-loopback-control",
+      "uninstall-reinstall-same-session-and-quiet-mode",
+      "state-routing",
+      "model-capabilities",
+      "world-book-calendar",
+      "world-book-upgrade",
+      "uninstalled-and-registry-cleared"
+    ],
+    "historyQuoteAndPhoto": true,
+    "nonAsciiInstall": true,
+    "extensions": 13,
+    "verifiedNativeNodeBuild": true,
+    "collaboration": 6,
+    "recovery": 7
+  },
+  "cleanup": {
+    "temporaryStandardAccountsRemoved": 3,
+    "temporaryProfilesRemoved": 3,
+    "originalRegistration": "1.2.0-recontinue.8"
+  }
+}
