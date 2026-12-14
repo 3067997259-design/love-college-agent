@@ -3,6 +3,20 @@ import { composeContext } from '../../src/main/context/composer'
 
 const input = { capabilities: { contextWindow: 32_768, maxOutputTokens: 4096 }, systemText: 'System', tools: [], inputText: 'Question' }
 describe('one context reference budget', () => {
+  it('fits the mandatory world projection at 64k without expanding optional history', () => {
+    const mandatory = { ignoredCandidateIds: ['retired-source'], world: '书'.repeat(480) }
+    const request = { ...input, capabilities: { contextWindow: 65_536, maxOutputTokens: 512 },
+      systemText: 's'.repeat(13_410), tools: ['t'.repeat(17_635)], inputText: 'caps-wire:text' }
+    const result = composeContext({ ...request, reference: { ...mandatory, memoryReference: [{ text: 'optional' }] } })
+    expect(JSON.parse(result.text)).toEqual({ ...mandatory, contextCoverage: { omittedReferences: 1, fullHistory: false } })
+    expect(result.bytes).toBeLessThanOrEqual(result.budget)
+    expect(result.budget).toBeLessThanOrEqual(Math.floor((65_536 - 512 - 32_087) / 2))
+    expect(() => composeContext({ ...request, reference: { ...mandatory, world: '书'.repeat(6000) } })).toThrow('CONTEXT_REFERENCE_BUDGET_EXCEEDED')
+  })
+  it('retains the original optional allowance when mandatory facts already fit', () => {
+    const result = composeContext({ ...input, reference: { currentTime: 'now' } })
+    expect(result.budget).toBe(32_768 / 2 - 4096 - 1024 - Buffer.byteLength('SystemQuestion[]'))
+  })
   it('keeps current constraints and whole revised facts before older history', () => {
     const facts = [{ id: 'new-fact', revision: 2, text: 'The due date is NOT Friday; it is Saturday.' }]
     const result = composeContext({ ...input, reference: { currentTime: 'now', ignoredCandidateIds: ['retired-source'], memoryReference: facts,
