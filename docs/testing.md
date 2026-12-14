@@ -173,6 +173,11 @@ GitHub `Engineering checks` 在 Windows runner 上执行锁文件安装、类型
 
 `test:package --unpacked-only` 不安装 / 卸载，不能称为安装器升级验收。默认 `test:package` 发现已有同名用户安装会拒绝，不覆盖用户实例。
 
+实际安装验收在空白 Windows 测试账户中串行执行，使用独立的合成数据根。先设 `LCA_RELEASE_DIR` 指向含构建回执、安装器和 `win-unpacked` 的候选目录。给 `LCA_INSTALL_TEST_ROOT` 指定含中文、没有逗号和 `&` 的短路径。不要通过修改日用账户的登记信息来绕过安装保护。
+
+- `pnpm test:package` 核对注册版本、安装位置、EXE、应用归档和归档外的 DSH 启动脚本哈希。通过 Chromium 进程的域名解析限制和窗口离线模拟检查首启，随后正常重开并访问同一回环端点作为对照。卸载后重装，核对会话与安静模式。再跑历史、世界书日历、非空日页迁移和应用场景，最后核对卸载和注册清除。该测试不切断宿主机网络或让整机休眠。
+- 固定 `LCA_BASELINE_INSTALLER` 为[正式版 1.1.0](releases/1.1.0.md) 的原始安装器，`LCA_UPGRADE_TEST_ROOT` 为另一个独立目录，运行 `node scripts/smoke-v12-upgrade.mjs`。脚本校验旧存档的 CRC、内容和 SHA-256，执行同路径升级、重启和旧存档恢复，卸载后检查旧页保留。重新安装 1.1.0 时只向空数据目录恢复原备份，禁止让旧程序直接使用升级后的数据。结果见 `test-results/p6-upgrade-*/report.json`。
+
 Windows 上 `LCA_TEST_DATA_ROOT` 未设置时，合成 profile 默认放在盘根 `<盘符>\.lca-cache\data`（与测试缓存同处），不放在 checkout 的 `.local-data`：深层 worktree 叠加开发场景后，私人存档导出的 SQLite 暂存副本会超过 260 字符，导出报 `internal`（2026-11-05 在 `test:room`、`test:sleep`、`test:life-work`、`test:history` 出现）。安装矩阵仍可明确设置短的 `LCA_TEST_DATA_ROOT` 和 `LCA_TEST_CACHE_ROOT`（例如 `D:\.lca-cache\candidate-tests`）。场景在其下继续分配独立 UUID，调试端口由系统分配。深层 worktree 再叠加开发场景、房间 ID，可能让 DSH 子进程工作目录达到 260 字符；已复现该条件下 `spawn ENOENT` 与管道 `ENOTCONN`，不应把它误报成模型服务超时。使用短测试根不代表产品已通过任意长路径兼容验收。
 
 所有支持 `LCA_TEST_EXECUTABLE` 的书页检查都必须启动指定的包内 EXE；共同初始化还会核对实际页面来自该 EXE 的 `resources/app.asar`。不能把源码 Electron 的结果记到候选包上。若完整检查中断，保留失败回执；只有固定同一个 app.asar 哈希、逐项记录脚本与辅助函数哈希，才能续跑未完成的矩阵。续跑集合通过不等于原来中断的整条命令退出码为 0。
