@@ -146,10 +146,22 @@ export const worldProvenanceSchema = z.strictObject({
 const atMs = z.number().int().nonnegative()
 const occurrenceId = z.string().min(1).max(200)
 const reason = z.enum(WORLD_DECISION_REASONS)
+const actorId = z.union([z.literal('user'), z.literal('taozi'), z.templateLiteral(['person:', z.string().regex(/^[a-f0-9]{64}$/)])])
+const intent = z.strictObject({
+  schemaVersion: z.literal(1), actorId, participantIds: z.array(actorId).min(1).max(16),
+  purpose: z.enum(['walk', 'explore', 'visit']), causeId: occurrenceId.optional(),
+}).refine(i => i.participantIds.includes('taozi') && new Set(i.participantIds).size === i.participantIds.length)
+const attendance = z.strictObject({
+  actorId, arrival: z.enum(['departure', 'join']), joinedAtMs: atMs, leftAtMs: atMs.nullable(),
+  end: z.enum(['leave', 'return', 'disconnect', 'interrupted']).nullable(),
+  witnessedIds: z.array(occurrenceId).max(96),
+}).refine(row => row.actorId !== 'taozi' && (row.leftAtMs === null) === (row.end === null)
+  && (row.leftAtMs === null || row.joinedAtMs <= row.leftAtMs) && new Set(row.witnessedIds).size === row.witnessedIds.length)
 const decisionBase = {
   ...worldProvenanceSchema.shape, schemaVersion: z.literal(1), id: occurrenceId, ruleVersion: worldVersionSchema,
   dayKey: z.iso.date(), decidedAtMs: atMs, reason, explanation: short,
   invitation: z.strictObject({ id: occurrenceId, requestedAtMs: atMs, requestedPlaceId: canonicalPlaceSchema.nullable() }).nullable(),
+  intent: intent.optional(),
 }
 export const worldVisitDecisionSchema = z.discriminatedUnion('outcome', [
   z.strictObject({ ...decisionBase, outcome: z.literal('accepted'), plan: z.strictObject({ outingId: occurrenceId, placeId: canonicalPlaceSchema, notBeforeMs: atMs, expiresAtMs: atMs }), suggestedAtMs: z.null() }),
@@ -217,6 +229,7 @@ const outingFields = {
   id: z.string().max(100), startsAtMs: atMs, returnsAtMs: atMs, acquiredAtMs: atMs,
   status: z.enum(['proposed', 'away', 'returned', 'cut_short', 'cancelled']), settledAtMs: atMs.nullable(), offline: z.boolean(),
   visit: worldVisitRecordSchema.optional(),
+  attendance: z.array(attendance).min(1).max(32).optional(),
 }
 const itemFields = {
   id: z.string().max(128), outingId: z.string().max(100), dayKey: z.iso.date(), acquiredAtMs: atMs, display: z.enum(['desk', 'drawer']),
@@ -225,9 +238,32 @@ const itemFields = {
   tombstone: worldItemTombstoneSchema.optional(),
   externalItemId: occurrenceId.optional(),
 }
-const validVisit = (outing: { status: string; startsAtMs: number; settledAtMs: number | null; visit?: z.infer<typeof worldVisitRecordSchema> }) => !outing.visit
-  || (['away', 'returned', 'cut_short'].includes(outing.status) && outing.visit.departedAtMs === outing.startsAtMs
-    && (outing.settledAtMs === null || [...outing.visit.details, ...outing.visit.events].every((fact) => fact.atMs <= outing.settledAtMs!)))
+function validVisit(outing: { status: string; startsAtMs: number; returnsAtMs: number; settledAtMs: number | null; offline: boolean
+  visit?: z.infer<typeof worldVisitRecordSchema>; attendance?: z.infer<typeof attendance>[] }) {
+  const { visit } = outing
+  if (visit && (!['away', 'returned', 'cut_short'].includes(outing.status) || visit.departedAtMs !== outing.startsAtMs ||
+    (outing.settledAtMs !== null && [...visit.details, ...visit.events].some(fact => fact.atMs > outing.settledAtMs!)))) return false
+  if (!outing.attendance) return true
+  if (!visit || (outing.status === 'away') !== (outing.settledAtMs === null)) return false
+  const seen = new Map([...visit.details, ...visit.events].map(f => [f.id, f.atMs]))
+  const ends = new Map<string, number>()
+  const witnessed = new Set<string>()
+  for (const row of outing.attendance) {
+    const last = ends.get(row.actorId)
+    if (row.joinedAtMs < (last ?? outing.startsAtMs) || row.joinedAtMs >= outing.returnsAtMs ||
+      (row.arrival === 'departure' && (outing.offline || last !== undefined || row.joinedAtMs !== outing.startsAtMs)) ||
+      (row.leftAtMs !== null && row.leftAtMs > (outing.settledAtMs ?? outing.returnsAtMs)) ||
+      (row.end === 'return' && row.leftAtMs !== outing.settledAtMs) ||
+      (row.end === null && outing.status !== 'away')) return false
+    for (const id of row.witnessedIds) {
+      const at = seen.get(id), key = row.actorId + ':' + id
+      if (at === undefined || at < row.joinedAtMs || at > (row.leftAtMs ?? Infinity) || witnessed.has(key)) return false
+      witnessed.add(key)
+    }
+    ends.set(row.actorId, row.leftAtMs ?? Infinity)
+  }
+  return true
+}
 const validInstance = (item: { outingId: string; kind: string; acquiredAtMs: number; instance?: z.infer<typeof worldSouvenirInstanceSchema>
   crease?: { atMs: number }; worldId?: string; authority?: string; place: string; source?: { packId: string } }) =>
   (!item.instance || (item.instance.visitId === item.outingId && item.instance.templateId === canonicalSouvenirId(item.kind))) &&

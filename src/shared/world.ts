@@ -1,7 +1,7 @@
 import type { Daypart, GiftObjectId, LifeWorkView } from './state'
 import type { ContentPackDependency, ContentPackHostApi, ContentPackRasterMime, ContentPackRetention } from './content-packs'
 import type { BookReadingView } from './world-reading'
-import type { WorldChoiceView, WorldPersonView, WorldPlaceContent, WorldSouvenirInstance, WorldVisitDecision, WorldVisitRecord } from './world-visits'
+import type { WorldAttendance, WorldChoiceView, WorldPersonView, WorldPlaceContent, WorldSouvenirInstance, WorldVisitDecision, WorldVisitRecord } from './world-visits'
 
 export const WORLD_AUTHORITIES = ['local-rule', 'external-observation', 'work-receipt', 'presentation'] as const
 export type WorldAuthority = typeof WORLD_AUTHORITIES[number]
@@ -145,6 +145,8 @@ export interface WorldOutingRecord extends WorldProvenance {
   offline: boolean
   /** Absent on legacy records: do not manufacture details or events. */
   visit?: WorldVisitRecord
+  /** Absent on solo or legacy visits without recorded participation. */
+  attendance?: WorldAttendance[]
 }
 export interface WorldItemRecord extends WorldProvenance {
   id: string
@@ -209,7 +211,18 @@ export interface WorldInterludeView {
   untilDay: string
   entries: readonly { visitId: string; dayKey: string; place: string; text: string }[]
 }
+/** A transient browsing surface. Never replaces the current location or creates a trip. */
+export interface WorldScenePreview {
+  id: string
+  outingId: string
+  place: WorldPlaceId
+  label: string
+  dayKey: string
+  detail?: string
+  art: WorldAwayArt | null
+}
 export interface WorldLifeView extends Omit<WorldLifeState, 'agenda' | 'outings' | 'items'> {
+  preview?: WorldScenePreview
   story?: WorldStoryView
   interludes?: readonly WorldInterludeView[]
   people?: readonly WorldPersonView[]

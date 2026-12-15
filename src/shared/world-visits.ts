@@ -2,11 +2,37 @@ import type { Daypart } from './state'
 import type { WorldPlaceId, WorldProvenance, WorldSouvenirId, WorldText } from './world'
 
 export const WORLD_VISIT_RULE_VERSION = '1.0.0' as const
-export const WORLD_DECISION_REASONS = ['free-time', 'invitation', 'working', 'sleeping', 'lights-out', 'already-away', 'pending-plan', 'already-visited', 'outside-hours', 'no-destination'] as const
+export const WORLD_DECISION_REASONS = ['free-time', 'invitation', 'working', 'sleeping', 'lights-out', 'already-away', 'pending-plan', 'already-visited', 'outside-hours', 'no-destination', 'prefers-staying', 'prefers-later'] as const
 export type WorldDecisionReason = typeof WORLD_DECISION_REASONS[number]
 
 /** Host-only call context, carried separately from AppCommand/tool arguments. Never persisted/replayed. */
-export interface WorldLifeActionContext { turnId: string }
+export interface WorldLifeActionContext {
+  turnId: string
+  /** Assigned by the host from the current authored input, never an argument a tool can supply. */
+  userMessageId?: string
+}
+
+/** Actor identity is scoped to one book. A role or a display name is not an identity. */
+export type WorldActorId = 'taozi' | 'user' | `person:${string}`
+/** Candidates describe a possible activity. No witness, promise or future event follows from this alone. */
+export interface WorldActivityIntent {
+  schemaVersion: 1
+  actorId: WorldActorId
+  participantIds: WorldActorId[]
+  purpose: 'walk' | 'explore' | 'visit'
+  causeId?: string
+}
+
+/** Presence on a particular outing. Only observations made during this interval can be co-witnessed.
+ * The host appends actual observation IDs. Looking at a picture or receiving a retelling is separate. */
+export interface WorldAttendance {
+  actorId: WorldActorId
+  arrival: 'departure' | 'join'
+  joinedAtMs: number
+  leftAtMs: number | null
+  end: 'leave' | 'return' | 'disconnect' | 'interrupted' | null
+  witnessedIds: string[]
+}
 
 /** A content pool is declarative data. Cooldowns count departed visits to this place, not proposals. */
 export interface WorldPoolEntry { id: string; weight: number; cooldownVisits: number }
@@ -44,6 +70,8 @@ interface WorldDecisionBase extends WorldProvenance {
   decidedAtMs: number
   /** null means autonomous; a suggestion is evidence of an invitation, never of a departure. */
   invitation: WorldInvitation | null
+  /** Pre-14 books have no known intended company. */
+  intent?: WorldActivityIntent
   reason: WorldDecisionReason
   explanation: string
 }
