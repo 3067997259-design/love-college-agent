@@ -4,6 +4,14 @@ import { canonicalPlaceId, canonicalSouvenirId, LOCAL_WORLD_ID } from '../../../
 export const currentAway = (outings: readonly WorldOutingRecord[] | undefined, place: string) =>
   outings?.findLast(outing => outing.status === 'away' && canonicalPlaceId(outing.place) === canonicalPlaceId(place))
 
+const participation = (outing?: WorldOutingRecord) => outing?.attendance?.findLast(p => p.actorId === 'user' && p.end === null)
+export const userPresent = (outing?: WorldOutingRecord) => !!participation(outing)
+export function companionCaption(outing: WorldOutingRecord | undefined, place: string) {
+  const segment = participation(outing)
+  if (!segment) return
+  return segment.arrival === 'departure' ? '一起去了' + place : '会合了 · ' + place
+}
+
 /** UI reads the safe main projection; it never loads packs or invents a missing definition. */
 export const placeView = (world: WorldView | undefined, id: string, worldId: string = LOCAL_WORLD_ID) =>
   world?.places.find(place => place.worldId === worldId && place.id === canonicalPlaceId(id))

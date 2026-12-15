@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { AppBridge, AppSnapshot } from '../../../shared'
 import { resolveCharacterArt, type CharacterArt } from './characterArt'
 import { resolveAwayArt } from './life/awayArt'
+import { TravelPostcard } from './life/TravelPostcard'
 import { AwayScene } from './life/AwayScene'
 import { MailMoment } from './life/MailMoment'
 import { CharacterPatches } from './deltas/CharacterPatches'
@@ -9,7 +10,7 @@ import { uiSrc } from './Character'
 import { sendCommand, type CommandBody } from './command'
 import { formatClock, formatRemaining } from './format'
 import { locationLabel } from './labels'
-import { currentAway, placeView } from './life/world'
+import { companionCaption, currentAway, placeView, userPresent } from './life/world'
 import { useLightSwitch } from './ambience'
 import { useLiveFlip } from './live'
 import copy from '../voice/book.zh.json'
@@ -62,6 +63,9 @@ export function LeftPage({ snapshot, bridge, intro = null, furniture, onOpenDiar
   const remaining = useCountdown(snapshot)
   const lightSwitch = useLightSwitch(companion)
   const away = companion.locationId !== 'room'
+  const joined = userPresent(currentAway(snapshot.life?.outings, companion.locationId))
+  const [dismissed, setDismissed] = useState<string>()
+  const preview = snapshot.life?.preview
   // 这次运行里亲眼看着她出门／回来：纸条一笔笔写上；窗台上新带回的东西等她上完色再画
   const moved = useLiveFlip(snapshot.epoch, companion.locationId)
   const arriving = moved && !away
@@ -193,6 +197,9 @@ export function LeftPage({ snapshot, bridge, intro = null, furniture, onOpenDiar
       </div>
       {/* 房间之外的兄弟节点：盖在上面，但不进实时拍照的根 */}
       {!intro && historyPhoto && <HistoryPhoto view={historyPhoto} />}
+      {!intro && !historyPhoto && !team && preview && dismissed !== preview.id && (
+        <TravelPostcard key={preview.id} preview={preview} close={() => setDismissed(preview.id)} />
+      )}
       {/* 帮手在做什么：近景不动，左页底部浮出最多三格手账特写；“更多”打开协作面板。切到整房远景时藏起来，免得同一件事画两遍 */}
       {!intro && !historyPhoto && !team && helpers.length > 0 && (
         <SubagentStrip snapshot={snapshot} bridge={bridge} members={helpers} onMore={() => setPanelRequest((n) => n + 1)} />
@@ -202,7 +209,7 @@ export function LeftPage({ snapshot, bridge, intro = null, furniture, onOpenDiar
 
       {!intro && lastLine && historyPhoto?.mode !== 'page' && <VoiceMark snapshot={snapshot} bridge={bridge} messageId={lastLine.id} />}
       {!intro && showSpeech && lastLine && historyPhoto?.mode !== 'page' && (
-        <p className="speech" data-status={lastLine.status} data-absent={away || pose === 'sleeping' || undefined}>
+        <p className="speech" data-status={lastLine.status} data-absent={(away && !joined) || pose === 'sleeping' || undefined}>
           {lastLine.text}
           {lastLine.status === 'streaming' && <span className="speech-caret" />}
         </p>
@@ -220,9 +227,9 @@ function AwayNote({ snapshot, writing }: { snapshot: AppSnapshot; writing: boole
   const place = snapshot.companion.locationId
   const outing = currentAway(snapshot.life?.outings, place)
   const name = locationLabel(place, snapshot.world, outing?.worldId)
-  const went = placeView(snapshot.world, place, outing?.worldId)?.note ?? fill(copy.note.wentOther, { place: name })
+  const went = companionCaption(outing, name) ?? placeView(snapshot.world, place, outing?.worldId)?.note ?? fill(copy.note.wentOther, { place: name })
   const back = outing ? fill(copy.note.back, { time: formatClock(outing.returnsAtMs) }) : null
-  const label = fill(back ? copy.note.titleBack : copy.note.title, { place: name, time: outing ? formatClock(outing.returnsAtMs) : '' })
+  const label = userPresent(outing) ? [went, back].join('，') : fill(back ? copy.note.titleBack : copy.note.title, { place: name, time: outing ? formatClock(outing.returnsAtMs) : '' })
   return (
     <p className="away-note" data-writing={writing} title={label} aria-label={label}>
       <span className="away-note-line" aria-hidden>{went}</span>

@@ -5,7 +5,7 @@ import copy from '../../voice/book.zh.json'
 import { sendCommand, type CommandBody } from '../command'
 import { civilFromDays, formatClock, formatDateTime, formatIso } from '../format'
 import { dateLabel, dayKeyLabel, fill } from '../life/text'
-import { currentAway, visitFacts } from '../life/world'
+import { currentAway, userPresent, visitFacts } from '../life/world'
 import { locationLabel } from '../labels'
 import { SettingsIssue } from '../../tools/SettingsIssue'
 import { visibleWorks } from './schedule'
@@ -128,6 +128,7 @@ export function ScheduleSheet({ snapshot, bridge }: { snapshot: AppSnapshot; bri
     }),
   ].sort((a, b) => a.sortMs - b.sortMs)
 
+  const joinedTrips = (life?.outings ?? []).filter(o => o.attendance?.length).slice(-8).reverse()
   const herNow = away ? fill(copy.schedule.outing.away, { place: locationLabel(away.place, snapshot.world, away.worldId), time: formatClock(away.returnsAtMs) })
     : proposed ? fill(copy.schedule.outing.proposed, { place: locationLabel(proposed.place, snapshot.world, proposed.worldId) })
     : copy.schedule.herInRoom
@@ -186,12 +187,28 @@ export function ScheduleSheet({ snapshot, bridge }: { snapshot: AppSnapshot; bri
 
         <h2 className="sheet-section">{copy.schedule.her}</h2>
         <ul className="schedule-her">
-          <li>{herNow}</li>
+          <li>{userPresent(away) && '你们一起'}{herNow}</li>
           {herWas.map((text, index) => <li key={index} data-state="settled">{text}</li>)}
           {showDecision && <li className="visit-decision" data-outcome={decision.outcome}>{decision.explanation}
             {decision.outcome === 'rescheduled' && <small>{fill(copy.visit.discussLater, { date: dateLabel(decision.suggestedAtMs), time: formatClock(decision.suggestedAtMs) })}</small>}
           </li>}
         </ul>
+        {joinedTrips.length > 0 && <details className="book-people travel-together">
+          <summary>一起走过的路</summary>
+          {joinedTrips.map(outing => {
+            const sessions = outing.attendance!.filter(a => a.actorId === 'user')
+            const seen = new Set(sessions.flatMap(a => a.witnessedIds))
+            return <section key={outing.id}>
+              <h3>{locationLabel(outing.place, snapshot.world, outing.worldId)}</h3>
+              {sessions.map((a, index) => <p key={index}>
+                <time>{storyDate({ atMs: a.joinedAtMs })} · {a.arrival === 'join' ? '中途会合' : '一起出发'}</time>
+                {a.end === 'leave' ? '你先离开了' : a.end === 'return' ? '一起回来' : a.end === 'disconnect' ? '同行记录到这里' : a.end === 'interrupted' ? '提前结束' : '正在同行'}
+                {a.leftAtMs !== null && ' · ' + formatClock(a.leftAtMs)}
+              </p>)}
+              {visitFacts(outing).filter(fact => seen.has(fact.id)).map(fact => <p key={fact.id}>{fact.text}</p>)}
+            </section>
+          })}
+        </details>}
         {observed.map((outing) => {
           const facts = visitFacts(outing).filter(fact => !life?.bookLab?.entries.some(entry => entry.id === fact.id))
           const placeName = locationLabel(outing.place, snapshot.world, outing.worldId)
