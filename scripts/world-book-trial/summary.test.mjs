@@ -67,3 +67,22 @@ test('does not invent an empty result for incomplete input or follow a linked lo
   await writeFile(page, '{"type":')
   await assert.rejects(summarize(book))
 })
+
+test('counts each joint segment and observation only once across repeated deltas and calendar pages', async t => {
+  const { book, owner, rows } = await fixture(t)
+  const delta = (...attendance) => ({ type: 'life/delta', patch: { outings: [{ id: 'private-trip', attendance }] } })
+  const first = { actorId: 'user', arrival: 'departure', end: null, witnessedIds: ['private-detail'] }
+  const left = { ...first, end: 'leave' }
+  const second = { actorId: 'user', arrival: 'join', end: null, witnessedIds: [] }
+  await writeFile(join(owner, '2026-12-13.jsonl'), rows([delta(first), delta(first), delta(left)]))
+  const returned = { ...second, end: 'return', witnessedIds: ['private-event'] }
+  await writeFile(join(owner, '2026-12-14.jsonl'), rows([
+    delta(left, second), delta(left, returned), delta(left, returned),
+    delta(left, returned, { ...second, actorId: 'person:other', end: 'return' }),
+  ]))
+  const days = await summarize(book)
+  assert.doesNotMatch(JSON.stringify(days), /private-|other-person/)
+  assert.deepEqual(days.map(d => [d.jointStarts, d.joins, d.leaves, d.jointReturns, d.jointObservations]), [
+    [1, 0, 1, 0, 1], [0, 1, 0, 1, 1],
+  ])
+})

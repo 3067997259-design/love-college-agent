@@ -21,6 +21,7 @@ export async function turn(book, win, question, steps, reply) {
     const state = await win.until(s => s.task && s.task.id !== previous && ['completed', 'failed'].includes(s.task.status), 'DSH completion')
     assert.equal(state.task.status, 'completed')
     assert.ok(state.messages.some(m => m.role === 'assistant' && m.text === reply))
+    if (!steps.length) return ''
     const context = await client.callTool({ name: 'get_context', arguments: {} })
     assert.ok(!context.isError)
     const latest = JSON.parse(context.content[0].text).findLast(m => m.role === 'tool')

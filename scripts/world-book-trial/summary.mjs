@@ -42,6 +42,7 @@ export async function summarize(book) {
     if (!days.has(key)) days.set(key, {
       day: key, pages: 0, journalBytes: 0, userTurns: 0, completedTurns: 0, abortedTurns: 0,
       otherStops: 0, retries: 0, gapSettlements: 0, memorySuccesses: 0, memoryFailures: 0,
+      jointStarts: 0, joins: 0, leaves: 0, jointReturns: 0, jointObservations: 0,
       reservations: 0, workUnits: 0, autonomousUnits: 0, elapsed: [],
     })
     return days.get(key)
@@ -51,6 +52,9 @@ export async function summarize(book) {
     const folder = join(journals, owner)
     await regular(folder, true)
     const turns = new Map()
+    // A delta repeats the trip so far. Count new edges and evidence once, on
+    // the day they were recorded. Never output identifiers, places or text.
+    const participation = new Map()
     for (const file of (await readdir(folder)).sort()) {
       if (!/^\d{4}-\d{2}-\d{2}\.jsonl$/.test(file)) continue
       const stats = day(file.slice(0, 10))
@@ -71,6 +75,21 @@ export async function summarize(book) {
           else origin.otherStops++
         }
         if (row.type === 'life/delta' && row.calendar?.kind === 'gap') stats.gapSettlements++
+        if (row.type === 'life/delta') for (const trip of row.patch?.outings ?? []) {
+          if (!trip.attendance || typeof trip.id !== 'string') continue
+          for (const [index, interval] of trip.attendance.entries()) {
+            if (interval.actorId !== 'user') continue
+            const key = trip.id + ':' + index
+            const previous = participation.get(key)
+            if (!previous && interval.arrival === 'departure') stats.jointStarts++
+            if (!previous && interval.arrival === 'join') stats.joins++
+            if (!previous?.ended && interval.end === 'leave') stats.leaves++
+            if (!previous?.ended && interval.end === 'return') stats.jointReturns++
+            const seen = Math.max(previous?.seen ?? 0, interval.witnessedIds.length)
+            stats.jointObservations += seen - (previous?.seen ?? 0)
+            participation.set(key, { ended: previous?.ended || !!interval.end, seen })
+          }
+        }
         if (row.type === 'memory/operation' && row.status === 'success') stats.memorySuccesses++
         if (row.type === 'memory/operation' && row.status === 'failed') stats.memoryFailures++
         if (row.type === 'model/attempt' && row.status === 'retry') stats.retries++
@@ -101,6 +120,7 @@ if (import.meta.main) {
       console.log('本机试用概况，含撤回前的历史记录。耗时含工具和等待，预留单位不等于实际费用。')
       for (const r of rows) {
         console.log(r.day + '  日页 ' + r.pages + '  日志 ' + r.journalBytes + ' 字节  空档结算 ' + r.gapSettlements)
+        console.log('  一起出发 ' + r.jointStarts + '  中途会合 ' + r.joins + '  先行离开 ' + r.leaves + '  一起回来 ' + r.jointReturns + '  共同见闻 ' + r.jointObservations)
         console.log('  用户回合 ' + r.userTurns + '  完成 ' + r.completedTurns + '  取消 ' + r.abortedTurns + '  其他中止 ' + r.otherStops + '  完成耗时中位数 ' + (r.medianCompletedMs ?? '—') + ' ms')
         console.log('  记忆操作成功 ' + r.memorySuccesses + '  失败 ' + r.memoryFailures + '  模型重试 ' + r.retries + '  预留记录 ' + r.reservations + '  工作 ' + r.workUnits + '  自主 ' + r.autonomousUnits)
       }
