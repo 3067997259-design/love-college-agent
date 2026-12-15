@@ -10,6 +10,8 @@
 
 世界泡的 `pnpm test:world-book-01` 复跑[空书、非空旧书往返和日志与画面基线](research/world-book-01.md)。`pnpm test:world-book-02` 用 Electron 验证[隔离书页](research/world-book-02.md)的出行、打断、跨日与重启。手动试玩用 `pnpm demo:world-book`。三条命令都使用独立开发者数据，不需要日用存档或真实模型。
 
+`pnpm test:world-book-14` 在合成书中通过脚本模型、DSH 与实际 Electron 走聊天、同行、先行离开、自主外出、翻旧景、重启、索引重建、途中导出和跨日恢复。用 `LCA_TEST_EXECUTABLE` 指向候选包内 EXE 后可单独运行 `node scripts/smoke-world-book-together.mjs`。另设 `LCA_PREVIOUS_RELEASE_DIR` 指向第八版构建目录，运行 `node scripts/smoke-world-book-pre-together.mjs` 检查已有独自出行能否在新版继续。两者只使用新建的合成书。自然语言理解和长期体验须另验。详见[在场与同行](research/world-book-14.md)。
+
 `pnpm test:world-book-03` 先跑存档校验、原生数据库、故障与回退测试，再构建并用 Electron 导出超过旧版三项上限的合成书，预检后恢复到另一份独立数据目录。每轮合成原书、存档和恢复副本合计约 1.3 GiB。见[存档格式、测试说明与结果](research/world-book-03.md)。
 
 `pnpm test:world-book-04` 验证[生活记录与检索](research/world-book-04.md)。先跑生活、见闻、索引与存档单测，再用隔离 Electron 书本跨日赴约，恢复较早的档案并重启。最后按 365 天、每天 8 小时且出行 1 次的合成负载检查生活变化与分钟记录合计低于 20 MiB。报告在 `test-results/world-book/04/report.json`。
