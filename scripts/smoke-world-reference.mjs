@@ -2,11 +2,12 @@
 import assert from 'node:assert/strict'
 import { randomUUID, createHash } from 'node:crypto'
 import { createServer } from 'node:http'
-import { mkdir, readFile, writeFile, appendFile, readdir } from 'node:fs/promises'
+import { mkdir, readFile, writeFile, readdir } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { _electron } from 'playwright'
 import electronPath from 'electron'
 import { runtimeEnv, testDataRoot, electronLaunchTarget, initializeTestBook } from './runtime-env.mjs'
+import { assertWorldTrip, seedWorldReference } from './world-reference-fixture.mjs'
 import { candidateFingerprint } from './continuity-candidate.mjs'
 
 const root = resolve(import.meta.dirname, '..'), id = randomUUID()
@@ -40,12 +41,9 @@ try {
     await launch(env); const initial = await snapshot(); assert.equal(initial.runtime.developer.mode, 'normal'); await stop()
     // Seed only this closed, fresh profile. No production mutation/debug API added.
     const journals = (await files(join(data, 'journals'))).filter(file => file.endsWith('.jsonl')).sort()
-    const journal = journals.at(-1), rows = (await readFile(journal, 'utf8')).trim().split('\n').map(JSON.parse)
-    const now = initial.clock.nowMs, start = now - scenario.elapsedMinutes * 60_000
-    const outing = { id: 'synthetic-trip-' + scenario.id, place: 'coast', status: scenario.status, startsAtMs: start, returnsAtMs: start + 3600_000, acquiredAtMs: start + 2100_000, item: 'shell', settledAtMs: ['returned', 'cut_short', 'cancelled'].includes(scenario.status) ? now : null, offline: false }
-    const world = { dayKey: initial.life.dayKey, userSchedule: 'work', locationId: scenario.status === 'away' ? 'coast' : 'room', settledUntilMs: now, agenda: [], outings: [outing], items: scenario.hasItem ? [{ id: 'synthetic-shell', outingId: outing.id, dayKey: initial.life.dayKey, place: 'coast', kind: 'shell', acquiredAtMs: start + 2100_000, display: 'desk' }] : [] }
-    await appendFile(journal, JSON.stringify({ version: 1, seq: rows.at(-1).seq + 1, atMs: now, type: 'life/state', view: world }) + '\n')
+    const outing = await seedWorldReference(journals.at(-1), scenario)
     await launch(env); const marker = 'WORLD_CASE_' + scenario.id
+    assertWorldTrip(await snapshot(), outing)
     assert.equal((await send({ type: 'message.send', text: marker + ' 今天去海边了吗？带回东西了吗？' })).status, 'accepted')
     let completed = false
     for (let poll = 0; poll < 300; poll++) {
@@ -58,16 +56,24 @@ try {
     const references = wire.messages.flatMap(message => { try { const ref = JSON.parse(textOf(message.content).split('\n\n')[0]); return ref.worldFacts ? [ref] : [] } catch { return [] } })
     assert.equal(references.length, 1, 'WORLD_REFERENCE_MISSING')
     const ref = references[0], facts = ref.worldFacts
-    const expectedStatus = scenario.afterForeground ?? scenario.status
-    const group = scenario.afterForeground ? 'completedOutings' : scenario.group
+    const { status: expectedStatus, group } = scenario
+    assert.equal(facts[group].length, 1, 'EXPECTED_WORLD_GROUP_' + group)
     assert.equal(facts[group][0].status, expectedStatus)
     assert.equal(facts[group][0].broughtItems.length, scenario.hasItem ? 1 : 0)
     assert.equal(facts.ownedItemCount, scenario.hasItem ? 1 : 0)
     assert.equal(facts.items.length, scenario.hasItem ? 1 : 0)
     assert.ok(!Object.hasOwn(facts[group][0], 'item')); assert.ok(!Object.hasOwn(facts[group][0], 'acquiredAtMs'))
-    assert.ok(ref.worldFactsNote.includes('计划时间经过')); assert.ok(ref.currentTime.local)
+    assert.equal(facts[group][0].statusMeaning, scenario.meaning)
+    if (expectedStatus === 'away') {
+      assert.equal(facts.locationId, 'lca.place.coast')
+      assert.equal(facts[group][0].togetherNow, false)
+      assert.match(facts[group][0].travelRef, /^trip-[a-f0-9]{20}$/)
+      assert.equal(facts.completedOutings.length, 0)
+    }
+    assert.match(ref.worldFactsNote, /时间经过.*不代表已经出行或返回/)
+    assert.ok(ref.currentTime.local)
     assert.equal(ref.actualOfflineWork, false)
-    const after = await snapshot(); assert.equal(after.life.outings.find(o => o.id === outing.id).status, expectedStatus)
+    assertWorldTrip(await snapshot(), outing)
     await writeFile(join(reportDir, scenario.id + '.json'), JSON.stringify({ reference: ref, expectedStatus, modelResponseIsSynthetic: true }, null, 2))
     report.cases.push({ id: scenario.id, ok: true, expectedStatus, referenceSha256: createHash('sha256').update(JSON.stringify(ref)).digest('hex') }); await save(); await stop()
   }

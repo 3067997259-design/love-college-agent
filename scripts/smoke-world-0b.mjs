@@ -7,7 +7,7 @@ import { _electron } from 'playwright'
 import electronPath from 'electron'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import { runtimeEnv, initializeTestBook, testDataRoot, whenIdle } from './runtime-env.mjs'
+import { electronLaunchTarget, runtimeEnv, initializeTestBook, testDataRoot, whenIdle } from './runtime-env.mjs'
 
 const root = resolve(import.meta.dirname, '..'), sceneId = randomUUID()
 const data = join(testDataRoot(root), 'world-0b-' + randomUUID())
@@ -24,7 +24,7 @@ async function until(predicate, label) {
 const idle = () => until(state => !state.task || ['completed', 'failed', 'cancelled'].includes(state.task.status), 'WORLD_NOT_IDLE')
 async function debug(name, args) { const result = await client.callTool({ name, arguments: args }); assert.ok(!result.isError); return JSON.parse(result.content[0].text) }
 async function launch() {
-  instance = await _electron.launch({ executablePath: electronPath, args: [root], env }); page = await instance.firstWindow()
+  instance = await _electron.launch({ ...electronLaunchTarget(root, electronPath), env }); page = await instance.firstWindow()
   page.on('pageerror', error => errors.push(String(error))); await page.emulateMedia({ reducedMotion: 'reduce' }); await initializeTestBook(page)
   const connection = JSON.parse(await readFile(join(data, 'developer', sceneId, 'debug-connection.json'), 'utf8'))
   client = new Client({ name: 'world-0b-smoke', version: '1.0.0' })
@@ -72,7 +72,13 @@ try {
     assert.equal(away.status, 'away', 'OWN_TOOL_TURN_MUST_NOT_SELF_BLOCK')
     assert.equal(away.visit.events.length, 0); assert.equal(away.visit.details.length, 1)
     if (index === 0) {
-      assert.equal(state.companion.awayArt, null); assert.match(await page.locator('.away-note').innerText(), /旧书店/)
+      assert.equal(away.visit.details[0].templateId, 'lca.place.bookstore.detail.1')
+      assert.equal(state.companion.awayArt?.key, 'bookstore-window-day')
+      const scene = page.locator('.away-scene[data-art="bookstore-window-day"]')
+      await scene.locator('img.away-art').evaluate(img => img.decode(), undefined, { timeout: 8000 })
+      assert.match(await scene.locator('.away-caption').innerText(), /旧书店/)
+      assert.equal(await page.locator('.away-note').count(), 0)
+      checks.push('bookstore-window-illustration-matches-observed-detail')
       await show('日程'); assert.ok((await page.locator('.visit-observations').innerText()).includes(away.visit.details[0].text))
       assert.ok(!(await page.locator('.sheet-body').innerText()).includes(away.visit.plannedEvent.text)); await shot('bookstore-away')
     }
@@ -130,6 +136,16 @@ try {
   await launch(); state = await snapshot()
   assert.equal(JSON.stringify({ outings: state.life.outings, items: state.life.items }), savedFacts)
   assert.equal(state.life.locationId, 'room'); checks.push('nonempty-private-save-and-restored-gap')
+  // A place without an adopted illustration still needs the empty-room note.
+  await debug('set_clock', { nowMs: base + 31 * 86400000, frozen: true }); await idle()
+  await stop(); await launch()
+  const rooftop = await chat('去天台看看（合成）', [{ action: 'propose', place: 'rooftop' }, { action: 'depart' }])
+  assert.equal(rooftop.life.locationId, 'lca.place.rooftop')
+  assert.equal(rooftop.companion.awayArt, null)
+  await page.locator('.away-note').waitFor({ timeout: 5000 })
+  assert.match(await page.locator('.away-note').innerText(), /天台/)
+  assert.equal(await page.locator('.away-scene').count(), 0)
+  checks.push('rooftop-without-an-illustration-still-shows-destination')
   assert.deepEqual(errors, [])
   await writeFile(join(output, 'report.json'), JSON.stringify({ ok: true, data, checks, visits: visits.length, items: state.life.items.length, realProvider: false, installedPackage: false, errors }, null, 2))
   console.log(JSON.stringify({ ok: true, output, checks }))
