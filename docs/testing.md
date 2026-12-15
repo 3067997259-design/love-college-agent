@@ -10,7 +10,7 @@
 
 世界泡的 `pnpm test:world-book-01` 复跑[空书、非空旧书往返和日志与画面基线](research/world-book-01.md)。`pnpm test:world-book-02` 用 Electron 验证[隔离书页](research/world-book-02.md)的出行、打断、跨日与重启。手动试玩用 `pnpm demo:world-book`。三条命令都使用独立开发者数据，不需要日用存档或真实模型。
 
-`pnpm test:world-book-14` 在合成书中通过脚本模型、DSH 与实际 Electron 走聊天、同行、先行离开、自主外出、翻旧景、重启、索引重建、途中导出和跨日恢复。用 `LCA_TEST_EXECUTABLE` 指向候选包内 EXE 后可单独运行 `node scripts/smoke-world-book-together.mjs`。另设 `LCA_PREVIOUS_RELEASE_DIR` 指向第八版构建目录，运行 `node scripts/smoke-world-book-pre-together.mjs` 检查已有独自出行能否在新版继续。两者只使用新建的合成书。另可在 UTC+8 08:00 至 21:00 的出行时段运行 `node scripts/smoke-world-book-working.mjs`。它用普通模式、真实时钟和本机回环的两个脚本模型，在同行中委派写文件，等工作进行时再聊一句，核对只有一项工作、交付凭证、文件散列与未改变的行程。自然语言理解和长期体验须另验。详见[在场与同行](research/world-book-14.md)。
+`pnpm test:world-book-14` 在合成书中通过脚本模型、DSH 与实际 Electron 走聊天、同行、先行离开、自主外出、翻旧景、重启、索引重建、途中导出和跨日恢复。用 `LCA_TEST_EXECUTABLE` 指向候选包内 EXE 后可单独运行 `node scripts/smoke-world-book-together.mjs`。另设 `LCA_PREVIOUS_RELEASE_DIR` 指向第八版构建目录，运行 `node scripts/smoke-world-book-pre-together.mjs` 检查已有独自出行能否在新版继续。两者只使用新建的合成书。另可在 UTC+8 08:00 至 21:00 的出行时段运行 `node scripts/smoke-world-book-working.mjs`。它用普通模式、真实时钟和本机回环的两个脚本模型，在同行中委派写文件，等工作进行时再聊一句，核对只有一项工作、交付凭证、文件散列与未改变的行程。自然语言理解和长期体验须另验。详见[在场与同行](research/world-book-14.md)及[第 14 批验收](research/world-book-14-check.md)。
 
 `pnpm test:world-book-03` 先跑存档校验、原生数据库、故障与回退测试，再构建并用 Electron 导出超过旧版三项上限的合成书，预检后恢复到另一份独立数据目录。每轮合成原书、存档和恢复副本合计约 1.3 GiB。见[存档格式、测试说明与结果](research/world-book-03.md)。
 
@@ -104,10 +104,11 @@ GitHub `Engineering checks` 在 Windows runner 上执行锁文件安装、类型
 | `test:v12-recovery` | P6：跨项目、冷启动、审批中取消、成员忙碌边界、DSH 退出、来源退役的实际请求、可控时钟日切、私人存档恢复及再次冷启。隔离 profile / HOME / 项目、本机脚本模型；可用 `LCA_TEST_EXECUTABLE` 复跑包内 EXE。不是实际跨日长期使用，见 [P6 回执](research/v1.2-p6-20261024.md) |
 | `test:sleep` | 隔离 Electron 与合成时钟 / 模型：手动睡眠、夜灯 / 熄灯、夜间安全日切、06:00 自动醒来、08:22 恢复时校正、手动存档保留、最终素材与动画完成截图 |
 | `test:life-port`、`test:life-work`、`test:room` | 生活状态、实际产物、日记与重启 |
-| `node scripts/smoke-world-0b.mjs [输出目录]` | build 和 DSH runtime 准备后，隔离 Electron/脚本模型跑 8 天两地点访问、改期、已发生事实与实例界面、实际模型请求、重新继续、重启及非空存档恢复；输出报告和 5 张稳定画面截图。不是自然语言质量、实际跨日长期使用或安装验收 |
+| `node scripts/smoke-world-0b.mjs [输出目录]` | 构建并准备 DSH 后，跑 8 天两地点访问、改期、界面、本机脚本模型实际输入、重启和非空存档恢复。另核对旧书店当次插图及天台无图纸条。可设 `LCA_TEST_EXECUTABLE` 指向包内 EXE |
 | `test:world-scenes` | 场景小图纯逻辑、跨重启归属持久化、历史归档与恢复、静态规则与合成服务边界校验 |
 | `test:world-animations` | 地点分层与有限动画共享契约、受限播放器单测，以及离线分层护栏、精灵表头发轮廓带、VP9 透明通道 WebM 编解码实测（0 次外部调用） |
-| `test:world-an02` | `LCA_DEV_ANIMATION_FIXTURE=1` 隔离 Electron 冒烟：旧书店程序光影双表面播放与互斥暂停、保护区清零、历史拍照兼容、开关灯退出、减缓动效及秋千缺层静态回退（0 次真实付费调用） |
+| `test:world-an02` | 仅源码 Electron，清除 `LCA_TEST_EXECUTABLE`。隔离夹具模拟书店程序光影，检查双表面播放、保护区清零、历史拍照、熄灯、减缓动效和缺层回退。包内程序禁用开发夹具 |
+| `test:world-an04` | 用正式资产检查书页、迷你窗、角色动作与场景、历史照片、暂停和返程重启。可设 `LCA_TEST_EXECUTABLE` 指向包内 EXE |
 | `test:world-im04` | 隔离 Electron + 本地合成 `/images/generations` 与聊天服务：默认关闭检查、启用配额、日程/只读日记小图展示与隐藏/重生成、跨重启保留，以及 `.lca-save` 历史恢复与缺图回退（0 次真实付费调用） |
 | `test:world-cp-cafe` | `CP-CAFE-02`：隔离 Electron + 固定 DSH；核验内置 `lca.place.cafe` `v1.2.0` 全部 14 项已采用资产与零废弃候选泄漏、三时段（含夜景 `baked-night`）与三处细节变体、外景程序化光影与保护区零侵入及 `reduced-motion` 回退、迷你窗、历史照片回放、双纪念品（纸杯垫与纸杯套）窗台/礼物架渲染，以及外部内容包夹具的安装、卸载、缺包墓碑（保留媒体 vs 文字线稿回退）与 `.lca-save` 冷恢复往返（0 次真实模型或付费调用） |
 | `test:place-art` | 离线地点美术像素与账本门禁：含遮罩对齐/余弦内羽化合成、`preflight-mask` 硬门禁与坐标叠加图、`review-pack` 汇总审图板、透明图标标准化、并发配额原子锁与来源链校验（0 次外部调用）；配套 `tests/unit/place-art-automation.test.ts` 覆盖 `openai-batch-runner.mjs`、`codex-place-single.mjs`（`tool-quota` / `builtin-image-gen` 自动路由与无逗号 `-i` 暂存）与 `openai-vlm-critic.mjs` 的离线夹具回归 |
