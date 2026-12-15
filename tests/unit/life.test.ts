@@ -29,7 +29,7 @@ it('codes the full outing at departure and returns empty-handed before acquisiti
   const f = fixture(); f.dispatch({ type: 'life.propose', place: 'coast' }); const outing = f.life.view().outings[0]
   expect(f.life.view().agenda.find((item) => item.kind === 'read')?.state).toBe('skipped')
   expect(f.life.view().locationId).toBe('room'); f.dispatch({ type: 'life.depart', outingId: outing.id }); expect(f.life.view().locationId).toBe('lca.place.coast')
-  f.clock.advanceBy(10 * 60000); f.life.foreground(); expect(f.life.view().locationId).toBe('room'); expect(f.life.view().items).toHaveLength(0)
+  f.clock.advanceBy(10 * 60000); f.life.returnEarly(); expect(f.life.view().locationId).toBe('room'); expect(f.life.view().items).toHaveLength(0)
   expect(f.life.view().outings[0].status).toBe('cut_short')
   const event = JSON.parse(f.emit.mock.calls[0][1])
   expect(event.fictionalOuting.statusMeaning).toBe('提前结束并已返回')
@@ -64,7 +64,7 @@ it('expires yesterday proposals before today scheduling and rejects stale confir
   expect(f.dispatch({ type: 'life.depart', outingId: today.id })).toBeUndefined()
   expect(f.dispatch({ type: 'life.depart', outingId: oldId })).toBe('unavailable')
   expect(f.life.view().outings.filter((outing) => outing.status === 'away')).toHaveLength(1)
-  f.life.foreground(); expect(f.life.view().outings.some((outing) => outing.status === 'away')).toBe(false)
+  f.life.returnEarly(); expect(f.life.view().outings.some((outing) => outing.status === 'away')).toBe(false)
   expect(f.life.view().locationId).toBe('room'); expect(f.life.view().items).toHaveLength(0)
 })
 it('checks stale proposals at command time even before the next scheduler tick', () => {

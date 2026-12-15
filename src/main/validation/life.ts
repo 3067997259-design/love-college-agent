@@ -38,7 +38,7 @@ function probeProposalBoundary(root: string) {
     const proposed = life.view().outings.find((outing) => outing.status === 'proposed')
     if (!proposed) throw new Error('LIFE_PROPOSAL_EXPIRY_FAILED')
     if (send({ type: 'life.depart', outingId: proposed.id }) || send({ type: 'life.depart', outingId: oldId }) !== 'unavailable' || life.view().outings.filter((outing) => outing.status === 'away').length !== 1) throw new Error('LIFE_SINGLE_DEPARTURE_FAILED')
-    life.foreground(); if (life.view().outings.some((outing) => outing.status === 'away') || life.view().locationId !== 'room' || life.view().items.length) throw new Error('LIFE_RETURN_CONSISTENCY_FAILED')
+    life.returnEarly(); if (life.view().outings.some((outing) => outing.status === 'away') || life.view().locationId !== 'room' || life.view().items.length) throw new Error('LIFE_RETURN_CONSISTENCY_FAILED')
   } finally { life.close(); scheduler.dispose(); store.close() }
 }
 

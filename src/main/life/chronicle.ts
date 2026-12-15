@@ -17,10 +17,10 @@ import { interludeShelf } from './chapters'
 import { choicesView, opportunity, stagedChoices } from './choices'
 
 export const recallSchema = z.strictObject({
-  kind: z.enum(['visit', 'detail', 'event', 'road', 'meeting', 'revisit', 'return', 'item', 'crease', 'display', 'contact', 'choice', 'finding']).optional(),
+  kind: z.enum(['visit', 'detail', 'event', 'road', 'meeting', 'revisit', 'return', 'item', 'crease', 'display', 'contact', 'choice', 'finding', 'join', 'leave']).optional(),
   factId: z.string().min(1).max(240).optional(),
   mode: z.enum(['first', 'latest', 'recent', 'at', 'current']),
-  observer: z.enum(['taozi', 'shopkeeper', 'shared', 'person']).optional(),
+  observer: z.enum(['taozi', 'shopkeeper', 'shared', 'together', 'person']).optional(),
   inInterlude: z.boolean().optional(),
   witnessId: z.string().regex(/^person:[a-f0-9]{64}$/).optional(),
   atMs: z.number().int().nonnegative().optional(),
@@ -49,6 +49,7 @@ interface Fact {
   packVersion: string
   ruleVersion?: string
   sharedDay?: string
+  together?: true
   precision?: 'day'
 }
 type Indexed = Fact & { sessionId: string; seq: number; recordedAtMs: number }
@@ -66,13 +67,29 @@ function facts(frame: Frame) {
       const causeId = choice.kind === 'exhibit' ? contactId(frame.visitorId!, choice.causeEventId) : 'finding:' + choice.causeEventId
       result.push({ ...fields, id: decision, kind: 'choice', atMs: outing.startsAtMs, causeId, text: choice.reason })
     }
-    result.push({ ...fields, id: start, kind: 'visit', atMs: outing.startsAtMs, causeId: choice ? decision : null })
-    for (const detail of visit?.details ?? []) result.push({ ...fields, id: detail.id, kind: 'detail', atMs: detail.atMs, text: detail.text, causeId: start })
+    const segments = (outing.attendance ?? []).filter(a => a.actorId === 'user')
+    const seen = new Set(segments.flatMap(a => a.witnessedIds))
+    const joint = { together: true as const }
+    result.push({ ...fields, id: start, kind: 'visit', atMs: outing.startsAtMs, causeId: choice ? decision : null,
+      ...(segments[0]?.arrival === 'departure' ? joint : {}) })
+    for (const [index, row] of segments.entries()) {
+      const id = 'presence:' + outing.id + ':' + index
+      // A person can join a trip begun during a gap. The join itself is a live event.
+      const here = { ...fields, precision: undefined, ...joint }
+      result.push({ ...here, id, kind: 'join', atMs: row.joinedAtMs, causeId: start,
+        text: row.arrival === 'departure' ? '两人一起出发。' : '中途会合，从这里开始同行。' })
+      if (row.leftAtMs !== null && row.end) {
+        const endText = { leave: '你先离开，她继续留在外面。', return: '两人一起回来了。',
+          disconnect: '此后没有同行记录。', interrupted: '这次同行提前结束。' }
+        result.push({ ...here, id: id + ':end', kind: 'leave', atMs: row.leftAtMs, causeId: id, text: endText[row.end] })
+      }
+    }
+    for (const detail of visit?.details ?? []) result.push({ ...fields, ...(seen.has(detail.id) ? joint : {}), id: detail.id, kind: 'detail', atMs: detail.atMs, text: detail.text, causeId: start })
     for (const event of visit?.events ?? []) {
       const observed = frame.gap ? { ...fields, precision: 'day' as const } : fields
       const story = !frame.legacy && (!outing.offline || frame.calendar) && event.templateId === visit?.plannedEvent?.templateId ? visit?.story : undefined
       const witnessed = story && (story.kind === 'meeting' || story.kind === 'revisit') && place === shop
-      result.push({ ...observed, id: event.id, kind: story?.kind ?? 'event', atMs: event.atMs, text: event.text,
+      result.push({ ...observed, ...(seen.has(event.id) ? joint : {}), id: event.id, kind: story?.kind ?? 'event', atMs: event.atMs, text: event.text,
         causeId: story?.causeId ?? start, ...(witnessed ? { shopkeeper: true, entityId: shop + '.keeper' } : {}) })
       if (event.finding) result.push({ ...observed, id: 'finding:' + event.id, kind: 'finding',
         atMs: event.atMs, causeId: decision, sourceEventId: event.id, text: event.finding.text })
@@ -84,7 +101,7 @@ function facts(frame: Frame) {
       }
     }
     if (outing.settledAtMs !== null && (outing.status === 'returned' || outing.status === 'cut_short')) {
-      result.push({ ...fields, id: 'return:' + outing.id, kind: 'return', atMs: outing.settledAtMs, causeId: start })
+      result.push({ ...fields, ...(segments.at(-1)?.end === 'return' ? joint : {}), id: 'return:' + outing.id, kind: 'return', atMs: outing.settledAtMs, causeId: start })
     }
   }
   for (const item of frame.patch.items) {
@@ -287,6 +304,7 @@ export function openChronicle(store: SessionStore, clock: Clock) {
       where += " AND json_extract(value,'$.kind') = 'contact' AND json_extract(value,'$.entityId') = ?"
       params.push(query.witnessId)
     } else if (query.witnessId) return []
+    if (query.observer === 'together') where += " AND json_extract(value,'$.together') = 1"
     if (query.observer === 'shopkeeper') where += query.kind === 'contact'
       ? " AND json_extract(value,'$.role') = 'keeper'" : " AND json_extract(value,'$.shopkeeper') = 1"
     const order = query.mode === 'first' ? 'ASC' : 'DESC'

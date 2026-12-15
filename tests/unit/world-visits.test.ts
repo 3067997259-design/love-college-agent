@@ -220,7 +220,7 @@ describe('0B visit lifecycle', () => {
     f.clock.advanceBy(36 * 60000); f.life.reconcile()
     expect(f.life.view().outings[0].visit?.events).toHaveLength(1)
     expect(f.life.view().items).toHaveLength(0)
-    f.life.foreground(); f.life.reconcile()
+    f.life.returnEarly(); f.life.reconcile()
     const state = f.life.view(), item = state.items[0], outing = state.outings[0]
     expect(state.items).toHaveLength(1)
     expect(item.instance).toMatchObject({ visitId: outing.id, eventId: outing.visit!.events[0].id, templateId: item.kind })
@@ -233,7 +233,7 @@ describe('0B visit lifecycle', () => {
   it.each([true, false])('does not invent acquisition on early return or a no-souvenir event (item pool=%s)', (withItem) => {
     const f = fixture({ world: registryWithEvents(withItem) })
     f.send('life.propose', { place: 'bookstore' }); f.send('life.depart', { outingId: f.life.view().outings[0].id })
-    f.clock.advanceBy((withItem ? 10 : 60) * 60000); f.life.foreground()
+    f.clock.advanceBy((withItem ? 10 : 60) * 60000); f.life.returnEarly()
     expect(f.life.view().items).toEqual([])
     expect(f.life.view().outings[0].visit?.events).toHaveLength(withItem ? 0 : 1)
   })

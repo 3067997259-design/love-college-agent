@@ -890,7 +890,8 @@ void app.whenReady().then(async () => {
           : [...herTools(), ...(continuousWork ? workTools(continuousWork) : [])],
         // Your message supersedes a question she is waiting on; an approval keeps waiting for its own answer.
         foreground: () => { if (!worker && !questions?.approvalPending()) questions?.interruptForeground(); memory?.foreground(); diary?.foreground(); lifeWork?.foreground(); worldReading?.foreground(); optical?.foreground() },
-        userWork: () => { if (!worker) { sleep?.wake(); life?.foreground() } },
+        // A message takes conversational priority. Its content may not imply a change of location.
+        userWork: () => { if (!worker) sleep?.wake() },
         settled: () => { if (worker) { const end = executionStore.records().findLast(row => row.type === 'turn/end'); worker.settled(end?.type === 'turn/end' && end.reason === 'error') } else voice?.observe() },
         ask: (question, choices, context) => queueQuestion(async () => {
           if (context.signal.aborted) return null

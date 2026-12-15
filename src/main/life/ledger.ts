@@ -6,6 +6,7 @@ import { worldLifeStateSchema } from '../../shared/world-schema'
 import { directory, regular } from '../backup/paths'
 import type { JournalInput, JournalRecord } from '../journal/schema'
 import { normalizeLifeState } from './schema'
+import { checkAttendance } from './attendance'
 import { advancePeople } from './people'
 import { advanceChoices, type ChoiceHistory } from './choices'
 
@@ -99,6 +100,8 @@ export function createLifeLedger(owner: Owner) {
     if (row.type === 'life/checkpoint' && state) state.settledUntilMs = Math.max(state.settledUntilMs, row.atMs)
     if (row.type === 'life/state') {
       const normalized = normalizeLifeState(row.view)
+      if (normalized.outings.some(o => o.attendance) || state?.outings.some(o => o.attendance) ||
+        normalized.decisions?.some(d => d.intent)) throw Error('LIFE_INVALID_LEGACY_PARTICIPATION')
       advancePeople(people, state, normalized, true)
       advanceChoices(choices, state, normalized, true)
       if (normalized.items.some(item => item.crease) || state?.items.some(item => item.crease)) throw new Error('LIFE_INVALID_CREASE')
@@ -125,6 +128,7 @@ export function createLifeLedger(owner: Owner) {
         JSON.stringify({ ...prior, display: item.display, crease: undefined }) !==
         JSON.stringify({ ...item, crease: undefined })) throw new Error('LIFE_INVALID_CREASE')
     }
+    checkAttendance(state, row.patch, !!row.calendar)
     const nextPeople = advancePeople(people, state, row.patch)
     const nextChoices = advanceChoices(choices, state, row.patch)
     state = mergeChanges(state, row)
@@ -155,6 +159,7 @@ export function createLifeLedger(owner: Owner) {
         ...(turnId ? { turnId } : {}), patch: worldLifeStateSchema.parse(change.patch), removed: change.removed,
         ...(span ? { calendar: span } : {}) }
       checkCalendar(frame)
+      checkAttendance(state, frame.patch, !!span)
       advancePeople(people, state, frame.patch)
       advanceChoices(choices, state, frame.patch)
       return { ...frame, id: fingerprint(frame) }
