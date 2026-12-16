@@ -72,7 +72,7 @@ export async function openBook(book) {
       for (let step = 0; step < 300; step++) {
         const value = await snapshot()
         if (predicate(value)) return value
-        if (value.backup?.status === 'failed') throw new Error('Archive failed: ' + value.backup.error)
+        if (value.backup?.status === 'failed') throw new Error('Archive failed: ' + value.backup.error?.code)
         await new Promise(done => setTimeout(done, 50))
       }
       throw new Error(label)

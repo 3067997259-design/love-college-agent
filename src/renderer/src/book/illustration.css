@@ -1,0 +1,61 @@
+.plate-tab, .plate-album {
+  position: absolute;
+  z-index: 12;
+  color: var(--graphite);
+  font: 500 21px/1.5 var(--font-body);
+}
+.plate-tab {
+  right: calc(50% + 45px);
+  top: 37px;
+  background: var(--paper);
+  border-radius: 2px;
+  border: 1px solid var(--paper-edge);
+  padding: 6px 21px;
+  transform: rotate(1.5deg);
+  cursor: pointer;
+  box-shadow: 1px 3px 8px #54433222;
+}
+.plate-album {
+  inset: 0 50% 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+  padding: 55px 65px 40px 55px;
+  background: linear-gradient(to left, var(--shadow-gutter), transparent 62px) var(--paper);
+  border-radius: 6px 0 0 6px;
+}
+.plate-album button {
+  cursor: pointer;
+  background: transparent;
+  color: inherit;
+  border: none;
+  padding: 6px 10px;
+  font: inherit;
+}
+.plate-album button:disabled { opacity: .38; cursor: default; }
+.plate-album button:not(:disabled):hover, .plate-tab:hover { color: #973d2f; text-decoration: underline; text-underline-offset: 5px; }
+.plate-heading, .plate-caption, .plate-actions, .plate-album nav {
+  display: flex;
+  gap: 18px;
+  align-items: center;
+  justify-content: space-between;
+}
+.plate-heading h2 { font: 500 36px/1.5 var(--font-body); margin: 0; color: var(--navy); }
+.plate-heading > div { flex: 1; min-width: 0; }
+.plate-heading h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plate-heading span, .plate-caption, .plate-album nav span { font-size: 19px; letter-spacing: .09em; }
+.plate-heading, .plate-actions { border-bottom: 1px solid var(--paper-edge); padding-bottom: 18px; }
+.plate-window { flex: 1 1 0; min-height: 0; display: grid; place-items: center; grid-template-rows: 100%; }
+.plate-window button, .plate-window img, .plate-zoom img {
+  width: 100%; height: 100%; min-height: 0; object-fit: contain; display: block; padding: 0;
+}
+.plate-window button { cursor: zoom-in; }
+.plate-actions { justify-content: flex-end; }
+.plate-actions button { border: 1px solid var(--paper-edge); border-radius: 8px; padding: 5px 17px; }
+.plate-actions .plate-keep { color: #8b392e; background: #fbe7db; border-color: #dfb3a2; }
+.plate-album p { margin: 0; text-align: center; }
+.plate-zoom { background: transparent; border: 0; padding: 0; width: 96vw; height: 95vh; color: #fffaf0; }
+.plate-zoom[open] { display: grid; grid-template-rows: minmax(0, 1fr) auto; justify-items: center; gap: 10px; }
+.plate-zoom::backdrop { background: rgb(20 19 29 / 96%); }
+.plate-zoom button { font-size: clamp(15px, 2.1vh, 25px); }
+.plate-zoom button:not(:disabled):hover { color: #f3d497; }

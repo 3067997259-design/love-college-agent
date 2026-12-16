@@ -25,7 +25,7 @@ function crc32(bytes: Uint8Array): number {
 }
 
 /** Strips ancillary/metadata PNG chunks (`tEXt`, `zTXt`, `iTXt`, `eXIf`, `iCCP`, etc.) while keeping safe image chunks. */
-export function sanitizePngChunks(raw: Uint8Array): Buffer {
+export function sanitizePngChunks(raw: Uint8Array, strict = false): Buffer {
   if (raw.length < 33 || !Buffer.from(raw.subarray(0, 8)).equals(PNG_SIGNATURE)) {
     throw new ArtifactFailure('unsupported-capability')
   }
@@ -41,6 +41,9 @@ export function sanitizePngChunks(raw: Uint8Array): Buffer {
     if (length > 16 * 1024 * 1024 || end > raw.length) throw new ArtifactFailure('integrity-mismatch')
     const typeAndData = raw.subarray(pos + 4, pos + 8 + length)
     const chunkType = Buffer.from(raw.subarray(pos + 4, pos + 8)).toString('ascii')
+    if (strict && (!/^[A-Za-z]{4}$/.test(chunkType) || raw.subarray(pos + 4, pos + 8).some(byte => byte > 127) ||
+      !ALLOWED_PNG_CHUNKS.has(chunkType) && (chunkType[0] === chunkType[0].toUpperCase() ||
+        ['acTL', 'fcTL', 'fdAT'].includes(chunkType)))) throw new ArtifactFailure('unsupported-capability')
     const expectedCrc = view.getUint32(pos + 8 + length, false)
     if (crc32(typeAndData) !== expectedCrc) throw new ArtifactFailure('integrity-mismatch')
     if (!sawIhdr && chunkType !== 'IHDR') throw new ArtifactFailure('integrity-mismatch')
@@ -55,7 +58,7 @@ export function sanitizePngChunks(raw: Uint8Array): Buffer {
       break
     }
   }
-  if (!sawIhdr || !sawIdat || !sawIend) throw new ArtifactFailure('integrity-mismatch')
+  if (!sawIhdr || !sawIdat || !sawIend || (strict && pos !== raw.length)) throw new ArtifactFailure('integrity-mismatch')
   const clean = Buffer.concat(kept)
   validatePng(clean)
   return clean

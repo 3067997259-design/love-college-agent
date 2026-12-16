@@ -1,4 +1,6 @@
 import { readPaperCloseup } from './paper'
+import { keptIllustrationSchema, MAX_ILLUSTRATIONS, type IllustrationPlate, type KeptIllustration } from '../../shared/world-illustrations'
+import { isKept, verifyPlatePng } from './illustration-image'
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -64,6 +66,8 @@ export const worldScenesHistorySchema = z.strictObject({
   owner: ownerSchema,
   vignettes: z.array(historicalVignetteSchema).max(4096).refine(rows => distinct(rows.map(row => row.visitId))),
   artifacts: z.array(historicalArtifactSchema).max(4096).refine(rows => distinct(rows.map(row => row.descriptor.ref.id))),
+  illustrations: z.array(keptIllustrationSchema).max(MAX_ILLUSTRATIONS)
+    .refine(rows => distinct(rows.map(row => row.plate.id)) && rows.every(isKept)).optional(),
 })
 
 export type WorldScenesHistory = z.infer<typeof worldScenesHistorySchema>
@@ -110,6 +114,10 @@ export function readWorldScenesHistoryArtifact(root: string, descriptor: Artifac
   return bytes
 }
 
+export function readHistoricalPlate(root: string, plate: IllustrationPlate): Buffer {
+  return verifyPlatePng(plate, readFileSync(regular(root, join(root, scenesHistoryBlobPath(plate.sha256)), plate.bytes)))
+}
+
 export function readWorldScenesHistory(root: string, owner: ScenesHistoryOwner): WorldScenesHistory {
   const path = join(root, scenesHistoryPath(owner))
   return existsSync(path) ? checked(readFileSync(regular(root, path, 16 * 1024 * 1024)), owner) : empty(owner)
@@ -121,6 +129,7 @@ export function exportWorldScenesHistory(
   vignettes: readonly WorldScenesHistoricalVignette[],
   artifacts: readonly { descriptor: ArtifactDescriptor; hidden: boolean }[],
   maxBytes = historyExportBudget.getStore() ?? MAX_UNPACKED_BYTES,
+  illustrations: readonly KeptIllustration[] = [],
 ): Map<string, Buffer> {
   const keptArtifacts: { descriptor: ArtifactDescriptor; hidden: boolean }[] = []
   const blobs = new Map<string, { source: string; bytes: number }>()
@@ -166,14 +175,21 @@ export function exportWorldScenesHistory(
       }
     })
 
-  if (normalizedVignettes.length === 0 && keptArtifacts.length === 0) return new Map()
+  if (!normalizedVignettes.length && !keptArtifacts.length && !illustrations.length) return new Map()
 
   const value = worldScenesHistorySchema.parse({
     version: 1,
     owner,
     vignettes: normalizedVignettes,
     artifacts: keptArtifacts,
+    ...(illustrations.length ? { illustrations } : {}),
   })
+  for (const { plate } of value.illustrations ?? []) {
+    const archivePath = scenesHistoryBlobPath(plate.sha256)
+    const live = join(root, managedArtifactsRuntimePath(owner), 'blobs', plate.sha256 + '.blob')
+    // No substitution from the legacy global store. A lost plate must not vanish silently on export.
+    blobs.set(archivePath, { source: existsSync(live) ? live : join(root, archivePath), bytes: plate.bytes })
+  }
   const metadataBytes = Buffer.from(JSON.stringify(value), 'utf8')
   checked(metadataBytes, owner)
   const files = new Map<string, Buffer>([[scenesHistoryPath(owner), metadataBytes]])
@@ -193,6 +209,13 @@ export function inspectWorldScenesHistory(files: Map<string, Buffer>, owner: Sce
   const value = bytes ? checked(bytes, owner) : empty(owner)
   const expected = new Set<string>(bytes ? [scenesHistoryPath(owner)] : [])
   for (const { descriptor } of value.artifacts) expected.add(scenesHistoryBlobPath(descriptor.ref.sha256))
+  for (const { plate } of value.illustrations ?? []) {
+    const path = scenesHistoryBlobPath(plate.sha256)
+    const content = files.get(path)
+    if (!content) throw new Error('ILLUSTRATION_HISTORY_MISSING')
+    verifyPlatePng(plate, content)
+    expected.add(path)
+  }
   if ([...files.keys()].some(path => path.startsWith('world-scenes-history/') && !expected.has(path))) {
     throw new Error('WORLD_SCENES_HISTORY_EXTRA')
   }

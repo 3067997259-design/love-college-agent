@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { agentTargetSchema } from '../dsh/identity'
+import { illustrationCommandSchema } from '../../shared/world-illustrations'
 import { artifactProviderCommandSchema } from '../../shared/artifact-providers'
 import { extensionCommandArgsSchema } from '../../shared/extension-views'
 import { worldReadingCommandSchema } from '../../shared/world-reading'
@@ -12,6 +13,7 @@ export function v12CommandSchemas(envelope: { protocolVersion: z.ZodLiteral<1>; 
   const id = z.string().min(1).max(160)
   const revision = z.number().int().nonnegative()
   return [
+    ...illustrationCommandSchema.options.map(schema => schema.extend(envelope)),
     ...artifactProviderCommandSchema.options.map(schema => schema.extend(envelope)),
     ...worldReadingCommandSchema.options.map(schema => schema.extend(envelope)),
     ...contentPackCommandSchema.options.map(schema => schema.extend(envelope)),

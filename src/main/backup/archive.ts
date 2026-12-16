@@ -23,6 +23,7 @@ import { inspectContinuity, validContinuityPath, type ContinuityArchive } from '
 import { historyExportBudget, inspectExtensionHistory, validExtensionHistoryPath } from '../extensions/history'
 import { inspectWorldReadingHistory, validReadingHistoryPath } from '../world/reading-history'
 import { inspectWorldScenesHistory, validScenesHistoryPath } from '../world/scenes-history'
+import { archiveIllustrationParents } from '../world/illustration-origin'
 import { inspectContentPackHistory, validContentPackHistoryPath } from '../world/content-pack-history'
 
 export const sha256 = (value: Uint8Array | string) => createHash('sha256').update(value).digest('hex')
@@ -184,7 +185,11 @@ async function collectSave(options: SaveOptions, streaming: boolean) {
     if (!validScenesHistoryPath(path, owner) || files.has(path)) throw new BackupFailure('export-failed')
     addFile(path, bytes)
   }
-  inspectWorldScenesHistory(files, owner)
+  const parents = archiveIllustrationParents(inspectWorldScenesHistory(files, owner).illustrations, owner, clock.nowMs())
+  if (parents) {
+    for (const row of allRecords) parents.ingest(row)
+    parents.verify(allRecords)
+  }
   for (const [path, bytes] of historyFiles(options.contentPackHistory)) {
     if (!validContentPackHistoryPath(path, owner) || files.has(path)) throw new BackupFailure('export-failed')
     addFile(path, bytes)
@@ -261,7 +266,8 @@ function verifyContents(manifest: SaveManifest, files: Map<string, Buffer>, page
   const { owner } = manifest
   const extensionHistory = inspectExtensionHistory(files, owner)
   inspectWorldReadingHistory(files, owner)
-  inspectWorldScenesHistory(files, owner)
+  const scenes = inspectWorldScenesHistory(files, owner)
+  const parents = archiveIllustrationParents(scenes.illustrations, owner, manifest.savedAtMs)
   inspectContentPackHistory(files, owner)
   if (manifest.continuity) inspectContinuity({ metadata: manifest.continuity, files: new Map([...files].filter(([path]) => path.startsWith('continuity/'))) }, owner)
   const pages = manifest.files.filter(file => file.path.startsWith('journals/')).sort((a, b) => a.path.localeCompare(b.path))
@@ -274,6 +280,7 @@ function verifyContents(manifest: SaveManifest, files: Map<string, Buffer>, page
     if (path.endsWith('/' + manifest.activeDayKey + '.jsonl') && projectJournal(page).scope.sessionId !== manifest.activeSessionId) throw new BackupFailure('backup-invalid')
     for (const row of page) {
       ledger.ingest(row)
+      parents?.ingest(row)
       if (row.type === 'asset/stored') storedAssets.add(row.asset.ref)
       if (row.type === 'history/photo') photos.push(row.photo.asset.ref)
       if (row.type !== 'life/delta' && row.type !== 'life/state' && row.type !== 'life/checkpoint' && row.type !== 'developer/book-delta') records.push(row)
@@ -288,6 +295,7 @@ function verifyContents(manifest: SaveManifest, files: Map<string, Buffer>, page
     }
   }
   if (photos.some(ref => !storedAssets.has(ref))) throw new BackupFailure('backup-invalid')
+  parents?.verify(records)
   validateDeskChanges(records)
   workRecords(records)
   validateOpticalRecords(records)

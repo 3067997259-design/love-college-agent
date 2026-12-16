@@ -4,6 +4,7 @@ import copy from '../voice/book.zh.json'
 import { useRootAmbience } from './ambience'
 import { useLiveFlip } from './live'
 import { LeftPage } from './LeftPage'
+import { IllustrationAlbum } from './IllustrationAlbum'
 import { fill, dayKeyLabel } from './life/text'
 import { QuillDock } from './quill/QuillDock'
 import { introStepOf, OnboardingPage, type OnboardingStep } from '../onboarding/OnboardingPage'
@@ -105,6 +106,8 @@ export function Stage({ snapshot, bridge, settings = false }: { snapshot: AppSna
             furniture={onboarding === 'alive' ? { painted, onPaint: (id) => { setTapped(false); setPainted((list) => list.includes(id) ? list : [...list, id]) }, onTap: () => setTapped(true) } : undefined}
             onOpenDiary={(dayKey) => { const entry = snapshot.diary?.entries.find((item) => item.dayKey === dayKey); if (entry) openDiary(entry.id) }}
             historyPhoto={onboarding ? null : historyPhoto} showSpeech={tab !== 'chat'} />
+          {!onboarding && !old.view && snapshot.illustrations && <IllustrationAlbum
+            key={snapshot.epoch} epoch={snapshot.epoch} album={snapshot.illustrations} bridge={bridge} />}
           <div className="gutter" aria-hidden />
           {onboarding
             ? <OnboardingPage snapshot={snapshot} bridge={bridge} step={onboarding} painted={painted} tapped={tapped}

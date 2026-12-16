@@ -140,6 +140,8 @@ import { ResourceFailure } from './resources/ledger'
 import { builtinWorldPacks, getBuiltinWorldRegistry, initializeBuiltinWorldRegistry } from './world/builtin'
 import { createMutableWorldRegistry } from './world/registry'
 import { createContentPacks, type ContentPacksService } from './world/content-packs'
+import { createIllustrationAlbum, type IllustrationAlbum } from './world/illustrations'
+import { illustrationOrigins } from './world/illustration-origin'
 import { createWorldScenes, type WorldScenesService } from './world/scenes'
 
 initializeBuiltinWorldRegistry(app.isPackaged
@@ -189,6 +191,8 @@ let extensions: ExtensionsService | undefined
 let extensionPorts: ExtensionPorts | undefined
 let artifactHub: ArtifactHub | undefined
 let worldScenes: WorldScenesService | undefined
+let album: IllustrationAlbum | undefined
+let albumUnavailable = false
 let contentPacks: ContentPacksService | undefined
 let artifactMutex: ReturnType<typeof openResourceMutex> | undefined
 let skills: SkillsService | undefined
@@ -654,6 +658,7 @@ void app.whenReady().then(async () => {
         }
       },
       onRetirePack: (packId) => {
+        album?.retire()
         worldScenes?.retirePack(packId)
         worldReading?.rebuild()
         worldScenes?.reconcile()
@@ -985,6 +990,7 @@ void app.whenReady().then(async () => {
       },
       quiesce: async ids => {
         extensionPorts?.retireConversation()
+        album?.retire()
         artifactHub?.retireConversation()
         worldReading?.retireConversation()
         pendingReveal = undefined; voice?.interrupt(); memory?.foreground(); diary?.foreground(); lifeWork?.foreground(); optical?.foreground()
@@ -1097,10 +1103,32 @@ void app.whenReady().then(async () => {
       })
       await worldScenes.syncImageProvider()
       try {
-        const scenesHistory = readWorldScenesHistory(dataDir, { userId: store!.scope.userId, characterId: store!.scope.characterId })
+        const owner = { userId: store.scope.userId, characterId: store.scope.characterId }
+        const scenesHistory = readWorldScenesHistory(dataDir, owner)
         artifactHub.loadHistoricalArtifacts(scenesHistory.artifacts)
         worldScenes.loadHistoricalRecords(scenesHistory.vignettes)
-      } catch { /* A damaged read-only archive must not block startup or grant authority. */ }
+        const visualLab = !app.isPackaged && prepared.developer && !!prepared.profile.id &&
+          !!process.env.LCA_DATA_DIR && /^book-[a-zA-Z0-9]{6}$/.test(basename(dataRoot)) && process.env.LCA_VISUAL_LAB === prepared.profile.id
+        let origins: ReturnType<typeof illustrationOrigins> | undefined
+        const observed = () => origins ??= illustrationOrigins(store!, clock)
+        album = createIllustrationAlbum({ root: dataDir, owner, clock, review: visualLab, history: scenesHistory.illustrations,
+          blocked: () => !!backup?.isBusy() || !!recontinue?.busy() || retiringContentPack,
+          title: scene => {
+            const place = worldRegistry.getPlace(scene.placeId, scene.worldId)
+            if (!place || place.authority === 'presentation' || place.source.packId !== scene.packId ||
+              place.source.packVersion !== scene.packVersion || !observed().allows(scene)) return null
+            return place.name.zh
+          } })
+        controller.attachIllustrationAlbum(album)
+        if (visualLab) {
+          const { stageFixtures } = await import('./developer/illustration-fixture')
+          stageFixtures(album, observed().book, life.facts().outings, process.env.LCA_VISUAL_FIXTURES)
+        }
+      } catch {
+        // Keep static artwork available. Never overwrite a damaged history with an apparently empty one.
+        albumUnavailable = true
+        console.error('SCENES_HISTORY_UNAVAILABLE')
+      }
       worldScenes.reconcile()
       controller.attachWorldScenes(worldScenes)
     } catch { console.error('ARTIFACT_HOST_UNAVAILABLE') }
@@ -1167,7 +1195,11 @@ void app.whenReady().then(async () => {
       continuity: () => exportContinuity({ root: dataDir, owner: workOwner, memory: () => memoryFacts.archive(privateCredentials) }),
       extensionHistory: () => exportExtensionHistory(dataDir, { userId: store!.scope.userId, characterId: store!.scope.characterId }, extensionPorts?.view(), artifactHub?.archiveArtifacts() ?? []),
       readingHistory: () => exportWorldReadingHistory(dataDir, { userId: store!.scope.userId, characterId: store!.scope.characterId }, worldReading?.archiveEntries() ?? []),
-      scenesHistory: () => exportWorldScenesHistory(dataDir, { userId: store!.scope.userId, characterId: store!.scope.characterId }, worldScenes?.exportHistoricalRecords() ?? [], artifactHub?.archiveWorldArtifacts() ?? []),
+      scenesHistory: () => {
+        if (albumUnavailable) throw new Error('SCENES_HISTORY_UNAVAILABLE')
+        return exportWorldScenesHistory(dataDir, { userId: store!.scope.userId, characterId: store!.scope.characterId },
+          worldScenes?.exportHistoricalRecords() ?? [], artifactHub?.archiveWorldArtifacts() ?? [], undefined, album?.archive() ?? [])
+      },
       contentPackHistory: () => contentPacks?.exportHistory() ?? new Map(),
       canStart: () => !herBusy() && !gifts?.isBusy() && !modelSettings?.isBusy() && !memorySettings?.isBusy() && !minecraft?.active() && !worldReading?.busy() && !worldScenes?.busy() && !contentPacks?.busy() && !extensions?.busy() && !extensionPorts?.busy() && !artifactHub?.busy() && campus!.view().status !== 'scanning' && !documents!.view().jobs.some((job) => job.status === 'processing'),
       freeze: async () => { scheduler!.pauseBackground(true); voice?.interrupt(); memory!.foreground(); diary?.foreground(); lifeWork?.foreground(); worldReading?.foreground(); optical?.foreground(); await Promise.all([memory!.idle(), diary?.idle(), photos?.idle(), lifeWork?.idle(), worldReading?.idle(), optical?.idle(), worldScenes?.idle()]); if (herBusy() || gifts?.isBusy() || modelSettings?.isBusy() || memorySettings?.isBusy() || worldReading?.busy() || worldScenes?.busy() || contentPacks?.busy() || extensions?.busy() || extensionPorts?.busy() || artifactHub?.busy() || campus!.view().status === 'scanning' || documents!.view().jobs.some((job) => job.status === 'processing')) { scheduler!.pauseBackground(store!.projection().lightsOut); throw new Error('BACKUP_BUSY') }; return () => { scheduler!.pauseBackground(store!.projection().lightsOut); pomodoro?.reconcile() } },
@@ -1226,6 +1258,7 @@ app.on('before-quit', (event) => {
     // journal closed below. The quit does not wait for DSH to exit; it exits on the shutdown message or when we go.
     extensionPorts?.close()
     contentPacks?.close()
+    album?.close()
     worldScenes?.close()
     artifactHub?.close()
     extensions?.close()
@@ -1248,5 +1281,5 @@ app.on('before-quit', (event) => {
     artifactMutex?.close(); artifactMutex = undefined
     // Keep the development clock alive until every service has finished its cancellation/release RPCs.
     void Promise.all([closeExecution, closeCampus, closeDocuments, closeMemory, closeGame, gifts?.close(), backup?.close(), modelSettings?.close(), diary?.close(), character?.close(), photos?.close(), lifeWork?.close(), worldReading?.close(), optical?.close(), voice?.close()]).then(() => runtime?.close()).then(() => mcpFixture?.close()).then(() => scriptedEndpoint?.close()).catch(() => { console.error('Shutdown interrupted; durable data preserved.') }).finally(() => { controller?.dispose(); bridge?.dispose(); memoryRepository?.close(); documentVault?.close(); vault?.close(); store?.close(); resourceBudget?.close(); storageClosed = true; app.quit() })
-  } else if (!storageClosed) { contentPacks?.close(); worldScenes?.close(); artifactHub?.close(); artifactMutex?.close(); artifactMutex = undefined; scheduler?.dispose(); controller?.dispose(); bridge?.dispose(); store?.close(); resourceBudget?.close(); storageClosed = true }
+  } else if (!storageClosed) { contentPacks?.close(); album?.close(); worldScenes?.close(); artifactHub?.close(); artifactMutex?.close(); artifactMutex = undefined; scheduler?.dispose(); controller?.dispose(); bridge?.dispose(); store?.close(); resourceBudget?.close(); storageClosed = true }
 })

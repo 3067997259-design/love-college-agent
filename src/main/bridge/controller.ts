@@ -33,6 +33,7 @@ import type { ProjectsService } from '../dsh/projects'
 import type { ContinuousWorkService } from '../work/service'
 import type { ContinuousWorkCommand } from '../../shared/continuity'
 import { workCommandSchemas } from '../work/commands'
+import type { IllustrationAlbum } from '../world/illustrations'
 import type { WorldScenesService } from '../world/scenes'
 import type { ContentPacksService } from '../world/content-packs'
 import type { ContentPackCommand, ContentPackErrorCode } from '../../shared/content-packs'
@@ -217,6 +218,7 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
   let extensions: ExtensionsService | undefined
   let extensionPorts: ExtensionPorts | undefined
   let artifactHub: ArtifactHub | undefined
+  let album: IllustrationAlbum | undefined
   let worldScenes: WorldScenesService | undefined
   let contentPacks: ContentPacksService | undefined
   let skills: SkillsService | undefined
@@ -545,6 +547,11 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
     } else if (worldReading && command.type.startsWith('world.reading.')) {
       try { const error = worldReading.dispatch(command); life?.reconcile(); ack = error ? reject(command.requestId, error) : { protocolVersion: PROTOCOL_VERSION, requestId: command.requestId, epoch: snapshot.epoch, status: 'accepted' }; publish('mode', command.requestId) }
       catch { ack = reject(command.requestId, 'internal') }
+    } else if (command.type === 'illustration.page' || command.type === 'illustration.decide') {
+      ack = surface === 'book' && client && album?.command(command, client)
+        ? { protocolVersion: PROTOCOL_VERSION, requestId: command.requestId, epoch: snapshot.epoch, status: 'accepted' }
+        : reject(command.requestId, 'permission-denied')
+      publish('mode', command.requestId)
     } else if (command.type.startsWith('world.scenes.')) {
       const mapSceneError = (code: ExtensionError): PublicErrorCode => code === 'stale-version' ? 'stale-epoch'
         : code === 'invalid' ? 'invalid-command'
@@ -659,12 +666,14 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
   let ticking = false
   const tick = () => { if (!ticking) return; publish('timer'); stopTimer = clock.after(1000, tick) }
   return {
-    getSnapshot: (client?: string) => ({ ...structuredClone(snapshot), ...(life && extensionPorts && client ? { world: life.world.view((packId, assetId) => extensionPorts!.assetToken(client, packId, assetId)) } : {}), ...(extensionPorts ? { extensionPorts: extensionPorts.view(client) } : {}), ...(artifactHub ? { artifactProviders: artifactHub.view(client) } : {}), ...(worldScenes ? { worldScenes: worldScenes.view(client) } : {}) }), dispatch,
-    clientSnapshot: (value: AppSnapshot, client?: string) => ({ ...value, ...(life && extensionPorts && client ? { world: life.world.view((packId, assetId) => extensionPorts!.assetToken(client, packId, assetId)) } : {}), ...(extensionPorts ? { extensionPorts: extensionPorts.view(client) } : {}), ...(artifactHub ? { artifactProviders: artifactHub.view(client) } : {}), ...(worldScenes ? { worldScenes: worldScenes.view(client) } : {}) }),
+    getSnapshot: (client?: string) => ({ ...structuredClone(snapshot), ...(life && extensionPorts && client ? { world: life.world.view((packId, assetId) => extensionPorts!.assetToken(client, packId, assetId)) } : {}), ...(extensionPorts ? { extensionPorts: extensionPorts.view(client) } : {}), ...(artifactHub ? { artifactProviders: artifactHub.view(client) } : {}), ...(worldScenes ? { worldScenes: worldScenes.view(client) } : {}), ...(client && album ? { illustrations: album.view(client) } : {}) }), dispatch,
+    clientSnapshot: (value: AppSnapshot, client?: string) => ({ ...value, ...(life && extensionPorts && client ? { world: life.world.view((packId, assetId) => extensionPorts!.assetToken(client, packId, assetId)) } : {}), ...(extensionPorts ? { extensionPorts: extensionPorts.view(client) } : {}), ...(artifactHub ? { artifactProviders: artifactHub.view(client) } : {}), ...(worldScenes ? { worldScenes: worldScenes.view(client) } : {}), ...(client && album ? { illustrations: album.view(client) } : {}) }),
     readExtensionOriginal: (token: unknown, client: string) => extensionPorts?.readUser(token, client) ?? Promise.resolve({ ok: false as const, error: 'unavailable' as const }),
     readExtensionAsset: (token: unknown, client: string) => extensionPorts?.readAsset(token, client) ?? { ok: false as const, error: 'unavailable' as const },
-    readArtifact: (input: unknown, client: string) => artifactHub?.readUser(input, client) ?? { ok: false as const, error: 'unavailable' as const },
-    releaseClient: (client: string) => { extensionPorts?.releaseClient(client); artifactHub?.releaseClient(client) },
+    readArtifact: (input: unknown, client: string) => (input && typeof input === 'object' && 'viewToken' in input &&
+      typeof input.viewToken === 'string' && input.viewToken.startsWith('illustration:')
+      ? album?.readUser(input, client) : artifactHub?.readUser(input, client)) ?? { ok: false as const, error: 'unavailable' as const },
+    releaseClient: (client: string) => { extensionPorts?.releaseClient(client); artifactHub?.releaseClient(client); album?.releaseClient(client) },
     attachRuntime: (port: RuntimePort) => { runtime = port; publish('connection') },
     attachResources: (port: ResourceBudget) => { resources = port; publish('connection') },
     attachQuestions: (port: QuestionService) => { questions = port; publish('task') },
@@ -711,6 +720,7 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
     attachExtensions: (port: ExtensionsService) => { extensions = port; publish('connection') },
     attachExtensionPorts: (port: ExtensionPorts) => { extensionPorts = port; publish('connection') },
     attachArtifactHub: (port: ArtifactHub) => { artifactHub = port; publish('connection') },
+    attachIllustrationAlbum: (port: IllustrationAlbum) => { album = port; publish('mode') },
     attachWorldScenes: (port?: WorldScenesService) => { worldScenes = port; publish('connection') },
     attachContentPacks: (port?: ContentPacksService) => { contentPacks = port; publish('connection') },
     attachSkills: (port: SkillsService) => { skills = port; publish('connection') },
