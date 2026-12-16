@@ -19,9 +19,9 @@ async function readPlate(bridge: AppBridge, token: string, id: string, signal: A
       hash = row.ref.sha256
     }
     if (row.totalBytes !== bytes.length || row.ref.sha256 !== hash) throw new Error('changed')
-    const chunk = Uint8Array.from(atob(row.base64), c => c.charCodeAt(0))
+    const chunk = atob(row.base64)
     if (!chunk.length || chunk.length > 1048576 || offset + chunk.length > bytes.length) throw new Error('invalid')
-    bytes.set(chunk, offset)
+    for (let i = 0; i < chunk.length; i++) bytes[offset + i] = chunk.charCodeAt(i)
     offset += chunk.length
   } while (offset < bytes.length)
   const digest = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))]

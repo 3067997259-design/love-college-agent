@@ -19,7 +19,7 @@ export function App({ bridge, fake }: { bridge: AppBridge; fake: FakeBridge | nu
   return (
     <>
       {!fake && <VoiceAudio bridge={bridge} snapshot={snapshot} />}
-      <Stage snapshot={snapshot} bridge={bridge} settings={tools} />
+      <Stage key={snapshot.writer?.book} snapshot={snapshot} bridge={bridge} settings={tools} />
       {!fake && <ToolsPanel bridge={bridge} snapshot={snapshot} open={toolsOpen} onOpenChange={setToolsOpen} />}
       {fake && <ScenarioSwitcher fake={fake} />}
     </>

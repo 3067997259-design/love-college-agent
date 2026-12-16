@@ -81,12 +81,16 @@ export function deliveredStatements() {
     return statements.find(({ row, sessionId, deliveredAt, receipts }) => {
       if (row.atMs < fact.recordedAtMs || deliveredAt > at || row.atMs > at ||
         (sessionId === fact.sessionId && row.seq <= fact.seq) || withdrawn(sessionId, row.seq)) return false
-      // Keep literal historical accounts, with a sentence boundary before the
-      // observation. An identical first-person claim still requires a receipt.
-      if (row.text.startsWith(literal) && !/[？?]|说错|开玩笑|编的/u.test(row.text)) return true
-      return !!account && declares(row.text, account) && receipts.some(call =>
+      // The same sentence can occur on many visits. A specific observation
+      // needs a single-fact receipt, not a guess from the text of the last chat.
+      const recurring = fact.kind === 'event' || fact.kind === 'detail'
+      if (!recurring && row.text.startsWith(literal) && !/[？?]|说错|开玩笑|编的/u.test(row.text)) return true
+      const claim = recurring ? literal : account
+      if (!claim || !declares(row.text, claim)) return false
+      const ids = new Set(receipts.filter(call =>
         call.atMs >= fact.recordedAtMs && call.atMs <= row.atMs && (sessionId !== fact.sessionId || call.seq > fact.seq) &&
-        call.lifeFactIds?.includes(fact.id) && !withdrawn(sessionId, call.seq))
+        !withdrawn(sessionId, call.seq)).flatMap(call => call.lifeFactIds ?? []))
+      return (!recurring || ids.size === 1) && ids.has(fact.id)
     })?.deliveredAt
   }
   return { ingest, shared }

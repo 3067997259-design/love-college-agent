@@ -533,6 +533,17 @@
   border-bottom: 1.5px dashed color-mix(in oklab, var(--pencil) 70%, transparent);
 }
 .page-date { flex: none; font: 24px var(--font-hand); color: var(--graphite); white-space: nowrap; }
+.writer-line, .writer-change {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px;
+  padding: 6px 0; font: 17px/1.5 var(--font-body); color: var(--graphite);
+}
+.writer-line strong { font-weight: 500; color: var(--ink-her); }
+.writer-line span { font-size: 16px; }
+.writer-line button, .writer-change button {
+  margin-left: auto; border: none; border-bottom: 1px dotted; color: var(--ink-her);
+  cursor: pointer; background: none; padding: 1px 0; font: inherit;
+}
+.writer-change { color: var(--ink-her); }
 
 /* 顶部：今天的计划和番茄格（技术方案 §3.5） */
 .plan-head { display: flex; flex: 1; justify-content: flex-end; align-items: center; gap: 10px; min-width: 0; padding-left: 16px; }

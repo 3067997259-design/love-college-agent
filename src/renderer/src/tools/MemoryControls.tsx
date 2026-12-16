@@ -17,7 +17,9 @@ export function MemoryControls({ bridge, snapshot }: { bridge: AppBridge; snapsh
   const [anchor, setAnchor] = useState<RecallAnchor | null>(null)
   const [question, setQuestion] = useState('')
   const request = useRef(0)
-  useEffect(() => { request.current++; setPage(null); setPageId(''); setError(''); setAnchor(null); setQuestion(''); return () => { request.current++ } }, [snapshot.epoch])
+  const address = snapshot.writer?.address
+  const pendingFiles = !!snapshot.writer?.documentIds.length
+  useEffect(() => { request.current++; setPage(null); setPageId(''); setError(''); setAnchor(null); setQuestion(''); return () => { request.current++ } }, [snapshot.epoch, address?.conversation])
   const memory = snapshot.memory; const session = snapshot.session
   if (!memory || !session) return null
   const busy = memory.status === 'extracting' || memory.status === 'compacting' || snapshot.memorySettings?.status === 'saving'
@@ -76,7 +78,8 @@ export function MemoryControls({ bridge, snapshot }: { bridge: AppBridge; snapsh
         {anchor?.sessionId === page.sessionId && <div aria-label="引用回忆">
           <blockquote>{page.messages.find((message) => message.id === anchor.messageId)?.text.slice(anchor.start, anchor.end)}</blockquote>
           <input aria-label="回忆问题" maxLength={4000} value={question} placeholder="想和她聊这段经历的什么？" onChange={(event) => setQuestion(event.target.value)} />
-          <button type="button" disabled={!question.trim() || snapshot.history?.recall.status === 'recalling'} onClick={() => void send({ type: 'history.recall', anchor, question })}>引用并回忆</button>
+          {pendingFiles && <p>对话中还有随信资料，请先发送或移除，再引用旧话。</p>}
+          <button type="button" disabled={pendingFiles || !question.trim() || snapshot.history?.recall.status === 'recalling'} onClick={() => void send({ type: 'history.recall', anchor, question, address })}>引用并回忆</button>
           <p role="status" data-recall-status={snapshot.history?.recall.status}>{snapshot.history?.recall.status === 'recalling' ? '正在回忆……' : snapshot.history?.recall.status === 'ready' ? '已回忆，可回到书本查看回复。' : snapshot.history?.recall.status === 'failed' ? '本次回忆未完成。' : '只引用她当时看见过的对话。'}</p>
         </div>}
         {page.truncated && <p>这里只显示这一页最后的一段聊天，完整记录在本机日志里。</p>}

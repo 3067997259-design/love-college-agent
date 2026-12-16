@@ -99,7 +99,7 @@ async function configure(slot) {
 }
 async function chat(text) {
   const previous = (await snapshot()).task?.id
-  assert.equal((await send({ type: 'message.send', text })).status, 'accepted')
+  assert.equal((await send({ type: 'message.send', text, address: (await snapshot()).writer.address })).status, 'accepted')
   let approvedRead = false
   await waitFor(async (s) => {
     // P2 gates the second LCA tool after mail-derived results. Drive that real approval in this synthetic fixture.

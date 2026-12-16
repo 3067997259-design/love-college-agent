@@ -22,7 +22,7 @@ export function registerAppBridge(controller: ReturnType<typeof createAppControl
   const readEvidence = createUserEvidenceReader(evidenceLookup)
   const assertUserSurface = (event: IpcMainInvokeEvent) => { if (assertTrusted(event) === 'diagnostics') throw new Error('Restricted diagnostics window.') }
   ipcMain.handle(IPC_CHANNELS.evidence, (event, reference: unknown) => { assertUserSurface(event); return readEvidence(reference, controller.getSnapshot().scope) })
-  ipcMain.handle(IPC_CHANNELS.files, (event, input: unknown) => { assertUserSurface(event); return controller.importUserFiles(input) })
+  ipcMain.handle(IPC_CHANNELS.files, (event, input: unknown) => { assertUserSurface(event); return controller.importUserFiles(input, assertTrusted(event) === 'book' ? client(event) : undefined) })
   ipcMain.handle(IPC_CHANNELS.session, (event, id: unknown) => { assertUserSurface(event); return controller.readSession(id) })
   ipcMain.handle(IPC_CHANNELS.diagnostics, (event) => { assertTrusted(event); return controller.readDiagnostics() })
   ipcMain.handle(IPC_CHANNELS.diary, (event, id: unknown) => { if (assertTrusted(event) !== 'book') throw new Error('Restricted user read.'); return controller.readDiary(id) })

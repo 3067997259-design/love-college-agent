@@ -7,7 +7,7 @@ import fixture from './responses.json'
 /** One model call each. `httpStatus`: the call fails with that status instead of replying (failure notes in a scene). */
 export const scriptSchema = z.array(z.strictObject({ text: z.string().max(20_000), delayMs: z.number().int().min(0).max(60_000).default(0),
   toolCalls: z.array(z.strictObject({ id: z.string().min(1).max(128), name: z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/), arguments: z.string().max(64_000) })).max(16),
-  httpStatus: z.number().int().min(400).max(599).optional() })).max(32)
+  httpStatus: z.number().int().min(400).max(599).optional(), worker: z.literal(true).optional() })).max(32)
 export type ModelScript = z.infer<typeof scriptSchema>
 export type ScriptStep = ModelScript[number]
 
@@ -27,8 +27,21 @@ export function scriptDelay(clock: Clock, delayMs: number, signal: AbortSignal) 
  * (endpoint.ts), a game round through `model`. Past the end of the script every call gets the fixture reply.
  */
 export function createScriptedModel(clock: Clock) {
-  let script: ModelScript = []; let index = 0
-  const next = (): ScriptStep => script[index++] ?? fixture.default
+  let script: ModelScript = [], foreground: ModelScript = [], work: ModelScript = []
+  let index = 0, separate = false
+  // Preserve the single FIFO for existing scenes. Explicit worker steps let a
+  // concurrent desk task and a chat run in either order on the same endpoint.
+  const next = (worker = false): ScriptStep => {
+    index++
+    return (worker && separate ? work : foreground).shift() ?? fixture.default
+  }
+  function set(input: unknown) {
+    script = scriptSchema.parse(input)
+    work = script.filter(step => step.worker)
+    foreground = script.filter(step => !step.worker)
+    separate = work.length > 0
+    index = 0
+  }
   const model: ModelClient = { source: 'fake', complete: async (request, report): Promise<ModelReply> => {
     request.signal.throwIfAborted()
     report({ slot: 'chat', attempt: 1, status: 'started', waitMs: 0 })
@@ -39,6 +52,6 @@ export function createScriptedModel(clock: Clock) {
     report({ slot: 'chat', attempt: 1, status: 'success', waitMs: 0, inputTokens: 0, outputTokens: 0 })
     return { text: step.text, toolCalls: step.toolCalls.map((call) => ({ ...call, id: randomUUID() })), usage: { inputTokens: 0, outputTokens: 0 } }
   } }
-  return { model, next, set: (input: unknown) => { script = scriptSchema.parse(input); index = 0 }, read: () => structuredClone(script), position: () => index }
+  return { model, next, set, read: () => structuredClone(script), position: () => index }
 }
 export type ScriptedModel = ReturnType<typeof createScriptedModel>

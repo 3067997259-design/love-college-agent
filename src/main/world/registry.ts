@@ -319,6 +319,12 @@ export function createWorldRegistry(inputs: readonly WorldPackInput[], options: 
       return pack ? [...pack.assets, ...pack.souvenirs, ...(pack.animationLayers ?? [])].map((asset) => asset.id) : []
     },
     getPlace,
+    // A plate needs the adopted title, not a clone of every event, item and art rule.
+    observedPlaceTitle: (id: string, worldId: string, packId: string, version: string) => {
+      const place = worldId === LOCAL_WORLD_ID && places.get(canonicalPlaceId(id))
+      return place && place.authority !== 'presentation' && place.source.packId === packId &&
+        place.source.packVersion === version ? place.name.zh : null
+    },
     packForPlace: (placeId: string, worldId: string = LOCAL_WORLD_ID): { id: string; version: string; builtin: boolean } | undefined => {
       if (worldId !== LOCAL_WORLD_ID) return undefined
       const place = places.get(canonicalPlaceId(placeId))
@@ -502,6 +508,7 @@ export function createMutableWorldRegistry(
     allPlaces: () => current.allPlaces(),
     builtinAssetIdsForPack: (packId) => current.builtinAssetIdsForPack(packId),
     getPlace: (id, worldId) => current.getPlace(id, worldId),
+    observedPlaceTitle: (id, worldId, packId, version) => current.observedPlaceTitle(id, worldId, packId, version),
     packForPlace: (placeId, worldId) => current.packForPlace(placeId, worldId),
     mediaUrlForAssetKey: (assetKey, worldId) => current.mediaUrlForAssetKey(assetKey, worldId),
     hasWorld: (worldId) => current.hasWorld(worldId),

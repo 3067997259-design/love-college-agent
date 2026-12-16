@@ -31,12 +31,13 @@ export async function depart(book, win, place) {
   assert.ok(state.visit.details.length)
   return trip
 }
-export async function withBookstore() {
+export async function withBookstore(at = start) {
   const book = await newBook()
+  if (at !== start) await setOffline(book, at)
   const win = await openBook(book)
   try {
     assert.equal((await win.snapshot()).illustrations, undefined)
-    await setClock(win, start + minute)
+    await setClock(win, at + minute)
     await depart(book, win, shop)
     await setClock(win, (await latest(win)).returnsAtMs + minute)
     await win.until(s => s.life.outings.at(-1).status === 'returned', 'bookstore return')

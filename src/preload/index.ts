@@ -17,12 +17,12 @@ const bridge: AppBridge = {
   readVoice: (input) => ipcRenderer.invoke(IPC_CHANNELS.voice, input),
   readConnectionTest: (slot) => ipcRenderer.invoke(IPC_CHANNELS.connectionTest, slot),
   readMemberSteps: (address) => ipcRenderer.invoke(IPC_CHANNELS.memberSteps, address),
-  importFiles: async (files, epoch) => {
+  importFiles: async (files, epoch, address) => {
     try {
       if (files.length < 1 || files.length > 5) throw new Error('FILE_COUNT_INVALID')
       const paths = Array.from(files, (file) => webUtils.getPathForFile(file))
       if (paths.some((path) => !path)) throw new Error('NATIVE_FILE_REQUIRED')
-      return await ipcRenderer.invoke(IPC_CHANNELS.files, { epoch, paths })
+      return await ipcRenderer.invoke(IPC_CHANNELS.files, { epoch, paths, ...(address ? { address } : {}) })
     } catch { return { acceptedIds: [], rejectedCount: files.length || 1, error: { code: 'invalid-command', retryable: false } } }
   },
   subscribe: (listener) => {

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { ActivityView, AppBridge, AppSnapshot, CandidateView, DeliveryView, GeneratedGiftView, MessageView, ModelFailureView, PomodoroPlanView, QuillView, TaskView } from '../../../shared'
 import { ActivityFold, CandidateCard, DeliveryCard, GiftCard, MadeGiftCard, PlanCard, RestoreCard, TaskCard } from './cards'
 import { sourceText } from './life/text'
+import { currentAway, placeView, userPresent } from './life/world'
 import book from '../voice/book.zh.json'
 import slash from '../voice/slash.zh.json'
 import { QuoteChip, type Quote } from './history/OldPage'
@@ -79,6 +80,19 @@ export function RightPage({ snapshot, bridge, hidden = false, onOpenShelf, onOpe
   const streamRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const [draft, setDraft] = useState(snapshot.recontinue?.completed?.draft ?? '')
+  const writer = snapshot.writer
+  const address = writer?.address
+  const game = ['playing', 'checking', 'stopping'].includes(snapshot.minecraft?.status ?? '')
+  const [draftConversation, setDraftConversation] = useState(address?.conversation)
+  const [importing, setImporting] = useState(false)
+  const trip = currentAway(snapshot.life?.outings, snapshot.companion.locationId)
+  const place = trip ? placeView(snapshot.world, trip.place, trip.worldId)?.name ?? '外面' : '房间'
+  const staleDraft = !!draft.trim() && !!address && draftConversation !== address.conversation
+  const files = writer?.documentIds.length ?? 0
+  const blocked = staleDraft || importing || !!writer && (!writer.available || !!quote && !!files)
+  useEffect(() => {
+    if (!draft.trim()) setDraftConversation(address?.conversation)
+  }, [address?.conversation, draft])
   const continued = useRef(snapshot.recontinue?.completed?.operationId)
   const [receipt, setReceipt] = useState<{ operationId: string; draft: string } | null>(null)
   const [archiveOpen, setArchiveOpen] = useState(false)
@@ -87,10 +101,11 @@ export function RightPage({ snapshot, bridge, hidden = false, onOpenShelf, onOpe
     const result = snapshot.recontinue?.completed
     if (!result || continued.current === result.operationId) return
     continued.current = result.operationId
+    if (!composerState.current.draft.trim()) setDraftConversation(address?.conversation)
     // Preserve any draft written while the IPC receipt was travelling.
     setDraft(current => current.trim() ? current + '\n\n' + result.draft : result.draft)
     setReceipt({ operationId: result.operationId, draft: result.draft })
-  }, [snapshot.recontinue?.completed])
+  }, [snapshot.recontinue?.completed, address?.conversation])
   const [sending, setSending] = useState(false)
   const [commandError, setCommandError] = useState('')
   const [slashIndex, setSlashIndex] = useState(0)
@@ -158,19 +173,22 @@ export function RightPage({ snapshot, bridge, hidden = false, onOpenShelf, onOpe
     if (el && pinned.current) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
   }, [items.length, messages.at(-1)?.text, restoreReceipt?.status, dockKey])
 
-  async function dispatch(body: CommandBody) {    const result = await sendCommand(bridge, snapshot.epoch, body)
+  async function dispatch(body: CommandBody) {
+    const result = await sendCommand(bridge, snapshot.epoch, body)
     const isMessage = body.type === 'message.send'
-    setCommandError(result.ok ? '' : result.code === 'disconnected'
+    setCommandError(result.ok ? '' : ['stale-epoch', 'stale-candidate', 'source-blocked'].includes(result.code)
+      ? '这句话还没送出。请核对当前对话和资料，文字已保留。'
+      : result.code === 'disconnected'
       ? (isMessage ? '连接暂时中断，文字已保留。' : '连接暂时中断，请稍后重试。')
       : (isMessage && result.code === 'not-configured' ? '聊天模型还没接上，你写的字还在。' : '没办成，稍后再试。'))
     return result.ok
   }
   async function sendStarter(text: string) {
-    if (sending) return false
+    if (sending || blocked || files) return false
     setSending(true)
     pinned.current = true
     try {
-      const ok = await dispatch({ type: 'message.send', text })
+      const ok = await dispatch({ type: 'message.send', text, address })
       if (!ok) {
         setDraft(current => current.includes(text) ? current : current.trim() ? current + '\n\n' + text : text)
         inputRef.current?.focus()
@@ -180,11 +198,11 @@ export function RightPage({ snapshot, bridge, hidden = false, onOpenShelf, onOpe
   }
   async function send() {
     const text = draft.trim()
-    if (!text || sending) return
+    if (!text || sending || blocked || continuing) return
     setSending(true)
     pinned.current = true
     try {
-      const body: CommandBody = quote ? { type: 'history.recall', anchor: quote.anchor, question: text } : { type: 'message.send', text }
+      const body: CommandBody = quote ? { type: 'history.recall', anchor: quote.anchor, question: text, address } : { type: 'message.send', text, address }
       if (await dispatch(body)) {
         setDraft((current) => current.trim() === text ? '' : current)
         if (quote) onClearQuote?.()
@@ -268,7 +286,18 @@ export function RightPage({ snapshot, bridge, hidden = false, onOpenShelf, onOpe
         <QuestionControls snapshot={snapshot} bridge={bridge} />
         {commandError && <Notice>{commandError}</Notice>}
       </div>
-      <FileIntake snapshot={snapshot} bridge={bridge} />
+      {writer && (files > 0 || !game && (trip || snapshot.illustrations || snapshot.life?.preview || staleDraft)) &&
+        <div className="writer-line" aria-label="对话去向">
+          <strong>{game ? '游戏对话' : '私下问' + herName}</strong>
+          {!game && <span>{userPresent(trip) ? '正在同行 · ' : '她在'}{place}{trip ? ' · ' + formatClock(trip.returnsAtMs) + ' 回来' : ''}</span>}
+          {files > 0 && <button type="button" onClick={() => void dispatch({ type: 'writer.detach', address: writer.address })}
+            title="只解除本次对话的绑定，已导入的资料保留">移除随信资料 · {files}</button>}
+        </div>}
+      {staleDraft && <div className="writer-change" role="alert">对话或工作目录已变化，草稿还在。
+        <button type="button" onClick={() => setDraftConversation(address?.conversation)}>在当前对话继续写</button></div>}
+      {writer && !writer.available && <Notice>资料的授权范围已变。请移除随信资料，按需重新选择。</Notice>}
+      {quote && files > 0 && <Notice>引用旧话时不会附带资料。请先移除引用或随信资料。</Notice>}
+      <FileIntake snapshot={snapshot} bridge={bridge} onBusy={setImporting} />
       {receipt && <ActionToast onClose={() => setReceipt(null)}
         actions={[
           { label: '查看撤下的内容', onClick: () => setArchiveOpen(true) },
@@ -319,7 +348,7 @@ export function RightPage({ snapshot, bridge, hidden = false, onOpenShelf, onOpe
         {task && (task.status === 'running' || task.status === 'queued' || task.status === 'waiting-user')
           ? <button className="btn btn-ghost" onClick={() => { void dispatch({ type: 'turn.stop', taskId: task.id }) }}>停止</button>
           : null}
-        <button className="btn btn-primary" onClick={() => { void send() }} disabled={!draft.trim() || sending || continuing || (!!quote && recalling)}>发送</button>
+        <button className="btn btn-primary" onClick={() => { void send() }} disabled={!draft.trim() || blocked || sending || continuing || (!!quote && recalling)}>发送</button>
       </footer>
       {pomodoro.phase === 'focus' && <div className="focus-veil" aria-hidden />}
     </section>

@@ -4,6 +4,10 @@
 
 `pnpm test:world-visual-02` 用[回环模拟画室](research/world-visual-02.md)核对订单、重启、额度与错误响应，另以服务端独立计数复查。无需配置或运行画室。
 
+`pnpm test:world-book-15` 用[两册独立合成书](research/world-book-15.md)验证旧画、书外私聊、附件去向、途中工作、同行见闻、重启和百日间章。使用统一测试时钟和固定 DSH 的本机脚本模型。验收核对实际请求与落盘产物，不读试用书。
+
+`pnpm test:world-visual-cost` 用无图、百日复用一图、百日各有一图三组书，逐一核对归档、恢复、体积和翻页延迟。按[百日脚本](../scripts/world-visual-cost.mjs)记录原始样本。只比较同机、同构建、同输入的结果。这四项专项都用源码检出，清除继承的 `LCA_TEST_EXECUTABLE`，为测试分配独立的 `LCA_TEST_DATA_ROOT` 和 `LCA_TEST_CACHE_ROOT`。
+
 `pnpm test:model-routing` 使用临时日页和证据库。普通邮件可确认、忽略和导出，旧校园候选只读。模型请求中只应有仍有效的事项，读过邮件后再读刚上传的文件仍须批准。另跑 `pnpm test:campus-facade` 验证新版校园助手的授权、决定、计划和文件交付。按[校园助手接入说明](campus-facade.md)选择匹配的后端源码和已装依赖的 Python 环境，使用可执行文件实际路径，避免目录链接触发启动完整性保护。
 
 当天重新继续使用 `pnpm test:recontinue`：实际 Electron 和固定 DSH、本地脚本模型，验证右键/悬浮消息菜单、不可用原因、预览、短暂回执、归档、草稿、重启、重新发送、私人存档恢复及 04:00 拒绝。版本撤销、消息反馈和失败重试另有服务/记忆单测；记忆排序、完整摘要覆盖和工作证据边界继续由现有单元测试覆盖。[范围与证据](recontinue.md)。该命令不调用真实服务。

@@ -153,8 +153,10 @@ const dataRoot = resolve(process.env.LCA_DATA_DIR ?? (app.isPackaged ? app.getPa
 const prepared = prepareRuntime(dataRoot, systemClock, process.env.LCA_BOOTH === '1')
 const { clock } = prepared
 const dataDir = prepared.profile.path
-const visualLab = !app.isPackaged && prepared.developer && !!prepared.profile.id &&
-  !!process.env.LCA_DATA_DIR && /^book-[a-zA-Z0-9]{6}$/.test(basename(dataRoot)) && process.env.LCA_VISUAL_LAB === prepared.profile.id
+const syntheticBook = !app.isPackaged && prepared.developer && !!prepared.profile.id &&
+  !!process.env.LCA_DATA_DIR && /^book-[a-zA-Z0-9]{6}$/.test(basename(dataRoot))
+const visualLab = syntheticBook && process.env.LCA_VISUAL_LAB === prepared.profile.id
+const writerLab = syntheticBook && process.env.LCA_WRITER_LAB === prepared.profile.id
 const visualSimulator = visualLab ? process.env.LCA_VISUAL_SIMULATOR : undefined
 // Never forward even a synthetic render credential to the renderer, DSH or other children.
 delete process.env.LCA_VISUAL_SIMULATOR
@@ -541,7 +543,7 @@ void app.whenReady().then(async () => {
     const fakeDocuments = prepared.developer ? createFakeDocumentModel(clock) : undefined
     const artifacts = createArtifactStore(dataDir, store.scope)
     documentVault = openDocumentVault(dataDir, store.scope)
-    documents = createDocumentService({ clock, store, scheduler, settings: prepared.pluginSettings, vault: documentVault, artifacts, get model() { return fakeDocuments?.model ?? taskModels.document }, get mainModel() { return prepared.developer ? null : taskModels.mainDocument }, development: fakeDocuments,
+    documents = createDocumentService({ clock, store, scheduler, settings: prepared.pluginSettings, vault: documentVault, artifacts, get model() { return fakeDocuments?.model ?? taskModels.document }, get mainModel() { return prepared.developer ? writerLab ? fakeDocuments!.model : null : taskModels.mainDocument }, development: fakeDocuments,
       ...(mailAttachmentSource ? { readAttachment: (attachment, signal) => mailAttachmentSource(attachment, signal) } : {}),
       openArtifact: previewArtifact, changed: () => controller?.refresh('task'), emit: (id, text) => { postEvent('document', text, id) },
       mask: (text) => privateCredentials.reduce((clean, key) => key ? clean.replaceAll(key, '[密钥已遮盖]') : clean, text),
@@ -894,7 +896,7 @@ void app.whenReady().then(async () => {
         extensionCall: (input, context) => extensionPorts?.publish(input, context) ?? Promise.resolve({ ok: false, error: 'unavailable' }),
         artifactCall: (input, context) => artifactHub?.publish(input, context) ?? Promise.resolve({ ok: false, error: 'unavailable' }),
         serviceInputs: bindingId => extensionPorts?.successfulInputs(bindingId) ?? [],
-        routes: dshRoutes(chat, (scriptedEndpoint ? undefined : providers.get('work')) ?? chat, efforts),
+        routes: dshRoutes(chat, scriptedEndpoint ? scriptedEndpoint.worker : providers.get('work') ?? chat, efforts),
         project: () => worker?.work.projectPath ?? projects.current(), persona,
         // After DSH's first-party guidance: the reminder that keeps her in character outranks the coding-agent style.
         // It names no traits: imported characters get the same reminder, and their voice comes from their own card.
@@ -1120,12 +1122,8 @@ void app.whenReady().then(async () => {
         const observed = () => origins ??= illustrationOrigins(store!, clock)
         album = createIllustrationAlbum({ root: dataDir, owner, clock, review: visualLab, history: scenesHistory.illustrations,
           blocked: () => !!backup?.isBusy() || !!recontinue?.busy() || retiringContentPack,
-          title: scene => {
-            const place = worldRegistry.getPlace(scene.placeId, scene.worldId)
-            if (!place || place.authority === 'presentation' || place.source.packId !== scene.packId ||
-              place.source.packVersion !== scene.packVersion || !observed().allows(scene)) return null
-            return place.name.zh
-          } })
+          title: scene => observed().allows(scene)
+            ? worldRegistry.observedPlaceTitle(scene.placeId, scene.worldId, scene.packId, scene.packVersion) : null })
         controller.attachIllustrationAlbum(album)
         if (visualLab && restoreReceipt?.status !== 'restored') {
           const { stageFixtures, lastObservedScene } = await import('./developer/illustration-fixture')

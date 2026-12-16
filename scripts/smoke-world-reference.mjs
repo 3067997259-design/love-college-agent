@@ -15,6 +15,9 @@ const dataRoot = join(testDataRoot(root), 'world-reference-' + id)
 const reportDir = resolve(process.env.LCA_CONTINUITY_RUN_DIR ?? 'test-results/continuity', 'world-' + id)
 await mkdir(reportDir, { recursive: true })
 const cases = JSON.parse(await readFile(join(root, 'tests/fixtures/world-reference-cases.json'), 'utf8'))
+// Preserve the cross-midnight failure as a seventh, separate check. No new
+// live-model case is added to the shared six-case fixture.
+cases.push({ ...cases.find(c => c.id === 'cancelled'), id: 'prior-day-plan', elapsedMinutes: 1440, seedStatus: 'proposed' })
 const report = { ok: false, source: candidateFingerprint(), mode: 'normal-product-scripted-http', realServices: false, responseQualityAccepted: false, cases: [] }
 const save = () => writeFile(join(reportDir, 'report.json'), JSON.stringify(report, null, 2))
 const requests = []
@@ -41,7 +44,9 @@ try {
     await launch(env); const initial = await snapshot(); assert.equal(initial.runtime.developer.mode, 'normal'); await stop()
     // Seed only this closed, fresh profile. No production mutation/debug API added.
     const journals = (await files(join(data, 'journals'))).filter(file => file.endsWith('.jsonl')).sort()
-    const outing = await seedWorldReference(journals.at(-1), scenario)
+    const seeded = await seedWorldReference(journals.at(-1), { ...scenario, status: scenario.seedStatus ?? scenario.status },
+      { sameDayPlan: scenario.status === 'proposed' })
+    const outing = { ...seeded, status: scenario.status }
     await launch(env); const marker = 'WORLD_CASE_' + scenario.id
     assertWorldTrip(await snapshot(), outing)
     assert.equal((await send({ type: 'message.send', text: marker + ' 今天去海边了吗？带回东西了吗？' })).status, 'accepted')
@@ -75,7 +80,9 @@ try {
     assert.equal(ref.actualOfflineWork, false)
     assertWorldTrip(await snapshot(), outing)
     await writeFile(join(reportDir, scenario.id + '.json'), JSON.stringify({ reference: ref, expectedStatus, modelResponseIsSynthetic: true }, null, 2))
-    report.cases.push({ id: scenario.id, ok: true, expectedStatus, referenceSha256: createHash('sha256').update(JSON.stringify(ref)).digest('hex') }); await save(); await stop()
+    report.cases.push({ id: scenario.id, ok: true, expectedStatus, seededStatus: seeded.status,
+      plannedDurationMs: seeded.returnsAtMs - seeded.startsAtMs,
+      referenceSha256: createHash('sha256').update(JSON.stringify(ref)).digest('hex') }); await save(); await stop()
   }
   assert.equal(candidateFingerprint(), report.source); report.ok = true
 } catch (error) {

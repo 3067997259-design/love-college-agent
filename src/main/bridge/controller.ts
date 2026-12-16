@@ -64,6 +64,8 @@ import type { MinecraftChat } from '../minecraft/chat'
 import type { ResourceBudget } from '../resources/service'
 import type { QuestionService } from '../questions/service'
 import { answerInput, answersInput } from '../questions/schema'
+import { writerAddressSchema } from '../../shared/book-writer'
+import { createBookWriter } from './book-writer'
 import { v12CommandSchemas } from './v12-commands'
 
 const envelope = { protocolVersion: z.literal(PROTOCOL_VERSION), requestId: z.string().min(1).max(128), epoch: z.string().min(1).max(128) }
@@ -76,6 +78,7 @@ const schema = z.discriminatedUnion('type', [
   z.strictObject({ ...envelope, type: z.literal('question.answer'), questionId: z.string().uuid(), answer: answerInput.optional(), answers: answersInput.optional() })
     .refine((command) => (command.answer === undefined) !== (command.answers === undefined)),
   ...v12CommandSchemas(envelope),
+  z.strictObject({ ...envelope, type: z.literal('writer.detach'), address: writerAddressSchema }),
   ...workCommandSchemas(envelope),
   z.strictObject({ ...envelope, type: z.literal('question.dismiss'), questionId: z.string().uuid() }),
   z.strictObject({ ...envelope, type: z.literal('project.pick') }),
@@ -101,7 +104,7 @@ const schema = z.discriminatedUnion('type', [
   z.strictObject({ ...envelope, type: z.literal('life.work.resume'), workId: z.string().regex(/^[a-f0-9]{64}$/) }),
   z.strictObject({ ...envelope, type: z.literal('life.work.open'), workId: z.string().regex(/^[a-f0-9]{64}$/) }),
   z.strictObject({ ...envelope, type: z.literal('history.photo.capture') }),
-  z.strictObject({ ...envelope, type: z.literal('history.recall'), anchor: recallAnchorSchema, question: z.string().trim().min(1).max(4000) }),
+  z.strictObject({ ...envelope, type: z.literal('history.recall'), address: writerAddressSchema.optional(), anchor: recallAnchorSchema, question: z.string().trim().min(1).max(4000) }),
   z.strictObject({ ...envelope, type: z.literal('character.import') }),
   z.strictObject({ ...envelope, type: z.literal('character.export') }),
   z.strictObject({ ...envelope, type: z.literal('character.select'), characterId: z.string().regex(/^(?:default-character|character:[a-f0-9]{64})$/) }),
@@ -117,7 +120,7 @@ const schema = z.discriminatedUnion('type', [
   z.strictObject({ ...envelope, type: z.literal('life.depart'), outingId: z.string().max(100) }),
   z.strictObject({ ...envelope, type: z.literal('life.return') }),
   z.strictObject({ ...envelope, type: z.literal('context.reveal'), source: z.literal('mail'), ref: z.string().min(1).max(128) }),
-  z.strictObject({ ...envelope, type: z.literal('message.send'), text: z.string().trim().min(1).max(20_000) }),
+  z.strictObject({ ...envelope, type: z.literal('message.send'), address: writerAddressSchema.optional(), text: z.string().trim().min(1).max(20_000) }),
   z.strictObject({ ...envelope, type: z.literal('message.retry'), messageId: z.string().min(1).max(128) }),
   z.strictObject({ ...envelope, type: z.literal('reply.feedback'), messageId: z.string().min(1).max(128), verdict: z.enum(['good', 'bad']) }),
   z.strictObject({ ...envelope, type: z.literal('turn.stop'), taskId: z.string().min(1).max(128) }),
@@ -249,7 +252,7 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
   let minecraftChat: MinecraftChat | undefined
   let gameScenario: ((scenario: Extract<AppCommand, { type: 'developer.minecraft' }>['scenario']) => void) | undefined
   let room: { open(): void; rebuild(): void } | undefined
-  const requests = new Map<string, { signature: string; ack: CommandAck }>()
+  const requests = new Map<string, { signature: string; ack: CommandAck; client?: string }>()
   const snapshot: AppSnapshot = {
     protocolVersion: PROTOCOL_VERSION, epoch: randomUUID(), revision: 0, onboarding: onboardingView(store?.projection().onboarding ?? initialOnboarding(), !!options.booth),
     scope: { userId: 'local-user', characterId: 'default-character', sessionId: randomUUID() },
@@ -279,12 +282,20 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
   }
   const updatePose = () => { snapshot.companion.pose = attention?.view().pose ?? (snapshot.companion.sleeping ? 'sleeping' : { work: 'desk-computer', quiet: 'desk-writing', rest: 'facing-user' }[snapshot.companion.mode]) }
   updatePose()
-  let execution: { source: 'real' | 'fake'; send(text: string, requestId: string, hash: string): void; stop(id: string): boolean; stateChanged(): void } | undefined
+  let execution: { source: 'real' | 'fake'; send(text: string, requestId: string, hash: string, extra?: Record<string, unknown> | null): void; turnBusy?(): boolean; stop(id: string): boolean; stateChanged(): void } | undefined
   let executionReady = false
   let runtime: RuntimePort | undefined
   let pomodoro: PomodoroService | undefined
   let timerReady: (() => boolean) | undefined
   let campus: CampusService | undefined
+  const writer = createBookWriter(() => ({
+    scope: store?.scope ?? snapshot.scope,
+    epoch: snapshot.epoch,
+    branch: JSON.stringify(snapshot.recontinue?.versions.map(row => [row.operationId, row.undone]) ?? []),
+    project: projects?.current() ?? '',
+    game: minecraft?.active(),
+    readable: id => documents?.canReadSource(id) ?? false,
+  }))
   const readProjection = () => {
     if (!store) return
     const view = store.projection()
@@ -295,6 +306,11 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
     if (view.degraded) snapshot.degraded = view.degraded; else delete snapshot.degraded
     snapshot.pomodoro = pomodoro?.read() ?? view.pomodoro
     updatePose()
+  }
+  const notify = (reason: AppEvent['reason'], requestId?: string, occurredAtMs = snapshot.clock.nowMs) => {
+    const event: AppEvent = { protocolVersion: PROTOCOL_VERSION, epoch: snapshot.epoch, revision: snapshot.revision,
+      occurredAtMs, type: 'state.snapshot', reason, snapshot: structuredClone(snapshot), ...(requestId ? { requestId } : {}) }
+    for (const listener of listeners) listener(event)
   }
   const publish = (reason: AppEvent['reason'], requestId?: string) => {
     snapshot.revision++
@@ -373,9 +389,7 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
       activeOuting?.worldId,
       snapshot.companion.awayArt?.key ?? null,
     ) ?? null
-    const event: AppEvent = { protocolVersion: PROTOCOL_VERSION, epoch: snapshot.epoch, revision: snapshot.revision,
-      occurredAtMs: snapshot.clock.nowMs, type: 'state.snapshot', reason, snapshot: structuredClone(snapshot), ...(requestId ? { requestId } : {}) }
-    for (const listener of listeners) listener(event)
+    notify(reason, requestId)
   }
   const reject = (requestId: string, code: PublicErrorCode): CommandAck => ({
     protocolVersion: PROTOCOL_VERSION, requestId, epoch: snapshot.epoch, status: 'rejected', error: { code, retryable: false },
@@ -412,12 +426,31 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
     if (command.type.startsWith('world.scenes.') && surface !== 'book') return reject(command.requestId, 'permission-denied')
     if (command.type.startsWith('content.pack.') && surface !== 'book') return reject(command.requestId, 'permission-denied')
     if (command.type === 'onboarding.reset' && options.booth) return reject(command.requestId, 'permission-denied')
+    const privateWindow = command.type === 'writer.detach' || command.type === 'illustration.page' || command.type === 'illustration.decide' ||
+      command.type === 'developer.visual.order' || command.type === 'developer.visual.disable' ||
+      (command.type === 'message.send' || command.type === 'history.recall') && !!command.address
+    if (privateWindow && (surface !== 'book' || !client)) return reject(command.requestId, 'permission-denied')
     const signature = commandHash(command)
     const prior = requests.get(command.requestId)
+    if (prior && privateWindow && prior.client !== client) return reject(command.requestId, 'stale-candidate')
     if (prior) return prior.signature === signature ? structuredClone(prior.ack) : reject(command.requestId, 'invalid-command')
     if (backup?.isBusy() || (modelSettings?.isBusy() || memorySettings?.isBusy()) && !command.type.startsWith('window.') && !['turn.stop', 'lights.set'].includes(command.type)) return reject(command.requestId, 'unavailable')
-    if (minecraft?.active() && !['message.send', 'turn.stop', 'lights.set', 'mode.set', 'mcp.disconnect', 'developer.minecraft'].includes(command.type)
+    if (minecraft?.active() && !['message.send', 'writer.detach', 'turn.stop', 'lights.set', 'mode.set', 'mcp.disconnect', 'developer.minecraft'].includes(command.type)
       && !command.type.startsWith('minecraft.') && !command.type.startsWith('window.') && !command.type.startsWith('pomodoro.')) return reject(command.requestId, 'unavailable')
+    // Reading or filing a plate only changes the per-window projection.
+    // Do not tick other services or rebuild every panel of a long book.
+    const albumOnly = command.type === 'illustration.page' || command.type === 'illustration.decide'
+    let attached: readonly string[] = []
+    if (command.type === 'message.send' || command.type === 'history.recall') {
+      const addressed = command.address
+      if (addressed && (!client || surface !== 'book' || !writer.matches(client, addressed))) return reject(command.requestId, 'stale-candidate')
+      const current = client && surface === 'book' ? writer.view(client) : undefined
+      if (current?.documentIds.length) {
+        if (!addressed || !current.available || command.type === 'history.recall' || minecraft?.active()) return reject(command.requestId, 'source-blocked')
+        if (execution?.turnBusy?.()) return reject(command.requestId, 'unavailable')
+        attached = current.documentIds
+      }
+    }
     let ack: CommandAck
     // A deliberate conversation/work request is user presence. Window telemetry and
     // background ticks do not wake her; lights remain an independent pause switch.
@@ -437,6 +470,11 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
     } else if (command.type.startsWith('minecraft.') && minecraft) {
       const error = command.type === 'minecraft.start' && !minecraftChat?.ready() ? 'not-configured' : minecraft.dispatch(command)
       ack = error ? reject(command.requestId, error) : { protocolVersion: PROTOCOL_VERSION, requestId: command.requestId, epoch: snapshot.epoch, status: 'accepted' }; publish('task', command.requestId)
+    } else if (command.type === 'writer.detach') {
+      ack = surface === 'book' && client && writer.detach(client, command.address)
+        ? { protocolVersion: PROTOCOL_VERSION, requestId: command.requestId, epoch: snapshot.epoch, status: 'accepted' }
+        : reject(command.requestId, 'stale-candidate')
+      publish('task', command.requestId)
     } else if (command.type === 'developer.visual.order' || command.type === 'developer.visual.disable') {
       ack = surface === 'book' && client && visualOrders?.command(command)
         ? { protocolVersion: PROTOCOL_VERSION, requestId: command.requestId, epoch: snapshot.epoch, status: 'accepted' }
@@ -554,11 +592,12 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
     } else if (worldReading && command.type.startsWith('world.reading.')) {
       try { const error = worldReading.dispatch(command); life?.reconcile(); ack = error ? reject(command.requestId, error) : { protocolVersion: PROTOCOL_VERSION, requestId: command.requestId, epoch: snapshot.epoch, status: 'accepted' }; publish('mode', command.requestId) }
       catch { ack = reject(command.requestId, 'internal') }
-    } else if (command.type === 'illustration.page' || command.type === 'illustration.decide') {
+    } else if (albumOnly) {
       ack = surface === 'book' && client && album?.command(command, client)
         ? { protocolVersion: PROTOCOL_VERSION, requestId: command.requestId, epoch: snapshot.epoch, status: 'accepted' }
         : reject(command.requestId, 'permission-denied')
-      publish('mode', command.requestId)
+      snapshot.revision++
+      notify('mode', command.requestId, clock.nowMs())
     } else if (command.type.startsWith('world.scenes.')) {
       const mapSceneError = (code: ExtensionError): PublicErrorCode => code === 'stale-version' ? 'stale-epoch'
         : code === 'invalid' ? 'invalid-command'
@@ -633,7 +672,14 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
       try { const error = mcp.dispatch(command); ack = error ? reject(command.requestId, error) : { protocolVersion: PROTOCOL_VERSION, requestId: command.requestId, epoch: snapshot.epoch, status: 'accepted' }; publish('connection', command.requestId) }
       catch { ack = reject(command.requestId, 'internal') }
     } else if (command.type === 'message.send' && execution && executionReady && !snapshot.companion.lightsOut) {
-      try { voice?.interrupt(); execution.send(command.text, command.requestId, signature) }
+      try {
+        voice?.interrupt()
+        if (attached.length && client && command.address) {
+          execution.send(command.text, command.requestId, signature, { attachedDocumentIds: attached })
+          writer.detach(client, command.address)
+          publish('task', command.requestId)
+        } else execution.send(command.text, command.requestId, signature)
+      }
       catch { return reject(command.requestId, 'internal') }
       ack = { protocolVersion: PROTOCOL_VERSION, requestId: command.requestId, epoch: snapshot.epoch, status: 'accepted' }
     } else if (command.type === 'turn.stop' && execution) {
@@ -660,27 +706,39 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
     } else {
       ack = reject(command.requestId, command.type === 'privacy.set' ? 'privacy-unavailable' : command.type === 'message.send' && execution && !snapshot.companion.lightsOut ? 'not-configured' : 'unavailable')
     }
-    minecraft?.stateChanged()
-    voice?.stateChanged()
-    questions?.stateChanged()
-    continuousWork?.stateChanged()
-    artifactHub?.stateChanged()
-    requests.set(command.requestId, { signature, ack })
+    if (!albumOnly) {
+      minecraft?.stateChanged()
+      voice?.stateChanged()
+      questions?.stateChanged()
+      continuousWork?.stateChanged()
+      artifactHub?.stateChanged()
+    }
+    requests.set(command.requestId, { signature, ack, ...(privateWindow ? { client } : {}) })
     if (requests.size > 1000) requests.delete(requests.keys().next().value!)
     return structuredClone(ack)
   }
   let stopTimer: (() => void) | undefined
   let ticking = false
   const tick = () => { if (!ticking) return; publish('timer'); stopTimer = clock.after(1000, tick) }
+  const clientSnapshot = (value: AppSnapshot, client?: string): AppSnapshot => ({
+    ...value,
+    ...(life && extensionPorts && client ? { world: life.world.view((packId, assetId) => extensionPorts!.assetToken(client, packId, assetId)) } : {}),
+    ...(extensionPorts ? { extensionPorts: extensionPorts.view(client) } : {}),
+    ...(artifactHub ? { artifactProviders: artifactHub.view(client) } : {}),
+    ...(worldScenes ? { worldScenes: worldScenes.view(client) } : {}),
+    ...(client ? { writer: writer.view(client) } : {}),
+    ...(client && album ? { illustrations: album.view(client) } : {}),
+    ...(client && visualOrders ? { visualLab: visualOrders.view() } : {}),
+  })
   return {
-    getSnapshot: (client?: string) => ({ ...structuredClone(snapshot), ...(life && extensionPorts && client ? { world: life.world.view((packId, assetId) => extensionPorts!.assetToken(client, packId, assetId)) } : {}), ...(extensionPorts ? { extensionPorts: extensionPorts.view(client) } : {}), ...(artifactHub ? { artifactProviders: artifactHub.view(client) } : {}), ...(worldScenes ? { worldScenes: worldScenes.view(client) } : {}), ...(client && album ? { illustrations: album.view(client) } : {}), ...(client && visualOrders ? { visualLab: visualOrders.view() } : {}) }), dispatch,
-    clientSnapshot: (value: AppSnapshot, client?: string) => ({ ...value, ...(life && extensionPorts && client ? { world: life.world.view((packId, assetId) => extensionPorts!.assetToken(client, packId, assetId)) } : {}), ...(extensionPorts ? { extensionPorts: extensionPorts.view(client) } : {}), ...(artifactHub ? { artifactProviders: artifactHub.view(client) } : {}), ...(worldScenes ? { worldScenes: worldScenes.view(client) } : {}), ...(client && album ? { illustrations: album.view(client) } : {}), ...(client && visualOrders ? { visualLab: visualOrders.view() } : {}) }),
+    getSnapshot: (client?: string) => clientSnapshot(structuredClone(snapshot), client),
+    clientSnapshot, dispatch,
     readExtensionOriginal: (token: unknown, client: string) => extensionPorts?.readUser(token, client) ?? Promise.resolve({ ok: false as const, error: 'unavailable' as const }),
     readExtensionAsset: (token: unknown, client: string) => extensionPorts?.readAsset(token, client) ?? { ok: false as const, error: 'unavailable' as const },
     readArtifact: (input: unknown, client: string) => (input && typeof input === 'object' && 'viewToken' in input &&
       typeof input.viewToken === 'string' && input.viewToken.startsWith('illustration:')
       ? album?.readUser(input, client) : artifactHub?.readUser(input, client)) ?? { ok: false as const, error: 'unavailable' as const },
-    releaseClient: (client: string) => { extensionPorts?.releaseClient(client); artifactHub?.releaseClient(client); album?.releaseClient(client) },
+    releaseClient: (client: string) => { writer.release(client); extensionPorts?.releaseClient(client); artifactHub?.releaseClient(client); album?.releaseClient(client) },
     attachRuntime: (port: RuntimePort) => { runtime = port; publish('connection') },
     attachResources: (port: ResourceBudget) => { resources = port; publish('connection') },
     attachQuestions: (port: QuestionService) => { questions = port; publish('task') },
@@ -742,13 +800,22 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
       if (!memory || typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(id)) throw new Error('SESSION_UNAVAILABLE')
       try { return { ...memory.readSession(id), recallableMessageIds: recall?.recallable(id) ?? [], ...(photos?.photo(id) ? { photo: photos.photo(id) } : {}) } } catch { throw new Error('SESSION_UNAVAILABLE') }
     },
-    importUserFiles: (input: unknown): FileImportAck => {
+    importUserFiles: (input: unknown, client?: string): FileImportAck => {
       if (backup?.isBusy() || modelSettings?.isBusy()) return { acceptedIds: [], rejectedCount: 1, error: { code: 'unavailable', retryable: true } }
-      const parsed = z.strictObject({ epoch: z.string().max(128), paths: z.array(z.string().min(1).max(4096)).min(1).max(5) }).safeParse(input)
+      const parsed = z.strictObject({ epoch: z.string().max(128), address: writerAddressSchema.optional(), paths: z.array(z.string().min(1).max(4096)).min(1).max(5) }).safeParse(input)
       if (!parsed.success) return { acceptedIds: [], rejectedCount: 1, error: { code: 'invalid-command', retryable: false } }
       if (parsed.data.epoch !== snapshot.epoch) return { acceptedIds: [], rejectedCount: parsed.data.paths.length, error: { code: 'stale-epoch', retryable: false } }
       if (!documents) return { acceptedIds: [], rejectedCount: parsed.data.paths.length, error: { code: 'unavailable', retryable: false } }
-      return documents.importPaths(parsed.data.paths)
+      const { address, paths } = parsed.data
+      if (address && (!client || !writer.matches(client, address) || !writer.view(client).available || recontinue?.busy() || minecraft?.active())) {
+        return { acceptedIds: [], rejectedCount: paths.length, error: { code: 'stale-candidate', retryable: false } }
+      }
+      const result = documents.importPaths(paths)
+      if (address && client && result.acceptedIds.length) {
+        if (!writer.stage(client, address, result.acceptedIds)) return { ...result, error: { code: 'source-blocked', retryable: false } }
+        publish('task')
+      }
+      return result
     },
     attachPomodoro: (port: PomodoroService, ready: () => boolean) => {
       pomodoro = port; timerReady = ready
