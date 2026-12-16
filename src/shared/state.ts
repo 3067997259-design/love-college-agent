@@ -579,6 +579,8 @@ export interface AppSnapshot {
   artifactProviders?: import('./artifact-providers').ArtifactProvidersView
   /** Optional until IM03: safe scene vignette projections and D5 runtime settings. */
   worldScenes?: import('./world-scenes').WorldScenesView
+  /** Issued per book client. The generic snapshot carries no review or image grants. */
+  illustrations?: import('./world-illustrations').IllustrationAlbumView
 }
 export interface CharacterPackView {
   activeId: string
