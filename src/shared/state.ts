@@ -581,6 +581,7 @@ export interface AppSnapshot {
   worldScenes?: import('./world-scenes').WorldScenesView
   /** Issued per book client. The generic snapshot carries no review or image grants. */
   illustrations?: import('./world-illustrations').IllustrationAlbumView
+  visualLab?: import('./visual-lab').VisualLabView
 }
 export interface CharacterPackView {
   activeId: string
