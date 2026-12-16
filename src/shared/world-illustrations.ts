@@ -1,11 +1,10 @@
 import { z } from 'zod'
 import { extensionHashSchema as hash, extensionIdSchema, extensionTimeSchema as time } from './extension-contract'
 import { worldIdSchema, worldPackIdSchema, worldPlaceIdSchema, worldVersionSchema } from './world-schema'
+import { MAX_ILLUSTRATIONS, MAX_ILLUSTRATION_BYTES } from './world-illustration-limits'
 
-/** Full plates are separate from the legacy paper texture, its observer and its public adoption policy. */
-export const ILLUSTRATION_PAGE_SIZE = 8
-export const MAX_ILLUSTRATIONS = 4096
-export const MAX_ILLUSTRATION_BYTES = 16 * 1024 * 1024
+export { ILLUSTRATION_PAGE_SIZE, MAX_ILLUSTRATIONS, MAX_ILLUSTRATION_BYTES } from './world-illustration-limits'
+
 const actor = z.union([z.literal('taozi'), z.string().regex(/^person:[0-9a-f]{64}$/)])
 
 /** A point of view is not a visible face. A book-external writer has no body in the scene. */
