@@ -9,6 +9,21 @@ await mkdir(dir, { recursive: true })
 const book = await withBookstore()
 let win = await openBook(lab(book, 'A'))
 const top = async () => (await cards(win))[0]
+async function observeReaderPolicy(page) {
+  // Launch can finish before Playwright attaches. Observe a full load, then
+  // leave the listener in place while opening the image and its zoom dialog.
+  await page.addInitScript(() => {
+    window.__plateCsp = []
+    document.addEventListener('securitypolicyviolation', e => window.__plateCsp.push({
+      directive: e.effectiveDirective, kind: e.blockedURI.split(':')[0],
+    }))
+  })
+  await page.reload()
+  await page.locator('.plate-tab').waitFor({ state: 'visible', timeout: 8000 })
+}
+async function checkReaderPolicy(page) {
+  assert.deepEqual(await page.evaluate(() => window.__plateCsp), [], 'book renderer CSP on load and full image display')
+}
 async function frame(name, zoom, width, height) {
   const img = win.page.locator(zoom ? '.plate-zoom[open] img' : '.plate-window img')
   await img.evaluate(img => img.decode(), undefined, { timeout: 5000 })
@@ -42,6 +57,7 @@ async function frame(name, zoom, width, height) {
 const archive = join(book.data, 'album.lca-save')
 let archiveId, kept, hidden, trip
 try {
+  await observeReaderPolicy(win.page)
   trip = await latest(win)
   assert.equal((await top()).status, 'candidate')
   await openAlbum(win)
@@ -49,6 +65,7 @@ try {
   await click(win, '放大')
   assert.ok(await frame('wide-zoom', true, 960, 480) > width)
   await click(win, '返回画页')
+  await checkReaderPolicy(win.page)
   await click(win, '选入本书')
   assert.equal((await top()).status, 'selected')
   kept = await readPlate(win, (await top()).viewToken)
@@ -99,6 +116,7 @@ try {
 const archived = await readFile(archive)
 win = (await restoreBook(archive, archiveId, start + 86400000)).win
 try {
+  await observeReaderPolicy(win.page)
   const rows = await cards(win)
   assert.deepEqual(rows.map(c => c.hidden), [true, false])
   assert.ok(rows.every(c => c.historical))
@@ -107,6 +125,7 @@ try {
   assert.equal((await readPlate(win, rows[0].viewToken)).ok, false)
   await click(win, '下一幅 ›')
   await frame('restored', false, 960, 480)
+  await checkReaderPolicy(win.page)
   assert.deepEqual(await readPlate(win, rows[1].viewToken), kept)
   assert.deepEqual(await latest(win), trip)
   assert.equal(sha(await readFile(archive)), sha(archived))

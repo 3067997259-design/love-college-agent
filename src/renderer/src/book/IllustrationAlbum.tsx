@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { AppBridge } from '../../../shared'
-import { ILLUSTRATION_PAGE_SIZE, MAX_ILLUSTRATION_BYTES,
-  type IllustrationAlbumView, type IllustrationCard, type IllustrationCommand } from '../../../shared/world-illustrations'
+import type { IllustrationAlbumView, IllustrationCard, IllustrationCommand } from '../../../shared/world-illustrations'
+import { ILLUSTRATION_PAGE_SIZE, MAX_ILLUSTRATION_BYTES } from '../../../shared/world-illustration-limits'
 import { sendCommand } from './command'
 import './illustration.css'
 
