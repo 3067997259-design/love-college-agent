@@ -17,7 +17,7 @@ export interface AppBridge {
   readArtifact?(viewToken: string, offset: number): Promise<import('./artifact-providers').ArtifactUserRead>
   /** User drop/chooser only. Preload resolves native File handles; paths never return to renderer.
    * Optional solely for older UI fixtures. Real preload supplies this method. */
-  importFiles?(files: readonly File[], epoch: string): Promise<FileImportAck>
+  importFiles?(files: readonly File[], epoch: string, address?: import('./book-writer').WriterAddress): Promise<FileImportAck>
   /** User-only chat archive. Not a raw journal, tool evidence or model read API. */
   readSession?(sessionId: string): Promise<SessionPage>
   /** Developer mode only; safe projections and counters, never raw evidence or configuration. */

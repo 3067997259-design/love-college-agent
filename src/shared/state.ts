@@ -582,6 +582,7 @@ export interface AppSnapshot {
   /** Issued per book client. The generic snapshot carries no review or image grants. */
   illustrations?: import('./world-illustrations').IllustrationAlbumView
   visualLab?: import('./visual-lab').VisualLabView
+  writer?: import('./book-writer').BookWriterView
 }
 export interface CharacterPackView {
   activeId: string

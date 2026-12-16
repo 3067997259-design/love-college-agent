@@ -24,7 +24,8 @@ export type AppCommand = CommandEnvelope & (
   | import('./world-illustrations').IllustrationCommand
   | import('./visual-lab').VisualLabCommand
   | import('./content-packs').ContentPackCommand
-  | { type: 'message.send'; text: string }
+  | { type: 'message.send'; text: string; address?: import('./book-writer').WriterAddress }
+  | { type: 'writer.detach'; address: import('./book-writer').WriterAddress }
   | { type: 'message.retry'; messageId: string }
   | { type: 'reply.feedback'; messageId: string; verdict: 'good' | 'bad' }
   | { type: 'turn.stop'; taskId: string }
@@ -141,7 +142,7 @@ export type AppCommand = CommandEnvelope & (
   /** Book only. Capture the current rendered scene, never an arbitrary rectangle or renderer-supplied image. */
   | { type: 'history.photo.capture' }
   /** Book only, idle normal conversation. No mail/evidence/document reference or raw excerpt is accepted. */
-  | { type: 'history.recall'; anchor: RecallAnchor; question: string }
+  | { type: 'history.recall'; anchor: RecallAnchor; question: string; address?: import('./book-writer').WriterAddress }
   /** Native configuration chooser, main-only endpoint/credential; absent service stays unconfigured. */
   | { type: 'optical.configure' }
   /** Optional experiment. Disabling never removes canonical text memory or source records. */
