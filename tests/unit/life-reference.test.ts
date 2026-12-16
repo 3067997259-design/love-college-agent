@@ -1,7 +1,8 @@
 import { expect, it } from 'vitest'
 import type { WorldLifeInput as LifeView, WorldOutingInput as OutingView } from '../../src/shared'
 import { createManualClock } from '../../src/main/clock'
-import { lifeReference } from '../../src/main/life/reference'
+import { lifeReference, returnNotice } from '../../src/main/life/reference'
+import { createBuiltinWorldRegistry } from '../../src/main/world/builtin'
 import { composeContext } from '../../src/main/context/composer'
 import cases from '../fixtures/world-reference-cases.json'
 
@@ -24,6 +25,20 @@ it.each(cases)('keeps $id distinct from an acquired souvenir', (scenario) => {
   expect(JSON.parse(packed.text).worldFacts).toEqual(reference.worldFacts)
   expect(JSON.parse(packed.text).worldFactsNote).toContain('不代表已经出行或返回')
   expect(packed.omitted).toBe(1)
+})
+
+it('keeps the private address on the writer projection, never on an automatic return notice', () => {
+  const clock = createManualClock(100)
+  const trip: OutingView = { id: 'private', place: 'coast', status: 'returned', startsAtMs: 0, returnsAtMs: 100,
+    acquiredAtMs: 50, item: 'shell', settledAtMs: 100, offline: false }
+  const notice = JSON.parse(returnNotice(trip, [], clock, createBuiltinWorldRegistry()))
+  expect(notice.fictionalOuting.status).toBe('returned')
+  expect(notice.worldFactsNote).not.toMatch(/书写者|正私下和你说话|私信收件人/)
+  const ref = lifeReference({ dayKey: '1970-01-01', userSchedule: 'auto', locationId: 'room', settledUntilMs: 100,
+    agenda: [], outings: [trip], items: [] }, clock)
+  expect(ref.worldFacts.writer).toMatchObject({ perspective: 'outside-book', recipient: 'taozi', attending: false })
+  expect(ref.worldFactsNote).toContain('书写者在书外')
+  expect(ref.worldFactsNote).not.toContain('正私下和你说话')
 })
 
 it('does not infer souvenirs from a completed trip, and labels bounded inventory', () => {
