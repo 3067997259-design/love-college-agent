@@ -33,6 +33,7 @@ import type { ProjectsService } from '../dsh/projects'
 import type { ContinuousWorkService } from '../work/service'
 import type { ContinuousWorkCommand } from '../../shared/continuity'
 import { workCommandSchemas } from '../work/commands'
+import type { VisualOrders } from '../world/atelier/orders'
 import type { IllustrationAlbum } from '../world/illustrations'
 import type { WorldScenesService } from '../world/scenes'
 import type { ContentPacksService } from '../world/content-packs'
@@ -218,6 +219,7 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
   let extensions: ExtensionsService | undefined
   let extensionPorts: ExtensionPorts | undefined
   let artifactHub: ArtifactHub | undefined
+  let visualOrders: VisualOrders | undefined
   let album: IllustrationAlbum | undefined
   let worldScenes: WorldScenesService | undefined
   let contentPacks: ContentPacksService | undefined
@@ -435,6 +437,11 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
     } else if (command.type.startsWith('minecraft.') && minecraft) {
       const error = command.type === 'minecraft.start' && !minecraftChat?.ready() ? 'not-configured' : minecraft.dispatch(command)
       ack = error ? reject(command.requestId, error) : { protocolVersion: PROTOCOL_VERSION, requestId: command.requestId, epoch: snapshot.epoch, status: 'accepted' }; publish('task', command.requestId)
+    } else if (command.type === 'developer.visual.order' || command.type === 'developer.visual.disable') {
+      ack = surface === 'book' && client && visualOrders?.command(command)
+        ? { protocolVersion: PROTOCOL_VERSION, requestId: command.requestId, epoch: snapshot.epoch, status: 'accepted' }
+        : reject(command.requestId, 'permission-denied')
+      publish('mode', command.requestId)
     } else if (command.type === 'developer.book.mention') {
       if (surface !== 'book' || runtime?.view().developer.mode !== 'developer' || !life?.mentionBook) return reject(command.requestId, 'permission-denied')
       if (!life.mentionBook()) return reject(command.requestId, 'unavailable')
@@ -666,8 +673,8 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
   let ticking = false
   const tick = () => { if (!ticking) return; publish('timer'); stopTimer = clock.after(1000, tick) }
   return {
-    getSnapshot: (client?: string) => ({ ...structuredClone(snapshot), ...(life && extensionPorts && client ? { world: life.world.view((packId, assetId) => extensionPorts!.assetToken(client, packId, assetId)) } : {}), ...(extensionPorts ? { extensionPorts: extensionPorts.view(client) } : {}), ...(artifactHub ? { artifactProviders: artifactHub.view(client) } : {}), ...(worldScenes ? { worldScenes: worldScenes.view(client) } : {}), ...(client && album ? { illustrations: album.view(client) } : {}) }), dispatch,
-    clientSnapshot: (value: AppSnapshot, client?: string) => ({ ...value, ...(life && extensionPorts && client ? { world: life.world.view((packId, assetId) => extensionPorts!.assetToken(client, packId, assetId)) } : {}), ...(extensionPorts ? { extensionPorts: extensionPorts.view(client) } : {}), ...(artifactHub ? { artifactProviders: artifactHub.view(client) } : {}), ...(worldScenes ? { worldScenes: worldScenes.view(client) } : {}), ...(client && album ? { illustrations: album.view(client) } : {}) }),
+    getSnapshot: (client?: string) => ({ ...structuredClone(snapshot), ...(life && extensionPorts && client ? { world: life.world.view((packId, assetId) => extensionPorts!.assetToken(client, packId, assetId)) } : {}), ...(extensionPorts ? { extensionPorts: extensionPorts.view(client) } : {}), ...(artifactHub ? { artifactProviders: artifactHub.view(client) } : {}), ...(worldScenes ? { worldScenes: worldScenes.view(client) } : {}), ...(client && album ? { illustrations: album.view(client) } : {}), ...(client && visualOrders ? { visualLab: visualOrders.view() } : {}) }), dispatch,
+    clientSnapshot: (value: AppSnapshot, client?: string) => ({ ...value, ...(life && extensionPorts && client ? { world: life.world.view((packId, assetId) => extensionPorts!.assetToken(client, packId, assetId)) } : {}), ...(extensionPorts ? { extensionPorts: extensionPorts.view(client) } : {}), ...(artifactHub ? { artifactProviders: artifactHub.view(client) } : {}), ...(worldScenes ? { worldScenes: worldScenes.view(client) } : {}), ...(client && album ? { illustrations: album.view(client) } : {}), ...(client && visualOrders ? { visualLab: visualOrders.view() } : {}) }),
     readExtensionOriginal: (token: unknown, client: string) => extensionPorts?.readUser(token, client) ?? Promise.resolve({ ok: false as const, error: 'unavailable' as const }),
     readExtensionAsset: (token: unknown, client: string) => extensionPorts?.readAsset(token, client) ?? { ok: false as const, error: 'unavailable' as const },
     readArtifact: (input: unknown, client: string) => (input && typeof input === 'object' && 'viewToken' in input &&
@@ -720,6 +727,7 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
     attachExtensions: (port: ExtensionsService) => { extensions = port; publish('connection') },
     attachExtensionPorts: (port: ExtensionPorts) => { extensionPorts = port; publish('connection') },
     attachArtifactHub: (port: ArtifactHub) => { artifactHub = port; publish('connection') },
+    attachVisualOrders: (port: VisualOrders) => { visualOrders = port; publish('mode') },
     attachIllustrationAlbum: (port: IllustrationAlbum) => { album = port; publish('mode') },
     attachWorldScenes: (port?: WorldScenesService) => { worldScenes = port; publish('connection') },
     attachContentPacks: (port?: ContentPacksService) => { contentPacks = port; publish('connection') },

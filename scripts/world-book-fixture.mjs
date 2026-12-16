@@ -42,6 +42,7 @@ export async function resumeBook(code) {
 
 function fixture(data, sceneId, lab, interludes) {
   const env = runtimeEnv(root)
+  for (const key of Object.keys(env)) if (key.startsWith('LCA_VISUAL_')) delete env[key]
   Object.assign(env, { LCA_DATA_DIR: data, LCA_PROVIDERS_FILE: join(data, 'absent.json'),
     LCA_MCP_CONFIG: join(data, 'absent-mcp.json'), LCA_CDP_PORT: '0', LCA_MCP_PORT: '0', LCA_BOOTH: '0' })
   for (const key of ['LCA_DEV_ANIMATION_FIXTURE', 'LCA_TEST_CONTENT_PACK_DIR', 'LCA_BOOK_LAB', 'LCA_BOOK_INTERLUDES', 'ELECTRON_RENDERER_URL']) delete env[key]
