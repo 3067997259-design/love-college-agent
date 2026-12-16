@@ -1,6 +1,6 @@
 # 翻回那张画时，桃子还在海边
 
-2026-12-16 · 下一轮 Persist 任务书 · **待执行** · [维护顺序](../maintenance.md#世界书试用后的开发顺序) · [第 14 批基线](world-book-14-check.md) · [在场设计](world-book-writer-20261216.md) · [画室早期回放](lca-atelier-20261214.md)
+2026-12-16 · Persist 任务书 · [2026-12-17 源码合验回执](world-book-visual-acceptance-01.md) · [维护顺序](../maintenance.md#世界书试用后的开发顺序) · [第 14 批基线](world-book-14-check.md) · [在场设计](world-book-writer-20261216.md) · [画室早期回放](lca-atelier-20261214.md)
 
 ## Persist 启动词
 
@@ -126,7 +126,7 @@ V03 分开建模观察者、可见主体、双方关系、可见环境、事件�
 
 ### 测试入口
 
-以下现有命令以 [package.json](../../package.json) 为准。按改动选范围，同一提交已通过的等价子项不重复跑。新专项须在实现时登记可重复命令，建议命名为 `test:world-visual-01`、`test:world-visual-02`、`test:world-book-15`，当前尚不存在。
+以下现有命令以 [package.json](../../package.json) 为准。按改动选范围，同一提交已通过的等价子项不重复跑。专项入口已登记为 `test:world-visual-01`、`test:world-visual-02`、`test:world-book-15` 和 `test:world-visual-cost`。运行条件见[测试说明](../testing.md)。
 
 | 范围 | 现有入口与新增检查 |
 | --- | --- |

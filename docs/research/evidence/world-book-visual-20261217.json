@@ -1,0 +1,643 @@
+{
+  "date": "2026-12-17",
+  "scope": "source-electron-offline-synthetic",
+  "baseline": "5fe37002798f8f222b5af6f356f6a44a91505a0d",
+  "build": {
+    "revision": "4197314a75c162e930c0ee6f05a3776d6bd5033d",
+    "inputs": "7d3535d7d3112b03763c5f23687570cc264718818548dada3df544de40a70c3d",
+    "outputs": "8a2ab572ce0bd569a8de6a3db1009901e47a5bfb5eac2d4ca9ea46ed6f4a70f3",
+    "files": 359,
+    "bytes": 139307292,
+    "entries": [
+      [
+        "out/main/index.cjs",
+        "208dd35a8eb00d12821c56a33384757cbd03e89c2471c75b9cc8c3c55ea31b8a"
+      ],
+      [
+        "out/preload/index.cjs",
+        "3e2b64d8393da44fc3f94182714f10307d76a7fe8dedb63d908f1791ab8ffc01"
+      ],
+      [
+        "out/renderer/assets/index-0EnN0yv1.js",
+        "ec1a99728804e815416aaec749bc9043b9f7569fa317b9d28a2a980d386e987e"
+      ],
+      [
+        "out/renderer/assets/index-BMqf6mbG.css",
+        "174cc775fcfdd0e7dc132be3cfb166cea968d90df12c596c712c053dd36f7d7e"
+      ],
+      [
+        "out/renderer/index.html",
+        "770ea33f7e01ccf3d605d59ffa852aa461879c557a85aa54349b74d4ee55c5a2"
+      ]
+    ]
+  },
+  "vitest": {
+    "passed": 1734,
+    "failed": 0,
+    "skipped": 8,
+    "skipReason": "DOCKER_UNAVAILABLE"
+  },
+  "sameBuild": true,
+  "offlineCommands": [
+    {
+      "command": "node --test scripts/world-book-trial/summary.test.mjs",
+      "exitCode": 0
+    },
+    {
+      "command": "node docs/research/evidence/world-scene-continuity-20261213.mjs --check-05",
+      "exitCode": 0
+    },
+    {
+      "command": "node scripts/smoke-electron.mjs",
+      "exitCode": 0
+    },
+    {
+      "command": "node scripts/smoke-world-visual-01.mjs",
+      "exitCode": 0
+    },
+    {
+      "command": "node scripts/smoke-world-visual-02.mjs",
+      "exitCode": 0
+    },
+    {
+      "command": "node scripts/smoke-world-book-writer.mjs",
+      "exitCode": 0
+    },
+    {
+      "command": "node scripts/smoke-world-book-together.mjs",
+      "exitCode": 0
+    },
+    {
+      "command": "pnpm test:continuity:world",
+      "exitCode": 0
+    },
+    {
+      "command": "node scripts/world-visual-cost.mjs",
+      "exitCode": 0
+    },
+    {
+      "command": "node scripts/smoke-world-im04.mjs",
+      "exitCode": 0
+    },
+    {
+      "command": "node scripts/smoke-backup.mjs",
+      "exitCode": 0
+    },
+    {
+      "command": "pnpm test:artifact-providers",
+      "exitCode": 0
+    },
+    {
+      "command": "node scripts/smoke-artifact-providers.mjs",
+      "exitCode": 0
+    },
+    {
+      "command": "node scripts/smoke-model-routing.mjs",
+      "exitCode": 0
+    },
+    {
+      "command": "node scripts/smoke-documents.mjs",
+      "exitCode": 0
+    },
+    {
+      "command": "node scripts/smoke-history.mjs",
+      "exitCode": 0
+    },
+    {
+      "command": "node scripts/smoke-recontinue.mjs",
+      "exitCode": 0
+    },
+    {
+      "command": "node scripts/smoke-memory.mjs",
+      "exitCode": 0
+    },
+    {
+      "command": "node scripts/smoke-minecraft.mjs",
+      "exitCode": 0
+    },
+    {
+      "command": "pnpm test:dsh-bridge",
+      "exitCode": 0
+    }
+  ],
+  "clockCases": [
+    {
+      "id": "planned",
+      "ok": true,
+      "expectedStatus": "proposed",
+      "seededStatus": "proposed",
+      "plannedDurationMs": 3600000
+    },
+    {
+      "id": "overdue-plan",
+      "ok": true,
+      "expectedStatus": "proposed",
+      "seededStatus": "proposed",
+      "plannedDurationMs": 1369020
+    },
+    {
+      "id": "away",
+      "ok": true,
+      "expectedStatus": "away",
+      "seededStatus": "away",
+      "plannedDurationMs": 3600000
+    },
+    {
+      "id": "returned",
+      "ok": true,
+      "expectedStatus": "returned",
+      "seededStatus": "returned",
+      "plannedDurationMs": 3600000
+    },
+    {
+      "id": "early-return",
+      "ok": true,
+      "expectedStatus": "cut_short",
+      "seededStatus": "cut_short",
+      "plannedDurationMs": 3600000
+    },
+    {
+      "id": "cancelled",
+      "ok": true,
+      "expectedStatus": "cancelled",
+      "seededStatus": "cancelled",
+      "plannedDurationMs": 3600000
+    },
+    {
+      "id": "prior-day-plan",
+      "ok": true,
+      "expectedStatus": "cancelled",
+      "seededStatus": "proposed",
+      "plannedDurationMs": 3600000
+    }
+  ],
+  "dshBridge": {
+    "passed": 36,
+    "cases": [
+      "edit-literal",
+      "handoff-write-batch",
+      "handoff-look-batch",
+      "prune-source",
+      "prune-source-restart",
+      "revoke-before-resume",
+      "recontinue",
+      "recontinue-compact",
+      "recontinue-restart",
+      "recontinue-cancel",
+      "recontinue-first",
+      "compact-auto",
+      "compact-memory",
+      "state-source-restart",
+      "probe",
+      "state-truncated",
+      "content-protocol",
+      "content-speech",
+      "state-degraded",
+      "state-foreground",
+      "state-foreground-sign",
+      "state-worker",
+      "state-work",
+      "state-text-handoff",
+      "state-stale",
+      "state-refused",
+      "reference-restart",
+      "degrade-restart",
+      "allowance",
+      "event-cap",
+      "reference",
+      "levels",
+      "handoff",
+      "degrade",
+      "trust",
+      "decline"
+    ]
+  },
+  "genericArtifactChecks": {
+    "service": 10,
+    "book": 6
+  },
+  "v01": {
+    "screens": {
+      "wide": {
+        "viewport": [
+          1186,
+          737
+        ],
+        "markersVisible": 5,
+        "sha256": "1dfc903a7e5cbe24ef897113167bd5188b55d22d0f1212d60c6059bb87e39e55"
+      },
+      "wide-zoom": {
+        "viewport": [
+          1186,
+          737
+        ],
+        "markersVisible": 5,
+        "sha256": "29d0e715c2ba59d48eab3dbce3f0c4cabba2e8b51af11c853965b051f810c003"
+      },
+      "narrow": {
+        "viewport": [
+          946,
+          587
+        ],
+        "markersVisible": 5,
+        "sha256": "fb02bb01ea68dd842c79c9756e99b4cfa71c10e9190619bcc83663987b9e4800"
+      },
+      "narrow-zoom": {
+        "viewport": [
+          946,
+          587
+        ],
+        "markersVisible": 5,
+        "sha256": "648c9a51c2f0cbcac1669acbd9e068edfbf16479b5b1a0aae7054325ebf29009"
+      },
+      "previous": {
+        "viewport": [
+          1186,
+          737
+        ],
+        "markersVisible": 5,
+        "sha256": "c4b6af4d9c107eaa1d87123324f66fdfc72fc1318cbda2bd077b583078e2846f"
+      },
+      "restored": {
+        "viewport": [
+          1186,
+          737
+        ],
+        "markersVisible": 5,
+        "sha256": "7fdf06fa4b64460b25f8b54e6af2a7befb8458e88cfd9dee334df82ef65b1f2b"
+      }
+    },
+    "selected": {
+      "sha256": "a598ec0ae77ed8a081ae1ffc98182699f7f025c0c5fd03a911d4bc16253da971",
+      "bytes": 4968
+    },
+    "hidden": {
+      "sha256": "d0c612dd82e4dc67c14b9dadebe6221321aea108b64da4705983efadb1759440",
+      "bytes": 6102
+    }
+  },
+  "v02": {
+    "simulator": {
+      "health": 11,
+      "posts": 4,
+      "starts": 4,
+      "polls": 4,
+      "gets": 3,
+      "unverified": 0,
+      "authorized": 11,
+      "traps": 0
+    },
+    "orders": [
+      {
+        "release": "V1",
+        "starts": 1,
+        "polls": 1,
+        "gets": 1
+      },
+      {
+        "release": "V2",
+        "starts": 1,
+        "polls": 2,
+        "gets": 1
+      },
+      {
+        "release": "V1",
+        "starts": 1,
+        "polls": 0,
+        "gets": 0
+      },
+      {
+        "release": "V1",
+        "starts": 1,
+        "polls": 1,
+        "gets": 1
+      }
+    ],
+    "offlineRestoredSha256": "ad7ad55917c9821a2eb6e0cf9a1c0750a2da3726c6c586ec958346e328415cab",
+    "screenSha256": "3f67ee221df8adb479dcdd256c1c84c4014c51fc3ee188ee707f5113313e6821"
+  },
+  "writer": {
+    "deskFileSha256": "4ce65bc8a3552ed65b457d352d925900afa1fb6ffcd6d4b51861b184190eac24",
+    "screensSha256": {
+      "writer-coast": "d70a5397a7ff0a17a2c3ce5defe6ef722ec2a12785082585544fea65602a5de2",
+      "writer-attachment": "0ee6dab47787929962ce7063838bee4bebd73621e30e02e580ddbe3073e889ad",
+      "writer-during-work": "5de0c5023f35791e59c6c862b09b4eb4d185f22d3284921222ff42cb4fc9f8e1",
+      "writer-after-gap": "d6d73514aa5d4b527133b9b154ecb68343210f15ded95d0d2100758317b7408e"
+    },
+    "simulator": {
+      "normal": {
+        "health": 6,
+        "posts": 2,
+        "starts": 2,
+        "polls": 2,
+        "gets": 2,
+        "unverified": 0,
+        "authorized": 6,
+        "traps": 0
+      },
+      "rejected": {
+        "health": 2,
+        "posts": 1,
+        "starts": 1,
+        "polls": 1,
+        "gets": 0,
+        "unverified": 0,
+        "authorized": 2,
+        "traps": 0
+      },
+      "drop-accepted": {
+        "health": 1,
+        "posts": 1,
+        "starts": 1,
+        "polls": 0,
+        "gets": 0,
+        "unverified": 0,
+        "authorized": 1,
+        "traps": 0
+      }
+    },
+    "dayGapsChecked": 2
+  },
+  "isolatedArchiveInspection": {
+    "album.lca-save": {
+      "archiveSha256": "5e20a018c284f2fb8db5fd21e4c3d6d8a5986f993666741a266d6ee7ae7f999c",
+      "bytes": 21541,
+      "pictures": {
+        "a598ec0ae77ed8a081ae1ffc98182699f7f025c0c5fd03a911d4bc16253da971": {
+          "hidden": false,
+          "bytes": 4968,
+          "release": "V1"
+        },
+        "d0c612dd82e4dc67c14b9dadebe6221321aea108b64da4705983efadb1759440": {
+          "hidden": true,
+          "bytes": 6102,
+          "release": "V3"
+        }
+      }
+    },
+    "coast.lca-save": {
+      "archiveSha256": "21e46e469a3d6833277025a8d5d443dba29a183969c7f0cacbe336611d6a5e2c",
+      "bytes": 16181,
+      "pictures": {
+        "ad7ad55917c9821a2eb6e0cf9a1c0750a2da3726c6c586ec958346e328415cab": {
+          "hidden": false,
+          "bytes": 4463,
+          "release": "V1"
+        }
+      }
+    }
+  },
+  "century": [
+    {
+      "mode": "plain",
+      "days": 100,
+      "schedule": "83b11afc76e5d5dbb92a5b938053d1c38125025a15d468ed8ed26b99ed7a7861",
+      "uniqueBytes": 0,
+      "records": 0,
+      "unique": 0,
+      "metadataBytes": 0,
+      "calls": 0,
+      "notifications": 100,
+      "samples": [
+        {
+          "pair": 1,
+          "ready": 3032.247,
+          "first": null,
+          "flips": []
+        },
+        {
+          "pair": 2,
+          "ready": 2731.667,
+          "first": null,
+          "flips": []
+        },
+        {
+          "pair": 3,
+          "ready": 2728.58,
+          "first": null,
+          "flips": []
+        }
+      ],
+      "snapshotBytes": 4,
+      "indexBytes": 454656,
+      "ledgerBytes": 0,
+      "runtimeBlobs": 0,
+      "archiveBytes": 207086,
+      "modelAttempts": 0,
+      "restoreMs": 7720.328,
+      "restored": 0,
+      "startMedianMs": 2731.667,
+      "flipMedianMs": null,
+      "flipP95Ms": null,
+      "openMedianMs": null,
+      "pageBoundaryMedianMs": null
+    },
+    {
+      "mode": "same",
+      "days": 100,
+      "schedule": "83b11afc76e5d5dbb92a5b938053d1c38125025a15d468ed8ed26b99ed7a7861",
+      "uniqueBytes": 327689,
+      "records": 100,
+      "unique": 1,
+      "metadataBytes": 101355,
+      "calls": 0,
+      "notifications": 100,
+      "samples": [
+        {
+          "pair": 1,
+          "ready": 2997.912,
+          "first": 274.929,
+          "flips": [
+            84.515,
+            62.877,
+            47.411,
+            46.626,
+            42.16,
+            47.183,
+            53.165,
+            71.421,
+            49.189,
+            45.577,
+            46.575,
+            51.464,
+            45.946,
+            99.593,
+            60.241,
+            60.5
+          ]
+        },
+        {
+          "pair": 2,
+          "ready": 2823.293,
+          "first": 66.751,
+          "flips": [
+            60.537,
+            53,
+            43.806,
+            41.563,
+            42.255,
+            43.291,
+            45.312,
+            79.575,
+            47.571,
+            48.636,
+            50.049,
+            48.438,
+            54.162,
+            43.854,
+            49.861,
+            65.747
+          ]
+        },
+        {
+          "pair": 3,
+          "ready": 2703.701,
+          "first": 70.057,
+          "flips": [
+            57.892,
+            49.057,
+            39.803,
+            41.082,
+            40.028,
+            37.626,
+            41.567,
+            59.235,
+            36.126,
+            38.781,
+            41.017,
+            34.627,
+            38.177,
+            36.123,
+            35.696,
+            62.395
+          ]
+        }
+      ],
+      "snapshotBytes": 2002,
+      "indexBytes": 454656,
+      "ledgerBytes": 139678,
+      "runtimeBlobs": 327689,
+      "archiveBytes": 557429,
+      "modelAttempts": 0,
+      "restoreMs": 7847.802,
+      "restored": 100,
+      "startMedianMs": 2823.293,
+      "flipMedianMs": 47.183,
+      "flipP95Ms": 79.575,
+      "openMedianMs": 70.057,
+      "pageBoundaryMedianMs": 62.395
+    },
+    {
+      "mode": "distinct",
+      "days": 100,
+      "schedule": "83b11afc76e5d5dbb92a5b938053d1c38125025a15d468ed8ed26b99ed7a7861",
+      "uniqueBytes": 32626140,
+      "records": 100,
+      "unique": 100,
+      "metadataBytes": 101355,
+      "calls": 0,
+      "notifications": 100,
+      "samples": [
+        {
+          "pair": 1,
+          "ready": 3054.832,
+          "first": 264.67,
+          "flips": [
+            88.089,
+            54.991,
+            43.511,
+            48.086,
+            47.164,
+            49.712,
+            46.064,
+            62.894,
+            49.868,
+            45.117,
+            44.599,
+            48.815,
+            48.982,
+            118.601,
+            46.006,
+            64.745
+          ]
+        },
+        {
+          "pair": 2,
+          "ready": 2795.662,
+          "first": 71.124,
+          "flips": [
+            58.991,
+            52.871,
+            43.043,
+            37.062,
+            47.855,
+            42.823,
+            39.72,
+            65.904,
+            46.99,
+            40.729,
+            37.158,
+            38.697,
+            40.876,
+            37.929,
+            35.651,
+            62.598
+          ]
+        },
+        {
+          "pair": 3,
+          "ready": 2691.474,
+          "first": 65.406,
+          "flips": [
+            60.233,
+            54.184,
+            42.861,
+            37.297,
+            41.74,
+            39.592,
+            37.263,
+            62.829,
+            37.728,
+            42.59,
+            40.068,
+            42.677,
+            42.18,
+            44.748,
+            37.711,
+            69.982
+          ]
+        }
+      ],
+      "snapshotBytes": 2002,
+      "indexBytes": 454656,
+      "ledgerBytes": 139678,
+      "runtimeBlobs": 32626140,
+      "archiveBytes": 32905606,
+      "modelAttempts": 0,
+      "restoreMs": 8406.196,
+      "restored": 100,
+      "startMedianMs": 2795.662,
+      "flipMedianMs": 44.748,
+      "flipP95Ms": 69.982,
+      "openMedianMs": 71.124,
+      "pageBoundaryMedianMs": 62.894
+    }
+  ],
+  "preOptimizationDevelopmentSample": [
+    {
+      "mode": "plain",
+      "flipMedianMs": null,
+      "flipP95Ms": null
+    },
+    {
+      "mode": "same",
+      "flipMedianMs": 84.361,
+      "flipP95Ms": 352.227
+    },
+    {
+      "mode": "distinct",
+      "flipMedianMs": 87.385,
+      "flipP95Ms": 320.734
+    }
+  ]
+}
