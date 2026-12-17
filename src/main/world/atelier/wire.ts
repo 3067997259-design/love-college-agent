@@ -48,3 +48,16 @@ export function renderBody(body: unknown, protocol: RenderProtocol = '2.0.0-loca
   if (Buffer.byteLength(raw, 'utf8') > (protocol === '2.0.0-local.1' ? 65536 : 512 * 1024)) throw new VisualFault('unsupported')
   return raw
 }
+
+export {
+  canonicalJsonForIdempotency,
+  encodeRc1Request,
+  parseStrictJson,
+  sameRc1Target,
+  validateRc1CapabilitiesRaw,
+  validateRc1CapabilitiesValue,
+  validateRc1JobRaw,
+  validateRc1JobValue,
+  validateRc1RequestRaw,
+  verifyRc1Png,
+} from './rc1-wire'

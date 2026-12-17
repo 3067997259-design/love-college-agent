@@ -22,12 +22,27 @@ export const RC1_RESERVED_KEYS = new Set([
   'then', 'isPrototypeOf', 'propertyIsEnumerable', 'toLocaleString',
 ])
 
-const UNSAFE_REQUEST_RE = /[\u0000-\u0009\u000b-\u001f\u007f-\u009f\ud800-\udfff\u202a-\u202e\u2066-\u2069]/
-const UNSAFE_SINGLE_LINE_RE = /[\u0000-\u001f\u007f-\u009f\ud800-\udfff\u202a-\u202e\u2066-\u2069]/
+function hasUnsafeText(value: string, allowLf: boolean): boolean {
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i)
+    if (code <= 0x1f) {
+      if (!(allowLf && code === 0x0a)) return true
+    } else if ((code >= 0x7f && code <= 0x9f) || (code >= 0x202a && code <= 0x202e) || (code >= 0x2066 && code <= 0x2069)) {
+      return true
+    } else if (code >= 0xd800 && code <= 0xdbff) {
+      const next = value.charCodeAt(i + 1)
+      if (next >= 0xdc00 && next <= 0xdfff) i++
+      else return true
+    } else if (code >= 0xdc00 && code <= 0xdfff) {
+      return true
+    }
+  }
+  return false
+}
 
 const codePointLength = (value: string) => [...value].length
 const safeSingleLine = (maxChars: number) => z.string()
-  .refine(s => s.trim().length > 0 && codePointLength(s) <= maxChars && !UNSAFE_SINGLE_LINE_RE.test(s))
+  .refine(s => s.trim().length > 0 && codePointLength(s) <= maxChars && !hasUnsafeText(s, false))
 
 export const rc1IdSchema = z.string()
   .regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,95}$/)
@@ -89,7 +104,7 @@ export const rc1RequestTextSchema = z.string().refine(s =>
   && codePointLength(s) <= RC1_MAX_REQUEST_CHARS
   && utf8ByteLength(s) <= RC1_MAX_REQUEST_BYTES
   && s.split('\n').length <= RC1_MAX_REQUEST_LINES
-  && !UNSAFE_REQUEST_RE.test(s),
+  && !hasUnsafeText(s, true),
 )
 
 export const rc1SceneRequestSchema = z.strictObject({

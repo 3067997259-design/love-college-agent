@@ -7,8 +7,13 @@ import { illustrationSceneSchema, type IllustrationScene } from '../../../shared
 import type { Clock } from '../../clock'
 import { digest } from '../../life/ledger'
 import { coast, shop } from '../../life/story'
+import {
+  RC1_MAX_CHARACTERS, RC1_SCHEMA, RC1_WORKFLOW,
+  visualRc1MappingSchema, rc1TargetSchema,
+  type Rc1Character, type Rc1SceneRequest, type Rc1Target, type VisualRc1Mapping,
+} from '../../../shared/atelier-rc1'
 import { compileScene, isCompiled, type CompiledScene } from './compile'
-import { renderBody, VisualFault } from './wire'
+import { encodeRc1Request, renderBody, VisualFault } from './wire'
 
 type Field = VisualWorkflow['fields'][number]
 type Context = Partial<Record<Field, string | number>>
@@ -162,4 +167,207 @@ export function coastBody(scene: IllustrationScene): string {
   const plan = landscapePlan(scene, { nowMs: () => scene.atMs }, () => true)
   if (plan?.kind !== 'ready') throw new VisualFault('unsupported')
   return plan.body
+}
+
+export type VisualRc1Plan = {
+  compiled: CompiledScene
+  decisionHash: string
+} & (
+  | { kind: 'ready'; payload: Rc1SceneRequest; body: string; bodySha256: string; target: Rc1Target }
+  | { kind: 'unsupported'; limitations: readonly VisualLimitation[] }
+)
+
+const rc1TimeWord: Record<NonNullable<VisualSnapshot['environment']['time']>, string> = {
+  morning: '清晨', afternoon: '午后', evening: '傍晚', night: '夜里',
+}
+const rc1PlaceWord: Record<VisualSnapshot['environment']['kind'], string> = {
+  coast: '海岸', library: '图书馆', bookstore: '旧书店', 'window-desk': '窗边书桌', other: '房间',
+}
+const rc1SideWord: Readonly<Record<string, string>> = {
+  left: '左边', right: '右边', 'between-shelves': '书架间', aisle: '过道里',
+  window: '窗边', 'table-left': '桌子左侧', 'table-right': '桌子右侧', path: '小路上',
+}
+function rc1ActionText(fig: VisualSnapshot['figures'][number]): string {
+  if (fig.action === 'reach-for-book') return '踮脚伸手够书'
+  if (fig.action === 'receive-book') return fig.position === 'right' ? '在右侧接书' : '在左侧接书'
+  if (fig.action === 'hand-book') return fig.position === 'left' ? '从左侧递书' : '从右侧递书'
+  if (fig.action === 'hold-book') return '抱着书'
+  if (fig.action === 'turn-around') return '转身看过来'
+  if (fig.action === 'wait') return '驻足等候'
+  return '慢慢走过'
+}
+
+function composeRc1RequestText(
+  snapshot: VisualSnapshot,
+  names: ReadonlyMap<string, string>,
+): string {
+  const { observer, figures, environment } = snapshot
+  if (figures.length === 0) {
+    const timePrefix = environment.time ? rc1TimeWord[environment.time] : ''
+    return `${timePrefix}空无一人的${rc1PlaceWord[environment.kind]}。`
+  }
+  if (observer) {
+    const obsName = names.get(observer.actorId)!
+    if (figures.length === 1 && figures[0].position === 'between-shelves' && figures[0].action === 'reach-for-book') {
+      return `从${obsName}的视角看向两排书架之间，${names.get(figures[0].actorId)!}正踮起脚去够高处的一本书。`
+    }
+    const parts = figures.map(fig => `${names.get(fig.actorId)!}在${rc1SideWord[fig.position] ?? '画面里'}${rc1ActionText(fig)}`)
+    return `从${obsName}的视角看过去，${parts.join('，')}。`
+  }
+  if (figures.length === 2) {
+    const receiver = figures.find(f => f.action === 'receive-book')
+    const giver = figures.find(f => f.action === 'hand-book')
+    if (receiver && giver && receiver.actorId !== giver.actorId) {
+      const rName = names.get(receiver.actorId)!
+      const gName = names.get(giver.actorId)!
+      const rSide = rc1SideWord[receiver.position] ?? '一边'
+      const gSide = rc1SideWord[giver.position] ?? '另一边'
+      return `${rName}站在${rSide}，${gName}从${gSide}把一本书递给她。`
+    }
+  }
+  const desc = figures.map(fig => `${names.get(fig.actorId)!}${rc1ActionText(fig)}`)
+  return `${desc.join('，')}。`
+}
+
+/**
+ * Projects a verified local `lca.visual-scene/1` snapshot into a closed RC1
+ * `lca.scene/1` payload. Private feelings, internal IDs, file paths and
+ * unmapped characters never leave this boundary; overflow stops instead of truncating.
+ */
+export function adaptSceneRc1(
+  compiled: CompiledScene,
+  rawMapping: VisualRc1Mapping,
+  rawTarget: Rc1Target,
+  options?: { allowExternal?: boolean },
+): VisualRc1Plan {
+  if (!isCompiled(compiled)) throw new VisualFault('source')
+  const parsedMap = visualRc1MappingSchema.safeParse(rawMapping)
+  const parsedTarget = rc1TargetSchema.safeParse(rawTarget)
+  const decisionHash = extensionDigest([compiled.sceneHash, parsedMap.data ?? null, parsedTarget.data ?? null])
+  const gaps = new Set<VisualLimitation>()
+  const blocked = (): VisualRc1Plan => ({ compiled, decisionHash, kind: 'unsupported', limitations: [...gaps] })
+
+  if (!parsedMap.success) gaps.add('reference')
+  if (!parsedTarget.success) gaps.add('capability')
+  if (!parsedMap.success || !parsedTarget.success) return blocked()
+
+  const mapping = parsedMap.data
+  const target = parsedTarget.data
+  if (target.mode !== 'local' && !options?.allowExternal) {
+    gaps.add('permission')
+    return blocked()
+  }
+
+  const { snapshot } = compiled
+  if (snapshot.scene.book !== mapping.book) {
+    gaps.add('permission')
+    return blocked()
+  }
+  if (snapshot.environment.kind === 'bookstore' && mapping.placeId === 'library') {
+    gaps.add('place')
+    return blocked()
+  }
+
+  const totalCharacters = (snapshot.observer ? 1 : 0) + snapshot.figures.length
+  if (totalCharacters > RC1_MAX_CHARACTERS) {
+    gaps.add('subjects')
+    return blocked()
+  }
+
+  const byActor = new Map<string, VisualRc1Mapping['actors'][number]>()
+  const byPublicId = new Map<string, string>()
+  for (const row of mapping.actors) {
+    if (byActor.has(row.actorId)) { gaps.add('ambiguous'); continue }
+    const existingActor = byPublicId.get(row.publicId)
+    if (existingActor && existingActor !== row.actorId) { gaps.add('ambiguous'); continue }
+    byActor.set(row.actorId, row)
+    byPublicId.set(row.publicId, row.actorId)
+  }
+  if (gaps.size > 0) return blocked()
+
+  const names = new Map<string, string>()
+  const characters: Rc1Character[] = []
+  let camera: Rc1SceneRequest['camera']
+
+  if (snapshot.observer) {
+    const obsMap = byActor.get(snapshot.observer.actorId)
+    if (!obsMap) {
+      gaps.add('reference')
+      return blocked()
+    }
+    names.set(snapshot.observer.actorId, obsMap.displayName)
+    camera = { perspective: 'first_person', observer: obsMap.publicId }
+    characters.push({ id: obsMap.publicId, visible: false })
+  } else {
+    if (snapshot.figures.length > 0 && snapshot.framing !== 'third-person') {
+      gaps.add('framing')
+    }
+    camera = { perspective: 'third_person' }
+  }
+
+  for (const fig of snapshot.figures) {
+    const mapped = byActor.get(fig.actorId)
+    if (!mapped) {
+      gaps.add('reference')
+      continue
+    }
+    if (fig.outfit && mapped.outfitId && fig.outfit !== mapped.outfitId) {
+      gaps.add('reference')
+      continue
+    }
+    names.set(fig.actorId, mapped.displayName)
+    const outfit = fig.outfit ?? mapped.outfitId
+    characters.push({
+      id: mapped.publicId,
+      visible: true,
+      action: rc1ActionText(fig),
+      ...(outfit ? { outfit } : {}),
+    })
+  }
+
+  if (gaps.size > 0) return blocked()
+
+  const uniqueEncounter = !mapping.omitEncounter
+    && snapshot.relations.length === 1
+    && snapshot.relations[0].encounter !== null
+    && snapshot.relations[0].encounter >= 1
+    && snapshot.relations[0].encounter <= 9999
+    ? snapshot.relations[0].encounter
+    : undefined
+
+  const scene: Rc1SceneRequest['scene'] = {
+    world_id: mapping.worldId,
+    branch_id: mapping.branchId,
+    event_id: mapping.eventId,
+    id: mapping.sceneId,
+    revision: snapshot.revision,
+    ...(!mapping.omitPlace && mapping.placeId ? { place: mapping.placeId } : {}),
+    ...(!mapping.omitTime && snapshot.environment.time ? { time: rc1TimeWord[snapshot.environment.time] } : {}),
+    ...(uniqueEncounter !== undefined ? { encounter: uniqueEncounter } : {}),
+  }
+
+  const payload: Rc1SceneRequest = {
+    schema: RC1_SCHEMA,
+    workflow: RC1_WORKFLOW,
+    target,
+    request: composeRc1RequestText(snapshot, names),
+    scene,
+    camera,
+    characters,
+  }
+
+  const encoded = encodeRc1Request(payload, target)
+  if (!encoded.ok) {
+    gaps.add('protocol')
+    return blocked()
+  }
+  return {
+    compiled,
+    decisionHash,
+    kind: 'ready',
+    payload: encoded.value,
+    body: encoded.canonicalBody,
+    bodySha256: encoded.sha256,
+    target,
+  }
 }

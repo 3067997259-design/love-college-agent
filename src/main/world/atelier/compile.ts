@@ -88,6 +88,7 @@ function compile(selection: Selection, reader: ObservationReader): CompiledScene
   // Maintain that provenance without fabricating a label, face or costume.
   if (observer && !pov && !(observer === 'taozi' && framing === 'landscape' && !visible.length && !emotion)) return reject()
   if (framing === 'eye-level' && !pov) return reject()
+  if (framing === 'third-person' && observer !== null) return reject()
   const participants = observer ? [observer, ...visible] : visible
   if (emotion && (!participants.includes(emotion.owner) || emotion.atEvent !== origin.occurrenceId ||
     emotion.source === 'unspoken' && emotion.owner !== observer)) return reject()
