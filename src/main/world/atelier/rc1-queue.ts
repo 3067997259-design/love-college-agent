@@ -509,8 +509,9 @@ export function openRc1Queue(options: {
     return limits.steadyPollMinMs + (span > 0 ? hashByte % (span + 1) : 0)
   }
 
-  const schedulePoll = (orderId: string, attempts = 0) => {
-    if (!autoSchedule || closed || !enabled || backupFrozen || options.blocked() || options.pausedByHost?.()) return
+  const schedulePoll = (orderId: string, attempts = 0, allowDeferredWhileBlocked = false) => {
+    if (!autoSchedule || closed || !enabled || backupFrozen || options.pausedByHost?.()) return
+    if (!allowDeferredWhileBlocked && options.blocked()) return
     const order = orders.get(orderId)
     if (!order || !order.runId || (order.state !== 'queued' && order.state !== 'running')) return
     cancelPollTimer(orderId)
@@ -523,7 +524,12 @@ export function openRc1Queue(options: {
     const delay = nextBackoffMs(attempts, orderId)
     const cancel = clock.after(delay, () => {
       pollTimers.delete(orderId)
-      if (closed || !enabled || backupFrozen || options.blocked() || options.pausedByHost?.()) return
+      if (closed || !enabled || backupFrozen || options.pausedByHost?.()) return
+      if (options.blocked()) {
+        // Host (e.g. backup/recontinue) is transiently busy; re-arm backoff without dropping observation.
+        schedulePoll(orderId, attempts + 1, true)
+        return
+      }
       void reconcileOrder(orderId, { scheduledAttempt: attempts + 1 })
     })
     pollTimers.set(orderId, { cancel, attempts })
@@ -1225,7 +1231,7 @@ export function openRc1Queue(options: {
       if (enabled && !closed && !options.pausedByHost?.()) {
         for (const order of orders.values()) {
           if (order.runId && (order.state === 'queued' || order.state === 'running')) {
-            schedulePoll(order.orderId, 0)
+            if (!pollTimers.has(order.orderId)) schedulePoll(order.orderId, 0, true)
           }
         }
       }

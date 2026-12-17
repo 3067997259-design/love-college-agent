@@ -438,8 +438,23 @@ describe('V04-A2 crash injection across every write-ahead boundary, terminals, f
       body: h.aislePlan.body, target: rc1DefaultTarget, sourceCoord: 'j:cap', authVersion: 'a1',
     })).rejects.toThrow('RC1_CAPACITY_LIMIT:pending_backlog_limit')
 
-    // Advance clock through 1s, 2s, 4s, 8s, and past 20s observation window -> pauses cleanly, NEVER fails!
-    for (const dt of [1_000, 2_000, 4_000, 8_000, 15_000]) {
+    // Backup separation: busyCommit is false while remote orders exist;
+    // even if host blocked() is still briefly true when resumeAfterBackup() fires inside unfreeze,
+    // polling must resume automatically once blocked() clears (regression for real 120s mid-wait backup).
+    expect(s.queue.busyCommit()).toBe(false)
+    h.setBlocked(true)
+    s.queue.pauseForBackup()
+    expect(s.queue.busyRemote()).toBe(false)
+    s.queue.resumeAfterBackup()
+    expect(s.queue.busyRemote()).toBe(true)
+    // Timer firing while still blocked re-arms backoff instead of dropping the loop
+    h.clock.advanceBy(1_000)
+    await Promise.resolve()
+    expect(s.queue.busyRemote()).toBe(true)
+    h.setBlocked(false)
+
+    // Advance clock through remaining backoff steps and past 20s observation window -> pauses cleanly, NEVER fails!
+    for (const dt of [2_000, 4_000, 8_000, 15_000]) {
       h.clock.advanceBy(dt)
       await Promise.resolve()
       await Promise.resolve()
@@ -447,12 +462,7 @@ describe('V04-A2 crash injection across every write-ahead boundary, terminals, f
     const pausedOrder = s.queue.getOrder(first.orderId)!
     expect(pausedOrder.state).toBe('observation_paused')
     expect(h.ledger.counters().accepted).toBe(1)
-
-    // Backup separation: busyCommit is false while remote orders exist
-    expect(s.queue.busyCommit()).toBe(false)
-    s.queue.pauseForBackup()
-    expect(s.queue.busyRemote()).toBe(false)
-    s.queue.resumeAfterBackup()
+    expect(h.ledger.counters().status).toBeGreaterThanOrEqual(3)
 
     // Branch mismatch rejects staging cleanly without leaking plate
     h.clock.advanceBy(120_000)
