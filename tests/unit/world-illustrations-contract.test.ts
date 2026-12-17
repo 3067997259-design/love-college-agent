@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { illustrationCommandSchema, illustrationSceneSchema, keptIllustrationSchema } from '../../src/shared/world-illustrations'
+import { illustrationAttributionSchema, illustrationCommandSchema, illustrationPlateSchema, illustrationSceneSchema, keptIllustrationSchema } from '../../src/shared/world-illustrations'
 
 const id = (key: string) => 'person:' + key.repeat(64)
 const scene = {
@@ -27,5 +27,19 @@ describe('full illustration contract', () => {
       expect(illustrationCommandSchema.safeParse({ ...decision, ...bad }).success).toBe(false)
     }
     expect(keptIllustrationSchema.safeParse({ scene, hidden: false }).success).toBe(false)
+  })
+  it('supports versioned RC1 attribution and mock/local sources while keeping legacy plates unchanged', () => {
+    const base = {
+      id: '4f8a9813-af47-43a7-82d3-d7286665687d', previousId: null, scene, createdAtMs: 100,
+      intentHash: 'a'.repeat(64), source: 'simulator' as const, release: 'V1',
+      originalHash: 'b'.repeat(64), sha256: 'c'.repeat(64), bytes: 69, width: 1, height: 1,
+    }
+    expect(illustrationPlateSchema.parse(base)).toEqual(base)
+    const attribution = illustrationAttributionSchema.parse({
+      version: 1, branchId: 'main', slotId: 'slot-library', sceneId: 'library-aisle',
+      sceneRevision: 3, intentGen: 1, placement: 'historical-late', lateReason: 'revision-superseded',
+      perspective: 'first_person',
+    })
+    expect(illustrationPlateSchema.parse({ ...base, source: 'atelier-local', attribution }).attribution).toEqual(attribution)
   })
 })

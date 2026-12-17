@@ -25,6 +25,19 @@ export const illustrationSceneSchema = z.strictObject({
 })
 export type IllustrationScene = z.infer<typeof illustrationSceneSchema>
 
+export const illustrationAttributionSchema = z.strictObject({
+  version: z.literal(1),
+  branchId: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,95}$/),
+  slotId: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,95}$/),
+  sceneId: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,95}$/),
+  sceneRevision: z.number().int().positive(),
+  intentGen: z.number().int().positive(),
+  placement: z.enum(['current-candidate', 'historical-late']),
+  lateReason: z.enum(['event-advanced', 'revision-superseded', 'intent-replaced']).optional(),
+  perspective: z.enum(['first_person', 'third_person']),
+})
+export type IllustrationAttribution = z.infer<typeof illustrationAttributionSchema>
+
 /** Only this snapshot of the accepted drawing travels with the book. No service handle or prompt. */
 export const illustrationPlateSchema = z.strictObject({
   id: z.uuid(),
@@ -32,13 +45,14 @@ export const illustrationPlateSchema = z.strictObject({
   scene: illustrationSceneSchema,
   createdAtMs: time,
   intentHash: hash,
-  source: z.enum(['fixture', 'simulator']),
+  source: z.enum(['fixture', 'simulator', 'atelier-mock', 'atelier-local']),
   release: z.string().regex(/^V[1-9][0-9]{0,15}$/),
   originalHash: hash,
   sha256: hash,
   bytes: z.number().int().positive().max(MAX_ILLUSTRATION_BYTES),
   width: z.number().int().positive().max(4096),
   height: z.number().int().positive().max(4096),
+  attribution: illustrationAttributionSchema.optional(),
 })
 export type IllustrationPlate = z.infer<typeof illustrationPlateSchema>
 
@@ -61,6 +75,15 @@ export interface IllustrationCard {
   historical: boolean
   hidden: boolean
   viewToken: string
+  source?: IllustrationPlate['source']
+  placement?: IllustrationAttribution['placement']
+  lateReason?: IllustrationAttribution['lateReason']
+  perspective?: IllustrationAttribution['perspective']
+  branchId?: string
+  slotId?: string
+  sceneId?: string
+  sceneRevision?: number
+  intentGen?: number
 }
 export interface IllustrationAlbumView {
   page: number
