@@ -8,6 +8,9 @@ import electronPath from 'electron'
 import { electronLaunchTarget, runtimeEnv, testDataRoot, initializeTestBook, whenIdle } from './runtime-env.mjs'
 
 export const root = resolve(import.meta.dirname, '..')
+const run = process.env.LCA_TEST_VISUAL_RUN ?? '01'
+assert.match(run, /^[0-9]{2}$/)
+export const visualReceipts = join(root, 'test-results', 'visual-persist-' + run)
 export const start = Date.parse('2026-01-05T10:00:00+08:00')
 export async function newBook({ lab = false, interludes = false } = {}) {
   assert.ok(!interludes || lab)
@@ -42,7 +45,7 @@ export async function resumeBook(code) {
 
 function fixture(data, sceneId, lab, interludes) {
   const env = runtimeEnv(root)
-  for (const key of Object.keys(env)) if (key.startsWith('LCA_VISUAL_') || key === 'LCA_WRITER_LAB') delete env[key]
+  for (const key of Object.keys(env)) if (key.startsWith('LCA_VISUAL_') || key.startsWith('LCA_AUTHORITY_') || key === 'LCA_WRITER_LAB') delete env[key]
   Object.assign(env, { LCA_DATA_DIR: data, LCA_PROVIDERS_FILE: join(data, 'absent.json'),
     LCA_MCP_CONFIG: join(data, 'absent-mcp.json'), LCA_CDP_PORT: '0', LCA_MCP_PORT: '0', LCA_BOOTH: '0' })
   for (const key of ['LCA_DEV_ANIMATION_FIXTURE', 'LCA_TEST_CONTENT_PACK_DIR', 'LCA_BOOK_LAB', 'LCA_BOOK_INTERLUDES', 'ELECTRON_RENDERER_URL']) delete env[key]

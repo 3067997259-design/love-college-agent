@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import { mkdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { root, openBook, start } from './world-book-fixture.mjs'
+import { openBook, start, visualReceipts } from './world-book-fixture.mjs'
 import { cards, click, lab, latest, openAlbum, readPlate, restoreBook, saveBook, sha, withBookstore } from './world-visual-fixture.mjs'
 
-const dir = join(root, 'test-results/visual-persist-01')
+const dir = visualReceipts
 await mkdir(dir, { recursive: true })
 const book = await withBookstore()
 let win = await openBook(lab(book, 'A'))

@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
 import { mkdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { newBook, openBook, root, start } from './world-book-fixture.mjs'
+import { newBook, openBook, start, visualReceipts } from './world-book-fixture.mjs'
 import { cards, click, coast, depart, latest, minute, openAlbum, readPlate, restoreBook,
   saveBook, setClock, sha, shop } from './world-visual-fixture.mjs'
 import { allowOrders, checkOrder, connectBook, denied, order, server, simulatedPng } from './world-visual-simulator.mjs'
 
-const dir = join(root, 'test-results/visual-persist-01')
+const dir = visualReceipts
 await mkdir(dir, { recursive: true })
 const sim = await server()
 const book = connectBook(await newBook(), sim)

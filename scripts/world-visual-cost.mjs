@@ -2,13 +2,13 @@
 import assert from 'node:assert/strict'
 import { mkdir, readdir, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { openBook, root } from './world-book-fixture.mjs'
+import { openBook, visualReceipts } from './world-book-fixture.mjs'
 import { hash, owner, round } from './world-book-replay.mjs'
 import { century } from './world-visual-century.mjs'
 import { cards, click, openAlbum, readPlate, restoreBook, saveBook, setOffline } from './world-visual-fixture.mjs'
 import { journal } from './world-writer-conversation.mjs'
 
-const dir = join(root, 'test-results', 'visual-persist-01')
+const dir = visualReceipts
 const repeat = 3
 const millis = t => round(performance.now() - t)
 const percentile = (xs, p) => xs.length ? xs.toSorted((a, b) => a - b)[Math.ceil(p * xs.length) - 1] : null

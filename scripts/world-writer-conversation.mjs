@@ -2,12 +2,12 @@
 import assert from 'node:assert/strict'
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
 import { isAbsolute, join, relative } from 'node:path'
-import { newBook, openBook, root } from './world-book-fixture.mjs'
+import { newBook, openBook, visualReceipts } from './world-book-fixture.mjs'
 import { tool, withBookModel } from './world-book-turn.mjs'
 import { cards, click, coast, latest, openAlbum, setClock, sha } from './world-visual-fixture.mjs'
 import { denied } from './world-visual-simulator.mjs'
 
-const dir = join(root, 'test-results', 'visual-persist-01')
+const dir = visualReceipts
 export const writerBook = book => {
   book.env.LCA_WRITER_LAB = book.sceneId
   return book
