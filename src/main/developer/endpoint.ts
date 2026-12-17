@@ -17,6 +17,7 @@ const frame = (value: unknown) => 'data: ' + JSON.stringify(value) + '\n\n'
 export async function startScriptedEndpoint(scripted: ScriptedModel, clock: Clock) {
   const token = randomBytes(24).toString('hex'); const auth = Buffer.from('Bearer ' + token)
   let last: { messages: unknown; tools: string[] } | undefined
+  let modelRequests = 0, offeredTools = 0
   const reject = (response: ServerResponse, status: number) => { response.writeHead(status, { 'Content-Type': 'application/json' }).end('{"error":{"message":"request-rejected"}}') }
   const http = createServer((request, response) => {
     void (async () => {
@@ -29,8 +30,14 @@ export async function startScriptedEndpoint(scripted: ScriptedModel, clock: Cloc
       try { body = JSON.parse(Buffer.concat(chunks).toString('utf8')) } catch { return reject(response, 400) }
       const offered = new Set((body.tools ?? []).map((tool) => String(tool.function?.name ?? tool.name ?? '')))
       last = { messages: body.messages ?? [], tools: [...offered] }
+      if (body.model === 'lca-authority-scripted') {
+        modelRequests++
+        offeredTools += offered.size
+        if (offered.size || !Array.isArray(body.messages) || body.messages.length !== 1) return reject(response, 400)
+      }
       const named = (name: string) => offered.has(name) || !offered.has('lca_' + name) ? name : 'lca_' + name
-      const step = scripted.next(body.model === SCRIPTED_WORK)
+      const step = body.model === 'lca-authority-scripted' ? scripted.nextSpeaker() : scripted.next(body.model === SCRIPTED_WORK)
+      if (!step) return reject(response, 400)
       // The book stopping her turn closes the request: the scripted wait ends with it.
       const abort = new AbortController(); response.once('close', () => abort.abort())
       if (step.httpStatus) {
@@ -49,6 +56,7 @@ export async function startScriptedEndpoint(scripted: ScriptedModel, clock: Cloc
   await new Promise<void>((resolve, reject) => { http.once('error', reject); http.listen(0, '127.0.0.1', () => { http.removeListener('error', reject); resolve() }) })
   const port = (http.address() as { port: number }).port
   const provider: ProviderConfig = { base_url: `http://127.0.0.1:${port}/v1`, api_key: token, model: 'lca-scripted' }
-  return { provider, worker: { ...provider, model: SCRIPTED_WORK }, lastRequest: () => last, close: () => new Promise<void>((resolve) => { http.close(() => resolve()); http.closeAllConnections() }) }
+  return { provider, worker: { ...provider, model: SCRIPTED_WORK }, lastRequest: () => last,
+    speakerStats: () => ({ modelRequests, offeredTools }), close: () => new Promise<void>((resolve) => { http.close(() => resolve()); http.closeAllConnections() }) }
 }
 export type ScriptedEndpoint = Awaited<ReturnType<typeof startScriptedEndpoint>>

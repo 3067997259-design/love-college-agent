@@ -157,6 +157,8 @@ const syntheticBook = !app.isPackaged && prepared.developer && !!prepared.profil
   !!process.env.LCA_DATA_DIR && /^book-[a-zA-Z0-9]{6}$/.test(basename(dataRoot))
 const visualLab = syntheticBook && process.env.LCA_VISUAL_LAB === prepared.profile.id
 const writerLab = syntheticBook && process.env.LCA_WRITER_LAB === prepared.profile.id
+const testAuthority = syntheticBook && process.env.LCA_AUTHORITY_LAB === prepared.profile.id &&
+  process.env.LCA_BOOK_LAB === prepared.profile.id
 const visualSimulator = visualLab ? process.env.LCA_VISUAL_SIMULATOR : undefined
 // Never forward even a synthetic render credential to the renderer, DSH or other children.
 delete process.env.LCA_VISUAL_SIMULATOR
@@ -211,6 +213,7 @@ let continuousWork: ContinuousWorkService | undefined
 let rootHost: ReturnType<typeof createRootHost> | undefined
 /** Developer scenes: the scripted model as a local endpoint her DSH session talks to. */
 let scriptedEndpoint: ScriptedEndpoint | undefined
+let authorityLab: import('./developer/authority-lab').AuthorityLab | undefined
 /** Every service is up: quitting closes them in order first. */
 let servicesStarted = false
 /** She is in a turn of her DSH session (a game round has its own loop, minecraft/round.ts). */
@@ -534,7 +537,8 @@ void app.whenReady().then(async () => {
     controller.attachPhotos(photos)
     scheduler.schedule('history.photos', clock.nowMs() + 5000, () => photos?.reconcile(), { everyMs: 5000 })
     vault = openEvidenceVault(dataDir, store.scope)
-    const fakeMailbox = prepared.developer ? createFakeMailbox(clock) : undefined
+    const isolatedSpeakers = testAuthority && restoreReceipt?.status !== 'restored'
+    const fakeMailbox = prepared.developer ? createFakeMailbox(clock, isolatedSpeakers) : undefined
     let realMailbox: MailSource | undefined
     if (!prepared.developer && !prepared.booth) {
       try { await readMailCredentials(providersFile); realMailbox = createImapSource(providersFile, clock) } catch { /* no usable mail configuration: keep source blocked */ }
@@ -574,7 +578,10 @@ void app.whenReady().then(async () => {
     campus = createCampusService({ clock, store, scheduler, vault, source: fakeMailbox?.source ?? realMailbox ?? createBlockedImapSource(), get privacy() { return fakeMailbox?.privacy ?? taskModels.mail }, followMain: () => !privacyEnabled(),
       canProcess: () => (!life || life.view().locationId === 'room') && !lifeWork?.active() && !worldReading?.activeReading() && !minecraft?.active(),
       artifacts, openArtifact: previewArtifact, attachment: (record) => documents!.registerAttachment(record),
-      development: fakeMailbox, changed: () => controller?.refresh('task'), emit: (id, text) => { postEvent('mail', text, id) },
+      development: fakeMailbox, changed: () => controller?.refresh('task'),
+      // A synthetic visibility experiment explicitly varies what reached the
+      // speaker. Keep the user's own candidate, evidence and reminders live.
+      emit: (id, text) => { if (!isolatedSpeakers) postEvent('mail', text, id) },
       failed: () => { console.error('Campus processing stopped: local storage unavailable.'); app.quit() } })
     controller.attachCampus(campus)
     bridge = registerAppBridge(controller, async (ref, scope) => vault!.read(ref, scope))
@@ -969,6 +976,27 @@ void app.whenReady().then(async () => {
       return execution
     }
     dshExecution = createDsh()
+    if (isolatedSpeakers && scriptedEndpoint && fakeMailbox) {
+      const { openAuthorityLab } = await import('./developer/authority-lab')
+      const { peopleKey } = await import('./life/people')
+      const first = store.history!().find(row => row.type === 'session/header')
+      const knowledge = process.env.LCA_AUTHORITY_DISCLOSURE
+      authorityLab = openAuthorityLab({
+        clock, processClock: systemClock, dshRoot, bridge: dshBridge, guardedRoots, profile: dataDir, endpoint: scriptedEndpoint,
+        book: peopleKey(store.scope, first?.sessionId ?? store.scope.sessionId),
+        disclosure: knowledge === 'details' || knowledge === 'busy' ? knowledge : 'none',
+        candidates: () => campus!.candidates(), mailReads: fakeMailbox.reads,
+        binding: () => JSON.stringify([store!.scope, continuationPolicy(store!.records()).revision, projects.current()]),
+        blocked: () => closing || !!backup?.isBusy() || !!recontinue?.busy() || !!modelSettings?.isBusy() ||
+          !!minecraft?.active() || store!.projection().lightsOut || store!.projection().sleeping === true,
+        charge: () => {
+          if (!resourceBudget) throw Error('MODEL_BUDGET_UNAVAILABLE')
+          resourceBudget.recordModel(16_000, 'work')
+        },
+        rotated: () => questions?.interruptForeground(), changed: () => controller?.refresh('task'),
+      })
+      controller.attachAuthority(authorityLab)
+    }
     const workCollaboration = createWorkCollaboration({ foreground: () => dshExecution?.collaboration,
       works: () => continuousWork?.view().items ?? [], changed: () => controller?.refresh('task') })
     const workOwner = continuityIdentity.owner
@@ -1292,7 +1320,7 @@ app.on('before-quit', (event) => {
     extensions?.close()
     skills?.close()
     void extensionHost?.close()
-    const closeExecution = (async () => { try { await Promise.all([dshExecution?.close(), continuousWork?.close()]) } finally { await rootHost?.close() } })()
+    const closeExecution = (async () => { try { await Promise.all([authorityLab?.close(), dshExecution?.close(), continuousWork?.close()]) } finally { await rootHost?.close() } })()
     questions?.close()
     pomodoro?.dispose()
     quill?.dispose()
@@ -1309,5 +1337,5 @@ app.on('before-quit', (event) => {
     artifactMutex?.close(); artifactMutex = undefined
     // Keep the development clock alive until every service has finished its cancellation/release RPCs.
     void Promise.all([closeExecution, closeCampus, closeDocuments, closeMemory, closeGame, gifts?.close(), backup?.close(), modelSettings?.close(), diary?.close(), character?.close(), photos?.close(), lifeWork?.close(), worldReading?.close(), optical?.close(), voice?.close()]).then(() => runtime?.close()).then(() => mcpFixture?.close()).then(() => scriptedEndpoint?.close()).catch(() => { console.error('Shutdown interrupted; durable data preserved.') }).finally(() => { controller?.dispose(); bridge?.dispose(); memoryRepository?.close(); documentVault?.close(); vault?.close(); store?.close(); resourceBudget?.close(); storageClosed = true; app.quit() })
-  } else if (!storageClosed) { contentPacks?.close(); visualOrders?.close(); album?.close(); worldScenes?.close(); artifactHub?.close(); artifactMutex?.close(); artifactMutex = undefined; scheduler?.dispose(); controller?.dispose(); bridge?.dispose(); store?.close(); resourceBudget?.close(); storageClosed = true }
+  } else if (!storageClosed) { void authorityLab?.close(); contentPacks?.close(); visualOrders?.close(); album?.close(); worldScenes?.close(); artifactHub?.close(); artifactMutex?.close(); artifactMutex = undefined; scheduler?.dispose(); controller?.dispose(); bridge?.dispose(); store?.close(); resourceBudget?.close(); storageClosed = true }
 })

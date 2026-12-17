@@ -160,6 +160,32 @@ export function apply(ctx) {
   // The first sign of a reply proves the key, model and endpoint work; stop there instead of paying for the rest.
   // No session, no tools, no thinking level: the provider's default, as a fresh turn would get it.
   const PROBE_TIMEOUT_MS = 30_000
+  // No session, tools, persona, history, extension or project prompt crosses
+  // into a synthetic visitor's line. A tool-shaped answer is rejected whole.
+  let speaker
+  const speak = async ({ id, ref, line }) => {
+    const route = routes?.chat
+    const reply = value => send({ ...value, t: 'spoken', id, ref })
+    if (process.env.LCA_SYNTHETIC_DIALOGUE !== '1' || route?.model !== 'lca-authority-scripted' ||
+      speaker || typeof line !== 'string' || !line.trim() || line.length > 4096 || live.size) return reply({ failed: true })
+    const abort = new AbortController()
+    speaker = { abort, id }
+    try {
+      const messages = [{ role: 'user', content: [{ type: 'text', text: line }] }]
+      let text = ''
+      for await (const chunk of ctx.llm.stream({ provider: route.provider, model: route.model, messages, signal: abort.signal })) {
+        if (abort.signal.aborted) break
+        if (chunk.type === 'text-delta') text += chunk.text
+        if (chunk.type === 'tool-call-delta' || chunk.type === 'tool-call' || text.length > 800) return reply({ text: null })
+        if (chunk.type === 'finish') {
+          if (['error', 'aborted'].includes(chunk.reason?.kind)) break
+          return reply({ text: chunk.reason?.kind === 'stop' && text.trim() ? text.trim() : null })
+        }
+      }
+      reply({ failed: true })
+    } catch { reply({ failed: true }) }
+    finally { abort.abort(); speaker = undefined }
+  }
   const probeRoute = async (route) => {
     const abort = new AbortController(), started = Date.now()
     let received = false, timedOut = false, failure = null
@@ -682,6 +708,8 @@ export function apply(ctx) {
           break
         }
         // "Test connection" in the settings: one tiny request through the same adapter her turns use.
+        case 'speaker': await speak(message); break
+        case 'speaker-stop': if (speaker?.id === message.id) speaker?.abort.abort(); break
         case 'probe': {
           const route = routes?.[message.role === 'work' ? 'work' : 'chat']
           if (!route) { send({ t: 'probed', ref: message.ref, ok: false, durationMs: 0, route: null, failure: { code: 'NO_ROUTE', message: 'DSH has no model route for this role' } }); break }
@@ -701,7 +729,7 @@ export function apply(ctx) {
           for (const [sessionId, entry] of models) choose(sessionId, entry.role)
           break
         }
-        case 'shutdown': for (const abort of compactions.values()) abort.abort(); await shutdown(); break
+        case 'shutdown': speaker?.abort.abort(); for (const abort of compactions.values()) abort.abort(); await shutdown(); break
         default: send({ t: 'error', ref: message?.ref, message: `unknown command ${String(message?.t)}` })
       }
     } catch (error) {

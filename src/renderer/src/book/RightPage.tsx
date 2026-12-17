@@ -18,6 +18,7 @@ import failureWords from '../voice/failure.zh.json'
 import { quoteOnPage } from './history/quote'
 import { ApprovalMessage, MsgText, useMarkdown } from './MessageText'
 import { MessageRow } from './MessageMenu'
+import { AuthorityNote } from './AuthorityNote'
 import { ActionToast } from './ActionToast'
 import { RecontinueArchive } from './RecontinueArchive'
 import { Starters } from './Starters'
@@ -226,6 +227,7 @@ export function RightPage({ snapshot, bridge, hidden = false, onOpenShelf, onOpe
         </span>
         <PlanHead snapshot={snapshot} onCommand={(body) => { void dispatch(body) }} />
       </header>
+      <AuthorityNote snapshot={snapshot} send={body => { void dispatch(body) }} />
 
       <div className="stream" ref={streamRef} {...streamEvents}>
         {snapshot.degraded?.active && <p className="msg msg-narrator degraded-note" role="status">她刚读了外部原文：为安全起见，这一轮改文件或运行命令前都会先问过你。</p>}
@@ -241,7 +243,9 @@ export function RightPage({ snapshot, bridge, hidden = false, onOpenShelf, onOpe
                   onRecontinue={snapshot.recontinue ? () => { void dispatch({ type: 'recontinue.preview', sessionId: snapshot.scope.sessionId, messageId: item.id, revision: snapshot.recontinue!.revision }) } : undefined}
                   onRetry={retryTarget ? () => { void dispatch({ type: 'recontinue.preview', sessionId: snapshot.scope.sessionId, messageId: retryTarget, revision: snapshot.recontinue!.revision }) } : undefined}
                   onFeedback={(verdict) => { void dispatch({ type: 'reply.feedback', messageId: item.id, verdict }) }}>
-                  <Message view={item.view} />
+                  {snapshot.scheduleConflict?.messageId === item.view.id
+                    ? <details className="disputed-line"><summary>日程待核实 · 查看这句回复</summary><Message view={item.view} /></details>
+                    : <Message view={item.view} />}
                 </MessageRow>
               }
               // 失败旁白：书的旁白，不是她说的话；和原因、带回原请求放在一块
@@ -286,7 +290,7 @@ export function RightPage({ snapshot, bridge, hidden = false, onOpenShelf, onOpe
         <QuestionControls snapshot={snapshot} bridge={bridge} />
         {commandError && <Notice>{commandError}</Notice>}
       </div>
-      {writer && (files > 0 || !game && (trip || snapshot.illustrations || snapshot.life?.preview || staleDraft)) &&
+      {writer && (files > 0 || !game && (trip || snapshot.illustrations || snapshot.authorityLab || snapshot.life?.preview || staleDraft)) &&
         <div className="writer-line" aria-label="对话去向">
           <strong>{game ? '游戏对话' : '私下问' + herName}</strong>
           {!game && <span>{userPresent(trip) ? '正在同行 · ' : '她在'}{place}{trip ? ' · ' + formatClock(trip.returnsAtMs) + ' 回来' : ''}</span>}

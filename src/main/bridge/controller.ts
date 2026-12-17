@@ -66,6 +66,8 @@ import type { QuestionService } from '../questions/service'
 import { answerInput, answersInput } from '../questions/schema'
 import { writerAddressSchema } from '../../shared/book-writer'
 import { createBookWriter } from './book-writer'
+import type { AuthorityLab } from '../developer/authority-lab'
+import { scheduleConflict } from '../world/schedule-truth'
 import { v12CommandSchemas } from './v12-commands'
 
 const envelope = { protocolVersion: z.literal(PROTOCOL_VERSION), requestId: z.string().min(1).max(128), epoch: z.string().min(1).max(128) }
@@ -288,10 +290,11 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
   let pomodoro: PomodoroService | undefined
   let timerReady: (() => boolean) | undefined
   let campus: CampusService | undefined
+  let authority: AuthorityLab | undefined
   const writer = createBookWriter(() => ({
     scope: store?.scope ?? snapshot.scope,
     epoch: snapshot.epoch,
-    branch: JSON.stringify(snapshot.recontinue?.versions.map(row => [row.operationId, row.undone]) ?? []),
+    branch: JSON.stringify([snapshot.recontinue?.versions.map(row => [row.operationId, row.undone]) ?? [], authority?.device()]),
     project: projects?.current() ?? '',
     game: minecraft?.active(),
     readable: id => documents?.canReadSource(id) ?? false,
@@ -415,6 +418,7 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
     if (command.type === 'companion.sleep' && surface !== 'book') return reject(command.requestId, 'permission-denied')
     if ((command.type.startsWith('room.') || command.type === 'diary.write') && surface !== 'book') return reject(command.requestId, 'permission-denied')
     if (command.type.startsWith('notification.') && surface !== 'book') return reject(command.requestId, 'permission-denied')
+    if ((command.type.startsWith('candidate.') || command.type === 'campus.export' || command.type.startsWith('mail.')) && surface !== 'book') return reject(command.requestId, 'permission-denied')
     if (command.type.startsWith('character.') && surface !== 'book') return reject(command.requestId, 'permission-denied')
     if (command.type.startsWith('history.') && surface !== 'book') return reject(command.requestId, 'permission-denied')
     if (['memory.propose', 'memory.review', 'memory.fact.review', 'memory.presentation'].includes(command.type) && surface !== 'book') return reject(command.requestId, 'permission-denied')
@@ -426,10 +430,16 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
     if (command.type.startsWith('world.scenes.') && surface !== 'book') return reject(command.requestId, 'permission-denied')
     if (command.type.startsWith('content.pack.') && surface !== 'book') return reject(command.requestId, 'permission-denied')
     if (command.type === 'onboarding.reset' && options.booth) return reject(command.requestId, 'permission-denied')
-    const privateWindow = command.type === 'writer.detach' || command.type === 'illustration.page' || command.type === 'illustration.decide' ||
+    const privateWindow = command.type.startsWith('developer.authority.') ||
+      command.type === 'writer.detach' || command.type === 'illustration.page' || command.type === 'illustration.decide' ||
       command.type === 'developer.visual.order' || command.type === 'developer.visual.disable' ||
       (command.type === 'message.send' || command.type === 'history.recall') && !!command.address
     if (privateWindow && (surface !== 'book' || !client)) return reject(command.requestId, 'permission-denied')
+    // The borrower has no application bridge. Also stop queued writer sends
+    // and approvals from the previous seat, including legacy sends without an address.
+    if (authority && !authority.available() &&
+      ((command.type === 'message.send' || command.type === 'history.recall') && !command.address ||
+        command.type === 'question.answer' && questions?.view()?.id !== command.questionId)) return reject(command.requestId, 'stale-candidate')
     const signature = commandHash(command)
     const prior = requests.get(command.requestId)
     if (prior && privateWindow && prior.client !== client) return reject(command.requestId, 'stale-candidate')
@@ -470,6 +480,13 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
     } else if (command.type.startsWith('minecraft.') && minecraft) {
       const error = command.type === 'minecraft.start' && !minecraftChat?.ready() ? 'not-configured' : minecraft.dispatch(command)
       ack = error ? reject(command.requestId, error) : { protocolVersion: PROTOCOL_VERSION, requestId: command.requestId, epoch: snapshot.epoch, status: 'accepted' }; publish('task', command.requestId)
+    } else if (command.type === 'developer.authority.seat' || command.type === 'developer.authority.say' || command.type === 'developer.authority.stop') {
+      try {
+        ack = client && authority?.command(command, client)
+          ? { protocolVersion: PROTOCOL_VERSION, requestId: command.requestId, epoch: snapshot.epoch, status: 'accepted' }
+          : reject(command.requestId, authority ? 'stale-candidate' : 'permission-denied')
+      } catch { ack = reject(command.requestId, 'unavailable') }
+      publish('mode', command.requestId)
     } else if (command.type === 'writer.detach') {
       ack = surface === 'book' && client && writer.detach(client, command.address)
         ? { protocolVersion: PROTOCOL_VERSION, requestId: command.requestId, epoch: snapshot.epoch, status: 'accepted' }
@@ -729,6 +746,8 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
     ...(client ? { writer: writer.view(client) } : {}),
     ...(client && album ? { illustrations: album.view(client) } : {}),
     ...(client && visualOrders ? { visualLab: visualOrders.view() } : {}),
+    ...(client && authority ? { authorityLab: authority.view(client) } : {}),
+    ...(client && value.candidates.length ? { scheduleConflict: scheduleConflict(value.messages, value.candidates, clock) } : {}),
   })
   return {
     getSnapshot: (client?: string) => clientSnapshot(structuredClone(snapshot), client),
@@ -738,7 +757,7 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
     readArtifact: (input: unknown, client: string) => (input && typeof input === 'object' && 'viewToken' in input &&
       typeof input.viewToken === 'string' && input.viewToken.startsWith('illustration:')
       ? album?.readUser(input, client) : artifactHub?.readUser(input, client)) ?? { ok: false as const, error: 'unavailable' as const },
-    releaseClient: (client: string) => { writer.release(client); extensionPorts?.releaseClient(client); artifactHub?.releaseClient(client); album?.releaseClient(client) },
+    releaseClient: (client: string) => { authority?.release(client); writer.release(client); extensionPorts?.releaseClient(client); artifactHub?.releaseClient(client); album?.releaseClient(client) },
     attachRuntime: (port: RuntimePort) => { runtime = port; publish('connection') },
     attachResources: (port: ResourceBudget) => { resources = port; publish('connection') },
     attachQuestions: (port: QuestionService) => { questions = port; publish('task') },
@@ -786,6 +805,7 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
     attachExtensionPorts: (port: ExtensionPorts) => { extensionPorts = port; publish('connection') },
     attachArtifactHub: (port: ArtifactHub) => { artifactHub = port; publish('connection') },
     attachVisualOrders: (port: VisualOrders) => { visualOrders = port; publish('mode') },
+    attachAuthority: (port: AuthorityLab) => { authority = port; publish('mode') },
     attachIllustrationAlbum: (port: IllustrationAlbum) => { album = port; publish('mode') },
     attachWorldScenes: (port?: WorldScenesService) => { worldScenes = port; publish('connection') },
     attachContentPacks: (port?: ContentPacksService) => { contentPacks = port; publish('connection') },
@@ -807,6 +827,7 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
       if (parsed.data.epoch !== snapshot.epoch) return { acceptedIds: [], rejectedCount: parsed.data.paths.length, error: { code: 'stale-epoch', retryable: false } }
       if (!documents) return { acceptedIds: [], rejectedCount: parsed.data.paths.length, error: { code: 'unavailable', retryable: false } }
       const { address, paths } = parsed.data
+      if (!address && authority && !authority.available()) return { acceptedIds: [], rejectedCount: paths.length, error: { code: 'stale-candidate', retryable: false } }
       if (address && (!client || !writer.matches(client, address) || !writer.view(client).available || recontinue?.busy() || minecraft?.active())) {
         return { acceptedIds: [], rejectedCount: paths.length, error: { code: 'stale-candidate', retryable: false } }
       }

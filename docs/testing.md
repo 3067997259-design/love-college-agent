@@ -6,7 +6,9 @@
 
 `pnpm test:world-book-15` 用[两册独立合成书](research/world-book-15.md)验证旧画、书外私聊、附件去向、途中工作、同行见闻、重启和百日间章。使用统一测试时钟和固定 DSH 的本机脚本模型。验收核对实际请求与落盘产物，不读试用书。
 
-`pnpm test:world-visual-cost` 用无图、百日复用一图、百日各有一图三组书，逐一核对归档、恢复、体积和翻页延迟。按[百日脚本](../scripts/world-visual-cost.mjs)记录原始样本。只比较同机、同构建、同输入的结果。这四项专项都用源码检出，清除继承的 `LCA_TEST_EXECUTABLE`，为测试分配独立的 `LCA_TEST_DATA_ROOT` 和 `LCA_TEST_CACHE_ROOT`。
+`pnpm test:world-book-16` 用[讲座对照与借电脑](research/world-book-16.md)验证主进程核对、同名来客、转达、提醒与旧批准。只启动本机 DSH 与合成邮箱。验收时可设 `LCA_TEST_VISUAL_RUN=02`，将本轮图片和百日明细写入 `test-results/visual-persist-02/`，保留前一轮证据。
+
+`pnpm test:world-visual-cost` 用无图、百日复用一图、百日各有一图三组书，逐一核对归档、恢复、体积和翻页延迟。按[百日脚本](../scripts/world-visual-cost.mjs)记录原始样本。只比较同机、同构建、同输入的结果。这些专项都用源码检出，清除继承的 `LCA_TEST_EXECUTABLE`，为测试分配独立的 `LCA_TEST_DATA_ROOT` 和 `LCA_TEST_CACHE_ROOT`。
 
 `pnpm test:model-routing` 使用临时日页和证据库。普通邮件可确认、忽略和导出，旧校园候选只读。模型请求中只应有仍有效的事项，读过邮件后再读刚上传的文件仍须批准。另跑 `pnpm test:campus-facade` 验证新版校园助手的授权、决定、计划和文件交付。按[校园助手接入说明](campus-facade.md)选择匹配的后端源码和已装依赖的 Python 环境，使用可执行文件实际路径，避免目录链接触发启动完整性保护。
 

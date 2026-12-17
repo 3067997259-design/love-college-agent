@@ -59,6 +59,9 @@ const probedSchema = z.object({
  */
 export type DshApproval = DshApprovalScope & { signal: AbortSignal; sessionId: string; origin: DshOrigin; toolName: string; callId: string | null; reason: string | null; kind: 'risky' | 'escalation' | 'degraded' | 'trust'; command: string | null; subject: string | null; degraded: DshSource[] | null }
 export interface DshHostOptions {
+  /** Only the dedicated local dialogue fixture installs this callback. Main
+   * checks the speaker and charges each step before the transport receives it. */
+  bindSyntheticDialogue?(run: (line: string, signal: AbortSignal) => Promise<string | null>): void
   /** Real time: it only times out a stalled shutdown. */
   clock: Clock; dshRoot: string; dataDir: string; bridge: string; workspace: string
   /** Her chat and work models (routes.ts); null keeps DSH's own default model. */
@@ -128,6 +131,11 @@ export function startDshHost(options: DshHostOptions) {
   }
   mkdirSync(options.workspace, { recursive: true })
   const env: Record<string, string> = {}
+  if (options.bindSyntheticDialogue) {
+    if (options.tools.length || options.routes?.chat.model !== 'lca-authority-scripted' ||
+      options.extensionOwner || boot.bindings.length || boot.packages.length) throw new Error('INVALID_DIALOGUE_HOST')
+    env.LCA_SYNTHETIC_DIALOGUE = '1'
+  }
   for (const key of INHERITED) if (process.env[key]) env[key] = process.env[key]!
   // DSH's native runtime hooks accept exact Electron builds only; LCA pins 44.7.0 to match. A system
   // Node can still host DSH for diagnosis (LCA_DSH_NODE).
@@ -352,12 +360,12 @@ export function startDshHost(options: DshHostOptions) {
       void answered.catch(() => ({ error: 'the question could not be shown' })).then((result) => { if (asking.delete(String(message.id)) && current()) send({ t: 'question-answer', id: message.id, ...result }) })
     }
     else if (message.t === 'question-cancel') { asking.get(String(message.id))?.abort(); asking.delete(String(message.id)) }
-    else if ((message.t === 'session' || message.t === 'recontinue-plan' || message.t === 'released' || message.t === 'delivered' || message.t === 'described' || message.t === 'probed' || message.t === 'compacted' || message.t === 'extensions' || message.t === 'collaboration-reply' || message.t === 'member-steps-reply' || message.t === 'error') && typeof message.ref === 'string' && waiting.has(message.ref)) {
+    else if ((message.t === 'session' || message.t === 'recontinue-plan' || message.t === 'released' || message.t === 'delivered' || message.t === 'described' || message.t === 'probed' || message.t === 'spoken' || message.t === 'compacted' || message.t === 'extensions' || message.t === 'collaboration-reply' || message.t === 'member-steps-reply' || message.t === 'error') && typeof message.ref === 'string' && waiting.has(message.ref)) {
       const entry = waiting.get(message.ref)!; waiting.delete(message.ref)
       if (message.t === 'error') entry.fail(new Error(String(message.message))); else entry.done(message)
     }
     // On-demand details have no event/journal/snapshot consumer.
-    if (message.t !== 'member-steps-reply' && message.t !== 'extensions') options.onEvent(message)
+    if (message.t !== 'member-steps-reply' && message.t !== 'extensions' && message.t !== 'spoken') options.onEvent(message)
   }
   const request = (command: Record<string, unknown>, timeoutMs?: number) => new Promise<Record<string, unknown>>((done, fail) => {
     const ref = randomUUID()
@@ -441,6 +449,20 @@ export function startDshHost(options: DshHostOptions) {
     }
   }
   let closing: Promise<number | null> | undefined
+  options.bindSyntheticDialogue?.(async (line, signal) => {
+    await started
+    signal.throwIfAborted()
+    const id = randomUUID()
+    const abort = () => send({ t: 'speaker-stop', id })
+    signal.addEventListener('abort', abort, { once: true })
+    try {
+      const answer = await request({ t: 'speaker', id, line }, 30_000)
+      signal.throwIfAborted()
+      if (answer.t !== 'spoken' || answer.id !== id || answer.failed) throw new Error('DSH_DIALOGUE_UNKNOWN')
+      return typeof answer.text === 'string' && answer.text.length <= 800 ? answer.text : null
+    } catch (error) { abort(); throw error }
+    finally { signal.removeEventListener('abort', abort) }
+  })
   return {
     started,
     available: () => !closed && !disconnected,

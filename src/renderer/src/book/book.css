@@ -533,6 +533,20 @@
   border-bottom: 1.5px dashed color-mix(in oklab, var(--pencil) 70%, transparent);
 }
 .page-date { flex: none; font: 24px var(--font-hand); color: var(--graphite); white-space: nowrap; }
+.page-right:has(> .authority-note) { grid-template-rows: auto auto minmax(0, 1fr) auto; }
+.authority-note {
+  margin-top: 10px; padding: 8px 12px; border-left: 2px solid var(--ink-her);
+  background: color-mix(in oklab, var(--ink-her) 5%, transparent); font: 15px/1.6 var(--font-body);
+  max-height: 26vh; overflow: auto; overflow-wrap: anywhere; color: var(--graphite);
+}
+.authority-note p { margin: 2px 0; }
+.authority-note [role="alert"], .authority-note strong { color: var(--ink-her); }
+.disputed-line summary { cursor: pointer; color: var(--ink-her); font: 16px/1.55 var(--font-body); }
+.card-candidate > .link-button + .link-button { margin-left: 24px; }
+.authority-seats { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; margin: 5px 0; }
+.authority-seats select, .authority-seats button {
+  font: inherit; color: var(--ink-her); background: transparent; border: 0; border-bottom: 1px dotted; cursor: pointer;
+}
 .writer-line, .writer-change {
   display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px;
   padding: 6px 0; font: 17px/1.5 var(--font-body); color: var(--graphite);
