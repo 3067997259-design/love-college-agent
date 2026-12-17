@@ -21,9 +21,16 @@ const fact = z.discriminatedUnion('kind', [
     action: z.enum(['keep', 'reject', 'hide', 'show', 'withdraw']) }),
 ])
 type Fact = z.infer<typeof fact>
-type Entry = { plate: IllustrationPlate; historical: boolean; decision?: KeptIllustration['decision']; hidden: boolean; retired: boolean }
+type Entry = {
+  plate: IllustrationPlate
+  historical: boolean
+  decision?: KeptIllustration['decision']
+  hidden: boolean
+  retired: boolean
+  retiredReason?: 'reject' | 'withdraw'
+}
 type Token = { client: string; entry: Entry; next: number; expires: number; reviewed: boolean }
-export type PlateInput = Pick<IllustrationPlate, 'scene' | 'intentHash' | 'release' | 'source'>
+export type PlateInput = Pick<IllustrationPlate, 'scene' | 'intentHash' | 'release' | 'source' | 'attribution'>
 
 export function createIllustrationAlbum(options: {
   root: string
@@ -88,8 +95,10 @@ export function createIllustrationAlbum(options: {
       // The last explicit choice wins, even for simultaneous or out-of-order deliveries.
       entries.delete(row.id)
       entries.set(row.id, entry)
-    } else if (row.action === 'withdraw' || row.action === 'reject') entry.retired = true
-    else entry.hidden = row.action === 'hide'
+    } else if (row.action === 'withdraw' || row.action === 'reject') {
+      entry.retired = true
+      entry.retiredReason = row.action
+    } else entry.hidden = row.action === 'hide'
     for (const [key, grant] of grants) if (grant.entry === entry) revoke(key)
   }
   function persist(row: Fact) {
@@ -127,11 +136,23 @@ export function createIllustrationAlbum(options: {
       const visible: { entry: Entry; title: string }[] = []
       const selected = new Set<string>()
       const latest = new Set<string>()
+      const latestSlot = new Set<string>()
       for (const entry of [...entries.values()].reverse()) {
         const title = current(entry)
         if (!title) continue
         visible.push({ entry, title })
-        if (entry.decision && !latest.has(entry.plate.scene.visitId)) {
+        if (!entry.decision) continue
+        const attr = entry.plate.attribution
+        if (attr) {
+          // Historical late plates never steal the current slot even after being kept.
+          if (attr.placement === 'current-candidate') {
+            const slotKey = `${attr.branchId}:${attr.slotId}`
+            if (!latestSlot.has(slotKey)) {
+              latestSlot.add(slotKey)
+              selected.add(entry.plate.id)
+            }
+          }
+        } else if (!latest.has(entry.plate.scene.visitId)) {
           latest.add(entry.plate.scene.visitId)
           selected.add(entry.plate.id)
         }
@@ -154,9 +175,21 @@ export function createIllustrationAlbum(options: {
           viewToken = 'illustration:' + randomUUID()
           grants.set(viewToken, { client, entry, next: 0, reviewed: false, expires: now + 300_000 })
         }
+        const attr = plate.attribution
         return { id: plate.id, title, dayKey: clock.iso(plate.scene.atMs + 8 * 3600000).slice(0, 10),
           width: plate.width, height: plate.height, historical: entry.historical, hidden: entry.hidden, release: plate.release,
-          status: !entry.decision ? 'candidate' : selected.has(plate.id) ? 'selected' : 'previous', viewToken }
+          status: !entry.decision ? 'candidate' : selected.has(plate.id) ? 'selected' : 'previous', viewToken,
+          ...(plate.source === 'atelier-mock' || plate.source === 'atelier-local' ? { source: plate.source } : {}),
+          ...(attr ? {
+            placement: attr.placement,
+            ...(attr.lateReason ? { lateReason: attr.lateReason } : {}),
+            perspective: attr.perspective,
+            branchId: attr.branchId,
+            slotId: attr.slotId,
+            sceneId: attr.sceneId,
+            sceneRevision: attr.sceneRevision,
+            intentGen: attr.intentGen,
+          } : {}) }
       })
       return { page, pages: count, total: visible.length, cards }
     } catch { reset(); return }
@@ -169,9 +202,20 @@ export function createIllustrationAlbum(options: {
       if (entries.size >= MAX_ILLUSTRATIONS) throw new ArtifactFailure('quota-exhausted')
       if (entries.has(id)) throw new ArtifactFailure('conflict')
       const { clean, metadata } = cleanPlatePng(raw)
-      const previous = [...entries.values()].findLast(entry => entry.decision && entry.plate.scene.visitId === input.scene.visitId && current(entry))
+      const previous = [...entries.values()].findLast(entry => {
+        if (!entry.decision || !current(entry)) return false
+        if (input.attribution) {
+          return entry.plate.attribution?.branchId === input.attribution.branchId
+            && entry.plate.attribution?.slotId === input.attribution.slotId
+        }
+        return !entry.plate.attribution && entry.plate.scene.visitId === input.scene.visitId
+      })
       const now = clock.nowMs()
-      const plate = illustrationPlateSchema.parse({ ...input, id, previousId: previous?.plate.id ?? null, createdAtMs: now, ...metadata })
+      const plate = illustrationPlateSchema.parse({
+        ...input,
+        ...(input.attribution ? { attribution: input.attribution } : {}),
+        id, previousId: previous?.plate.id ?? null, createdAtMs: now, ...metadata,
+      })
       blobs().write({ id, version: 1, mime: 'image/png', sha256: plate.sha256, bytes: plate.bytes, title: '本书插画',
         usage: 'illustration', worldEffect: 'none', sources: [], createdAtMs: now, expiresAtMs: now + 1 }, clean)
       persist({ kind: 'candidate', plate })
@@ -179,6 +223,14 @@ export function createIllustrationAlbum(options: {
       return structuredClone(plate)
     },
     has(id: string) { assertOpen(); return entries.has(id) },
+    statusOf(id: string): 'none' | 'candidate' | 'kept' | 'hidden' | 'rejected' | 'withdrawn' {
+      assertOpen()
+      const entry = entries.get(id)
+      if (!entry) return 'none'
+      if (entry.retired) return entry.retiredReason === 'withdraw' ? 'withdrawn' : 'rejected'
+      if (!entry.decision) return 'candidate'
+      return entry.hidden ? 'hidden' : 'kept'
+    },
     command(command: IllustrationCommand, client: string): boolean {
       try {
         if (options.blocked()) return false
