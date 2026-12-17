@@ -21,12 +21,12 @@ export function createVisitReview(options: {
   if (brief.kind !== 'visit-scene') throw new Error('INVALID_VISIT')
   const paper = brief.items.find(row => row.bookmark)?.bookmark?.paper
   let inspections = 0, repaired = false, correction: Correction | undefined
-  const gate: SceneGate = async (candidate, request) => {
+  const gate: SceneGate = async (candidate, request, reviewDeadlineAtMs) => {
     correction = undefined
     if (request.cache?.parametersHash !== options.briefHash || request.cache.visitId !== brief.visitId || !valid()) return
     const clean = sanitizePngChunks(candidate)
     let bytes = paper ? paperCloseup(paper, brief.daypart, clean).bytes : clean
-    while (inspections < 2 && valid() && clock.nowMs() < request.deadlineAtMs) {
+    while (inspections < 2 && valid() && clock.nowMs() < reviewDeadlineAtMs) {
       inspections++
       const requestId = randomUUID(), imageHash = hash(bytes), start = clock.nowMs()
       if (!inspect) {
@@ -40,10 +40,10 @@ export function createVisitReview(options: {
       }
       let stop: (() => void) | undefined
       const raw = await Promise.race([
-        inspect({ png: Buffer.from(bytes), requestId, deadlineAtMs: request.deadlineAtMs }),
-        new Promise<undefined>(resolve => { stop = clock.after(request.deadlineAtMs - start, () => resolve(undefined)) }),
+        inspect({ png: Buffer.from(bytes), requestId, deadlineAtMs: reviewDeadlineAtMs }),
+        new Promise<undefined>(resolve => { stop = clock.after(reviewDeadlineAtMs - start, () => resolve(undefined)) }),
       ]).catch(() => undefined).finally(() => stop?.())
-      if (!valid() || clock.nowMs() >= request.deadlineAtMs) return
+      if (!valid() || clock.nowMs() >= reviewDeadlineAtMs) return
       const parsed = sceneInspectionSchema.safeParse(raw)
       if (!parsed.success) continue
       const { bookmarks, continuity, daypart, ...observation } = parsed.data

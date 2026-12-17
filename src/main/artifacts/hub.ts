@@ -31,6 +31,8 @@ export type ArtifactHostExecutor = (input: { taskId: string; request: ArtifactTa
 type HostProvider = { declaration: ArtifactProviderDeclaration; binding: ArtifactProviderBinding; execute: ArtifactHostExecutor; withdrawn: boolean }
 const hostKey = (value: Pick<ArtifactProviderBinding, 'id' | 'bindingId'>) => extensionDigest(['host', value.bindingId, value.id])
 type Task = Extract<ArtifactFact, { kind: 'task' }>
+type SceneRecovery = { gate: SceneGate; valid(): boolean }
+type SceneRecoveryResolver = (request: ArtifactTaskRequest) => SceneRecovery | undefined
 type Stored = { descriptor: ArtifactDescriptor; hidden: boolean; historical?: boolean }
 type Permit = { scope: ExtensionScope; conversation: ExtensionConversation | null; input: ArtifactProviderInput; sources: ExtensionSource[]; usage: ArtifactDescriptor['usage']; expires: number; valid(): boolean }
 /** Opaque in-process object identity. It is never serialized or accepted over IPC. */
@@ -108,6 +110,7 @@ export function createArtifactHub(options: {
   const tokens = new Map<string, { client: string; id: string; scope: ExtensionScope; expires: number; hidden: boolean }>()
   const permits = new WeakMap<ArtifactInputPermit, Permit>(), running = new Set<string>(), timers = new Map<string, () => void>()
   const sceneGates = new Map<string, SceneGate>()
+  let sceneRecovery: SceneRecoveryResolver | undefined
   const validity = new Map<string, () => boolean>()
   const readSnapshots = new Map<string, { bytes: Buffer; nextOffset: number }>()
   let closed = !ledger || !store, revision = 0, imports = 0
@@ -277,14 +280,17 @@ export function createArtifactHub(options: {
     if (hash(bytes) !== offer.sha256) throw new ArtifactFailure('integrity-mismatch')
     return bytes
   }
-  const inspectScene = async (bytes: Buffer, request: ArtifactTaskRequest) => {
+  const inspectScene = async (bytes: Buffer, request: ArtifactTaskRequest, recovery?: { gate: SceneGate; deadline: number }) => {
     if (!isScene(request.scope, request.usage, request.output.mime)) return { bytes, sceneReceipt: undefined }
-    const approved = await sceneGates.get(request.id)?.(bytes, request)
+    const deadline = recovery?.deadline ?? request.deadlineAtMs
+    const gate = recovery?.gate ?? sceneGates.get(request.id)
+    if (!gate || clock.nowMs() >= deadline) return
+    const approved = await gate(bytes, request, deadline)
     if (!approved || request.cache?.namespace !== 'world-scene') return
     const receipt = sceneReceiptSchema.parse(approved.receipt)
     if (receipt.requestHash !== request.requestHash || receipt.imageHash !== hash(approved.bytes)
       || receipt.visitId !== request.cache.visitId || receipt.briefHash !== request.cache.parametersHash
-      || approved.bytes.length > request.output.maximumBytes || clock.nowMs() >= request.deadlineAtMs) return
+      || approved.bytes.length > request.output.maximumBytes || clock.nowMs() >= deadline) return
     return { bytes: approved.bytes, sceneReceipt: receipt }
   }
   const persistArtifact = (offer: ArtifactOffer, scope: ExtensionScope, origin: ArtifactDescriptor['origin']) => {
@@ -356,7 +362,7 @@ export function createArtifactHub(options: {
       return { ok: true, operationId: input.operationId, requestHash: input.requestHash, status }
     } catch (error) { return { ok: false, error: errorCode(error) } }
   }
-  const acceptResult = async (id: string, reply: ArtifactHostReply, auth: ExtensionCallContext, current: () => boolean) => {
+  const acceptResult = async (id: string, reply: ArtifactHostReply, auth: ExtensionCallContext, current: () => boolean, recovery?: { gate: SceneGate; deadline: number }) => {
     let entry = tasks.get(id)!
     if (!current()) return
     if (reply.kind !== 'provider') { endWait(entry, 'timeout'); return }
@@ -373,12 +379,15 @@ export function createArtifactHub(options: {
     } else {
       const offer = result.offer
       if (offer.mime !== entry.request.output.mime || offer.bytes > entry.request.output.maximumBytes || offer.usage !== entry.request.usage || !same(offer.sources, entry.request.sources) || options.safeText(JSON.stringify(offer)) !== JSON.stringify(offer)) throw new ArtifactFailure('integrity-mismatch')
+      // No image is read or adopted after the original wait without a domain reviewer.
+      if (!recovery && entry.state.status === 'outcome_unknown' && isScene(entry.request.scope, entry.request.usage, entry.request.output.mime)) return
       const candidate = await fetchOffer(offer, auth, current)
       if (!current()) return
-      const approved = await inspectScene(candidate, entry.request)
+      const approved = await inspectScene(candidate, entry.request, recovery)
       if (!current()) return
       entry = tasks.get(id)!
       if (!approved) {
+        if (recovery) return // An inconclusive recovery does not establish an invalid original result.
         updateTask(entry, { status: 'failed', error: 'invalid', reservation: budget.charge(entry.state.reservation.id) }, locator)
       } else {
         const checked = { ...offer, sha256: hash(approved.bytes), bytes: approved.bytes.length }
@@ -395,6 +404,11 @@ export function createArtifactHub(options: {
     || value.kind === 'artifact' && (() => { const entry = artifacts.get(value.artifact.id); return !!entry && !entry.historical && !entry.hidden && same(entry.descriptor.scope, scope) && same(entry.descriptor.ref, value.artifact) && sourcesAllowed(scope, entry.descriptor.sources) && entry.descriptor.mime === 'image/png' && !!store?.read(value.artifact.sha256) })()
   const service = {
     publish,
+    /** Main-owned resolver; not available to extension requests or IPC. */
+    bindSceneRecovery(resolve: SceneRecoveryResolver) {
+      sceneRecovery = resolve
+      return () => { if (sceneRecovery === resolve) sceneRecovery = undefined }
+    },
     /** Only a main-owned domain compiler calls this with its current authorization predicate. */
     issueInput(input: { scope: ExtensionScope; conversation: ExtensionConversation | null; text: string; sources: ExtensionSource[]; usage: ArtifactDescriptor['usage']; valid(): boolean }): ArtifactInputPermit {
       if (closed || options.blocked() || !scoped(input.scope) || !input.valid() || input.conversation && !same(input.conversation, options.conversation()) || !sourcesAllowed(input.scope, input.sources)) throw new ArtifactFailure('permission-denied')
@@ -580,8 +594,15 @@ export function createArtifactHub(options: {
         const task = entry
         void (async () => {
           try {
-            const payload = task.locator, reply = await timedRequest({ ...envelope(auth, method, payload, null), method, payload }, clock.nowMs() + 10000)
-            await acceptResult(task.state.id, reply, auth, current)
+            const scene = isScene(task.request.scope, task.request.usage, task.request.output.mime)
+            const recovery = scene && task.state.status === 'outcome_unknown' && method === 'provider.status'
+              && ['timeout', 'disabled'].includes(task.state.waitEnded) ? sceneRecovery?.(task.request) : undefined
+            const payload = task.locator, reply = await timedRequest({ ...envelope(auth, method, payload, null), method, payload }, clock.nowMs() + 10_000)
+            // Status uses the original locator. Only the local review gets a fresh deadline.
+            const deadline = clock.nowMs() + 30_000
+            await acceptResult(task.state.id, reply, auth,
+              recovery ? () => current() && clock.nowMs() < deadline && recovery.valid() : current,
+              recovery && { gate: recovery.gate, deadline })
           } catch { /* Preserve the existing pending/unknown fact. A query never resubmits or refunds it. */ }
           finally { running.delete(task.state.id); options.changed() }
         })()
