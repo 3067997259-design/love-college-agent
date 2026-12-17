@@ -18,9 +18,11 @@ import { createBuiltinWorldRegistry } from '../../src/main/world/builtin'
 import { buildScenePromptFromBrief, createFlareImageExecutor, sanitizePngChunks } from '../../src/main/world/flare-image-provider'
 import { worldScenesRuntimePath } from '../../src/main/world/scenes-history'
 import { compileVisitSceneBrief, createWorldScenes, worldSceneFactSchema } from '../../src/main/world/scenes'
-import type { ArtifactTaskState } from '../../src/shared/artifact-providers'
-import type { ExtensionScope } from '../../src/shared/extension-contract'
+import { artifactPortRequestSchema, type ArtifactHostReply, type ArtifactHostRequest, type ArtifactOffer, type ArtifactTaskLocator, type ArtifactTaskState } from '../../src/shared/artifact-providers'
+import type { ExtensionLease, ExtensionScope } from '../../src/shared/extension-contract'
 import { LOCAL_WORLD_ID, type WorldItemRecord, type WorldOutingRecord } from '../../src/shared/world'
+
+import { extensionDigest } from '../../dsh/lca-bridge/v2-files.js'
 
 const CRC_TABLE = (() => {
   const table = new Uint32Array(256)
@@ -167,6 +169,7 @@ function setupHarness(initialImageConfig: ImageServiceConfig | null = imageServi
   characterId?: string | null
   readImageService?: () => Promise<ImageServiceConfig | null>
   inspect?: SceneInspector | null
+  request?: (request: ArtifactHostRequest) => Promise<ArtifactHostReply>
 } = {}) {
   const dataDir = options.dataDir ?? mkdtempSync(join(tmpdir(), 'lca-world-scenes-data-'))
   const resourceRoot = options.resourceRoot ?? mkdtempSync(join(tmpdir(), 'lca-world-scenes-budget-'))
@@ -193,7 +196,7 @@ function setupHarness(initialImageConfig: ImageServiceConfig | null = imageServi
     fallbackAllowed: assetId => registry.hasAdoptedAsset(assetId),
     worldAllowed: worldId => registry.hasWorld(worldId),
     worldScope: scope,
-    request: vi.fn(async () => ({ kind: 'error' as const, error: 'unsupported-capability' as const })),
+    request: options.request ?? vi.fn(async () => ({ kind: 'error' as const, error: 'unsupported-capability' as const })),
   })
   const changed = vi.fn()
   const scenes = createWorldScenes({
@@ -1014,6 +1017,116 @@ describe('world scenes service (IM03)', () => {
     reopened.scenes.close()
     reopened.hub.close()
   })
+
+  it.each(['timeout', 'restart', 'stale-brief', 'changed-during-review'] as const)(
+    'queries the original scene order but only adopts a still-current audited PNG (%s)', async mode => {
+      const { outing, items } = makeBookstoreOuting()
+      const png = makeTestPng([15, 20, 25])
+      let locator: ArtifactTaskLocator | undefined
+      let originalDeadline = 0
+      let finishReview: (() => void) | undefined
+      let reviewStarted: (() => void) | undefined
+      const enteredReview = new Promise<void>(resolve => { reviewStarted = resolve })
+      const deferReview = new Promise<void>(resolve => { finishReview = resolve })
+      let active!: ReturnType<typeof setupHarness>
+      const inspect = vi.fn<SceneInspector>(async input => {
+        expect(input.deadlineAtMs).toBeGreaterThan(originalDeadline)
+        if (mode === 'changed-during-review') {
+          reviewStarted?.()
+          await deferReview
+        }
+        return observation(input, active.clock.nowMs())
+      })
+      const transport = vi.fn(async (input: ArtifactHostRequest): Promise<ArtifactHostReply> => {
+        if (input.method === 'provider.start') {
+          const r = input.payload.request
+          originalDeadline = r.deadlineAtMs
+          locator = { taskId: r.id, generationId: r.generationId, operationId: r.operationId, requestHash: r.requestHash, upstreamTaskId: 'fixture-order' }
+          return { kind: 'provider', result: { kind: 'pending', task: locator } }
+        }
+        if (input.method === 'provider.status') {
+          expect(input.payload).toEqual(locator)
+          const now = active.clock.nowMs()
+          const offer: ArtifactOffer = {
+            id: 'fixture-scene', version: 1, title: 'Fixture PNG', mime: 'image/png',
+            bytes: png.length, sha256: sha(png), sources: [], usage: 'illustration',
+            worldEffect: 'none', createdAtMs: now, expiresAtMs: now + 60_000,
+          }
+          return { kind: 'provider', result: { kind: 'output', task: input.payload, offer } }
+        }
+        if (input.method === 'artifacts.read') {
+          const { grant, offset, maximumBytes } = input.payload
+          const chunk = png.subarray(offset, offset + maximumBytes)
+          return { kind: 'chunk', chunk: { grantId: grant.id, offerId: grant.offer.id, offset,
+            bytes: chunk.length, totalBytes: png.length, sha256: sha(chunk), base64: chunk.toString('base64') } }
+        }
+        throw new Error('unexpected transport method')
+      })
+      const register = async (h: ReturnType<typeof setupHarness>, generation: number) => {
+        const lease: ExtensionLease = {
+          id: 'fixture-lease-' + generation, bindingId: 'fixture-binding', phase: 'active',
+          scope: baseScope(), capabilities: ['artifacts.publish', 'providers.register'], authorities: [],
+          instance: { pluginId: 'fixture.scenes', instanceId: 'fixture-instance', generation },
+          issuedAtMs: h.clock.nowMs(), expiresAtMs: h.clock.nowMs() + 100_000,
+        }
+        const payload = {
+          id: 'fixture-scenes', version: 1, name: 'Fixture', kinds: ['image'], outputMimeTypes: ['image/png'],
+          maxOutputBytes: 16 * 1024 * 1024, supportsStatus: true, supportsCancel: false, idempotency: 'operation-id',
+        }
+        const method = 'providers.register', conversation = null, protocolVersion = 1
+        const requestHash = extensionDigest({ protocolVersion, pluginId: lease.instance.pluginId, bindingId: lease.bindingId, method, conversation, payload })
+        const raw = artifactPortRequestSchema.parse({ protocolVersion, method, conversation, payload, requestHash,
+          instance: lease.instance, bindingId: lease.bindingId, capabilityLease: lease.id, operationId: 'register-' + generation })
+        expect(await h.hub.publish(raw, { lease, current: () => true })).toMatchObject({ ok: true })
+        return h.hub.view().providers[0].binding
+      }
+
+      active = setupHarness(null, { request: transport, inspect })
+      const binding = await register(active, 1)
+      active.setLifeFacts([outing], items)
+      expect(active.scenes.command({ ...enableImageService, target: { kind: 'provider', provider: binding } }, 'book:1')).toBeUndefined()
+      await active.scenes.idle()
+      expect(active.hub.view().tasks[0].status).toBe('pending')
+      if (mode === 'restart' || mode === 'stale-brief') {
+        const { dataDir, resourceRoot } = active
+        active.scenes.close()
+        active.hub.close()
+        active = setupHarness(null, { dataDir, resourceRoot, request: transport, inspect })
+        await register(active, 2)
+        active.setLifeFacts([outing], items)
+      }
+      active.clock.advanceBy(30_001)
+      const pending = active.hub.view().tasks[0]
+      expect(pending.status).toBe('outcome_unknown')
+      expect(active.scenes.view().items[0].status).toBe('outcome_unknown')
+
+      const change = () => { items[0].instance!.appearance = '米白纸面有细细的纤维，顶端剪成圆角。' }
+      if (mode === 'stale-brief') change()
+      expect(active.hub.command({ type: 'provider.task.reconcile', taskId: pending.id, expectedRevision: pending.revision }, 'book:1')).toBeUndefined()
+      if (mode === 'changed-during-review') {
+        await enteredReview
+        change()
+        finishReview?.()
+      }
+      for (let i = 0; i < 50; i++) await Promise.resolve()
+      const accepts = mode === 'timeout' || mode === 'restart'
+      const settled = active.hub.view().tasks[0]
+      expect(settled.status).toBe(accepts ? 'ready' : 'outcome_unknown')
+      expect(settled.reservation.id).toBe(pending.reservation.id)
+      expect(active.budget.todaySummary().reservedCalls).toBe(1)
+      expect(active.scenes.view('book:1').items[0]).toMatchObject({ status: accepts ? 'ready' : 'outcome_unknown', taskId: pending.id })
+      expect(active.hub.view().artifacts).toHaveLength(accepts ? 1 : 0)
+      if (accepts) {
+        const origin = active.hub.view().artifacts[0].descriptor.origin
+        expect(origin).toMatchObject({ kind: 'provider', requestHash: locator?.requestHash, sceneReceipt: { requestHash: locator?.requestHash, visitId: outing.id } })
+      }
+      expect(transport.mock.calls.filter(([call]) => call.method === 'provider.start')).toHaveLength(1)
+      expect(transport.mock.calls.filter(([call]) => call.method === 'provider.status')).toHaveLength(1)
+      if (mode === 'stale-brief') expect(inspect).not.toHaveBeenCalled()
+      active.scenes.close()
+      active.hub.close()
+    },
+  )
 
   it('does not dispatch when the image configuration arrives after the deadline', async () => {
     let resolveConfig!: (value: ImageServiceConfig) => void
