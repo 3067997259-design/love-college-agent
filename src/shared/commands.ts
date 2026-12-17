@@ -23,6 +23,7 @@ export type AppCommand = CommandEnvelope & (
   | import('./world-scenes').WorldSceneCommand
   | import('./world-illustrations').IllustrationCommand
   | import('./visual-lab').VisualLabCommand
+  | import('./world-authority').AuthorityCommand
   | import('./content-packs').ContentPackCommand
   | { type: 'message.send'; text: string; address?: import('./book-writer').WriterAddress }
   | { type: 'writer.detach'; address: import('./book-writer').WriterAddress }

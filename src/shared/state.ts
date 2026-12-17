@@ -583,6 +583,8 @@ export interface AppSnapshot {
   illustrations?: import('./world-illustrations').IllustrationAlbumView
   visualLab?: import('./visual-lab').VisualLabView
   writer?: import('./book-writer').BookWriterView
+  authorityLab?: import('./world-authority').AuthorityView
+  scheduleConflict?: import('./world-authority').ScheduleConflict
 }
 export interface CharacterPackView {
   activeId: string
