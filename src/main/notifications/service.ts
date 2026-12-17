@@ -41,6 +41,9 @@ export function createNotifications(options: { clock: Clock; store: SessionStore
     const deadline = batch.map(([, value]) => value.deadline).filter((value): value is number => value !== undefined).sort((a, b) => a - b)[0]
     // Reserve deduplication before attempting OS delivery: unknown delivery is never blindly repeated.
     store.append({ type: 'notification/sent', kind, keys: batch.map(([key]) => key) })
+    // The host already owns this delivery. Do not show it as both pending
+    // and sent until the next scheduler tick, even if the OS does not reply.
+    for (const [key] of batch) pending.delete(key)
     const title = kind === 'flow-approval' ? templates.approvalTitle : templates.urgentTitle
     const body = kind === 'flow-approval' ? templates.approvalBody : templates.urgentBody.replace('{count}', String(batch.length)).replace('{deadline}', deadline ? '最近截止：' + clock.iso(deadline) : '')
     try { options.notify({ kind, title, body }) } catch { /* Delivery is unknown; keep its durable reservation. */ }

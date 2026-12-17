@@ -28,6 +28,17 @@ it('merges only urgent facts without private short fields, limits delivery and p
   f.add('c'); f.flush(); f.add('d'); f.flush(); f.add('e'); f.flush(); expect(f.notify).toHaveBeenCalledTimes(3)
   f.clock.advanceBy(3600000); f.flush(); expect(f.notify).toHaveBeenCalledTimes(4)
 })
+it('removes exactly the reserved batch from pending before publishing, even on unknown delivery', () => {
+  const f = fixture()
+  for (let i = 0; i < 33; ++i) f.add('scheduled-' + i)
+  f.notify.mockImplementationOnce(() => { throw Error('delivery lost') })
+  f.flush()
+  expect(f.service.view()).toMatchObject({ pendingCount: 1, sentLastHour: 1 })
+  f.flush()
+  expect(f.service.view()).toMatchObject({ pendingCount: 0, sentLastHour: 2 })
+  f.flush()
+  expect(f.notify).toHaveBeenCalledTimes(2)
+})
 it('keeps model rules inert until confirmed, supports removal, pauses in darkness and notifies approvals only while quiet', () => {
   const f = fixture(); f.add('far', false); const id = f.service.propose({ sourceRole: 'teaching-assistant', keyword: 'PRIVATE' }); f.flush(); expect(f.notify).not.toHaveBeenCalled()
   f.dispatch({ type: 'notification.rule.confirm', ruleId: id }); f.flush(); expect(f.notify).toHaveBeenCalledOnce(); f.dispatch({ type: 'notification.rule.remove', ruleId: id }); expect(f.service.view().rules).toHaveLength(0)
