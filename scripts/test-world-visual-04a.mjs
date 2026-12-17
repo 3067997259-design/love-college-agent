@@ -21,19 +21,19 @@ for (const arg of process.argv.slice(2)) {
   }
 }
 
-const sha256File = filePath => createHash('sha256').update(readFileSync(filePath)).digest('hex')
-
 // 1. Verify all frozen RC1 inputs against SOURCES.json verbatim byte hashes
 const sourcesPath = join(rc1Dir, 'SOURCES.json')
 assert.ok(existsSync(sourcesPath), 'Missing scripts/fixtures/atelier-rc1/SOURCES.json')
 const sources = JSON.parse(readFileSync(sourcesPath, 'utf8'))
 const hashCheck = {}
-for (const entry of sources.files) {
-  const filePath = join(rc1Dir, entry.local)
-  assert.ok(existsSync(filePath), `Missing frozen RC1 file: ${entry.local}`)
-  const actual = sha256File(filePath)
-  assert.equal(actual, entry.sha256, `Frozen RC1 hash mismatch for ${entry.local}: expected ${entry.sha256}, got ${actual}`)
-  hashCheck[entry.local] = actual
+for (const [localName, meta] of Object.entries(sources.files)) {
+  const filePath = join(rc1Dir, localName)
+  assert.ok(existsSync(filePath), `Missing frozen RC1 file: ${localName}`)
+  const buf = readFileSync(filePath)
+  assert.equal(buf.length, meta.bytes, `Frozen RC1 byte length mismatch for ${localName}`)
+  const actual = createHash('sha256').update(buf).digest('hex')
+  assert.equal(actual, meta.sha256, `Frozen RC1 hash mismatch for ${localName}: expected ${meta.sha256}, got ${actual}`)
+  hashCheck[localName] = actual
 }
 console.log('PASS frozen RC1 inputs SHA-256 verified:', hashCheck)
 
