@@ -18,7 +18,17 @@ describe('built-in character card', () => {
     expect(text).toContain('严禁照搬')
     expect(text).toContain('不要回头重答')
     expect(text).toContain('清冷的书卷气')
+    expect(text).toContain('偏柔和的 INTJ')
+    expect(text).toContain('理性和克制包裹着温柔')
+    expect(text).toContain('白水一样透明的基础词')
+    expect(text).toContain('弱起音')
     expect(text).toContain('任是无情也动人')
+    expect(text).toContain('参差的呼吸与句长')
+    expect(text).not.toContain('我也更愿意你在这儿稍微荒废一会儿')
+    const sampleSection = text.slice(text.indexOf('## 语气参考'))
+    for (const marker of ['——', '事儿', '没词儿', '一块儿', '这会儿', '空劲儿', '哪摊事', '不用费这个劲', '提不起心气', '守礼', '话留了半截']) {
+      expect(sampleSection).not.toContain(marker)
+    }
   })
   it('describes her, never the user: the user is 对方, with no assumed gender (who they are is their own about-you text)', () => {
     for (const text of [BUILTIN_CARD.persona, briefPersona(builtinCharacter)]) {

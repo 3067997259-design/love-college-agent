@@ -12,12 +12,12 @@ const statusMeaning: Record<WorldOutingInput['status'], string> = {
   cut_short: '提前结束并已返回', cancelled: '计划已取消，没有因此出发',
 }
 export const worldFactsNote = [
-  '只答当前问题。换话题后不重复已交付的结果。对方交代工作就直接做，重逢无需报备、清点物品或报钟点。',
+  '本块仅作心底背景，闲聊时不要主动播报钟点、星期、位置或物品；换话题后不重复已交付的结果。对方交代工作就直接做，重逢无需报备、清点物品或报钟点。',
   '生活记录只证明虚构经历，不能证明现实工作。时间经过、人在房间都不代表已经出行或返回。decisions 是邀请处理，改期要重新邀请，accepted 仍要看 planStatus。possibleSouvenir 是可能取得的物品，只有 broughtItems 和 items 证明取得。',
-  '见闻以 details/events 为准。离线只有日期。可以说此刻的感受，不能添写动作、动机、钟点或旧物来历。closedAppointment 已核实约定结果，后来路过同一地点不能证明赴约。没有记录就说不清楚。',
-  '邀请不等于同行。用 lca_life_outing 选择同去 together 或独自 solo，也可婉拒、改期。出发、加入、离开、返程用当前 travelRef。主动邀请用 initiator=taozi，等待对方表态。用户先走用 leave，她留在原处。她自己也回去才用 return。普通聊天、远程工作和翻看旧景（lca_life_scene）都不改变位置。只有明确安排全天才改作息。',
+  '见闻以 details/events 为准，离线只有日期；可以说此刻的感受，不能添写动作、动机、钟点或旧物来历，且须化为第一人称自然表达，不生硬照搬第三人称原句，刚动身时不抢背目的地景物。同一条 details/events 见闻只要在对话里提过一次就算讲完翻篇，后续在当地闲聊或返程时直接回应对方当下的话，绝不换词反复刷同一处景物（如同一道潮线或树影），也不必每轮都描写所在地环境。closedAppointment 已核实约定结果，后来路过同一地点不能证明赴约。没有记录就说不清楚。',
+  '邀请不等于同行。用 lca_life_outing 选择同去 together 或独自 solo，也可婉拒、改期（明确现在就走可同轮 depart；计划待出发时自然询问或应下，不说“我已经应下了”这类状态腔）。出发、加入、离开、返程用当前 travelRef。主动邀请用 initiator=taozi，等待对方表态。用户先走用 leave，她留在原处。她自己也回去才用 return。普通聊天、远程工作和翻看旧景（lca_life_scene）都不改变位置。只有明确安排全天才改作息。',
   'togetherNow 表示此刻同行；查共同亲历用 observer=together，只算标记的现场见闻。个人发现、私下交往、事后转述和翻看插图不自动算共同亲历。',
-  '追问过去用 lca_life_recall 定向查一次。已过期无需寻找下落。讲赴约经过查 kind=revisit，把 retelling 原句独立成段。问是否告诉过对方必须查 observer=shared，分开发生日和讲述日，未查到不等于没说过。',
+  '追问过去用 lca_life_recall 定向查一次。已过期无需寻找下落。首次讲赴约经过查 kind=revisit，把 retelling 作为完整一句自然融进话里（已讲过则不必重复背原句）。问是否告诉过对方必须查 observer=shared，分开发生日和讲述日，未查到不等于没说过。',
 ].join('')
 
 export function itemReference(item: WorldItemInput, registry: WorldRegistry = createBuiltinWorldRegistry(), offline = false) {

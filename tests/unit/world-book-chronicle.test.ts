@@ -344,13 +344,13 @@ it('distinguishes quoted, disputed, undelivered and withdrawn first-person accou
   f.store.append({ type: 'work/activity', turnId: 't', callId: 'read', templateId: 'life.recall', status: 'completed', lifeFactIds: [...lifeFactIds!] })
   send('unrelated', account, 'other')
   for (const [i, text] of ['我以前就告诉过你了。', '如果' + account, '“' + account + '”', account.replace('店主', '来客'),
-    account.replace('旧书', '新书'), account.replace('约好了', '没约好'), account + '我说错了。'].entries()) send('v' + i, text)
+    account.replace('旧书', '新书'), account.replace('约好了', '没约好'), account + '我说错了。', account + '是这样吗？'].entries()) send('v' + i, text)
   for (const extra of [{ intermediate: true as const }, { displayOnly: true }]) {
     f.store.append({ type: 'assistant/message', id: 'draft' + f.store.records().length, text: account, turnId: 't', status: 'complete', ...extra })
   }
   expect(shared()).toEqual([])
   f.store.append({ type: 'companion/mode', mode: 'quiet', requestId: 'quiet', commandHash: 'quiet' })
-  f.store.append({ type: 'assistant/message', id: 'held', text: account, turnId: 't', delivery: 'rest', status: 'complete' })
+  f.store.append({ type: 'assistant/message', id: 'held', text: '那天' + account + '在窗边翻了一会儿，没再另外带书回来。', turnId: 't', delivery: 'rest', status: 'complete' })
   const held = f.clock.nowMs()
   f.restart()
   expect(shared()).toEqual([])
