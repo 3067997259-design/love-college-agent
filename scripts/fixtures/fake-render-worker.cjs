@@ -1,6 +1,6 @@
 'use strict'
 
-const crypto = require('node:crypto')
+const nodeCrypto = require('node:crypto')
 const fs = require('node:fs')
 const path = require('node:path')
 
@@ -11,7 +11,7 @@ const RC1_SCHEMA = 'lca.scene/1'
 const KEY_RE = /^[A-Za-z0-9._:-]{1,96}$/
 const ID_RE = /^[0-9a-f]{32}$/
 
-const sha256 = data => crypto.createHash('sha256').update(data).digest('hex')
+const sha256 = data => nodeCrypto.createHash('sha256').update(data).digest('hex')
 
 function parseArgs(argv) {
   let rawPythonArgv = null
@@ -43,7 +43,7 @@ function readJsonOr(filePath, fallback) {
 
 function atomicWriteJson(filePath, value) {
   fs.mkdirSync(path.dirname(filePath), { recursive: true })
-  const tmp = `${filePath}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`
+  const tmp = `${filePath}.${process.pid}.${nodeCrypto.randomBytes(4).toString('hex')}.tmp`
   fs.writeFileSync(tmp, JSON.stringify(value, null, 2) + '\n', 'utf8')
   fs.renameSync(tmp, filePath)
 }
@@ -430,7 +430,7 @@ async function main() {
         dropReceipt: Boolean(seq.dropSubmitReceipt),
       }
     } else {
-      const id = crypto.randomBytes(16).toString('hex')
+      const id = nodeCrypto.randomBytes(16).toString('hex')
       const pngBase64 = control.pngBase64 || DEFAULT_PNG_B64
       const delayMs = typeof control.realDelayMs === 'number'
         ? control.realDelayMs
