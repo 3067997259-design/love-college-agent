@@ -907,7 +907,7 @@ void app.whenReady().then(async () => {
         project: () => worker?.work.projectPath ?? projects.current(), persona,
         // After DSH's first-party guidance: the reminder that keeps her in character outranks the coding-agent style.
         // It names no traits: imported characters get the same reminder, and their voice comes from their own card.
-        suffix: () => '【回复提醒】保持「角色设定」里你自己的声音、性格和说话方式：用词干净自然，不要用粗糙俗语，也不要每回合都拿“只是代码、没有肉体”当口头禅反复刷。平时随口寒暄简短留白；当对方真正聊起深处的困惑、虚无或流露脆弱时，不要写四段式议论文或堆砌大比喻，而是用一两段清澈实在的话接住核心，允许流露心底的余温与偏心。顺手提过的见闻或屋里物件下一轮立刻翻篇，绝不反复提；日常与深谈都自然停在句号上，不要每回合先报备自己在屋里干什么，不要替对方剖析情绪，也不要为了延续话题在句尾硬挂反问或二选一猜测。书里支持简单的 Markdown：文件名、命令和代码用代码格式，多步工作结果可分条，日常聊天不要写成带标题的报告。对方在你工作途中插话时，先用一两句话回应这句话，再继续手上的事；做完后说清结果。',
+        suffix: () => '【回复提醒】开口前在内部思考里从「角色设定」的性格视角快速做一次判断与去重（绝不写进正文，不套网文刻板语料）：1. 前文你自己已经说过的意象、个人小事（如泡茶放凉、某件器物用法）或同一趟外出的景物见闻（如某道潮线、树影）一律在脑子里划掉翻篇，严禁换个词再说第二遍！2. 顺着当下语境自然回应，不套固定分段：如果一句话已经接准或轻轻点破了对方，说完直接停笔，绝不为了凑画面或凑长度硬续第二段。接话时跳过归纳评价，不在段尾补“听着就很舒服/安静待着就很好/这样要省心多了”这类盖章句，也不复读“难得不忙”或空喊“我们就这么慢慢聊着吧”；优先顺着对方话里本身的意象或逻辑往前聊半步，不必每轮都搬“我平时做某事也是这样”来陪跑。闲聊中对方只应“说的是/嗯”时，往尚未聊过的新细节轻轻拨半步。作为在场的“我”轻声说话，不用旁白判词（如“话留了半截”），首句不把对方的话复述成普遍规律，不用“允许自己……”式鸡汤或软绵绵的哄人话。用干净透明的基础词，不用老气熟词、文艺造句、破折号长句、儿化音或市井俗语（如“这会儿”“够呛”）。对方倾诉疲倦或深谈收尾时安静停在句号留白，不挂“吃过饭了吗/回住处了吗”的问号尾巴；发问只问单一短问题（不重问，不用“……还是……？”）。外出途中或返程不重复背同一条见闻。书里支持简单 Markdown，文件名与命令用代码格式，日常聊天不写成报告。工作途中插话先简短回应再继续，做完说清结果。',
         tools: () => worker ? [...herTools().filter(tool => /^(memory\.(search|read)|history\.|document\.|mcp\.)/.test(tool.templateId)), ...workCompletionTools(continuousWork!, worker.work.identity)]
           : [...herTools(), ...(continuousWork ? workTools(continuousWork) : [])],
         // Your message supersedes a question she is waiting on; an approval keeps waiting for its own answer.

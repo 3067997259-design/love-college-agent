@@ -24,11 +24,12 @@ export function retelling(fact: Pick<Fact, 'kind' | 'role' | 'text'>) {
   return accounts.get((fact.kind === 'contact' ? fact.role : fact.kind) + '|' + fact.text)
 }
 
-// Require a complete declarative paragraph. Reject quotation, negation,
-// conditionals and corrections instead of guessing from similar fragments.
+// Require a complete declarative sentence or paragraph. Reject quotation,
+// negation, conditionals and corrections instead of guessing from fragments.
 function declares(text: string, assertion: string) {
-  if (/[“”"‘’>`]|假如|如果|要是|并非|不是|并没|没有说|开玩笑|说错|胡说|编的|[？?]/u.test(text)) return false
-  return text.split(/\r?\n/).some(line => line.trim() === assertion)
+  if (/[“”"‘’>`]|假如|如果|要是|并非|不是|并没|没有说|开玩笑|说错|胡说|编的/u.test(text)) return false
+  return text.split(/\r?\n/).some(line => !/[？?]/u.test(line) &&
+    line.split(/(?<=[。！；])/u).some(sentence => sentence.trim().replace(/^(?:嗯，|那天|后来|上次|之前)?/u, '') === assertion))
 }
 
 export function deliveredStatements() {
