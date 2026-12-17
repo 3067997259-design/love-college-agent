@@ -1,0 +1,134 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Atelier M3.0 RC1 | lca.scene/1 | HTTP job (not CLI)",
+  "$comment": "Consumers allow additional response fields. Also require URL equality, run and release binding and body correlation, PNG integrity. Match the echoed target against the original order, not the live release.",
+  "type": "object",
+  "required": ["schema", "target", "id", "release", "state", "status_url", "image_url", "pending", "ready", "can_retry", "created", "updated"],
+  "properties": {
+    "schema": { "const": "lca.scene/1" },
+    "target": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["workspace_id", "release", "epoch", "mode"],
+      "properties": {
+        "workspace_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "release": {
+          "type": "string",
+          "pattern": "^V[1-9][0-9]{0,9}$"
+        },
+        "epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "mode": {
+          "enum": ["local", "external"]
+        }
+      }
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{32}$"
+    },
+    "release": {
+      "type": "string",
+      "pattern": "^V[1-9][0-9]{0,9}$"
+    },
+    "state": {
+      "enum": ["queued", "running", "delivered", "failed", "rejected", "unknown"]
+    },
+    "status_url": {
+      "type": "string",
+      "pattern": "^/v1/renders/[0-9a-f]{32}$"
+    },
+    "image_url": {
+      "type": "string",
+      "pattern": "^/v1/renders/[0-9a-f]{32}/image$"
+    },
+    "pending": { "type": "boolean" },
+    "ready": { "type": "boolean" },
+    "can_retry": { "const": false },
+    "created": {
+      "type": "string",
+      "minLength": 1
+    },
+    "updated": {
+      "type": "string",
+      "minLength": 1
+    },
+    "width": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 3200
+    },
+    "height": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 3200
+    },
+    "bytes": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 16777216
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "code": { "type": "string" },
+    "error": { "type": "string" },
+    "recordedState": { "const": "delivered" }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "state": {
+            "enum": ["queued", "running"]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "pending": { "const": true }
+        }
+      },
+      "else": {
+        "properties": {
+          "pending": { "const": false }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "state": { "const": "delivered" }
+        }
+      },
+      "then": {
+        "properties": {
+          "ready": { "const": true }
+        },
+        "required": ["width", "height", "bytes", "sha256"]
+      },
+      "else": {
+        "properties": {
+          "ready": { "const": false }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": ["recordedState"]
+      },
+      "then": {
+        "properties": {
+          "state": { "const": "failed" }
+        }
+      }
+    }
+  ]
+}

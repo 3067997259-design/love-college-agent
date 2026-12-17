@@ -1,0 +1,36 @@
+{
+  "frozenAt": "2026-12-17",
+  "purpose": "Offline pure-data test inputs for LCA V04-A against Atelier M3.0-rc1 / M3.1 contract. No Atelier code, runtime, workspace, credentials or assets are imported or executed.",
+  "protocol": "atelier.render/1",
+  "workflow": "lca-scene",
+  "requestSchema": "lca.scene/1",
+  "edition": "M3.0-rc1",
+  "upstream": {
+    "repository": "LCA-Atelier (read-only contract reference)",
+    "contractCommit": "84fdf112b0361132aa7e6e363656148426ced440",
+    "contractSubtree": "87b93559a29cb925fcc25076cd8e339247c7326b",
+    "kitVersion": "M3.1-d01-kit-1.0"
+  },
+  "files": {
+    "fixtures.json": {
+      "source": "docs/atelier-v2-lca-contract/fixtures.json",
+      "bytes": 9789,
+      "sha256": "9db9b90dd02c95b39b314d44404850986fd89d23df8b8641e76f5719047b708a"
+    },
+    "scene-v1.schema.json": {
+      "source": "docs/atelier-v2-lca-contract/scene-v1.schema.json",
+      "bytes": 3777,
+      "sha256": "944dd118a2778582c62afa1f166c0cefa7f30735377a6cc62105a06f52ab398a"
+    },
+    "job-v1.schema.json": {
+      "source": "docs/atelier-v2-lca-contract/job-v1.schema.json",
+      "bytes": 3228,
+      "sha256": "f05e6b3411418bb041528f996a6c327a2be32d473893bc067741d75d91a6bee8"
+    },
+    "extended-vectors.json": {
+      "source": "lca-kit/extended-vectors.json (M3.1-d01-kit-1.0)",
+      "bytes": 35085,
+      "sha256": "18b1fb3fd0277fbb23f3017a4e9bd5adc7bd91533be5ff82b1904449fab7543f"
+    }
+  }
+}

@@ -1,0 +1,388 @@
+{
+  "edition": "M3.0-rc1",
+  "notice": "Synthetic. No live endpoint, account or key. Each negative case starts fresh unless a prior order is explicitly named.",
+  "legacy": {
+    "request": "第一人称镜头，晴汐在书架间踮起脚够书。",
+    "context": {
+      "event_id": "evt-02",
+      "scene_revision": 3,
+      "observer": "taozi",
+      "subject": "qingxi"
+    }
+  },
+  "capabilities": {
+    "protocol": "atelier.render/1",
+    "workflow": "lca-scene",
+    "schemas": [
+      "legacy",
+      "lca.scene/1"
+    ],
+    "target": {
+      "workspace_id": "11111111111111111111111111111111",
+      "release": "V2",
+      "epoch": 2,
+      "mode": "local"
+    }
+  },
+  "orders": {
+    "aisle": {
+      "schema": "lca.scene/1",
+      "workflow": "lca-scene",
+      "target": {
+        "workspace_id": "11111111111111111111111111111111",
+        "release": "V2",
+        "epoch": 2,
+        "mode": "local"
+      },
+      "request": "从桃子的视角看向两排书架之间，晴汐正踮起脚去够高处的一本书。",
+      "scene": {
+        "world_id": "demo",
+        "branch_id": "main",
+        "event_id": "evt-02",
+        "id": "library-aisle",
+        "revision": 3,
+        "place": "library",
+        "time": "午后",
+        "encounter": 2
+      },
+      "camera": {
+        "perspective": "first_person",
+        "observer": "taozi"
+      },
+      "characters": [
+        {
+          "id": "taozi",
+          "visible": false
+        },
+        {
+          "id": "qingxi",
+          "visible": true,
+          "action": "踮脚伸手够书",
+          "outfit": "summer"
+        }
+      ]
+    },
+    "duo": {
+      "schema": "lca.scene/1",
+      "workflow": "lca-scene",
+      "target": {
+        "workspace_id": "11111111111111111111111111111111",
+        "release": "V2",
+        "epoch": 2,
+        "mode": "local"
+      },
+      "request": "桃子站在左边，晴汐从右边把一本书递给她。",
+      "scene": {
+        "world_id": "demo",
+        "branch_id": "main",
+        "event_id": "evt-03",
+        "id": "library-aisle",
+        "revision": 4,
+        "place": "library",
+        "time": "午后",
+        "encounter": 2
+      },
+      "camera": {
+        "perspective": "third_person"
+      },
+      "characters": [
+        {
+          "id": "taozi",
+          "visible": true,
+          "action": "在左侧接书"
+        },
+        {
+          "id": "qingxi",
+          "visible": true,
+          "action": "从右侧递书"
+        }
+      ]
+    },
+    "empty": {
+      "schema": "lca.scene/1",
+      "workflow": "lca-scene",
+      "target": {
+        "workspace_id": "11111111111111111111111111111111",
+        "release": "V2",
+        "epoch": 2,
+        "mode": "local"
+      },
+      "request": "午后空无一人的图书馆。",
+      "scene": {
+        "world_id": "demo",
+        "branch_id": "main",
+        "event_id": "evt-04",
+        "id": "library",
+        "revision": 1
+      },
+      "camera": {
+        "perspective": "third_person"
+      },
+      "characters": []
+    }
+  },
+  "invalidRequests": [
+    {
+      "pointer": "/schema",
+      "value": "lca.scene/2",
+      "http": 422,
+      "code": "unsupported_schema"
+    },
+    {
+      "pointer": "/request",
+      "value": "  ",
+      "http": 422,
+      "code": "bad_text"
+    },
+    {
+      "pointer": "/scene/revision",
+      "value": 0,
+      "http": 422,
+      "code": "bad_scene"
+    },
+    {
+      "pointer": "/scene/extra",
+      "value": "no",
+      "http": 422,
+      "code": "bad_scene"
+    },
+    {
+      "pointer": "/camera/observer",
+      "value": "absent",
+      "http": 422,
+      "code": "bad_scene"
+    },
+    {
+      "pointer": "/characters/0/visible",
+      "value": true,
+      "http": 422,
+      "code": "bad_scene"
+    },
+    {
+      "pointer": "/characters/1/id",
+      "value": "taozi",
+      "http": 422,
+      "code": "bad_scene"
+    },
+    {
+      "pointer": "/characters/1/visible",
+      "value": "true",
+      "http": 422,
+      "code": "bad_scene"
+    },
+    {
+      "pointer": "/characters/1/path",
+      "value": "forbidden",
+      "http": 422,
+      "code": "bad_scene"
+    },
+    {
+      "pointer": "/model",
+      "value": "no",
+      "http": 422,
+      "code": "extra_field"
+    },
+    {
+      "pointer": "/context",
+      "value": {},
+      "http": 422,
+      "code": "extra_field"
+    },
+    {
+      "pointer": "/target/epoch",
+      "value": 1,
+      "http": 409,
+      "code": "target_changed"
+    },
+    {
+      "pointer": "/target/mode",
+      "value": "external",
+      "http": 409,
+      "code": "target_changed"
+    }
+  ],
+  "key": "demo.main.evt-02.r3.001",
+  "sequence": [
+    {
+      "op": "submit",
+      "http": 202,
+      "body": {
+        "schema": "lca.scene/1",
+        "target": {
+          "workspace_id": "11111111111111111111111111111111",
+          "release": "V2",
+          "epoch": 2,
+          "mode": "local"
+        },
+        "id": "0123456789abcdef0123456789abcdef",
+        "release": "V2",
+        "state": "queued",
+        "ready": false,
+        "pending": true,
+        "can_retry": false,
+        "status_url": "/v1/renders/0123456789abcdef0123456789abcdef",
+        "image_url": "/v1/renders/0123456789abcdef0123456789abcdef/image",
+        "created": "2026-12-17T01:00:00.000Z",
+        "updated": "2026-12-17T01:00:00.000Z"
+      }
+    },
+    {
+      "op": "lookup",
+      "http": 200,
+      "body": {
+        "schema": "lca.scene/1",
+        "target": {
+          "workspace_id": "11111111111111111111111111111111",
+          "release": "V2",
+          "epoch": 2,
+          "mode": "local"
+        },
+        "id": "0123456789abcdef0123456789abcdef",
+        "release": "V2",
+        "state": "running",
+        "ready": false,
+        "pending": true,
+        "can_retry": false,
+        "status_url": "/v1/renders/0123456789abcdef0123456789abcdef",
+        "image_url": "/v1/renders/0123456789abcdef0123456789abcdef/image",
+        "created": "2026-12-17T01:00:00.000Z",
+        "updated": "2026-12-17T01:01:00.000Z"
+      }
+    },
+    {
+      "op": "status",
+      "http": 200,
+      "body": {
+        "schema": "lca.scene/1",
+        "target": {
+          "workspace_id": "11111111111111111111111111111111",
+          "release": "V2",
+          "epoch": 2,
+          "mode": "local"
+        },
+        "id": "0123456789abcdef0123456789abcdef",
+        "release": "V2",
+        "state": "delivered",
+        "ready": true,
+        "pending": false,
+        "can_retry": false,
+        "status_url": "/v1/renders/0123456789abcdef0123456789abcdef",
+        "image_url": "/v1/renders/0123456789abcdef0123456789abcdef/image",
+        "created": "2026-12-17T01:00:00.000Z",
+        "updated": "2026-12-17T01:02:00.000Z",
+        "width": 1,
+        "height": 1,
+        "bytes": 69,
+        "sha256": "2f59c3bca85c57039938563891dccfedb4981113ba3249ddce9a9f5298fcffed"
+      }
+    },
+    {
+      "op": "image",
+      "http": 200,
+      "mime": "image/png",
+      "base64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGMwLr8LAAJoAYjppdqZAAAAAElFTkSuQmCC"
+    }
+  ],
+  "alternativeTerminal": [
+    {
+      "schema": "lca.scene/1",
+      "target": {
+        "workspace_id": "11111111111111111111111111111111",
+        "release": "V2",
+        "epoch": 2,
+        "mode": "local"
+      },
+      "id": "0123456789abcdef0123456789abcdef",
+      "release": "V2",
+      "state": "failed",
+      "ready": false,
+      "pending": false,
+      "can_retry": false,
+      "status_url": "/v1/renders/0123456789abcdef0123456789abcdef",
+      "image_url": "/v1/renders/0123456789abcdef0123456789abcdef/image",
+      "created": "2026-12-17T01:00:00.000Z",
+      "updated": "2026-12-17T01:02:00.000Z",
+      "code": "no_delivery",
+      "error": "本单无可交付图片。"
+    },
+    {
+      "schema": "lca.scene/1",
+      "target": {
+        "workspace_id": "11111111111111111111111111111111",
+        "release": "V2",
+        "epoch": 2,
+        "mode": "local"
+      },
+      "id": "0123456789abcdef0123456789abcdef",
+      "release": "V2",
+      "state": "rejected",
+      "ready": false,
+      "pending": false,
+      "can_retry": false,
+      "status_url": "/v1/renders/0123456789abcdef0123456789abcdef",
+      "image_url": "/v1/renders/0123456789abcdef0123456789abcdef/image",
+      "created": "2026-12-17T01:00:00.000Z",
+      "updated": "2026-12-17T01:02:00.000Z",
+      "code": "no_delivery",
+      "error": "本单无可交付图片。"
+    },
+    {
+      "schema": "lca.scene/1",
+      "target": {
+        "workspace_id": "11111111111111111111111111111111",
+        "release": "V2",
+        "epoch": 2,
+        "mode": "local"
+      },
+      "id": "0123456789abcdef0123456789abcdef",
+      "release": "V2",
+      "state": "unknown",
+      "ready": false,
+      "pending": false,
+      "can_retry": false,
+      "status_url": "/v1/renders/0123456789abcdef0123456789abcdef",
+      "image_url": "/v1/renders/0123456789abcdef0123456789abcdef/image",
+      "created": "2026-12-17T01:00:00.000Z",
+      "updated": "2026-12-17T01:02:00.000Z",
+      "code": "pending_review",
+      "error": "该单待核对。"
+    }
+  ],
+  "errors": [
+    {
+      "http": 404,
+      "body": {
+        "code": "order_not_found",
+        "error": "未找到原单。"
+      }
+    },
+    {
+      "http": 409,
+      "body": {
+        "code": "key_conflict",
+        "error": "同键异文。"
+      }
+    },
+    {
+      "http": 409,
+      "body": {
+        "code": "target_changed",
+        "error": "入口已改变。"
+      }
+    },
+    {
+      "http": 429,
+      "body": {
+        "code": "budget",
+        "error": "画室授权额度不足。"
+      }
+    },
+    {
+      "http": 503,
+      "body": {
+        "code": "intake",
+        "error": "受理状态待核对。"
+      }
+    }
+  ]
+}

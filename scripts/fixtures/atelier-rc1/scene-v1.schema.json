@@ -1,0 +1,123 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Atelier M3.0 RC1 | lca.scene/1 | proposed request",
+  "$comment": "Offline shape only. Enforce lexical integer tokens, whole-string patterns, no duplicate keys, UTF-8 byte/line limits, character identity and camera invariants, target match and authorization separately. See atelier-v2-lca-interface.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "workflow", "target", "request", "scene", "camera", "characters"],
+  "properties": {
+    "schema": { "const": "lca.scene/1" },
+    "workflow": { "const": "lca-scene" },
+    "target": { "$ref": "#/$defs/target" },
+    "request": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 8192,
+      "pattern": "\\S",
+      "not": { "pattern": "[\\u0000-\\u0009\\u000b-\\u001f\\u007f-\\u009f\\ud800-\\udfff\\u202a-\\u202e\\u2066-\\u2069]" }
+    },
+    "scene": { "$ref": "#/$defs/scene" },
+    "camera": { "$ref": "#/$defs/camera" },
+    "characters": {
+      "type": "array",
+      "maxItems": 8,
+      "items": { "$ref": "#/$defs/character" }
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,95}$"
+    },
+    "target": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["workspace_id", "release", "epoch", "mode"],
+      "properties": {
+        "workspace_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "release": {
+          "type": "string",
+          "pattern": "^V[1-9][0-9]{0,9}$"
+        },
+        "epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "mode": {
+          "enum": ["local", "external"]
+        }
+      }
+    },
+    "scene": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["world_id", "branch_id", "event_id", "id", "revision"],
+      "properties": {
+        "world_id": { "$ref": "#/$defs/id" },
+        "branch_id": { "$ref": "#/$defs/id" },
+        "event_id": { "$ref": "#/$defs/id" },
+        "id": { "$ref": "#/$defs/id" },
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "place": { "$ref": "#/$defs/id" },
+        "time": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "\\S",
+          "not": { "pattern": "[\\u0000-\\u001f\\u007f-\\u009f\\ud800-\\udfff\\u202a-\\u202e\\u2066-\\u2069]" }
+        },
+        "encounter": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9999
+        }
+      }
+    },
+    "camera": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["perspective", "observer"],
+          "properties": {
+            "perspective": { "const": "first_person" },
+            "observer": { "$ref": "#/$defs/id" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["perspective"],
+          "properties": {
+            "perspective": { "const": "third_person" }
+          }
+        }
+      ]
+    },
+    "character": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "visible"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "visible": { "type": "boolean" },
+        "action": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240,
+          "pattern": "\\S",
+          "not": { "pattern": "[\\u0000-\\u001f\\u007f-\\u009f\\ud800-\\udfff\\u202a-\\u202e\\u2066-\\u2069]" }
+        },
+        "outfit": { "$ref": "#/$defs/id" }
+      }
+    }
+  }
+}

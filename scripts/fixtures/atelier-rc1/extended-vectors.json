@@ -1,0 +1,930 @@
+{
+  "edition": "M3.1-d01-extended-v1",
+  "base_contract_edition": "M3.0-rc1",
+  "base_fixtures_sha256": "9db9b90dd02c95b39b314d44404850986fd89d23df8b8641e76f5719047b708a",
+  "preserves_rc1_numbering": true,
+  "rc1_preserved_ranges": {
+    "orders": [
+      "aisle",
+      "duo",
+      "empty"
+    ],
+    "invalidRequests": "0..12",
+    "sequence": "0..3",
+    "alternativeTerminal": "0..2",
+    "errors": "0..4"
+  },
+  "notice": "Synthetic test vectors extending RC1 without mutating original fixtures.json. Zero real credentials, paths, or private world content.",
+  "extraValidScenes": {
+    "ext-valid-01-eight-chars": {
+      "schema": "lca.scene/1",
+      "workflow": "lca-scene",
+      "target": {
+        "workspace_id": "11111111111111111111111111111111",
+        "release": "V2",
+        "epoch": 2,
+        "mode": "local"
+      },
+      "request": "八位角色在阶梯教室排练舞台走位，光线明亮。",
+      "scene": {
+        "world_id": "demo",
+        "branch_id": "main",
+        "event_id": "evt-ext-08",
+        "id": "lecture-hall",
+        "revision": 1,
+        "place": "library",
+        "time": "午后",
+        "encounter": 2
+      },
+      "camera": {
+        "perspective": "third_person"
+      },
+      "characters": [
+        {
+          "id": "actor-01",
+          "visible": true,
+          "action": "站在第1排",
+          "outfit": "uniform"
+        },
+        {
+          "id": "actor-02",
+          "visible": true,
+          "action": "站在第2排",
+          "outfit": "uniform"
+        },
+        {
+          "id": "actor-03",
+          "visible": true,
+          "action": "站在第3排",
+          "outfit": "uniform"
+        },
+        {
+          "id": "actor-04",
+          "visible": true,
+          "action": "站在第4排",
+          "outfit": "uniform"
+        },
+        {
+          "id": "actor-05",
+          "visible": true,
+          "action": "站在第5排",
+          "outfit": "uniform"
+        },
+        {
+          "id": "actor-06",
+          "visible": true,
+          "action": "站在第6排",
+          "outfit": "uniform"
+        },
+        {
+          "id": "actor-07",
+          "visible": true,
+          "action": "站在第7排",
+          "outfit": "uniform"
+        },
+        {
+          "id": "actor-08",
+          "visible": true,
+          "action": "站在第8排",
+          "outfit": "uniform"
+        }
+      ]
+    },
+    "ext-valid-02-multiline-unicode": {
+      "schema": "lca.scene/1",
+      "workflow": "lca-scene",
+      "target": {
+        "workspace_id": "11111111111111111111111111111111",
+        "release": "V2",
+        "epoch": 2,
+        "mode": "local"
+      },
+      "request": "第一人称镜头：\n窗边桌上有青色书签。\n晴汐正回头微笑。",
+      "scene": {
+        "world_id": "demo",
+        "branch_id": "main",
+        "event_id": "evt-ext-09",
+        "id": "window-desk",
+        "revision": 2
+      },
+      "camera": {
+        "perspective": "first_person",
+        "observer": "taozi"
+      },
+      "characters": [
+        {
+          "id": "taozi",
+          "visible": false
+        },
+        {
+          "id": "qingxi",
+          "visible": true,
+          "action": "回头微笑"
+        }
+      ]
+    },
+    "ext-valid-03-cross-world-same-name": {
+      "schema": "lca.scene/1",
+      "workflow": "lca-scene",
+      "target": {
+        "workspace_id": "11111111111111111111111111111111",
+        "release": "V2",
+        "epoch": 2,
+        "mode": "local"
+      },
+      "request": "从桃子的视角看向两排书架之间，晴汐正踮起脚去够高处的一本书。",
+      "scene": {
+        "world_id": "world-beta",
+        "branch_id": "branch-alt",
+        "event_id": "evt-beta-01",
+        "id": "library-aisle",
+        "revision": 1,
+        "place": "library",
+        "time": "午后",
+        "encounter": 2
+      },
+      "camera": {
+        "perspective": "first_person",
+        "observer": "taozi"
+      },
+      "characters": [
+        {
+          "id": "taozi",
+          "visible": false
+        },
+        {
+          "id": "qingxi",
+          "visible": true,
+          "action": "踮脚伸手够书",
+          "outfit": "summer"
+        }
+      ]
+    },
+    "ext-valid-04-legacy-minimal": {
+      "request": "青色书签"
+    }
+  },
+  "extraInvalidRawJson": [
+    {
+      "id": "ext-raw-01-duplicate-key",
+      "description": "重复 JSON 键必须拒绝",
+      "raw": "{\"schema\":\"lca.scene/1\",\"workflow\":\"lca-scene\",\"target\":{\"workspace_id\":\"11111111111111111111111111111111\",\"release\":\"V2\",\"epoch\":2,\"mode\":\"local\"},\"request\":\"从桃子的视角看向两排书架之间，晴汐正踮起脚去够高处的一本书。\",\"scene\":{\"world_id\":\"demo\",\"branch_id\":\"main\",\"event_id\":\"evt-02\",\"id\":\"library-aisle\",\"revision\":3,\"place\":\"library\",\"time\":\"午后\",\"encounter\":2},\"camera\":{\"perspective\":\"first_person\",\"observer\":\"taozi\"},\"characters\":[{\"id\":\"taozi\",\"visible\":false},{\"id\":\"qingxi\",\"visible\":true,\"action\":\"踮脚伸手够书\",\"outfit\":\"summer\"}],\"workflow\":\"lca-scene\"}",
+      "http": 422,
+      "code": "bad_json"
+    },
+    {
+      "id": "ext-raw-02-utf8-bom",
+      "description": "UTF-8 BOM 头必须拒绝",
+      "raw": "﻿{\"schema\":\"lca.scene/1\",\"workflow\":\"lca-scene\",\"target\":{\"workspace_id\":\"11111111111111111111111111111111\",\"release\":\"V2\",\"epoch\":2,\"mode\":\"local\"},\"request\":\"从桃子的视角看向两排书架之间，晴汐正踮起脚去够高处的一本书。\",\"scene\":{\"world_id\":\"demo\",\"branch_id\":\"main\",\"event_id\":\"evt-02\",\"id\":\"library-aisle\",\"revision\":3,\"place\":\"library\",\"time\":\"午后\",\"encounter\":2},\"camera\":{\"perspective\":\"first_person\",\"observer\":\"taozi\"},\"characters\":[{\"id\":\"taozi\",\"visible\":false},{\"id\":\"qingxi\",\"visible\":true,\"action\":\"踮脚伸手够书\",\"outfit\":\"summer\"}]}",
+      "http": 422,
+      "code": "bad_json"
+    },
+    {
+      "id": "ext-raw-03-bool-as-int-epoch",
+      "description": "target.epoch 用布尔冒充整数",
+      "raw": "{\"schema\":\"lca.scene/1\",\"workflow\":\"lca-scene\",\"target\":{\"workspace_id\":\"11111111111111111111111111111111\",\"release\":\"V2\",\"epoch\":true,\"mode\":\"local\"},\"request\":\"从桃子的视角看向两排书架之间，晴汐正踮起脚去够高处的一本书。\",\"scene\":{\"world_id\":\"demo\",\"branch_id\":\"main\",\"event_id\":\"evt-02\",\"id\":\"library-aisle\",\"revision\":3,\"place\":\"library\",\"time\":\"午后\",\"encounter\":2},\"camera\":{\"perspective\":\"first_person\",\"observer\":\"taozi\"},\"characters\":[{\"id\":\"taozi\",\"visible\":false},{\"id\":\"qingxi\",\"visible\":true,\"action\":\"踮脚伸手够书\",\"outfit\":\"summer\"}]}",
+      "http": 422,
+      "code": "bad_scene"
+    },
+    {
+      "id": "ext-raw-04-bool-as-int-revision",
+      "description": "scene.revision 用布尔冒充整数",
+      "raw": "{\"schema\":\"lca.scene/1\",\"workflow\":\"lca-scene\",\"target\":{\"workspace_id\":\"11111111111111111111111111111111\",\"release\":\"V2\",\"epoch\":2,\"mode\":\"local\"},\"request\":\"从桃子的视角看向两排书架之间，晴汐正踮起脚去够高处的一本书。\",\"scene\":{\"world_id\":\"demo\",\"branch_id\":\"main\",\"event_id\":\"evt-02\",\"id\":\"library-aisle\",\"revision\":true,\"place\":\"library\",\"time\":\"午后\",\"encounter\":2},\"camera\":{\"perspective\":\"first_person\",\"observer\":\"taozi\"},\"characters\":[{\"id\":\"taozi\",\"visible\":false},{\"id\":\"qingxi\",\"visible\":true,\"action\":\"踮脚伸手够书\",\"outfit\":\"summer\"}]}",
+      "http": 422,
+      "code": "bad_scene"
+    },
+    {
+      "id": "ext-raw-05-float-revision",
+      "description": "scene.revision 使用浮点词法 3.0",
+      "raw": "{\"schema\":\"lca.scene/1\",\"workflow\":\"lca-scene\",\"target\":{\"workspace_id\":\"11111111111111111111111111111111\",\"release\":\"V2\",\"epoch\":2,\"mode\":\"local\"},\"request\":\"从桃子的视角看向两排书架之间，晴汐正踮起脚去够高处的一本书。\",\"scene\":{\"world_id\":\"demo\",\"branch_id\":\"main\",\"event_id\":\"evt-02\",\"id\":\"library-aisle\",\"revision\":3.0,\"place\":\"library\",\"time\":\"午后\",\"encounter\":2},\"camera\":{\"perspective\":\"first_person\",\"observer\":\"taozi\"},\"characters\":[{\"id\":\"taozi\",\"visible\":false},{\"id\":\"qingxi\",\"visible\":true,\"action\":\"踮脚伸手够书\",\"outfit\":\"summer\"}]}",
+      "http": 422,
+      "code": "bad_scene"
+    },
+    {
+      "id": "ext-raw-06-exponent-epoch",
+      "description": "target.epoch 使用科学计数词法 2e0",
+      "raw": "{\"schema\":\"lca.scene/1\",\"workflow\":\"lca-scene\",\"target\":{\"workspace_id\":\"11111111111111111111111111111111\",\"release\":\"V2\",\"epoch\":2e0,\"mode\":\"local\"},\"request\":\"从桃子的视角看向两排书架之间，晴汐正踮起脚去够高处的一本书。\",\"scene\":{\"world_id\":\"demo\",\"branch_id\":\"main\",\"event_id\":\"evt-02\",\"id\":\"library-aisle\",\"revision\":3,\"place\":\"library\",\"time\":\"午后\",\"encounter\":2},\"camera\":{\"perspective\":\"first_person\",\"observer\":\"taozi\"},\"characters\":[{\"id\":\"taozi\",\"visible\":false},{\"id\":\"qingxi\",\"visible\":true,\"action\":\"踮脚伸手够书\",\"outfit\":\"summer\"}]}",
+      "http": 422,
+      "code": "bad_scene"
+    }
+  ],
+  "extraInvalidRequests": [
+    {
+      "id": "ext-req-01-nine-characters",
+      "base": "duo",
+      "pointer": "/characters",
+      "value": [
+        {
+          "id": "c1",
+          "visible": true
+        },
+        {
+          "id": "c2",
+          "visible": true
+        },
+        {
+          "id": "c3",
+          "visible": true
+        },
+        {
+          "id": "c4",
+          "visible": true
+        },
+        {
+          "id": "c5",
+          "visible": true
+        },
+        {
+          "id": "c6",
+          "visible": true
+        },
+        {
+          "id": "c7",
+          "visible": true
+        },
+        {
+          "id": "c8",
+          "visible": true
+        },
+        {
+          "id": "c9",
+          "visible": true
+        }
+      ],
+      "http": 422,
+      "code": "bad_scene"
+    },
+    {
+      "id": "ext-req-02-third-person-with-observer",
+      "base": "duo",
+      "pointer": "/camera/observer",
+      "value": "taozi",
+      "http": 422,
+      "code": "bad_scene"
+    },
+    {
+      "id": "ext-req-03-first-person-missing-observer",
+      "base": "aisle",
+      "pointer": "/camera",
+      "value": {
+        "perspective": "first_person"
+      },
+      "http": 422,
+      "code": "bad_scene"
+    },
+    {
+      "id": "ext-req-04-bidi-override-in-request",
+      "base": "aisle",
+      "pointer": "/request",
+      "value": "晴汐‮在书架间",
+      "http": 422,
+      "code": "bad_text"
+    },
+    {
+      "id": "ext-req-05-control-char-in-action",
+      "base": "aisle",
+      "pointer": "/characters/1/action",
+      "value": "踮脚\n伸手",
+      "http": 422,
+      "code": "bad_scene"
+    },
+    {
+      "id": "ext-req-06-too-many-newlines",
+      "base": "aisle",
+      "pointer": "/request",
+      "value": "line\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline",
+      "http": 422,
+      "code": "bad_text"
+    },
+    {
+      "id": "ext-req-07-path-like-character-id",
+      "base": "aisle",
+      "pointer": "/characters/1/id",
+      "value": "../escape",
+      "http": 422,
+      "code": "bad_scene"
+    },
+    {
+      "id": "ext-req-08-encounter-out-of-range",
+      "base": "aisle",
+      "pointer": "/scene/encounter",
+      "value": 10000,
+      "http": 422,
+      "code": "bad_scene"
+    },
+    {
+      "id": "ext-req-09-wrong-workspace-id",
+      "base": "aisle",
+      "pointer": "/target/workspace_id",
+      "value": "22222222222222222222222222222222",
+      "http": 409,
+      "code": "target_changed"
+    },
+    {
+      "id": "ext-req-10-bad-release-format",
+      "base": "aisle",
+      "pointer": "/target/release",
+      "value": "v2",
+      "http": 422,
+      "code": "bad_scene"
+    }
+  ],
+  "receiptVectors": [
+    {
+      "id": "ext-rcpt-01-valid-extensible-extra",
+      "description": "合法 delivered 回执携带可扩展额外字段，客户端必须放行",
+      "receipt": {
+        "schema": "lca.scene/1",
+        "target": {
+          "workspace_id": "11111111111111111111111111111111",
+          "release": "V2",
+          "epoch": 2,
+          "mode": "local"
+        },
+        "id": "0123456789abcdef0123456789abcdef",
+        "release": "V2",
+        "state": "delivered",
+        "ready": true,
+        "pending": false,
+        "can_retry": false,
+        "status_url": "/v1/renders/0123456789abcdef0123456789abcdef",
+        "image_url": "/v1/renders/0123456789abcdef0123456789abcdef/image",
+        "created": "2026-12-17T01:00:00.000Z",
+        "updated": "2026-12-17T01:02:00.000Z",
+        "width": 1,
+        "height": 1,
+        "bytes": 69,
+        "sha256": "2f59c3bca85c57039938563891dccfedb4981113ba3249ddce9a9f5298fcffed",
+        "step": "delivered",
+        "atelier_ext_note": "forward-compat-v1",
+        "future_meta": {
+          "tag": 1
+        }
+      },
+      "expected_valid": true,
+      "expected_reason": "ok"
+    },
+    {
+      "id": "ext-rcpt-02-valid-failed-recorded-delivered",
+      "description": "合法 failed 回执携带 recordedState=delivered（历史交付文件丢失）",
+      "receipt": {
+        "schema": "lca.scene/1",
+        "target": {
+          "workspace_id": "11111111111111111111111111111111",
+          "release": "V2",
+          "epoch": 2,
+          "mode": "local"
+        },
+        "id": "0123456789abcdef0123456789abcdef",
+        "release": "V2",
+        "state": "failed",
+        "ready": false,
+        "pending": false,
+        "can_retry": false,
+        "status_url": "/v1/renders/0123456789abcdef0123456789abcdef",
+        "image_url": "/v1/renders/0123456789abcdef0123456789abcdef/image",
+        "created": "2026-12-17T01:00:00.000Z",
+        "updated": "2026-12-17T01:02:00.000Z",
+        "code": "artifact_missing",
+        "error": "本单无可交付图片。",
+        "recordedState": "delivered"
+      },
+      "expected_valid": true,
+      "expected_reason": "ok"
+    },
+    {
+      "id": "ext-rcpt-03-delivered-pending-true",
+      "description": "非法回执：delivered 但 pending=true",
+      "receipt": {
+        "schema": "lca.scene/1",
+        "target": {
+          "workspace_id": "11111111111111111111111111111111",
+          "release": "V2",
+          "epoch": 2,
+          "mode": "local"
+        },
+        "id": "0123456789abcdef0123456789abcdef",
+        "release": "V2",
+        "state": "delivered",
+        "ready": true,
+        "pending": true,
+        "can_retry": false,
+        "status_url": "/v1/renders/0123456789abcdef0123456789abcdef",
+        "image_url": "/v1/renders/0123456789abcdef0123456789abcdef/image",
+        "created": "2026-12-17T01:00:00.000Z",
+        "updated": "2026-12-17T01:02:00.000Z",
+        "width": 1,
+        "height": 1,
+        "bytes": 69,
+        "sha256": "2f59c3bca85c57039938563891dccfedb4981113ba3249ddce9a9f5298fcffed"
+      },
+      "expected_valid": false,
+      "expected_reason": "pending_state_mismatch"
+    },
+    {
+      "id": "ext-rcpt-04-delivered-ready-false",
+      "description": "非法回执：delivered 但 ready=false",
+      "receipt": {
+        "schema": "lca.scene/1",
+        "target": {
+          "workspace_id": "11111111111111111111111111111111",
+          "release": "V2",
+          "epoch": 2,
+          "mode": "local"
+        },
+        "id": "0123456789abcdef0123456789abcdef",
+        "release": "V2",
+        "state": "delivered",
+        "ready": false,
+        "pending": false,
+        "can_retry": false,
+        "status_url": "/v1/renders/0123456789abcdef0123456789abcdef",
+        "image_url": "/v1/renders/0123456789abcdef0123456789abcdef/image",
+        "created": "2026-12-17T01:00:00.000Z",
+        "updated": "2026-12-17T01:02:00.000Z",
+        "width": 1,
+        "height": 1,
+        "bytes": 69,
+        "sha256": "2f59c3bca85c57039938563891dccfedb4981113ba3249ddce9a9f5298fcffed"
+      },
+      "expected_valid": false,
+      "expected_reason": "ready_state_mismatch"
+    },
+    {
+      "id": "ext-rcpt-05-delivered-missing-bytes",
+      "description": "非法回执：delivered 缺少 bytes 字段",
+      "receipt": {
+        "schema": "lca.scene/1",
+        "target": {
+          "workspace_id": "11111111111111111111111111111111",
+          "release": "V2",
+          "epoch": 2,
+          "mode": "local"
+        },
+        "id": "0123456789abcdef0123456789abcdef",
+        "release": "V2",
+        "state": "delivered",
+        "ready": true,
+        "pending": false,
+        "can_retry": false,
+        "status_url": "/v1/renders/0123456789abcdef0123456789abcdef",
+        "image_url": "/v1/renders/0123456789abcdef0123456789abcdef/image",
+        "created": "2026-12-17T01:00:00.000Z",
+        "updated": "2026-12-17T01:02:00.000Z",
+        "width": 1,
+        "height": 1,
+        "sha256": "2f59c3bca85c57039938563891dccfedb4981113ba3249ddce9a9f5298fcffed"
+      },
+      "expected_valid": false,
+      "expected_reason": "missing_bytes"
+    },
+    {
+      "id": "ext-rcpt-06-delivered-missing-created",
+      "description": "非法回执：缺少必填 created 字段",
+      "receipt": {
+        "schema": "lca.scene/1",
+        "target": {
+          "workspace_id": "11111111111111111111111111111111",
+          "release": "V2",
+          "epoch": 2,
+          "mode": "local"
+        },
+        "id": "0123456789abcdef0123456789abcdef",
+        "release": "V2",
+        "state": "delivered",
+        "ready": true,
+        "pending": false,
+        "can_retry": false,
+        "status_url": "/v1/renders/0123456789abcdef0123456789abcdef",
+        "image_url": "/v1/renders/0123456789abcdef0123456789abcdef/image",
+        "updated": "2026-12-17T01:02:00.000Z",
+        "width": 1,
+        "height": 1,
+        "bytes": 69,
+        "sha256": "2f59c3bca85c57039938563891dccfedb4981113ba3249ddce9a9f5298fcffed"
+      },
+      "expected_valid": false,
+      "expected_reason": "missing_created"
+    },
+    {
+      "id": "ext-rcpt-07-delivered-missing-updated",
+      "description": "非法回执：缺少必填 updated 字段",
+      "receipt": {
+        "schema": "lca.scene/1",
+        "target": {
+          "workspace_id": "11111111111111111111111111111111",
+          "release": "V2",
+          "epoch": 2,
+          "mode": "local"
+        },
+        "id": "0123456789abcdef0123456789abcdef",
+        "release": "V2",
+        "state": "delivered",
+        "ready": true,
+        "pending": false,
+        "can_retry": false,
+        "status_url": "/v1/renders/0123456789abcdef0123456789abcdef",
+        "image_url": "/v1/renders/0123456789abcdef0123456789abcdef/image",
+        "created": "2026-12-17T01:00:00.000Z",
+        "width": 1,
+        "height": 1,
+        "bytes": 69,
+        "sha256": "2f59c3bca85c57039938563891dccfedb4981113ba3249ddce9a9f5298fcffed"
+      },
+      "expected_valid": false,
+      "expected_reason": "missing_updated"
+    },
+    {
+      "id": "ext-rcpt-08-queued-pending-false",
+      "description": "非法回执：queued 但 pending=false",
+      "receipt": {
+        "schema": "lca.scene/1",
+        "target": {
+          "workspace_id": "11111111111111111111111111111111",
+          "release": "V2",
+          "epoch": 2,
+          "mode": "local"
+        },
+        "id": "0123456789abcdef0123456789abcdef",
+        "release": "V2",
+        "state": "queued",
+        "ready": false,
+        "pending": false,
+        "can_retry": false,
+        "status_url": "/v1/renders/0123456789abcdef0123456789abcdef",
+        "image_url": "/v1/renders/0123456789abcdef0123456789abcdef/image",
+        "created": "2026-12-17T01:00:00.000Z",
+        "updated": "2026-12-17T01:00:00.000Z"
+      },
+      "expected_valid": false,
+      "expected_reason": "pending_state_mismatch"
+    },
+    {
+      "id": "ext-rcpt-09-queued-ready-true",
+      "description": "非法回执：queued 但 ready=true",
+      "receipt": {
+        "schema": "lca.scene/1",
+        "target": {
+          "workspace_id": "11111111111111111111111111111111",
+          "release": "V2",
+          "epoch": 2,
+          "mode": "local"
+        },
+        "id": "0123456789abcdef0123456789abcdef",
+        "release": "V2",
+        "state": "queued",
+        "ready": true,
+        "pending": true,
+        "can_retry": false,
+        "status_url": "/v1/renders/0123456789abcdef0123456789abcdef",
+        "image_url": "/v1/renders/0123456789abcdef0123456789abcdef/image",
+        "created": "2026-12-17T01:00:00.000Z",
+        "updated": "2026-12-17T01:00:00.000Z"
+      },
+      "expected_valid": false,
+      "expected_reason": "ready_state_mismatch"
+    },
+    {
+      "id": "ext-rcpt-10-can-retry-true",
+      "description": "非法回执：can_retry 为 true（RC1 恒为 false）",
+      "receipt": {
+        "schema": "lca.scene/1",
+        "target": {
+          "workspace_id": "11111111111111111111111111111111",
+          "release": "V2",
+          "epoch": 2,
+          "mode": "local"
+        },
+        "id": "0123456789abcdef0123456789abcdef",
+        "release": "V2",
+        "state": "failed",
+        "ready": false,
+        "pending": false,
+        "can_retry": true,
+        "status_url": "/v1/renders/0123456789abcdef0123456789abcdef",
+        "image_url": "/v1/renders/0123456789abcdef0123456789abcdef/image",
+        "created": "2026-12-17T01:00:00.000Z",
+        "updated": "2026-12-17T01:02:00.000Z",
+        "code": "no_delivery",
+        "error": "本单无可交付图片。"
+      },
+      "expected_valid": false,
+      "expected_reason": "can_retry_must_be_false"
+    },
+    {
+      "id": "ext-rcpt-11-recorded-state-on-delivered",
+      "description": "非法回执：recordedState 仅允许出现在 state=failed 时",
+      "receipt": {
+        "schema": "lca.scene/1",
+        "target": {
+          "workspace_id": "11111111111111111111111111111111",
+          "release": "V2",
+          "epoch": 2,
+          "mode": "local"
+        },
+        "id": "0123456789abcdef0123456789abcdef",
+        "release": "V2",
+        "state": "delivered",
+        "ready": true,
+        "pending": false,
+        "can_retry": false,
+        "status_url": "/v1/renders/0123456789abcdef0123456789abcdef",
+        "image_url": "/v1/renders/0123456789abcdef0123456789abcdef/image",
+        "created": "2026-12-17T01:00:00.000Z",
+        "updated": "2026-12-17T01:02:00.000Z",
+        "width": 1,
+        "height": 1,
+        "bytes": 69,
+        "sha256": "2f59c3bca85c57039938563891dccfedb4981113ba3249ddce9a9f5298fcffed",
+        "recordedState": "delivered"
+      },
+      "expected_valid": false,
+      "expected_reason": "recorded_state_requires_failed"
+    },
+    {
+      "id": "ext-rcpt-12-recorded-state-bad-value",
+      "description": "非法回执：recordedState 取值不为 delivered",
+      "receipt": {
+        "schema": "lca.scene/1",
+        "target": {
+          "workspace_id": "11111111111111111111111111111111",
+          "release": "V2",
+          "epoch": 2,
+          "mode": "local"
+        },
+        "id": "0123456789abcdef0123456789abcdef",
+        "release": "V2",
+        "state": "failed",
+        "ready": false,
+        "pending": false,
+        "can_retry": false,
+        "status_url": "/v1/renders/0123456789abcdef0123456789abcdef",
+        "image_url": "/v1/renders/0123456789abcdef0123456789abcdef/image",
+        "created": "2026-12-17T01:00:00.000Z",
+        "updated": "2026-12-17T01:02:00.000Z",
+        "code": "no_delivery",
+        "error": "本单无可交付图片。",
+        "recordedState": "queued"
+      },
+      "expected_valid": false,
+      "expected_reason": "recorded_state_invalid_value"
+    },
+    {
+      "id": "ext-rcpt-13-release-target-mismatch",
+      "description": "非法回执：release 与 target.release 不一致",
+      "receipt": {
+        "schema": "lca.scene/1",
+        "target": {
+          "workspace_id": "11111111111111111111111111111111",
+          "release": "V2",
+          "epoch": 2,
+          "mode": "local"
+        },
+        "id": "0123456789abcdef0123456789abcdef",
+        "release": "V3",
+        "state": "delivered",
+        "ready": true,
+        "pending": false,
+        "can_retry": false,
+        "status_url": "/v1/renders/0123456789abcdef0123456789abcdef",
+        "image_url": "/v1/renders/0123456789abcdef0123456789abcdef/image",
+        "created": "2026-12-17T01:00:00.000Z",
+        "updated": "2026-12-17T01:02:00.000Z",
+        "width": 1,
+        "height": 1,
+        "bytes": 69,
+        "sha256": "2f59c3bca85c57039938563891dccfedb4981113ba3249ddce9a9f5298fcffed"
+      },
+      "expected_valid": false,
+      "expected_reason": "release_target_mismatch"
+    },
+    {
+      "id": "ext-rcpt-14-url-id-mismatch",
+      "description": "非法回执：image_url 与运行号 id 不一致",
+      "receipt": {
+        "schema": "lca.scene/1",
+        "target": {
+          "workspace_id": "11111111111111111111111111111111",
+          "release": "V2",
+          "epoch": 2,
+          "mode": "local"
+        },
+        "id": "0123456789abcdef0123456789abcdef",
+        "release": "V2",
+        "state": "delivered",
+        "ready": true,
+        "pending": false,
+        "can_retry": false,
+        "status_url": "/v1/renders/0123456789abcdef0123456789abcdef",
+        "image_url": "/v1/renders/ffffffffffffffffffffffffffffffff/image",
+        "created": "2026-12-17T01:00:00.000Z",
+        "updated": "2026-12-17T01:02:00.000Z",
+        "width": 1,
+        "height": 1,
+        "bytes": 69,
+        "sha256": "2f59c3bca85c57039938563891dccfedb4981113ba3249ddce9a9f5298fcffed"
+      },
+      "expected_valid": false,
+      "expected_reason": "url_id_mismatch"
+    },
+    {
+      "id": "ext-rcpt-15-bool-as-int-bytes",
+      "description": "非法回执：bytes 使用布尔值冒充整数",
+      "receipt": {
+        "schema": "lca.scene/1",
+        "target": {
+          "workspace_id": "11111111111111111111111111111111",
+          "release": "V2",
+          "epoch": 2,
+          "mode": "local"
+        },
+        "id": "0123456789abcdef0123456789abcdef",
+        "release": "V2",
+        "state": "delivered",
+        "ready": true,
+        "pending": false,
+        "can_retry": false,
+        "status_url": "/v1/renders/0123456789abcdef0123456789abcdef",
+        "image_url": "/v1/renders/0123456789abcdef0123456789abcdef/image",
+        "created": "2026-12-17T01:00:00.000Z",
+        "updated": "2026-12-17T01:02:00.000Z",
+        "width": 1,
+        "height": 1,
+        "bytes": true,
+        "sha256": "2f59c3bca85c57039938563891dccfedb4981113ba3249ddce9a9f5298fcffed"
+      },
+      "expected_valid": false,
+      "expected_reason": "invalid_integer_type"
+    }
+  ],
+  "pngVectors": [
+    {
+      "id": "ext-png-01-valid-2x2-rgba",
+      "description": "合法 2x2 8-bit 非交错 RGBA 单帧 PNG",
+      "mime": "image/png",
+      "declared": {
+        "width": 2,
+        "height": 2,
+        "bytes": 81,
+        "sha256": "7dba74c783b45e905df2cebae016f50db0801a5986e0e32e1d296f2ea3989e63"
+      },
+      "base64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAGElEQVR4nGMQVLX01XcOz2YA4vrE0s65ACaKBXGKbOlJAAAAAElFTkSuQmCC",
+      "expected_valid": true,
+      "expected_reason": "ok"
+    },
+    {
+      "id": "ext-png-02-corrupt-crc",
+      "description": "损坏 PNG：IDAT 块 CRC32 校验失败",
+      "mime": "image/png",
+      "declared": {
+        "width": 2,
+        "height": 2,
+        "bytes": 79,
+        "sha256": "68dce04b652d0e3d889f24aa088fd2cfe0173a574e7c25f5c5512f0d7293558a"
+      },
+      "base64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGMQVLXUdw5ncA7PTiztBAATigOdjaa2agAAAABJRU5ErkJggg==",
+      "expected_valid": false,
+      "expected_reason": "crc_mismatch"
+    },
+    {
+      "id": "ext-png-03-truncated-no-iend",
+      "description": "截断 PNG：缺少 IEND 结束块",
+      "mime": "image/png",
+      "declared": {
+        "width": 2,
+        "height": 2,
+        "bytes": 63,
+        "sha256": "a0c7674189c8ebd9b4ef5cf73fb062b0a40f72975a841f6b09d3e2503a7ab6a1"
+      },
+      "base64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGMQVLXUdw5ncA7PTiztBAATigOd",
+      "expected_valid": false,
+      "expected_reason": "truncated_png"
+    },
+    {
+      "id": "ext-png-04-apng-multiframe-actl",
+      "description": "多帧 APNG：包含 acTL 动画控制块（违反单帧约定）",
+      "mime": "image/png",
+      "declared": {
+        "width": 2,
+        "height": 2,
+        "bytes": 99,
+        "sha256": "c7fc0721fd13ee3a4d4ef531a2bfe54ea01e54477e2e18846fa9528750a49134"
+      },
+      "base64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAACGFjVEwAAAACAAAAAPONk3AAAAAWSURBVHicYxBUtdR3DmdwDs9OLO0EABOKA52NprZrAAAAAElFTkSuQmCC",
+      "expected_valid": false,
+      "expected_reason": "apng_multiframe_forbidden"
+    },
+    {
+      "id": "ext-png-05-interlaced-adam7",
+      "description": "交错 PNG：interlace_method=1（违反非交错约定）",
+      "mime": "image/png",
+      "declared": {
+        "width": 2,
+        "height": 2,
+        "bytes": 79,
+        "sha256": "d828fd91d79208cfe31dd1358c7a56ae49e6ccf288542d19c43d2092ea85deb8"
+      },
+      "base64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAGK06rlAAAAFklEQVR4nGMQVLXUdw5ncA7PTiztBAATigOdjaa2awAAAABJRU5ErkJggg==",
+      "expected_valid": false,
+      "expected_reason": "interlaced_forbidden"
+    },
+    {
+      "id": "ext-png-06-grayscale-color-type",
+      "description": "灰度 PNG：color_type=0（仅允许 8-bit RGB/RGBA）",
+      "mime": "image/png",
+      "declared": {
+        "width": 2,
+        "height": 2,
+        "bytes": 71,
+        "sha256": "ff75e00f1da2f029f247e2a4139f4558a076e7c299c4dc0126dc5ffb1cd464d7"
+      },
+      "base64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAAAAABX3VL4AAAADklEQVR4nGMQ1GdwTgQAAf4A5bN43wMAAAAASUVORK5CYII=",
+      "expected_valid": false,
+      "expected_reason": "color_type_forbidden"
+    },
+    {
+      "id": "ext-png-07-bit-depth-16",
+      "description": "16位深度 PNG：bit_depth=16（仅允许 8-bit）",
+      "mime": "image/png",
+      "declared": {
+        "width": 2,
+        "height": 2,
+        "bytes": 88,
+        "sha256": "1522a9b8873224f360a5dd40a31b23c4d01e0becd46595ddbca6b82b4d850656"
+      },
+      "base64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACEAIAAACtREYwAAAAH0lEQVR4nGMQVLX0TSzVdw7Prp/MACaXJ5Z2zt14FABplgoJukiyZAAAAABJRU5ErkJggg==",
+      "expected_valid": false,
+      "expected_reason": "bit_depth_forbidden"
+    },
+    {
+      "id": "ext-png-08-trailing-bytes",
+      "description": "尾随脏数据 PNG：IEND 之后存在多余字节",
+      "mime": "image/png",
+      "declared": {
+        "width": 2,
+        "height": 2,
+        "bytes": 83,
+        "sha256": "0bb3c2b45af200114ce25c043179cefdca96e608623d2f587a33c803426427c3"
+      },
+      "base64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGMQVLXUdw5ncA7PTiztBAATigOdjaa2awAAAABJRU5ErkJggkpVTks=",
+      "expected_valid": false,
+      "expected_reason": "trailing_bytes"
+    },
+    {
+      "id": "ext-png-09-corrupt-zlib",
+      "description": "损坏压缩流 PNG：块 CRC 合法但 IDAT zlib 数据流损坏",
+      "mime": "image/png",
+      "declared": {
+        "width": 2,
+        "height": 2,
+        "bytes": 65,
+        "sha256": "fc717b59af6524c12025ebf64a00444e8a844dd9ccfb8c5b415944f2d4a12449"
+      },
+      "base64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAACElEQVR4nP8A3q2+7wCJHGAAAAAASUVORK5CYII=",
+      "expected_valid": false,
+      "expected_reason": "corrupt_zlib"
+    },
+    {
+      "id": "ext-png-10-sha256-mismatch",
+      "description": "摘要不匹配：PNG 合法但与回执声明 sha256 不一致",
+      "mime": "image/png",
+      "declared": {
+        "width": 2,
+        "height": 2,
+        "bytes": 81,
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "base64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAGElEQVR4nGMQVLX01XcOz2YA4vrE0s65ACaKBXGKbOlJAAAAAElFTkSuQmCC",
+      "expected_valid": false,
+      "expected_reason": "sha256_mismatch"
+    },
+    {
+      "id": "ext-png-11-bytes-mismatch",
+      "description": "长度不匹配：PNG 合法但与回执声明 bytes 不一致",
+      "mime": "image/png",
+      "declared": {
+        "width": 2,
+        "height": 2,
+        "bytes": 82,
+        "sha256": "7dba74c783b45e905df2cebae016f50db0801a5986e0e32e1d296f2ea3989e63"
+      },
+      "base64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAGElEQVR4nGMQVLX01XcOz2YA4vrE0s65ACaKBXGKbOlJAAAAAElFTkSuQmCC",
+      "expected_valid": false,
+      "expected_reason": "bytes_mismatch"
+    },
+    {
+      "id": "ext-png-12-wrong-mime",
+      "description": "MIME 错误：image/jpeg 不符合 image/png 契约",
+      "mime": "image/jpeg",
+      "declared": {
+        "width": 2,
+        "height": 2,
+        "bytes": 81,
+        "sha256": "7dba74c783b45e905df2cebae016f50db0801a5986e0e32e1d296f2ea3989e63"
+      },
+      "base64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAGElEQVR4nGMQVLX01XcOz2YA4vrE0s65ACaKBXGKbOlJAAAAAElFTkSuQmCC",
+      "expected_valid": false,
+      "expected_reason": "mime_mismatch"
+    }
+  ]
+}
