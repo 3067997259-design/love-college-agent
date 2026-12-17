@@ -1,0 +1,23 @@
+{
+  "observed": "2026-12-17",
+  "project": "LCA-Atelier",
+  "kind": "public contract source checksums only",
+  "algorithm": "SHA-256",
+  "serviceContact": false,
+  "files": {
+    "2.0.0-local.1": {
+      "CLIENT.md": "25d0ec3600fa764a20c17fdd15d4c45895cca0d13ded3e9984df51fdd9c5d0c7",
+      "atelier2/__init__.py": "16713b2b9d2403a13223a2978d49b1cb27aeb845ea4c30adfd76c56ff0a492ea",
+      "render.py": "12f2c491e823e222c21090f4467d1950b239410e0d269e6cb1aa4cf4b082acf8",
+      "atelier2/studio.py": "5e4cbed1ccbf2e6793636f8ee585a35dcae4715e72920c40c8a0d89309a6483d",
+      "atelier2/common.py": "0b465eb119864cd784d342b078291bc9877955689653d9533ef718f2df7a90e5"
+    },
+    "2.1.0-model.1": {
+      "CLIENT.md": "51116f578c7c877726ac260f83f772a6a6389fb2055cf154c08f6779e6f1e310",
+      "atelier2/__init__.py": "a7cbcdf9c21ec2b39de5e8fbb524097d6f95109aebeeb2428ba6bb35dbc1aaed",
+      "render.py": "8e19844e26aa5f04ae3a1a4c040e1dec9161ebbfbbfdc6be2203b2d4bc0614aa",
+      "atelier2/studio.py": "772357e4518e8764f389ca2c839f9065caf310408d109c505ca80718f887501c",
+      "atelier2/common.py": "e85a9d115423a49a67a14c01dbf633b885cbe991da023d2cc31c75c707ef9668"
+    }
+  }
+}
