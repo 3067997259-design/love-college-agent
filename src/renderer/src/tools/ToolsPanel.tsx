@@ -17,6 +17,7 @@ import { MinecraftControls } from './MinecraftControls'
 import { VoiceControls } from './VoiceControls'
 import { ResourceControls } from './ResourceControls'
 import { PomodoroSettings } from './PomodoroSettings'
+import { VisualAtelierControls } from './VisualAtelierControls'
 
 type Action = AppCommand extends infer Command ? Command extends AppCommand ? Omit<Command, 'epoch' | 'protocolVersion' | 'requestId'> : never : never
 
@@ -56,6 +57,7 @@ export function ToolsPanel({ bridge, snapshot, open: openProp, onOpenChange }: {
       <NotificationControls bridge={bridge} snapshot={snapshot} />
       <CharacterControls bridge={bridge} snapshot={snapshot} />
       <PomodoroSettings bridge={bridge} snapshot={snapshot} />
+      {snapshot.visualAtelier && <VisualAtelierControls bridge={bridge} snapshot={snapshot} />}
       <h2>插件</h2>
       {snapshot.runtime.plugins.map((plugin) => <div className="tools-plugin" key={plugin.id}>
         <strong>{plugin.name}</strong> <small>{plugin.version} · {plugin.status}</small>

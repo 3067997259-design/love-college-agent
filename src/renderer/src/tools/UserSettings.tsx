@@ -18,6 +18,7 @@ import { LifeControls } from './LifeControls'
 import { DiaryControls } from './DiaryControls'
 import { OpticalControls } from './OpticalControls'
 import { MinecraftControls } from './MinecraftControls'
+import { VisualAtelierControls } from './VisualAtelierControls'
 import { SettingsIssue } from './SettingsIssue'
 import type { CommandBody } from '../book/command'
 
@@ -93,6 +94,7 @@ export function UserSettings({ bridge, snapshot, onClose, onOpenPlugins }: { bri
       <Group name={words.groups.experimental}><OpticalControls {...props} /></Group>
     </Section>
     <Section id="developer">
+      {snapshot.visualAtelier && <Group name="本机画室隔离联调（RC1）" open><VisualAtelierControls {...props} /></Group>}
       <Group name={words.groups.advanced} open={booth}><p className="settings-note">{words.developerHint}</p><label><input type="checkbox" checked={runtime.developer.requestedEnabled} disabled={booth} onChange={(event) => void send({ type: 'developer.set', enabled: event.target.checked })} />{words.developerSwitch}</label>{runtime.developer.restartRequired && <button onClick={() => void send({ type: 'app.restart' })}>{words.restart}</button>}</Group>
     </Section>
     <SettingsIssue code={error} />

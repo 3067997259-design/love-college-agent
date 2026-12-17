@@ -58,6 +58,25 @@ function Plate({ bridge, card, decide, pending }: Pick<Props, 'bridge'> & {
     }
   }, [bridge, viewToken, id, hidden])
   const label = hidden ? '已隐藏' : card.status === 'candidate' ? '待你审看' : card.status === 'selected' ? '已选入' : '早先的画'
+  const sourceLabel = historical
+    ? '存档只读'
+    : card.source === 'atelier-local'
+      ? '本机画室'
+      : card.source === 'atelier-mock'
+        ? '画室替身'
+        : '合成测试图'
+  const lateReasonText = card.lateReason === 'event-advanced'
+    ? '事件已推进'
+    : card.lateReason === 'revision-superseded'
+      ? '修订已更新'
+      : card.lateReason === 'intent-replaced'
+        ? '意图已替代'
+        : ''
+  const placementBadge = card.placement === 'current-candidate'
+    ? ' · ★ 当前候选'
+    : card.placement === 'historical-late'
+      ? ` · ◷ 迟到归档${lateReasonText ? `（${lateReasonText}）` : ''}${card.sceneRevision ? ` · r${card.sceneRevision}` : ''}${card.perspective ? ` · ${card.perspective === 'first_person' ? '第一人称' : '第三人称'}` : ''}`
+      : ''
   return <>
     <div className="plate-window">
       {hidden ? <p>这张画收起来了。</p> : failed ? <p role="alert">暂时读不到这张画，仍可翻看其他页。</p>
@@ -71,7 +90,7 @@ function Plate({ bridge, card, decide, pending }: Pick<Props, 'bridge'> & {
         </button> : <p role="status">正在取画……</p>}
     </div>
     <div className="plate-caption">
-      <span>{label} · {historical ? '存档只读' : '合成测试图'} {card.release}</span>
+      <span>{label} · {sourceLabel} {card.release}{placementBadge}</span>
       {!hidden && decoded && !failed && <button type="button" onClick={() => dialog.current?.showModal()}>放大</button>}
     </div>
     <div className="plate-actions">
