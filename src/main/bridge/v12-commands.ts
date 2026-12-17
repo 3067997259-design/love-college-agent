@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { agentTargetSchema } from '../dsh/identity'
 import { visualLabCommandSchema } from '../../shared/visual-lab'
+import { visualAtelierCommandSchema } from '../../shared/visual-atelier'
 import { authorityCommandSchema } from '../../shared/world-authority'
 import { illustrationCommandSchema } from '../../shared/world-illustrations'
 import { artifactProviderCommandSchema } from '../../shared/artifact-providers'
@@ -16,6 +17,7 @@ export function v12CommandSchemas(envelope: { protocolVersion: z.ZodLiteral<1>; 
   const revision = z.number().int().nonnegative()
   return [
     ...visualLabCommandSchema.options.map(schema => schema.extend(envelope)),
+    ...visualAtelierCommandSchema.options.map(schema => schema.extend(envelope)),
     ...authorityCommandSchema.options.map(schema => schema.extend(envelope)),
     ...illustrationCommandSchema.options.map(schema => schema.extend(envelope)),
     ...artifactProviderCommandSchema.options.map(schema => schema.extend(envelope)),

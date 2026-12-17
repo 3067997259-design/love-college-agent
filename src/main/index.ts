@@ -156,6 +156,15 @@ const dataDir = prepared.profile.path
 const syntheticBook = !app.isPackaged && prepared.developer && !!prepared.profile.id &&
   !!process.env.LCA_DATA_DIR && /^book-[a-zA-Z0-9]{6}$/.test(basename(dataRoot))
 const visualLab = syntheticBook && process.env.LCA_VISUAL_LAB === prepared.profile.id
+const visual04aDir = /^book-[a-zA-Z0-9]{6}$/.test(basename(dataRoot)) || /^wv04[ab]-[a-zA-Z0-9_-]{3,24}$/.test(basename(dataRoot))
+const visual04aLab = !app.isPackaged && prepared.developer && !!prepared.profile.id &&
+  !!process.env.LCA_DATA_DIR && visual04aDir && process.env.LCA_VISUAL_04A === prepared.profile.id
+const visual04aPickRoot = visual04aLab ? process.env.LCA_VISUAL_04A_PICK_ROOT : undefined
+const visual04aPickWorkspace = visual04aLab ? process.env.LCA_VISUAL_04A_PICK_WORKSPACE : undefined
+const visual04aAllowReal = visual04aLab && process.env.LCA_VISUAL_04B_ALLOW_REAL === prepared.profile.id && process.env.LCA_FORBID_REAL_ATELIER !== '1'
+delete process.env.LCA_VISUAL_04A_PICK_ROOT
+delete process.env.LCA_VISUAL_04A_PICK_WORKSPACE
+delete process.env.LCA_VISUAL_04B_ALLOW_REAL
 const writerLab = syntheticBook && process.env.LCA_WRITER_LAB === prepared.profile.id
 const testAuthority = syntheticBook && process.env.LCA_AUTHORITY_LAB === prepared.profile.id &&
   process.env.LCA_BOOK_LAB === prepared.profile.id
@@ -202,6 +211,7 @@ let extensionPorts: ExtensionPorts | undefined
 let artifactHub: ArtifactHub | undefined
 let worldScenes: WorldScenesService | undefined
 let visualOrders: VisualOrders | undefined
+let visual04a: import('./developer/visual-04a-service').Visual04aService | undefined
 let album: IllustrationAlbum | undefined
 let albumUnavailable = false
 let contentPacks: ContentPacksService | undefined
@@ -647,7 +657,10 @@ void app.whenReady().then(async () => {
       available: deskWorkAvailable, changed: () => controller?.refresh('task'), projected: () => { life?.reconcile(); roomProjection.rebuild() },
       open: (path, text, source) => previewArtifact({ id: 'life-work', artifactId: 'life-work', displayName: path.split('/').at(-1)!, kind: 'markdown', status: 'ready', createdAtMs: clock.nowMs(), sourceRefs: [], source }, text, '合成材料作品 · 仅供用户查阅，不注入对话。') })
     controller.attachLifeWork(lifeWork)
-    const mutableWorld = createMutableWorldRegistry(builtinWorldPacks())
+    const initialWorldPacks = visual04aLab
+      ? [...builtinWorldPacks(), (await import('./developer/visual-04a-source')).syntheticLibraryPack()]
+      : builtinWorldPacks()
+    const mutableWorld = createMutableWorldRegistry(initialWorldPacks)
     let retiringContentPack = false
     contentPacks = createContentPacks({
       dataDir,
@@ -675,6 +688,7 @@ void app.whenReady().then(async () => {
       },
       onRetirePack: (packId) => {
         visualOrders?.retire()
+        visual04a?.retireScope('pack_retired')
         album?.retire()
         worldScenes?.retirePack(packId)
         worldReading?.rebuild()
@@ -1029,6 +1043,7 @@ void app.whenReady().then(async () => {
       quiesce: async ids => {
         extensionPorts?.retireConversation()
         visualOrders?.retire()
+        visual04a?.retireScope('recontinue_quiesce')
         album?.retire()
         artifactHub?.retireConversation()
         worldReading?.retireConversation()
@@ -1148,11 +1163,69 @@ void app.whenReady().then(async () => {
         worldScenes.loadHistoricalRecords(scenesHistory.vignettes)
         let origins: ReturnType<typeof illustrationOrigins> | undefined
         const observed = () => origins ??= illustrationOrigins(store!, clock)
-        album = createIllustrationAlbum({ root: dataDir, owner, clock, review: visualLab, history: scenesHistory.illustrations,
+        album = createIllustrationAlbum({ root: dataDir, owner, clock, review: visualLab || visual04aLab, history: scenesHistory.illustrations,
           blocked: () => !!backup?.isBusy() || !!recontinue?.busy() || retiringContentPack,
           title: scene => observed().allows(scene)
             ? worldRegistry.observedPlaceTitle(scene.placeId, scene.worldId, scene.packId, scene.packVersion) : null })
         controller.attachIllustrationAlbum(album)
+        if (visual04aLab) {
+          const { createVisual04aService } = await import('./developer/visual-04a-service')
+          if (budget.policy().dailyCalls < 16) budget.configure({ dailyCalls: 16, dailyMaximum: null })
+          visual04a = createVisual04aService({
+            dataDir,
+            owner,
+            book: observed().book,
+            clock,
+            processClock: systemClock,
+            budget,
+            album,
+            store,
+            allowsOrigin: scene => {
+              const place = worldRegistry.getPlace(scene.placeId, scene.worldId)
+              return !!place && place.authority !== 'presentation' && place.source.packId === scene.packId &&
+                place.source.packVersion === scene.packVersion && observed().allows(scene)
+            },
+            blocked: () => !!backup?.isBusy() || !!recontinue?.busy() || retiringContentPack || closing,
+            pausedByHost: () => store!.projection().lightsOut || store!.projection().sleeping === true,
+            allowRealAtelier: visual04aAllowReal,
+            chooseRootDirectory: async () => {
+              if (visual04aPickRoot) return visual04aPickRoot
+              const opts = { title: '选择可信画室安装根（须含 .local/atelier-v2/runtime/python/python.exe 与 v2/render.py）', properties: ['openDirectory' as const, 'dontAddToRecent' as const] }
+              const parent = BrowserWindow.getFocusedWindow()
+              const picked = parent ? await dialog.showOpenDialog(parent, opts) : await dialog.showOpenDialog(opts)
+              return picked.canceled ? null : (picked.filePaths[0] ?? null)
+            },
+            chooseWorkspaceDirectory: async () => {
+              if (visual04aPickWorkspace) return visual04aPickWorkspace
+              const opts = { title: '选择隔离画室工作区目录（ATELIER_V2_HOME，可选）', properties: ['openDirectory' as const, 'dontAddToRecent' as const] }
+              const parent = BrowserWindow.getFocusedWindow()
+              const picked = parent ? await dialog.showOpenDialog(parent, opts) : await dialog.showOpenDialog(opts)
+              return picked.canceled ? null : (picked.filePaths[0] ?? null)
+            },
+            confirmNativeRoot: visual04aPickRoot ? undefined : async ({ rootPath, workspacePath, fingerprintShort }) => {
+              const detail = [
+                '安装根：' + rootPath,
+                '隔离工作区：' + (workspacePath ?? '使用该安装根默认库'),
+                '二进制短指纹：' + fingerprintShort,
+                '',
+                '原路径只在系统原生对话框核对，不会暴露给网页界面或模型。',
+              ].join('\n')
+              const res = await dialog.showMessageBox({
+                type: 'question',
+                title: '核对本机画室安装根',
+                message: '确认绑定该隔离画室安装根？',
+                detail,
+                buttons: ['取消', '确认绑定'],
+                defaultId: 0,
+                cancelId: 0,
+                noLink: true,
+              })
+              return res.response === 1
+            },
+            changed: () => controller?.refresh('mode'),
+          })
+          controller.attachVisualAtelier(visual04a)
+        }
         if (visualLab && restoreReceipt?.status !== 'restored') {
           const { stageFixtures, lastObservedScene } = await import('./developer/illustration-fixture')
           stageFixtures(album, observed().book, life.facts().outings, process.env.LCA_VISUAL_FIXTURES)
@@ -1256,8 +1329,8 @@ void app.whenReady().then(async () => {
           worldScenes?.exportHistoricalRecords() ?? [], artifactHub?.archiveWorldArtifacts() ?? [], undefined, album?.archive() ?? [])
       },
       contentPackHistory: () => contentPacks?.exportHistory() ?? new Map(),
-      canStart: () => !herBusy() && !gifts?.isBusy() && !modelSettings?.isBusy() && !memorySettings?.isBusy() && !minecraft?.active() && !worldReading?.busy() && !worldScenes?.busy() && !visualOrders?.busy() && !contentPacks?.busy() && !extensions?.busy() && !extensionPorts?.busy() && !artifactHub?.busy() && campus!.view().status !== 'scanning' && !documents!.view().jobs.some((job) => job.status === 'processing'),
-      freeze: async () => { scheduler!.pauseBackground(true); voice?.interrupt(); memory!.foreground(); diary?.foreground(); lifeWork?.foreground(); worldReading?.foreground(); optical?.foreground(); await Promise.all([memory!.idle(), diary?.idle(), photos?.idle(), lifeWork?.idle(), worldReading?.idle(), optical?.idle(), worldScenes?.idle()]); if (herBusy() || gifts?.isBusy() || modelSettings?.isBusy() || memorySettings?.isBusy() || worldReading?.busy() || worldScenes?.busy() || visualOrders?.busy() || contentPacks?.busy() || extensions?.busy() || extensionPorts?.busy() || artifactHub?.busy() || campus!.view().status === 'scanning' || documents!.view().jobs.some((job) => job.status === 'processing')) { scheduler!.pauseBackground(store!.projection().lightsOut); throw new Error('BACKUP_BUSY') }; return () => { scheduler!.pauseBackground(store!.projection().lightsOut); pomodoro?.reconcile() } },
+      canStart: () => !herBusy() && !gifts?.isBusy() && !modelSettings?.isBusy() && !memorySettings?.isBusy() && !minecraft?.active() && !worldReading?.busy() && !worldScenes?.busy() && !visualOrders?.busy() && !visual04a?.busyCommit() && !contentPacks?.busy() && !extensions?.busy() && !extensionPorts?.busy() && !artifactHub?.busy() && campus!.view().status !== 'scanning' && !documents!.view().jobs.some((job) => job.status === 'processing'),
+      freeze: async () => { scheduler!.pauseBackground(true); visual04a?.pauseForBackup(); voice?.interrupt(); memory!.foreground(); diary?.foreground(); lifeWork?.foreground(); worldReading?.foreground(); optical?.foreground(); await Promise.all([memory!.idle(), diary?.idle(), photos?.idle(), lifeWork?.idle(), worldReading?.idle(), optical?.idle(), worldScenes?.idle()]); if (herBusy() || gifts?.isBusy() || modelSettings?.isBusy() || memorySettings?.isBusy() || worldReading?.busy() || worldScenes?.busy() || visualOrders?.busy() || visual04a?.busyCommit() || contentPacks?.busy() || extensions?.busy() || extensionPorts?.busy() || artifactHub?.busy() || campus!.view().status === 'scanning' || documents!.view().jobs.some((job) => job.status === 'processing')) { visual04a?.resumeAfterBackup(); scheduler!.pauseBackground(store!.projection().lightsOut); throw new Error('BACKUP_BUSY') }; return () => { scheduler!.pauseBackground(store!.projection().lightsOut); visual04a?.resumeAfterBackup(); pomodoro?.reconcile() } },
       chooseExport: async (name) => { const selected = await dialog.showSaveDialog({ title: '导出私人存档', defaultPath: name, filters: [{ name: '私人存档', extensions: ['lca-save'] }] }); return selected.canceled ? null : selected.filePath ?? null },
       chooseImport: async () => { const selected = await dialog.showOpenDialog({ title: '选择私人存档', properties: ['openFile'], filters: [{ name: '私人存档', extensions: ['lca-save'] }] }); return selected.canceled ? null : selected.filePaths[0] ?? null },
       restart: () => { systemClock.after(100, () => { app.relaunch(); app.quit() }) }, changed: () => { resumeLife(); continuousWork?.stateChanged(); controller?.refresh('restore') } })
@@ -1314,6 +1387,7 @@ app.on('before-quit', (event) => {
     extensionPorts?.close()
     contentPacks?.close()
     visualOrders?.close()
+    visual04a?.close()
     album?.close()
     worldScenes?.close()
     artifactHub?.close()
@@ -1337,5 +1411,5 @@ app.on('before-quit', (event) => {
     artifactMutex?.close(); artifactMutex = undefined
     // Keep the development clock alive until every service has finished its cancellation/release RPCs.
     void Promise.all([closeExecution, closeCampus, closeDocuments, closeMemory, closeGame, gifts?.close(), backup?.close(), modelSettings?.close(), diary?.close(), character?.close(), photos?.close(), lifeWork?.close(), worldReading?.close(), optical?.close(), voice?.close()]).then(() => runtime?.close()).then(() => mcpFixture?.close()).then(() => scriptedEndpoint?.close()).catch(() => { console.error('Shutdown interrupted; durable data preserved.') }).finally(() => { controller?.dispose(); bridge?.dispose(); memoryRepository?.close(); documentVault?.close(); vault?.close(); store?.close(); resourceBudget?.close(); storageClosed = true; app.quit() })
-  } else if (!storageClosed) { void authorityLab?.close(); contentPacks?.close(); visualOrders?.close(); album?.close(); worldScenes?.close(); artifactHub?.close(); artifactMutex?.close(); artifactMutex = undefined; scheduler?.dispose(); controller?.dispose(); bridge?.dispose(); store?.close(); resourceBudget?.close(); storageClosed = true }
+  } else if (!storageClosed) { void authorityLab?.close(); contentPacks?.close(); visualOrders?.close(); visual04a?.close(); album?.close(); worldScenes?.close(); artifactHub?.close(); artifactMutex?.close(); artifactMutex = undefined; scheduler?.dispose(); controller?.dispose(); bridge?.dispose(); store?.close(); resourceBudget?.close(); storageClosed = true }
 })

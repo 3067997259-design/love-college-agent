@@ -220,6 +220,25 @@ export const inputSchema = z.discriminatedUnion('type', [
     error: z.enum(['configuration', 'network', 'timeout', 'upstream', 'quota', 'cancelled', 'invalid-output', 'interrupted', 'content-filtered']).optional(),
     inputTokens: z.number().int().nonnegative().optional(), outputTokens: z.number().int().nonnegative().optional(),
     cachedInputTokens: z.number().int().nonnegative().optional(), uncachedInputTokens: z.number().int().nonnegative().optional() }),
+  // Isolated V04-A/V04-B developer-book synthetic observation record for controlled visual tests; never written in normal books.
+  z.strictObject({
+    type: z.literal('developer/visual-observation'),
+    book: z.string().regex(/^[a-f0-9]{64}$/),
+    worldId: z.literal('local'),
+    packId: z.literal('lca.place.library'),
+    packVersion: z.literal('1.0.0'),
+    visitId: id,
+    placeId: z.literal('lca.place.library'),
+    occurrence: z.enum(['detail', 'event']),
+    occurrenceId: id,
+    observedAtMs: z.number().int().nonnegative(),
+    slotId: id,
+    sceneId: id,
+    revision: z.number().int().positive(),
+    eventKind: z.enum(['empty', 'aisle', 'duo', 'after-duo', 'unrelated']),
+    cancelled: z.boolean().optional(),
+    participants: z.array(z.string().regex(/^person:[a-f0-9]{64}$/)).max(8),
+  }),
 ])
 export type JournalInput = z.infer<typeof inputSchema>
 export type JournalRecord = JournalInput & { version: 1; seq: number; atMs: number }

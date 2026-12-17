@@ -34,6 +34,7 @@ import type { ContinuousWorkService } from '../work/service'
 import type { ContinuousWorkCommand } from '../../shared/continuity'
 import { workCommandSchemas } from '../work/commands'
 import type { VisualOrders } from '../world/atelier/orders'
+import type { Visual04aService } from '../developer/visual-04a-service'
 import type { IllustrationAlbum } from '../world/illustrations'
 import type { WorldScenesService } from '../world/scenes'
 import type { ContentPacksService } from '../world/content-packs'
@@ -225,6 +226,7 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
   let extensionPorts: ExtensionPorts | undefined
   let artifactHub: ArtifactHub | undefined
   let visualOrders: VisualOrders | undefined
+  let visualAtelier: Visual04aService | undefined
   let album: IllustrationAlbum | undefined
   let worldScenes: WorldScenesService | undefined
   let contentPacks: ContentPacksService | undefined
@@ -433,6 +435,7 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
     const privateWindow = command.type.startsWith('developer.authority.') ||
       command.type === 'writer.detach' || command.type === 'illustration.page' || command.type === 'illustration.decide' ||
       command.type === 'developer.visual.order' || command.type === 'developer.visual.disable' ||
+      command.type.startsWith('developer.visual04a.') ||
       (command.type === 'message.send' || command.type === 'history.recall') && !!command.address
     if (privateWindow && (surface !== 'book' || !client)) return reject(command.requestId, 'permission-denied')
     // The borrower has no application bridge. Also stop queued writer sends
@@ -497,6 +500,11 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
         ? { protocolVersion: PROTOCOL_VERSION, requestId: command.requestId, epoch: snapshot.epoch, status: 'accepted' }
         : reject(command.requestId, 'permission-denied')
       publish('mode', command.requestId)
+    } else if (command.type.startsWith('developer.visual04a.')) {
+      ack = surface === 'book' && client && visualAtelier?.command(command as Extract<AppCommand, { type: `developer.visual04a.${string}` }>, client)
+        ? { protocolVersion: PROTOCOL_VERSION, requestId: command.requestId, epoch: snapshot.epoch, status: 'accepted' }
+        : reject(command.requestId, 'permission-denied')
+      publish('mode', command.requestId)
     } else if (command.type === 'developer.book.mention') {
       if (surface !== 'book' || runtime?.view().developer.mode !== 'developer' || !life?.mentionBook) return reject(command.requestId, 'permission-denied')
       if (!life.mentionBook()) return reject(command.requestId, 'unavailable')
@@ -545,7 +553,8 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
       snapshot.companion.lightsOut = command.lightsOut
       optical?.foreground()
       lifeWork?.foreground()
-      if (command.lightsOut) worldReading?.retireConversation(); else worldReading?.foreground()
+      if (command.lightsOut) { worldReading?.retireConversation(); visualAtelier?.pauseForBackup() }
+      else { worldReading?.foreground(); visualAtelier?.resumeAfterBackup() }
       life?.reconcile()
       gifts?.stateChanged()
       diary?.foreground()
@@ -746,6 +755,7 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
     ...(client ? { writer: writer.view(client) } : {}),
     ...(client && album ? { illustrations: album.view(client) } : {}),
     ...(client && visualOrders ? { visualLab: visualOrders.view() } : {}),
+    ...(client && visualAtelier ? { visualAtelier: visualAtelier.view(client) } : {}),
     ...(client && authority ? { authorityLab: authority.view(client) } : {}),
     ...(client && value.candidates.length ? { scheduleConflict: scheduleConflict(value.messages, value.candidates, clock) } : {}),
   })
@@ -757,7 +767,7 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
     readArtifact: (input: unknown, client: string) => (input && typeof input === 'object' && 'viewToken' in input &&
       typeof input.viewToken === 'string' && input.viewToken.startsWith('illustration:')
       ? album?.readUser(input, client) : artifactHub?.readUser(input, client)) ?? { ok: false as const, error: 'unavailable' as const },
-    releaseClient: (client: string) => { authority?.release(client); writer.release(client); extensionPorts?.releaseClient(client); artifactHub?.releaseClient(client); album?.releaseClient(client) },
+    releaseClient: (client: string) => { authority?.release(client); writer.release(client); extensionPorts?.releaseClient(client); artifactHub?.releaseClient(client); album?.releaseClient(client); visualAtelier?.releaseClient(client) },
     attachRuntime: (port: RuntimePort) => { runtime = port; publish('connection') },
     attachResources: (port: ResourceBudget) => { resources = port; publish('connection') },
     attachQuestions: (port: QuestionService) => { questions = port; publish('task') },
@@ -805,6 +815,7 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
     attachExtensionPorts: (port: ExtensionPorts) => { extensionPorts = port; publish('connection') },
     attachArtifactHub: (port: ArtifactHub) => { artifactHub = port; publish('connection') },
     attachVisualOrders: (port: VisualOrders) => { visualOrders = port; publish('mode') },
+    attachVisualAtelier: (port: Visual04aService) => { visualAtelier = port; publish('mode') },
     attachAuthority: (port: AuthorityLab) => { authority = port; publish('mode') },
     attachIllustrationAlbum: (port: IllustrationAlbum) => { album = port; publish('mode') },
     attachWorldScenes: (port?: WorldScenesService) => { worldScenes = port; publish('connection') },

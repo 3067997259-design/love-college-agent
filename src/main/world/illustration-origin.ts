@@ -14,6 +14,27 @@ function observationIndex(book: string, wanted?: Set<string>) {
   let page = ''
   const ingest = (row: JournalRecord) => {
     if (row.type === 'session/header') page = row.sessionId
+    if (row.type === 'developer/visual-observation') {
+      if (row.book !== book) return
+      const id = key({
+        book: row.book,
+        worldId: row.worldId,
+        packId: row.packId,
+        packVersion: row.packVersion,
+        visitId: row.visitId,
+        placeId: row.placeId,
+        occurrence: row.occurrence,
+        occurrenceId: row.occurrenceId,
+        atMs: row.observedAtMs,
+      })
+      if (row.cancelled) {
+        sources.delete(id)
+        return
+      }
+      if (sources.has(id) || (wanted && !wanted.has(id)) || row.observedAtMs > row.atMs) return
+      sources.set(id, { page, seq: row.seq, participants: [...row.participants] })
+      return
+    }
     const outings = row.type === 'life/delta' ? row.patch.outings :
       row.type === 'life/state' ? normalizeLifeState(row.view).outings : []
     for (const outing of outings) {

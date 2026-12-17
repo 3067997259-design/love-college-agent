@@ -283,7 +283,7 @@ function verifyContents(manifest: SaveManifest, files: Map<string, Buffer>, page
       parents?.ingest(row)
       if (row.type === 'asset/stored') storedAssets.add(row.asset.ref)
       if (row.type === 'history/photo') photos.push(row.photo.asset.ref)
-      if (row.type !== 'life/delta' && row.type !== 'life/state' && row.type !== 'life/checkpoint' && row.type !== 'developer/book-delta') records.push(row)
+      if (row.type !== 'life/delta' && row.type !== 'life/state' && row.type !== 'life/checkpoint' && row.type !== 'developer/book-delta' && row.type !== 'developer/visual-observation') records.push(row)
     }
     for (const row of page) if (row.type === 'optical/frame') {
       const frame = row.frame; const png = files.get(assetPath(frame.asset))
