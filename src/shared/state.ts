@@ -582,6 +582,8 @@ export interface AppSnapshot {
   /** Issued per book client. The generic snapshot carries no review or image grants. */
   illustrations?: import('./world-illustrations').IllustrationAlbumView
   visualLab?: import('./visual-lab').VisualLabView
+  /** Isolated V04-A/V04-B developer-book-only Atelier RC1 controls; never projected to normal books, mini window or debug MCP. */
+  visualAtelier?: import('./visual-atelier').VisualAtelierView
   writer?: import('./book-writer').BookWriterView
   authorityLab?: import('./world-authority').AuthorityView
   scheduleConflict?: import('./world-authority').ScheduleConflict
