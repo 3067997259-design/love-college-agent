@@ -258,7 +258,17 @@ it('an interrupted choice never establishes its planned encounter or seeds the n
   const f = invited()
   f.restart(at(37) + 4.5 * 3600000)
   expect(f.trips()[0].status).toBe('away')
+  const trip = f.trips()[0]
+  f.jump(trip.startsAtMs + 60_000)
   f.send({ type: 'life.return' })
+  expect(f.trips()[0].status).toBe('cut_short')
+  expect(f.trips()[0].attendance).toBeUndefined()
+  const now = vi.spyOn(f.clock, 'nowMs').mockReturnValue(trip.startsAtMs)
+  try {
+    expect(f.life.view().outings.find(outing => outing.id === trip.id)).toMatchObject({ status: 'away', settledAtMs: null })
+    expect(f.life.view().locationId).toBe(trip.place)
+    expect(f.choices()[0]?.interrupted).toBe(false)
+  } finally { now.mockRestore() }
   f.restart(end)
   expect(f.choices()).toEqual([expect.objectContaining({ interrupted: true })])
   expect(f.life.recall!({ mode: 'recent', kind: 'finding' })).toEqual([])
