@@ -18,6 +18,7 @@ import failureWords from '../voice/failure.zh.json'
 import { quoteOnPage } from './history/quote'
 import { ApprovalMessage, MsgText, useMarkdown } from './MessageText'
 import { MessageRow } from './MessageMenu'
+import { VisualFallback } from './VisualFallback'
 import { AuthorityNote } from './AuthorityNote'
 import { ActionToast } from './ActionToast'
 import { RecontinueArchive } from './RecontinueArchive'
@@ -286,6 +287,7 @@ export function RightPage({ snapshot, bridge, hidden = false, onOpenShelf, onOpe
 
       {/* 停在输入框上面：她的提问和要你批准的事；你的话没送达也在这里说明 */}
       <div className="dock">
+        {snapshot.visualLab && <VisualFallback lab={snapshot.visualLab} />}
         <ContinuousWorks snapshot={snapshot} bridge={bridge} />
         <QuestionControls snapshot={snapshot} bridge={bridge} />
         {commandError && <Notice>{commandError}</Notice>}

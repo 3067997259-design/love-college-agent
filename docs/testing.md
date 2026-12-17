@@ -4,6 +4,8 @@
 
 `pnpm test:world-visual-02` 用[回环模拟画室](research/world-visual-02.md)核对订单、重启、额度与错误响应，另以服务端独立计数复查。无需配置或运行画室。
 
+`pnpm test:world-visual-03` 在[场景编译与协议转换](research/world-visual-03.md)中核对四种合成视角、历史参考、多人留存、版本边界、V02 旧单、工作流缺项与原画保留。
+
 `pnpm test:world-book-15` 用[两册独立合成书](research/world-book-15.md)验证旧画、书外私聊、附件去向、途中工作、同行见闻、重启和百日间章。使用统一测试时钟和固定 DSH 的本机脚本模型。验收核对实际请求与落盘产物，不读试用书。
 
 `pnpm test:world-book-16` 用[讲座对照与借电脑](research/world-book-16.md)验证主进程核对、同名来客、转达、提醒与旧批准。只启动本机 DSH 与合成邮箱。验收时可设 `LCA_TEST_VISUAL_RUN=02`，将本轮图片和百日明细写入 `test-results/visual-persist-02/`，保留前一轮证据。

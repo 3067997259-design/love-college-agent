@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { z } from 'zod'
 import { visualOrderError, visualOrderState, type VisualLabCommand, type VisualLabView } from '../../../shared/visual-lab'
 import { illustrationSceneSchema, type IllustrationScene } from '../../../shared/world-illustrations'
+import { renderProtocol, visualLimitation, visualSnapshotSchema, type VisualDisclosure, type VisualWorkflow } from '../../../shared/visual-scene'
 import { extensionHashSchema, extensionTimeSchema } from '../../../shared/extension-contract'
 import { extensionDigest } from '../../../../dsh/lca-bridge/v2-files.js'
 import type { Clock } from '../../clock'
@@ -11,13 +12,21 @@ import { openArtifactFacts } from '../../artifacts/facts'
 import { digest } from '../../life/ledger'
 import type { IllustrationAlbum } from '../illustrations'
 import { worldScenesRuntimePath, type ScenesHistoryOwner } from '../scenes-history'
-import { VisualFault, coastBody, imageSchema, locatorSchema, type OrderError, type RenderReceipt } from './protocol'
+import { VisualFault, imageSchema, locatorSchema, type OrderError, type RenderReceipt } from './protocol'
+import { adaptScene, landscapePlan, type VisualPlan } from './adapt'
+import type { CompiledScene } from './compile'
 import type { SimulatorClient } from './transport'
 
 const fact = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('disabled') }),
   z.strictObject({ kind: z.literal('order'), operationId: z.uuid(), taskId: z.uuid(), ledgerId: z.uuid(),
     service: extensionHashSchema, scene: illustrationSceneSchema, intentHash: extensionHashSchema.nullable(),
+    // Absent on V02 records. One local snapshot at creation, only digests on subsequent transitions.
+    snapshot: visualSnapshotSchema.optional(),
+    composition: z.strictObject({
+      sceneHash: extensionHashSchema, workflowHash: extensionHashSchema, decisionHash: extensionHashSchema,
+      protocol: renderProtocol.nullable(), limitations: z.array(visualLimitation).max(16),
+    }).optional(),
     revision: z.number().int().positive(), atMs: extensionTimeSchema, sent: z.boolean(),
     locator: locatorSchema.nullable(), image: imageSchema.nullable(),
     state: visualOrderState, error: visualOrderError.nullable() }),
@@ -26,7 +35,7 @@ type Order = Extract<z.infer<typeof fact>, { kind: 'order' }>
 type Running = { controller: AbortController; cancel: () => void; deadline: number; order: Order }
 const interrupted = (o: Order) => ['created', 'submitting', 'queued', 'running', 'delivered'].includes(o.state)
 const resumable = (o: Order) => o.state === 'unknown' || o.state === 'stopped'
-const identity = (o: Order) => extensionDigest([o.operationId, o.taskId, o.ledgerId, o.service, o.scene, o.intentHash])
+const identity = (o: Order) => extensionDigest([o.operationId, o.taskId, o.ledgerId, o.service, o.scene, o.intentHash, o.composition ?? null])
 const timeoutMs = 60_000
 
 /** A single operation journal over the existing artifact quota. A POST cannot be
@@ -34,6 +43,9 @@ const timeoutMs = 60_000
 export function openVisualOrders(options: {
   root: string; owner: ScenesHistoryOwner; clock: Clock; budget: ArtifactBudget; client: SimulatorClient
   album: IllustrationAlbum; scene(): IllustrationScene | null; allows(scene: IllustrationScene): boolean
+  /** Resolve the exact historical event again. The host supplies facts and a disclosure,
+   * never request bytes from the caller. No resolver means the V02 landscape only. */
+  composition?(scene: IllustrationScene): { compiled: CompiledScene; workflow: VisualWorkflow; disclosure: VisualDisclosure } | null
   blocked(): boolean; changed(): void
 }) {
   const { root, owner, clock, budget, client, album } = options
@@ -42,8 +54,23 @@ export function openVisualOrders(options: {
   const active = new Map<string, Running>()
   let enabled = true
   let closed = false
+  function prepare(scene: IllustrationScene): VisualPlan | null {
+    if (!options.composition) return landscapePlan(scene, clock, options.allows)
+    const input = options.composition(scene)
+    if (!input || extensionDigest(input.compiled.snapshot.scene) !== extensionDigest(scene)) return null
+    return adaptScene(input.compiled, input.workflow, input.disclosure)
+  }
+  function authorized(order: Order) {
+    if (!options.allows(order.scene)) return false
+    if (!order.composition) return true // V02 receipt, same-service GET only
+    const plan = prepare(order.scene)
+    return plan?.kind === 'ready' && plan.decisionHash === order.composition.decisionHash && plan.intentHash === order.intentHash
+  }
   function apply(order: Order) {
     const old = orders.get(order.operationId)
+    if (order.snapshot && (old || order.composition?.sceneHash !== extensionDigest(order.snapshot) ||
+        extensionDigest(order.snapshot.scene) !== extensionDigest(order.scene)) ||
+        !old && order.composition && !order.snapshot) throw new VisualFault('receipt')
     if (order.revision !== (old?.revision ?? 0) + 1 || old && (identity(old) !== identity(order) ||
       old.sent && !order.sent || !!old.locator && (old.locator.id !== order.locator?.id || old.locator.release !== order.locator.release) ||
       !!old.image && extensionDigest(old.image) !== extensionDigest(order.image) || !interrupted(old) && !resumable(old))) {
@@ -60,7 +87,9 @@ export function openVisualOrders(options: {
   }
   function update(old: Order, state: Order['state'], error: Order['error'] = null,
     patch: Partial<Pick<Order, 'locator' | 'image' | 'sent'>> = {}) {
-    return save({ ...old, ...patch, revision: old.revision + 1, atMs: clock.nowMs(), state, error })
+    const next = { ...old, ...patch, revision: old.revision + 1, atMs: clock.nowMs(), state, error }
+    delete next.snapshot
+    return save(next)
   }
   function settle(order: Order) {
     const held = budget.getByTaskId(order.taskId)
@@ -102,7 +131,7 @@ export function openVisualOrders(options: {
   }
   function current(run: Running) {
     if (closed || !enabled || run.controller.signal.aborted || active.get(run.order.operationId) !== run ||
-      options.blocked() || !options.allows(run.order.scene) || !log.unchanged()) throw new VisualFault('source')
+      options.blocked() || !authorized(run.order) || !log.unchanged()) throw new VisualFault('source')
     if (clock.nowMs() >= run.deadline) throw new VisualFault('timeout')
   }
   function wait(run: Running) {
@@ -119,7 +148,8 @@ export function openVisualOrders(options: {
       finish(run, state, receipt.missing ? 'missing' : state, receipt)
       return false
     }
-    if (state === 'delivered' && (!image || run.order.image && extensionDigest(image) !== extensionDigest(run.order.image))) {
+    if (state === 'delivered' && (!image || run.order.image && extensionDigest(image) !== extensionDigest(run.order.image) ||
+      run.order.composition?.protocol === '2.1.0-model.1' && Math.max(image.width, image.height) > 3200)) {
       finish(run, 'failed', 'integrity', receipt)
       return false
     }
@@ -182,12 +212,17 @@ export function openVisualOrders(options: {
   function submit(operationId: string, old?: Order) {
     const scene = options.scene()
     if (!scene || !options.allows(scene)) return false
-    let body: string | undefined
-    try { body = coastBody(scene) } catch { /* unsupported before reservation */ }
-    const intentHash = body === undefined ? null : digest(body)
-    if (old) return old.service === client.binding && old.intentHash === intentHash && extensionDigest(old.scene) === extensionDigest(scene)
+    const plan = prepare(scene)
+    if (!plan) return false
+    const body = plan.kind === 'ready' ? plan.body : undefined
+    const intentHash = plan.kind === 'ready' ? plan.intentHash : null
+    if (old) return old.service === client.binding && old.intentHash === intentHash &&
+      (!old.composition || old.composition.decisionHash === plan.decisionHash) && extensionDigest(old.scene) === extensionDigest(scene)
     const order = save({ kind: 'order', operationId, taskId: randomUUID(), ledgerId: budget.id, service: client.binding,
-      scene, intentHash, atMs: clock.nowMs(), revision: 1, sent: false, locator: null, image: null,
+      scene: plan.compiled.snapshot.scene, snapshot: plan.compiled.snapshot, intentHash,
+      composition: { sceneHash: plan.compiled.sceneHash, workflowHash: plan.workflowHash, decisionHash: plan.decisionHash,
+        protocol: plan.kind === 'ready' ? plan.protocol : null, limitations: plan.kind === 'ready' ? [] : [...plan.limitations] },
+      atMs: clock.nowMs(), revision: 1, sent: false, locator: null, image: null,
       state: body ? 'created' : 'failed', error: body ? null : 'unsupported' })
     if (!body) return true
     try { budget.reserve(order.taskId) }
@@ -223,7 +258,7 @@ export function openVisualOrders(options: {
           else update(old, 'retired', 'source')
           return true
         }
-        if (action !== 'reconcile' || run || !resumable(old) || !old.locator || !options.allows(old.scene) ||
+        if (action !== 'reconcile' || run || !resumable(old) || !old.locator || !authorized(old) ||
           old.ledgerId !== budget.id || budget.getByTaskId(old.taskId)?.state !== 'uncertain') return false
         start(old)
         return true
@@ -234,6 +269,7 @@ export function openVisualOrders(options: {
         if (!log.unchanged()) throw new VisualFault('unavailable')
         return { enabled: !closed && enabled, orders: [...orders.values()].slice(-16).map(row => ({
           operationId: row.operationId, state: row.state, error: row.error, receipt: !!row.locator, release: row.locator?.release ?? null,
+          ...(row.composition?.limitations.length ? { limitations: [...row.composition.limitations] } : {}),
           reservation: budget.getByTaskId(row.taskId)?.state ?? null, upstreamCalls: null, upstreamCost: null,
         })) }
       } catch {

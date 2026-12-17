@@ -540,6 +540,11 @@
   max-height: 26vh; overflow: auto; overflow-wrap: anywhere; color: var(--graphite);
 }
 .authority-note p { margin: 2px 0; }
+.visual-fallback {
+  display: flex; gap: 14px; align-items: baseline; justify-content: space-between;
+  font: 16px/1.55 var(--font-body); color: var(--graphite); padding: 6px 0;
+}
+.visual-fallback button { flex: none; }
 .authority-note [role="alert"], .authority-note strong { color: var(--ink-her); }
 .disputed-line summary { cursor: pointer; color: var(--ink-her); font: 16px/1.55 var(--font-body); }
 .card-candidate > .link-button + .link-button { margin-left: 24px; }
