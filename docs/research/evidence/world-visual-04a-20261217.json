@@ -1,0 +1,195 @@
+{
+  "date": "2026-12-17",
+  "scope": "v04-a-source-electron-offline-synthetic-and-fake-render-subprocess",
+  "verdicts": {
+    "lcaSideReady": true,
+    "readyToInviteAuthorForV04b": false,
+    "readyToInviteReason": "LCA 侧 A0–A7 全部实现与同构建离线验收通过；画室侧 M3.1 仍缺 G05–G09 与顶层 acceptance.md/results.json，补齐后可由作者决定启动 V04-B",
+    "v04bPassed": false
+  },
+  "git": {
+    "branch": "codex/world-visual-04a",
+    "mergeBase": "5fe37002798f8f22b5af6f356f6a44a91505a0d",
+    "mergedVisual01": "c65eef3",
+    "mergedBookGrowth": "8a2908c",
+    "frozenCodeHead": "08bdcfb321788edf6f7c140ac4a6d4a64e916406",
+    "hackathonFrozenTag": "e27cf6dac5afa85da8f8dfaa7c8559b7f9ec0142"
+  },
+  "build": {
+    "candidateFingerprint": "a4c5c4e9c7683c6c76df43f98fdaf279511b397fe4c2048ae8765815aabfc31b",
+    "outDigest": "fd74443d8a1f1de1bed6a65405d36a05fe38d9abc047687d47e98ceb339e8b80",
+    "outFileCount": 365,
+    "outBytes": 139527137,
+    "sameBuildVerifiedAcrossAllRegressions": true,
+    "keyOutputs": {
+      "out/main/index.cjs": "b4f16fbaf26559cacfe51bb181f2c4b6daac06caf117b5c227496959fffb08bc",
+      "out/preload/index.cjs": "3e2b64d8393da44fc3f94182714f10307d76a7fe8dedb63d908f1791ab8ffc01",
+      "out/renderer/index.html": "0f118ad9d51d690f60fc59833ef67f3f901b0cc2c5776a0c4dd69f5c97a085ba"
+    }
+  },
+  "environment": {
+    "os": "Windows",
+    "lcaVersion": "1.1.0",
+    "node": "v24.14.0",
+    "nodeAbi": "137",
+    "pnpm": "11.24.0",
+    "electron": "44.7.0",
+    "betterSqlite3": "13.0.3",
+    "dshRuntime": "0.2.2-rc.1"
+  },
+  "frozenRc1Inputs": {
+    "fixtures.json": "9db9b90dd02c95b39b314d44404850986fd89d23df8b8641e76f5719047b708a",
+    "scene-v1.schema.json": "944dd118a2778582c62afa1f166c0cefa7f30735377a6cc62105a06f52ab398a",
+    "job-v1.schema.json": "f05e6b3411418bb041528f996a6c327a2be32d473893bc067741d75d91a6bee8",
+    "extended-vectors.json": "18b1fb3fd0277fbb23f3017a4e9bd5adc7bd91533be5ff82b1904449fab7543f"
+  },
+  "realExternalUsage": {
+    "realAtelierCalls": 0,
+    "realModelCalls": 0,
+    "realProviderCalls": 0,
+    "dailyBookWrites": 0
+  },
+  "gates": {
+    "typecheck": 0,
+    "lint": 0,
+    "vitest": {
+      "exitCode": 0,
+      "filesPassed": 215,
+      "filesSkipped": 3,
+      "testsPassed": 1851,
+      "testsFailed": 0,
+      "testsSkipped": 12,
+      "skipReasons": ["DOCKER_UNAVAILABLE (pgvector)", "OPTIONAL_LIVE_KEY_UNSET"]
+    },
+    "build": 0
+  },
+  "newCommands": {
+    "test:world-visual-04a": {
+      "exitCode": 0,
+      "durationMs": 15995,
+      "testFiles": 11,
+      "testsPassed": 97,
+      "c01ToC06AllPassed": true
+    },
+    "test:world-visual-04a-book": {
+      "exitCode": 0,
+      "threeBookWorldFactsIdentical": true,
+      "book1BackupDuringPendingMs": 310,
+      "duoDrillPassed": true,
+      "normalBookAndMiniIsolated": true,
+      "realSlow120s": {
+        "delayConfiguredMs": 122000,
+        "submitToAcceptedMs": 491,
+        "totalWallMs": 130082,
+        "backupDuringWaitMs": 267,
+        "chatTurnsDuringWait": 2,
+        "statusPolls": 17,
+        "placement": "historical-late",
+        "lateReason": "event-advanced"
+      }
+    },
+    "test:world-visual-04a-handoff": {
+      "exitCode": 0,
+      "checkedFiles": 6,
+      "cleanEmptyDirRehearsalPassed": true,
+      "negativeCasesRejected": ["missing_file", "1_byte_tamper", "forged_v04b_pass", "secret_and_path_leak"]
+    },
+    "world-visual-04b:book --run rehearsal-01 --mode mock --check-only": {
+      "exitCode": 0,
+      "masterSwitchDefaultsOff": true,
+      "dailyPathsRefused": true
+    }
+  },
+  "capacityAndLongHorizon": {
+    "rc1Offline100Days5Restarts": {
+      "catchUpDraws": 0,
+      "startupMedianMs": 1819,
+      "startupP95Ms": 1976,
+      "albumFlipMedianMs": 177,
+      "albumFlipP95Ms": 236,
+      "queueLogBytes": 33183,
+      "queueLogRows": 18,
+      "bodiesBytes": 1469,
+      "archiveBytes": 17546
+    },
+    "centuryVisualCostSameBuild": {
+      "plain": { "startMedianMs": 2501.012, "flipMedianMs": null, "archiveBytes": 207113, "restoreMs": 6186.285, "modelAttempts": 0 },
+      "same": { "startMedianMs": 2625.141, "flipMedianMs": 41.834, "flipP95Ms": 69.814, "archiveBytes": 557357, "restoreMs": 6407.554, "modelAttempts": 0 },
+      "distinct": { "startMedianMs": 2589.802, "flipMedianMs": 42.727, "flipP95Ms": 75.554, "archiveBytes": 32905563, "restoreMs": 7080.15, "modelAttempts": 0 }
+    }
+  },
+  "sameBuildOfflineRegressions": {
+    "passedCount": 28,
+    "passedCommands": [
+      "node --test scripts/world-book-trial/summary.test.mjs",
+      "node docs/research/evidence/world-scene-continuity-20261213.mjs --check-05",
+      "node scripts/smoke-electron.mjs",
+      "node scripts/smoke-world-visual-01.mjs",
+      "node scripts/smoke-world-visual-02.mjs",
+      "node scripts/smoke-world-visual-03.mjs",
+      "node scripts/smoke-world-visual-04.mjs",
+      "node scripts/smoke-world-book-authority.mjs",
+      "node scripts/smoke-campus.mjs",
+      "node scripts/probe-electron.mjs questions",
+      "node scripts/smoke-questions.mjs",
+      "node scripts/smoke-notifications.mjs",
+      "pnpm test:campus-protocol",
+      "node scripts/smoke-world-book-writer.mjs",
+      "node scripts/smoke-world-book-together.mjs",
+      "pnpm test:continuity:world",
+      "node scripts/world-visual-cost.mjs",
+      "node scripts/smoke-backup.mjs",
+      "pnpm test:artifact-providers",
+      "node scripts/smoke-artifact-providers.mjs",
+      "node scripts/smoke-model-routing.mjs",
+      "node scripts/smoke-documents.mjs",
+      "node scripts/smoke-history.mjs",
+      "node scripts/smoke-recontinue.mjs",
+      "node scripts/smoke-memory.mjs",
+      "node scripts/smoke-minecraft.mjs",
+      "pnpm test:dsh-bridge",
+      "pnpm test:dsh-family"
+    ],
+    "unverifiedEnvironmentGated": [
+      {
+        "command": "node scripts/smoke-world-book-working.mjs",
+        "reason": "ACTUAL_TIME_WINDOW_OUTSIDE_08_21_UTC8 (executed at 00:20 UTC+8)"
+      },
+      {
+        "command": "node scripts/smoke-world-im04.mjs",
+        "reason": "ACTUAL_MIDNIGHT_WINDOW (executed at 00:25 UTC+8 across 00:00-04:00 logical day/night window; unit suites world-scenes-service 51/51 & world-scenes-history passed)"
+      },
+      {
+        "command": "python -B scripts/fixtures/campus-contracts.py --check",
+        "reason": "EXTERNAL_STUDENT_HUB_CHECKOUT_NOT_SUPPLIED (protocol-only pnpm test:campus-protocol 5/5 passed)"
+      },
+      {
+        "command": "python -B scripts/fixtures/campus-facade-tests.py",
+        "reason": "EXTERNAL_STUDENT_HUB_CHECKOUT_NOT_SUPPLIED"
+      },
+      {
+        "command": "pnpm test:campus-facade",
+        "reason": "EXTERNAL_STUDENT_HUB_CHECKOUT_NOT_SUPPLIED"
+      }
+    ]
+  },
+  "realDefectsFoundAndFixed": [
+    {
+      "run": "run-final (preserved)",
+      "symptom": "Real >=120s slow image stalled after mid-wait .lca-save backup export completed at T+42s",
+      "rootCause": "backup.freeze() unfreeze callback called visual04a.resumeAfterBackup() while backup.isBusy() was still true, causing rc1-queue schedulePoll() to return early and drop the backoff timer",
+      "fixCommit": "08bdcfb321788edf6f7c140ac4a6d4a64e916406",
+      "regressionTest": "tests/unit/visual-rc1-queue.test.ts + run-02 real 130082ms slow image with 267ms mid-wait backup"
+    }
+  ],
+  "handoffKit": {
+    "directory": "docs/research/evidence/world-visual-04a-handoff",
+    "sha256sums": {
+      "C01-C06-REPORT.md": "e252f67a29e6155961655753346af1ec6197790b09741f1d0d9d722a1cc47a34",
+      "G01-G08-DIFF.md": "d6662dc9b0c6e8f8172547188c8e4037d2b05dde339aa4fa73e36f0810366275",
+      "README-OPERATOR-CARD.md": "78165077342139584e7df32331f74161038571642c8ec2bc79af383301f5de8e",
+      "consumer-result.json": "d5a7d18864aac129e6d237b7f1f4602d02df4e239ea0493168c6467a39e0d7ab",
+      "verify-handoff.mjs": "e126daa4253da64355656ab5cc29e2c066bab0295c2617a5e44db77aa205400d"
+    }
+  }
+}

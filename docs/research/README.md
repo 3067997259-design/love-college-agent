@@ -2,6 +2,8 @@
 
 保留可复现的实验装置与反例，生产能力以实际集成和对应测试为准。以下历史结果没有在文档整理时重新运行。
 
+[V04-A · 让桃子先翻到下一页](world-visual-04a-acceptance.md)（2026-12-17，LCA 侧离线与假子进程合验，[执行计划](world-visual-04a-plan.md) · [只读交接包](evidence/world-visual-04a-handoff/README-OPERATOR-CARD.md)）。完成 `lca.scene/1` 编译与严格校验、持久队列写前恢复、Render CLI 信任边界、三册 Electron 对照与真实 ≥120 秒假子进程慢图（130 秒），C01–C06 全部通过；真实画室调用为零，V04-B 待画室补齐 G05–G09 并获作者同意后启动。
+
 [借电脑与画中人](world-book-visual-acceptance-02.md)（2026-12-17，第二次源码合验）。[第 16 批](world-book-16.md)对照讲座通知、私信和旧批准，[V03](world-visual-03.md)验证相遇、视角与参考，[V04](world-visual-04-preflight.md)提供七张离线样单与核验工具。实际画室未连接。
 
 [翻回那张画时，桃子还在海边](world-book-visual-persist-01.md)（2026-12-16，任务书）已完成[源码合验](world-book-visual-acceptance-01.md)（2026-12-17）。[V01 完整画页](world-visual-01.md)、[V02 模拟绘制单](world-visual-02.md)和[第 15 批书写者在场](world-book-15.md)在两册合成书上一起验证。含脚本、故障复测、百日开销和未验收范围。

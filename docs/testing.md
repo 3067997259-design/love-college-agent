@@ -12,6 +12,8 @@
 
 `pnpm test:world-visual-04-preflight` 生成[七张合成联调样单](research/world-visual-04-preflight.md)，离线演练换版复领、断线和回执核对。使用独立的无脚本预览页。真实画室与供应商不参与。
 
+`pnpm test:world-visual-04a` 校验冻结 RC1 四份契约/向量输入摘要，并运行协议、持久队列、Windows 假 Render 子进程、合成溯源、权限隔离与 C01–C06 故障矩阵（`realAtelierCalls=0`，拒绝真实画室路径）。`pnpm test:world-visual-04a-book` 严格复用已构建 `out/`（缺构建或指纹不符直接报错，不自动重编），运行真实 Electron 三册对比、冷重启原键找回、一次性 `duo` 丢执演练、权限隔离及真实墙钟 ≥120 秒假子进程慢图（途中对话、交付、推进与 `.lca-save` 备份）。`pnpm test:world-visual-04a-handoff` 离线校验只读脱敏交接包摘要、字段、计数与脱敏规则，并在干净临时目录验证缺件、改字节、伪造通过和泄密四类负例均被拒绝。隔离联调启动与恢复入口为 `pnpm world-visual-04b:book -- --run <runId> --mode mock`（默认替身演练、按 `<runId>` 复用独立数据根并拒绝日用路径；V04-B 本机实联需显式 `--mode local-real --i-confirm-v04b-local-only`，详见[V04-A 验收报告](research/world-visual-04a-acceptance.md)）。
+
 `pnpm test:world-visual-cost` 用无图、百日复用一图、百日各有一图三组书，逐一核对归档、恢复、体积和翻页延迟。按[百日脚本](../scripts/world-visual-cost.mjs)记录原始样本。只比较同机、同构建、同输入的结果。这些专项都用源码检出，清除继承的 `LCA_TEST_EXECUTABLE`，为测试分配独立的 `LCA_TEST_DATA_ROOT` 和 `LCA_TEST_CACHE_ROOT`。
 
 `pnpm test:model-routing` 使用临时日页和证据库。普通邮件可确认、忽略和导出，旧校园候选只读。模型请求中只应有仍有效的事项，读过邮件后再读刚上传的文件仍须批准。另跑 `pnpm test:campus-facade` 验证新版校园助手的授权、决定、计划和文件交付。按[校园助手接入说明](campus-facade.md)选择匹配的后端源码和已装依赖的 Python 环境，使用可执行文件实际路径，避免目录链接触发启动完整性保护。Windows 上的应用执行别名可能能启动 Python，却无法读取程序本体来核对摘要。应把该次检查的 `LCA_TEST_PYTHON` 指向能读取和执行、已安装依赖的解释器，保留完整性检查。
