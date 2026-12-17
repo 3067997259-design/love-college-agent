@@ -11,8 +11,9 @@ const name = z.string().min(1).max(80).refine(s => s === s.trim() && !/[\p{C}\p{
 const participants = z.array(actor).max(32).refine(ids => new Set(ids).size === ids.length)
 const identity = z.strictObject({ actorId: actor, label: name, revision: positive, appearanceHash: hash })
 const figure = identity.extend({
-  position: z.enum(['between-shelves', 'aisle', 'window', 'table-left', 'table-right', 'path']),
-  action: z.enum(['reach-for-book', 'hold-book', 'turn-around', 'wait', 'walk']),
+  position: z.enum(['between-shelves', 'aisle', 'window', 'table-left', 'table-right', 'path', 'left', 'right']),
+  action: z.enum(['reach-for-book', 'hold-book', 'turn-around', 'wait', 'walk', 'receive-book', 'hand-book']),
+  outfit: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,95}$/).optional(),
 })
 const setting = z.strictObject({
   kind: z.enum(['coast', 'library', 'bookstore', 'window-desk', 'other']),
@@ -28,7 +29,7 @@ const emotion = z.strictObject({
 })
 const view = z.strictObject({
   observer: actor.nullable(), visible: participants,
-  framing: z.enum(['landscape', 'eye-level', 'tabletop']),
+  framing: z.enum(['landscape', 'eye-level', 'tabletop', 'third-person']),
   emotion: emotion.nullable(), object: bookmark.nullable(),
 })
 export const visualSourceSchema = z.strictObject({

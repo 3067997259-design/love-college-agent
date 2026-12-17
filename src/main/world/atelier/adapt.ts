@@ -19,10 +19,10 @@ export type VisualPlan = {
 } & ({ kind: 'ready'; body: string; intentHash: string; protocol: VisualWorkflow['protocol'] } |
   { kind: 'unsupported'; limitations: readonly VisualLimitation[] })
 
-const wording = {
+const wording: Readonly<Record<string, string>> = {
   'between-shelves': '书架间', aisle: '过道里', window: '窗边', 'table-left': '桌子左侧', 'table-right': '桌子右侧', path: '小路上',
 }
-const poses = {
+const poses: Readonly<Record<string, string>> = {
   'reach-for-book': '踮着脚尖够书', 'hold-book': '抱着书', 'turn-around': '转过身来', wait: '驻足等候', walk: '散步',
 }
 const emotions = { 'unexpected-reunion': '意外重逢时的短暂迟疑', 'at-ease': '放松' }
@@ -53,7 +53,8 @@ function portrait(scene: VisualSnapshot, profile: VisualWorkflow, access: Visual
       (item.actorId !== figure.actorId || item.appearanceHash !== figure.appearanceHash))) gaps.add('ambiguous')
     if (!approved.referenceHash || !match || match.alias !== approved.alias || match.actorId !== figure.actorId ||
       match.appearanceHash !== figure.appearanceHash || match.referenceHash !== approved.referenceHash) gaps.add('reference')
-    if (figure.position === 'path' || figure.action === 'reach-for-book' && figure.position !== 'between-shelves') gaps.add('action')
+    if (figure.position === 'path' || !(figure.position in wording) || !(figure.action in poses) ||
+      figure.action === 'reach-for-book' && figure.position !== 'between-shelves') gaps.add('action')
   }
   if (gaps.size || !viewer) return ''
   const figure = figures[0], subject = aliases.get(figure.actorId)!
