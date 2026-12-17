@@ -84,7 +84,8 @@ export function deliveredStatements() {
         (sessionId === fact.sessionId && row.seq <= fact.seq) || withdrawn(sessionId, row.seq)) return false
       // Keep literal historical accounts, with a sentence boundary before the
       // observation. An identical first-person claim still requires a receipt.
-      if (row.text.startsWith(literal) && !/[？?]|说错|开玩笑|编的/u.test(row.text)) return true
+      if (row.text.startsWith(literal) &&
+        !/[？?]|说错|开玩笑|编的|更正|纠正|并未|并没|没有发生|没发生|不是真的|并非事实|假如|如果|要是/u.test(row.text)) return true
       return !!account && declares(row.text, account) && receipts.some(call =>
         call.atMs >= fact.recordedAtMs && call.atMs <= row.atMs && (sessionId !== fact.sessionId || call.seq > fact.seq) &&
         call.lifeFactIds?.includes(fact.id) && !withdrawn(sessionId, call.seq))

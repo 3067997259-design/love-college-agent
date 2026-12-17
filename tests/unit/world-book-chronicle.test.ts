@@ -131,6 +131,8 @@ it('revokes shared evidence without erasing an independent visit or leaking dial
   expect(f.life.recall!(shared)).toEqual([])
   f.store.append({ type: 'assistant/message', id: 'hidden', turnId: 't', text, status: 'interrupted' })
   expect(f.life.recall!(shared)).toEqual([])
+  f.store.append({ type: 'assistant/message', id: 'corrected', turnId: 't', text: text + '其实这段没有发生。', status: 'complete' })
+  expect(f.life.recall!(shared)).toEqual([])
   f.store.append({ type: 'assistant/message', id: 'sent', turnId: 't', text: text + 'PRIVATE_SYNTHETIC', status: 'complete' })
   expect(f.life.recall!(shared)).toHaveLength(1)
   const tool = lifeTools(f.life).find(t => t.templateId === 'life.recall')!
