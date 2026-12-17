@@ -41,7 +41,8 @@
 
 [核验器](../../scripts/fixtures/visual-preflight.ts)适配 M2 `render.py` 的独立客户端结果。各文件只放在一个独立样单目录的 `review/` 下。联调时每项使用干净目录，先复制本轮模板为 `expected.json`，锁定 `caseId`、对应 `expectedBodyHash`、`expectedRelease`、幂等键原字符串的 UTF-8 SHA-256 `expectedKeyHash` 和已批准的 `maxActions`。核对画室账本后才填 `reportedActions`，不明时留空值 `null`。不得根据实际返回的版本改写预期。
 
-- 原单用客户端保存的 `order.json` 和 `accepted.json`。另存一次只查状态的 JSON 为 `status.json`，按原运行号领取的 JSON 为 `delivery.json`，交付原件为 `candidate.png`。保留原件字节。核验器不会沿回执里的路径访问任何文件。
+- 联调时，M2 客户端的 `--save` 需要一个尚不存在的子目录。预演包里的 `review/` 已经存在，不可直接作为保存目标。先保留独立的原始回执目录，再将核对副本放进 `review/`。
+- 原单用客户端保存的 `order.json` 和 `accepted.json`。另存一次只查状态的 JSON 为 `status.json`，按原运行号领取的 JSON 为 `delivery.json`，交付原件为 `candidate.png`。保留原件字节和原始字段顺序。正文按紧凑 UTF-8 JSON 逐字节比对，复制时不要重排字段或给单人视角补默认参数。核验器不会沿回执里的路径访问任何文件。
 - 在该检出运行 `node scripts/world-visual-04.mjs --check <kit>`，将占位符替换为输出中的目录短名。只读已有材料。退出 0 且 `verified-files` 表示本地记录一致、图片可解析且填报动作数未超限。退出 2 需核对缺件、版本、原件或额度，退出 1 表示参数或目录不符。核验不会重发、改书或采用图片。
 - 该结果不认证文件来源，也无法证明账单、真实外发次数或构图质量。状态未知时根据原运行号核实。核验者只提交脱敏摘要，原件、原始回执、令牌、用户名、真实路径和提示词保留在本机。
 

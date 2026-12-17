@@ -43,3 +43,5 @@
 ## 复验
 
 `pnpm test:world-visual-03` 运行编译、协议、预算、真实回环 HTTP、旧单重启和画页回归，再启动[隔离 Electron 书](../../scripts/smoke-world-visual-03.mjs)。先选入昨天的合成图，隔天再次到旧书店。核对未送出提示、当前行程、原图摘要、重启后的唯一记录以及保存时排除订单身份。补跑[模拟绘制单](world-visual-02.md)核对换版和复领。测试图都是定位色块，画面质量未评。
+
+另见[容量复验](evidence/world-visual-03-capacity-20261217.mjs)和[综合回执](world-book-visual-acceptance-02.md)。单册多人的合成测试用来检查关系数量边界和对应的快照大小，不会在普通书中创建这些人物。

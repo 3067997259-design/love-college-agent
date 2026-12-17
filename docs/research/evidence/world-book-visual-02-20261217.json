@@ -1,0 +1,859 @@
+{
+  "date": "2026-12-17",
+  "scope": "source-electron-offline-synthetic",
+  "baseline": "4474d8342c4f7593c76e3746675aac4a309dbbee",
+  "build": {
+    "revision": "a988a71b327f0a70e8009def810984c79bf39497",
+    "inputs": "eb3037e82ac774af1fdd1814f665ce2cfe8e1c4c23a6c2b16c400f2b8cb45d24",
+    "outputs": "e674ea991bc7cbc1a9a19304d4e232f90c2a1e133ffafb4e3951a6263ef5928e",
+    "files": 362,
+    "bytes": 139356232,
+    "entries": [
+      [
+        "out/main/index.cjs",
+        "da6f9bab79852828c2de51c96cc42d7767916cf841ecddb8537f374fca18d9ea"
+      ],
+      [
+        "out/preload/index.cjs",
+        "3e2b64d8393da44fc3f94182714f10307d76a7fe8dedb63d908f1791ab8ffc01"
+      ],
+      [
+        "out/renderer/assets/index-C1bkyFM6.css",
+        "dac38b2f3ef8796cc9951ed0dff540c98854edc32a524e647d0f6dea6367af0a"
+      ],
+      [
+        "out/renderer/assets/index-DoUMqi1i.js",
+        "90ea03eb10c45645e65d2205d5b102f9834797b685f09f3d4293205eec976d19"
+      ],
+      [
+        "out/renderer/index.html",
+        "7f46226775eab5860b95de4c8dd7df0e1cac3c5ef32a1adb01dee7a7173ca074"
+      ]
+    ]
+  },
+  "vitest": {
+    "passed": 1812,
+    "failed": 0,
+    "skipped": 8,
+    "skipReason": "DOCKER_UNAVAILABLE"
+  },
+  "sameBuild": true,
+  "offlineCommands": [
+    {
+      "command": "node --test scripts/world-book-trial/summary.test.mjs",
+      "exitCode": 0
+    },
+    {
+      "command": "node docs/research/evidence/world-scene-continuity-20261213.mjs --check-05",
+      "exitCode": 0
+    },
+    {
+      "command": "node scripts/smoke-electron.mjs",
+      "exitCode": 0
+    },
+    {
+      "command": "node scripts/smoke-world-visual-01.mjs",
+      "exitCode": 0
+    },
+    {
+      "command": "node scripts/smoke-world-visual-02.mjs",
+      "exitCode": 0
+    },
+    {
+      "command": "node scripts/smoke-world-visual-03.mjs",
+      "exitCode": 0
+    },
+    {
+      "command": "node scripts/smoke-world-visual-04.mjs",
+      "exitCode": 0
+    },
+    {
+      "command": "node scripts/smoke-world-book-authority.mjs",
+      "exitCode": 0
+    },
+    {
+      "command": "node scripts/smoke-world-book-working.mjs",
+      "exitCode": 0
+    },
+    {
+      "command": "node scripts/smoke-campus.mjs",
+      "exitCode": 0
+    },
+    {
+      "command": "node scripts/probe-electron.mjs questions",
+      "exitCode": 0
+    },
+    {
+      "command": "node scripts/smoke-questions.mjs",
+      "exitCode": 0
+    },
+    {
+      "command": "node scripts/smoke-notifications.mjs",
+      "exitCode": 0
+    },
+    {
+      "command": "python -B scripts/fixtures/campus-contracts.py --check",
+      "exitCode": 0,
+      "python": "3.13.5"
+    },
+    {
+      "command": "python -B scripts/fixtures/campus-facade-tests.py",
+      "exitCode": 0,
+      "python": "3.13.5"
+    },
+    {
+      "command": "pnpm test:campus-facade",
+      "exitCode": 0,
+      "python": "3.13.5"
+    },
+    {
+      "command": "node scripts/smoke-world-book-writer.mjs",
+      "exitCode": 0
+    },
+    {
+      "command": "node scripts/smoke-world-book-together.mjs",
+      "exitCode": 0
+    },
+    {
+      "command": "pnpm test:continuity:world",
+      "exitCode": 0
+    },
+    {
+      "command": "node scripts/world-visual-cost.mjs",
+      "exitCode": 0
+    },
+    {
+      "command": "node scripts/smoke-world-im04.mjs",
+      "exitCode": 0
+    },
+    {
+      "command": "node scripts/smoke-backup.mjs",
+      "exitCode": 0
+    },
+    {
+      "command": "pnpm test:artifact-providers",
+      "exitCode": 0
+    },
+    {
+      "command": "node scripts/smoke-artifact-providers.mjs",
+      "exitCode": 0
+    },
+    {
+      "command": "node scripts/smoke-model-routing.mjs",
+      "exitCode": 0
+    },
+    {
+      "command": "node scripts/smoke-documents.mjs",
+      "exitCode": 0
+    },
+    {
+      "command": "node scripts/smoke-history.mjs",
+      "exitCode": 0
+    },
+    {
+      "command": "node scripts/smoke-recontinue.mjs",
+      "exitCode": 0
+    },
+    {
+      "command": "node scripts/smoke-memory.mjs",
+      "exitCode": 0
+    },
+    {
+      "command": "node scripts/smoke-minecraft.mjs",
+      "exitCode": 0
+    },
+    {
+      "command": "pnpm test:dsh-bridge",
+      "exitCode": 0
+    },
+    {
+      "command": "pnpm test:dsh-family",
+      "exitCode": 0
+    }
+  ],
+  "gates": {
+    "typecheck": 0,
+    "lint": 0,
+    "vitest": 0,
+    "build": 0
+  },
+  "additionalGates": {
+    "authority": 76,
+    "scene": 83,
+    "preflight": 10,
+    "campusBackend": 16
+  },
+  "clockCases": [
+    {
+      "id": "planned",
+      "ok": true,
+      "expectedStatus": "proposed",
+      "seededStatus": "proposed",
+      "plannedDurationMs": 3600000
+    },
+    {
+      "id": "overdue-plan",
+      "ok": true,
+      "expectedStatus": "proposed",
+      "seededStatus": "proposed",
+      "plannedDurationMs": 3600000
+    },
+    {
+      "id": "away",
+      "ok": true,
+      "expectedStatus": "away",
+      "seededStatus": "away",
+      "plannedDurationMs": 3600000
+    },
+    {
+      "id": "returned",
+      "ok": true,
+      "expectedStatus": "returned",
+      "seededStatus": "returned",
+      "plannedDurationMs": 3600000
+    },
+    {
+      "id": "early-return",
+      "ok": true,
+      "expectedStatus": "cut_short",
+      "seededStatus": "cut_short",
+      "plannedDurationMs": 3600000
+    },
+    {
+      "id": "cancelled",
+      "ok": true,
+      "expectedStatus": "cancelled",
+      "seededStatus": "cancelled",
+      "plannedDurationMs": 3600000
+    },
+    {
+      "id": "prior-day-plan",
+      "ok": true,
+      "expectedStatus": "cancelled",
+      "seededStatus": "proposed",
+      "plannedDurationMs": 3600000
+    }
+  ],
+  "dshBridge": {
+    "passed": 36,
+    "cases": [
+      "edit-literal",
+      "handoff-write-batch",
+      "handoff-look-batch",
+      "prune-source",
+      "prune-source-restart",
+      "revoke-before-resume",
+      "recontinue",
+      "recontinue-compact",
+      "recontinue-restart",
+      "recontinue-cancel",
+      "recontinue-first",
+      "compact-auto",
+      "compact-memory",
+      "state-source-restart",
+      "probe",
+      "state-truncated",
+      "content-protocol",
+      "content-speech",
+      "state-degraded",
+      "state-foreground",
+      "state-foreground-sign",
+      "state-worker",
+      "state-work",
+      "state-text-handoff",
+      "state-stale",
+      "state-refused",
+      "reference-restart",
+      "degrade-restart",
+      "allowance",
+      "event-cap",
+      "reference",
+      "levels",
+      "handoff",
+      "degrade",
+      "trust",
+      "decline"
+    ]
+  },
+  "genericArtifactChecks": {
+    "service": 10,
+    "book": 6
+  },
+  "v01": {
+    "screens": {
+      "wide": {
+        "viewport": [
+          1186,
+          737
+        ],
+        "markersVisible": 5,
+        "sha256": "2484b20af6201fd29fb12f65e50bb5725f7da0dd15849999c7aec66e31f412c9"
+      },
+      "wide-zoom": {
+        "viewport": [
+          1186,
+          737
+        ],
+        "markersVisible": 5,
+        "sha256": "fd923d86b3b2cb4e046291e479f97366c0d8ac7ec870f67b3cf9a376c676bf5e"
+      },
+      "narrow": {
+        "viewport": [
+          946,
+          587
+        ],
+        "markersVisible": 5,
+        "sha256": "f94d73215bffaa0d07f2a6304b640691a272576416d9fcc562bbbd264ab382bf"
+      },
+      "narrow-zoom": {
+        "viewport": [
+          946,
+          587
+        ],
+        "markersVisible": 5,
+        "sha256": "7ee9ea79c3251aa1879c3561ed602c49b58c64883735c53c05e2b23ae67ee0fc"
+      },
+      "previous": {
+        "viewport": [
+          1186,
+          737
+        ],
+        "markersVisible": 5,
+        "sha256": "88f50c22bb94f293cebebb4e4ff8ab5caf5033079f7b75d531e3688925b790c3"
+      },
+      "restored": {
+        "viewport": [
+          1186,
+          737
+        ],
+        "markersVisible": 5,
+        "sha256": "ae1ea9fbe2b09375ee10e3bd8f5e38de071ec13d8ac6b086f9993aad3a98ee18"
+      }
+    },
+    "selected": {
+      "sha256": "a598ec0ae77ed8a081ae1ffc98182699f7f025c0c5fd03a911d4bc16253da971",
+      "bytes": 4968
+    },
+    "hidden": {
+      "sha256": "d0c612dd82e4dc67c14b9dadebe6221321aea108b64da4705983efadb1759440",
+      "bytes": 6102
+    }
+  },
+  "v02": {
+    "simulator": {
+      "health": 11,
+      "posts": 4,
+      "starts": 4,
+      "polls": 4,
+      "gets": 3,
+      "unverified": 0,
+      "authorized": 11,
+      "traps": 0
+    },
+    "orders": [
+      {
+        "release": "V1",
+        "starts": 1,
+        "polls": 1,
+        "gets": 1
+      },
+      {
+        "release": "V2",
+        "starts": 1,
+        "polls": 2,
+        "gets": 1
+      },
+      {
+        "release": "V1",
+        "starts": 1,
+        "polls": 0,
+        "gets": 0
+      },
+      {
+        "release": "V1",
+        "starts": 1,
+        "polls": 1,
+        "gets": 1
+      }
+    ],
+    "offlineRestoredSha256": "ad7ad55917c9821a2eb6e0cf9a1c0750a2da3726c6c586ec958346e328415cab",
+    "screenSha256": "60f7dffcdf1ce0565966f9caf641135f68e3b76ea2c85689d793b8850cc04dee"
+  },
+  "writer": {
+    "deskFileSha256": "4ce65bc8a3552ed65b457d352d925900afa1fb6ffcd6d4b51861b184190eac24",
+    "screensSha256": {
+      "writer-coast": "c3673ea8dbdec5358940f4887243802a1932c567978a4d39bf88e255f2dc8728",
+      "writer-attachment": "02d492b37033f8c9925697749dc67bdcaa979992a740d08a295dfa966b1c1d15",
+      "writer-during-work": "0676242c61e92c4ef0f51d01dd12081f13782732d9a1d8b2969e13662905db07",
+      "writer-after-gap": "36ff4cdffd0460b6f3fe05f17ea93031040a700a374e689c453a2a1d1a8466ed"
+    },
+    "simulator": {
+      "normal": {
+        "health": 6,
+        "posts": 2,
+        "starts": 2,
+        "polls": 2,
+        "gets": 2,
+        "unverified": 0,
+        "authorized": 6,
+        "traps": 0
+      },
+      "rejected": {
+        "health": 2,
+        "posts": 1,
+        "starts": 1,
+        "polls": 1,
+        "gets": 0,
+        "unverified": 0,
+        "authorized": 2,
+        "traps": 0
+      },
+      "drop-accepted": {
+        "health": 1,
+        "posts": 1,
+        "starts": 1,
+        "polls": 0,
+        "gets": 0,
+        "unverified": 0,
+        "authorized": 1,
+        "traps": 0
+      }
+    },
+    "dayGapsChecked": 2
+  },
+  "isolatedArchiveInspection": {
+    "album.lca-save": {
+      "archiveSha256": "049f235a8906192dba85e9cea1a795a4368bb7cd8dd166d181958a165c962453",
+      "bytes": 21524,
+      "manifestVersion": 2,
+      "manifestFiles": 22,
+      "pictures": {
+        "a598ec0ae77ed8a081ae1ffc98182699f7f025c0c5fd03a911d4bc16253da971": {
+          "bytes": 4968,
+          "release": "V1",
+          "hidden": false
+        },
+        "d0c612dd82e4dc67c14b9dadebe6221321aea108b64da4705983efadb1759440": {
+          "bytes": 6102,
+          "release": "V3",
+          "hidden": true
+        }
+      }
+    },
+    "coast.lca-save": {
+      "archiveSha256": "b013f21767644bcd2164227e119f73956837ea2006e0d8f16905091be0b5f391",
+      "bytes": 16186,
+      "manifestVersion": 2,
+      "manifestFiles": 21,
+      "pictures": {
+        "ad7ad55917c9821a2eb6e0cf9a1c0750a2da3726c6c586ec958346e328415cab": {
+          "bytes": 4463,
+          "release": "V1",
+          "hidden": false
+        }
+      }
+    },
+    "scene.lca-save": {
+      "archiveSha256": "f3df34cfa277005936a7c4e70f38033d97350fa73981795486c256a9e9c6fb91",
+      "bytes": 21061,
+      "manifestVersion": 2,
+      "manifestFiles": 22,
+      "pictures": {
+        "a598ec0ae77ed8a081ae1ffc98182699f7f025c0c5fd03a911d4bc16253da971": {
+          "bytes": 4968,
+          "release": "V1",
+          "hidden": false
+        }
+      }
+    },
+    "authority.lca-save": {
+      "archiveSha256": "a28f19138b84ef341cf40aba41932fcf173cde15c7aea275bd079ae67127e2cf",
+      "bytes": 13528,
+      "manifestVersion": 2,
+      "manifestFiles": 19,
+      "pictures": {}
+    }
+  },
+  "century": [
+    {
+      "mode": "plain",
+      "days": 100,
+      "schedule": "83b11afc76e5d5dbb92a5b938053d1c38125025a15d468ed8ed26b99ed7a7861",
+      "uniqueBytes": 0,
+      "records": 0,
+      "unique": 0,
+      "metadataBytes": 0,
+      "calls": 0,
+      "notifications": 100,
+      "samples": [
+        {
+          "pair": 1,
+          "ready": 2528.299,
+          "first": null,
+          "flips": []
+        },
+        {
+          "pair": 2,
+          "ready": 2391.175,
+          "first": null,
+          "flips": []
+        },
+        {
+          "pair": 3,
+          "ready": 2397.123,
+          "first": null,
+          "flips": []
+        }
+      ],
+      "snapshotBytes": 4,
+      "indexBytes": 454656,
+      "ledgerBytes": 0,
+      "runtimeBlobs": 0,
+      "archiveBytes": 207106,
+      "modelAttempts": 0,
+      "restoreMs": 6537.515,
+      "restored": 0,
+      "startMedianMs": 2397.123,
+      "flipMedianMs": null,
+      "flipP95Ms": null,
+      "openMedianMs": null,
+      "pageBoundaryMedianMs": null
+    },
+    {
+      "mode": "same",
+      "days": 100,
+      "schedule": "83b11afc76e5d5dbb92a5b938053d1c38125025a15d468ed8ed26b99ed7a7861",
+      "uniqueBytes": 327689,
+      "records": 100,
+      "unique": 1,
+      "metadataBytes": 101355,
+      "calls": 0,
+      "notifications": 100,
+      "samples": [
+        {
+          "pair": 1,
+          "ready": 2566.051,
+          "first": 241.44,
+          "flips": [
+            61.76,
+            44.054,
+            35.067,
+            39.801,
+            37.573,
+            36.474,
+            39.953,
+            116.439,
+            44.438,
+            35.628,
+            38.161,
+            38.618,
+            31.941,
+            31.636,
+            33.577,
+            57.768
+          ]
+        },
+        {
+          "pair": 2,
+          "ready": 2346.472,
+          "first": 61.279,
+          "flips": [
+            46.061,
+            40.68,
+            35.047,
+            30.063,
+            37.381,
+            31.301,
+            33.89,
+            49.252,
+            32.981,
+            33.351,
+            28.314,
+            32.782,
+            31.874,
+            32.422,
+            40.473,
+            59.155
+          ]
+        },
+        {
+          "pair": 3,
+          "ready": 2274.626,
+          "first": 81.583,
+          "flips": [
+            47.375,
+            38.336,
+            31.034,
+            33.519,
+            36.93,
+            31.588,
+            34.404,
+            53.54,
+            32.822,
+            32.156,
+            33.022,
+            29.208,
+            29.292,
+            33.451,
+            33.847,
+            53.572
+          ]
+        }
+      ],
+      "snapshotBytes": 2002,
+      "indexBytes": 454656,
+      "ledgerBytes": 139678,
+      "runtimeBlobs": 327689,
+      "archiveBytes": 557352,
+      "modelAttempts": 0,
+      "restoreMs": 6509.288,
+      "restored": 100,
+      "startMedianMs": 2346.472,
+      "flipMedianMs": 35.047,
+      "flipP95Ms": 59.155,
+      "openMedianMs": 81.583,
+      "pageBoundaryMedianMs": 53.572
+    },
+    {
+      "mode": "distinct",
+      "days": 100,
+      "schedule": "83b11afc76e5d5dbb92a5b938053d1c38125025a15d468ed8ed26b99ed7a7861",
+      "uniqueBytes": 32626140,
+      "records": 100,
+      "unique": 100,
+      "metadataBytes": 101355,
+      "calls": 0,
+      "notifications": 100,
+      "samples": [
+        {
+          "pair": 1,
+          "ready": 2614.772,
+          "first": 194.817,
+          "flips": [
+            62.34,
+            39.324,
+            30.716,
+            30.812,
+            36.309,
+            36.576,
+            32.438,
+            58.185,
+            37.117,
+            87.37,
+            31.579,
+            37.373,
+            33.031,
+            36.547,
+            35.176,
+            51.511
+          ]
+        },
+        {
+          "pair": 2,
+          "ready": 2344.662,
+          "first": 74.382,
+          "flips": [
+            48.585,
+            39.18,
+            31.349,
+            29.303,
+            28.833,
+            30.433,
+            32.873,
+            53.81,
+            31.267,
+            28.639,
+            29.031,
+            29.521,
+            35.943,
+            32.957,
+            33.836,
+            60.103
+          ]
+        },
+        {
+          "pair": 3,
+          "ready": 2476.828,
+          "first": 56.809,
+          "flips": [
+            49.215,
+            33.143,
+            33.539,
+            32.849,
+            29.178,
+            32.842,
+            28.976,
+            50.717,
+            31.472,
+            34.235,
+            31.738,
+            35.461,
+            32.111,
+            35.065,
+            37.264,
+            56.739
+          ]
+        }
+      ],
+      "snapshotBytes": 2002,
+      "indexBytes": 454656,
+      "ledgerBytes": 139678,
+      "runtimeBlobs": 32626140,
+      "archiveBytes": 32905589,
+      "modelAttempts": 0,
+      "restoreMs": 6889.822,
+      "restored": 100,
+      "startMedianMs": 2476.828,
+      "flipMedianMs": 33.539,
+      "flipP95Ms": 60.103,
+      "openMedianMs": 74.382,
+      "pageBoundaryMedianMs": 53.81
+    }
+  ],
+  "authority": {
+    "lecturePair": {
+      "source": "e4311b0ad23bfb90d1c4a30b107942c25dafd7c5d6349b00cf648efccc9aaca3",
+      "calendar": "011d5c24ab40401af40e723d13ae403a779d5bf47adcd57cd4cc22586693a70f",
+      "unseen": 2,
+      "sent": 1,
+      "file": "4ce65bc8a3552ed65b457d352d925900afa1fb6ffcd6d4b51861b184190eac24",
+      "attempts": 9
+    },
+    "syntheticBooks": 6,
+    "borrowed": {
+      "scriptRequests": 9,
+      "toolDeclarations": 0
+    },
+    "invalidatedApproval": true,
+    "screensSha256": {
+      "authority-dispute": "be15ca133791338cc0c645cb021de44d23b3319337e92ce1c752d08b2599bf2d",
+      "authority-source": "a4541cfde1aaa379d053993a9049a85e6924a4d052fde2f94eeaf595f92986e5",
+      "authority-borrowed": "84c26e7c008cac307febc9b08b1abf4ab1c2e9632d34ed5b5172db8dd963d0f0"
+    },
+    "calendarAndNote": {
+      "pairedCalendars": 2,
+      "comparedNotes": 2,
+      "ownUidMatches": true,
+      "noteLfAndUidNormalizedSha256": "bbb33d1dde75dc7c316a7c6016d05ad4d1eaa14c3f5d4c37a20ecfb52906bb06"
+    }
+  },
+  "v03": {
+    "unsupportedScene": {
+      "restoredPlateSha256": "a598ec0ae77ed8a081ae1ffc98182699f7f025c0c5fd03a911d4bc16253da971",
+      "screenSha256": "6e42fc406a84dc8f625a1ef90ee29cc27daf246343cc8e82fb2dc8ceabd4e5e6",
+      "network": 0,
+      "reservations": 0
+    },
+    "capacity": {
+      "subjects": 32,
+      "relations": 528,
+      "meetingsPerPair": 7,
+      "unknownAfterGap": 1,
+      "repeatedReversedProjections": 400,
+      "reorderedChecks": 4,
+      "rejects4097": true,
+      "bodyProduced": false,
+      "crowdSnapshotBytes": 144531,
+      "singlePairEncounter": 4096,
+      "pairSnapshotBytes": 1360
+    }
+  },
+  "v04OfflineOnly": {
+    "kitHash": "8937b3aeb1de8ead8d9618f44d553359289a828d183d9f019e89ecf9debaba55",
+    "posts": 7,
+    "claims": 3,
+    "blocked": 3,
+    "lost": 1,
+    "retries": 0,
+    "realOrders": 0,
+    "realModelActions": 0,
+    "cases": [
+      {
+        "case": "coast-a",
+        "bytes": 119,
+        "bodySha256": "cd107dc2208b43bec8c7d9def99dfb2eab9c32ebe16da3209c32bde67749a697"
+      },
+      {
+        "case": "coast-b",
+        "bytes": 119,
+        "bodySha256": "cd107dc2208b43bec8c7d9def99dfb2eab9c32ebe16da3209c32bde67749a697"
+      },
+      {
+        "case": "paper",
+        "bytes": 265,
+        "bodySha256": "8c2833900e141edc13bcebce1714341c29daa5a9901039e2adf914406e92938a"
+      },
+      {
+        "case": "mirror",
+        "bytes": 265,
+        "bodySha256": "8464d6cd1340c5edfc63fad4089609cd8f48d65ea416702894ccc24228c960d4"
+      },
+      {
+        "case": "crease",
+        "bytes": 274,
+        "bodySha256": "9f855f84d327c1bc99a9980769773c48a95b8f7637a31ad6672f58e3930d849f"
+      },
+      {
+        "case": "meeting",
+        "bytes": 225,
+        "bodySha256": "2b267a1dc9956504185ce24b11f02c9225f71b667dc3a30ee596c5d864e36574"
+      },
+      {
+        "case": "reverse",
+        "bytes": 173,
+        "bodySha256": "339fc86d9e56b5feffe63a358d871bb1ae652115e13e998fd0b09a5d8876d0cc"
+      }
+    ],
+    "withheld": [
+      "two-subjects",
+      "same-alias",
+      "no-reference"
+    ],
+    "offlineManifestSha256": "e2f794effb20bbb76c54d16fe6e6026a4afbefe804e1523225c694355a86e861",
+    "reviewPageSha256": "c2eeb406b0e08070adf9d1092275a3bda9d109336d46b04db245d1b6c4753a0a",
+    "screenSha256": "4108acc63124d9dbcbfcd4b3c8749489b9d5f512920c9119860ba6cd881a206c"
+  },
+  "campus": {
+    "sourceRef": "19ea311862518506776ef591b4652bb2738f75b0",
+    "syntheticOnly": true,
+    "initialAttempt": {
+      "exitCode": 1,
+      "error": "EACCES",
+      "reason": "Windows Python execution alias not hashable"
+    },
+    "recheckedWith": "Python 3.13.5",
+    "backendTests": 16,
+    "adapterChecks": [
+      "core-chat-without-campus-plugin",
+      "actual-cordis-python-enable-is-handshake-only",
+      "successful-private-extraction-qualifies-exact-triage-without-original-tool-leak",
+      "main-issued-exact-choice-commits-backend-review",
+      "full-plan-proposal-and-exact-version-acceptance",
+      "exact-export-bytes-imported-through-main-artifact-port",
+      "crashed-backend-retires-cache-preserves-local-file-and-core-chat",
+      "disabled-campus-cache-is-historical-and-core-chat-continues",
+      "missing-python-fails-only-campus-and-does-not-block-core"
+    ]
+  },
+  "dshFamily": {
+    "passed": 16,
+    "cases": [
+      "spawn",
+      "fork",
+      "team",
+      "spawn-revoke",
+      "spawn-decline",
+      "spawn-idle",
+      "spawn-late",
+      "spawn-summary",
+      "spawn-cross",
+      "spawn-trust",
+      "spawn-trust-decline",
+      "fork-seeded",
+      "spawn-nested",
+      "spawn-corrupt",
+      "spawn-manager",
+      "spawn-input-mix"
+    ]
+  }
+}
