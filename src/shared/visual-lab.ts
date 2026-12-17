@@ -15,6 +15,8 @@ export interface VisualOrderView {
   operationId: string
   state: z.infer<typeof visualOrderState>
   error: z.infer<typeof visualOrderError> | null
+  /** Fixed explanations only. Full scene, aliases and reference hashes stay with the host. */
+  limitations?: readonly import('./visual-scene').VisualLimitation[]
   receipt: boolean
   release: string | null
   reservation: 'reserved' | 'released' | 'charged' | 'uncertain' | null

@@ -5,7 +5,7 @@ import { MAX_ILLUSTRATIONS, MAX_ILLUSTRATION_BYTES } from './world-illustration-
 
 export { ILLUSTRATION_PAGE_SIZE, MAX_ILLUSTRATIONS, MAX_ILLUSTRATION_BYTES } from './world-illustration-limits'
 
-const actor = z.union([z.literal('taozi'), z.string().regex(/^person:[0-9a-f]{64}$/)])
+export const illustrationActorSchema = z.union([z.literal('taozi'), z.string().regex(/^person:[0-9a-f]{64}$/)])
 
 /** A point of view is not a visible face. A book-external writer has no body in the scene. */
 export const illustrationSceneSchema = z.strictObject({
@@ -19,8 +19,8 @@ export const illustrationSceneSchema = z.strictObject({
   occurrence: z.enum(['event', 'detail']),
   occurrenceId: extensionIdSchema,
   atMs: time,
-  observer: actor.nullable(),
-  subjects: z.array(z.strictObject({ actorId: actor, appearanceHash: hash })).max(32)
+  observer: illustrationActorSchema.nullable(),
+  subjects: z.array(z.strictObject({ actorId: illustrationActorSchema, appearanceHash: hash })).max(32)
     .refine(rows => new Set(rows.map(row => row.actorId)).size === rows.length, 'duplicate-actor'),
 })
 export type IllustrationScene = z.infer<typeof illustrationSceneSchema>
