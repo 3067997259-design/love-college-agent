@@ -332,6 +332,7 @@ export function compileSyntheticObservationForRc1(options: {
   branchId: string
   entry: SyntheticObservationEntry
   target: Rc1Target
+  allowExternal?: boolean
   clock: Pick<Clock, 'nowMs'>
   allowsOrigin(scene: IllustrationScene): boolean
 }): { ok: true; plan: Extract<ReturnType<typeof adaptSceneRc1>, { kind: 'ready' }> } | { ok: false; reason: string } {
@@ -463,7 +464,7 @@ export function compileSyntheticObservationForRc1(options: {
   const compiled = compileScene({ origin, revision: entry.revision, observer }, reader)
   if (!compiled) return { ok: false, reason: 'origin_not_allowed_or_compile_failed' }
 
-  const plan = adaptSceneRc1(compiled, mapping, target)
+  const plan = adaptSceneRc1(compiled, mapping, target, { allowExternal: options.allowExternal })
   if (plan.kind !== 'ready') {
     return { ok: false, reason: `adapt_blocked:${plan.limitations.join(',')}` }
   }

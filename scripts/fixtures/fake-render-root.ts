@@ -13,7 +13,7 @@ export interface FakeRenderControl {
   hangMs?: number
   crashImmediately?: boolean
   crashExitCode?: number
-  corruptStdout?: null | 'empty' | 'multiline' | 'mixed' | 'dup-key' | 'oversized' | 'bad-outer-inner'
+  corruptStdout?: null | 'empty' | 'multiline' | 'mixed' | 'dup-key' | 'oversized' | 'bad-outer-inner' | 'bad-http' | 'bad-key' | 'missing-job'
   submitFault?: null | 'drop-receipt' | '409-schema-unavailable' | '409-target-changed' | '429-budget' | '503' | '422'
   imageFault?: null | '410-missing' | 'corrupt-png' | 'wrong-path'
   terminalState?: 'delivered' | 'failed' | 'rejected' | 'unknown' | 'failed-recorded-delivered'

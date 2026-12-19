@@ -265,6 +265,8 @@ export function openRc1Queue(options: {
   album: IllustrationAlbum
   client: AtelierClient
   plateSource: Extract<IllustrationPlate['source'], 'atelier-mock' | 'atelier-local'>
+  /** Only a dedicated external lab can issue a one-use main-process grant. */
+  consumeExternalApproval?(input: Rc1SubmitInput): boolean
   /** Returns live slot state for (book, worldId, branchId, slotId), or null if branch/book/slot invalid. */
   liveSlot(intent: VisualSlotIdentity): LiveSlotState | null
   /** Verifies that the historical source observation is still valid and not withdrawn/retired. */
@@ -308,7 +310,6 @@ export function openRc1Queue(options: {
   let activeSubmits = 0
   let activeReads = 0
   let lastCapabilities: Rc1Capabilities | null = null
-  let verifiedWorkspaceId: string | null = null
   let oneShotDropNextDuo = false
 
   const metrics: Rc1QueueMetrics = {
@@ -362,6 +363,8 @@ export function openRc1Queue(options: {
   }
 
   const saveOrder = (row: Rc1OrderRecord): Rc1OrderRecord => withCommit(() => {
+    // Reject stale writers before they can leave an unreplayable log on disk.
+    if (closed || (orders.get(row.orderId)?.revision ?? 0) + 1 !== row.revision) throw new Error('RC1_ORDER_REVISION')
     if (!log.unchanged()) throw new Error('RC1_LOG_TAMPERED')
     log.append(row)
     log.records()
@@ -590,6 +593,10 @@ export function openRc1Queue(options: {
       try { if (existsSync(tempOut)) unlinkSync(tempOut) } catch { /* own temp only */ }
     }
 
+    if (closed || backupFrozen) {
+      cleanupTemp()
+      return order
+    }
     if (!download.ok) {
       cleanupTemp()
       trace('image', alias, download.cause ?? download.category, order.orderId)
@@ -646,6 +653,10 @@ export function openRc1Queue(options: {
       // Stage 1 check (post-download) + Stage 2 check (inside per-slot serialized commit)
       const slotKey = `${order.intent.book}:${order.intent.worldId}:${order.intent.branchId}:${order.intent.slotId}`
       return await withSlotLock(slotKey, async () => {
+        if (closed || backupFrozen) {
+          cleanupTemp()
+          return order
+        }
         const postDownloadAttr = evaluateAttribution(order)
         if (postDownloadAttr.outcome === 'rejected-scope') {
           cleanupTemp()
@@ -685,7 +696,7 @@ export function openRc1Queue(options: {
           withCommit(() => {
             album.stage({
               scene: order.scene,
-              source: plateSource,
+              source: order.target.mode === 'external' ? 'atelier-external' : plateSource,
               intentHash: order.bodySha256,
               release: job.release,
               attribution: {
@@ -742,6 +753,7 @@ export function openRc1Queue(options: {
     if ((order.runId && order.runId !== job.id) || !sameRc1Target(order.target, job.target) || job.release !== order.target.release) {
       const quarantined = transition(order, {
         errorCategory: 'receipt_or_io',
+        ...(order.state === 'submitting' ? { state: 'needs_lookup' as const } : {}),
         cause: 'receipt_target_or_id_conflict',
       })
       options.changed()
@@ -797,6 +809,7 @@ export function openRc1Queue(options: {
     const combined = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal
     metrics.capabilities++
     const res = await client.capabilities(combined, alias)
+    if (closed) return { ok: false, category: 'root_invalid', cause: 'client_closed' }
     if (!res.ok) {
       trace('capabilities', alias, res.cause ?? res.category)
       return { ok: false, category: res.category, cause: res.cause ?? res.category, http: res.http }
@@ -805,15 +818,15 @@ export function openRc1Queue(options: {
     const supportsScene = caps.schemas.includes(RC1_SCHEMA)
     const isLocal = caps.target.mode === 'local'
     lastCapabilities = caps
-    verifiedWorkspaceId = caps.target.workspace_id
-    if (!isLocal) {
-      // Discovering external mode halts new orders immediately and invalidates prior confirmation.
+    const expectedMode = options.consumeExternalApproval ? 'external' : 'local'
+    if (caps.target.mode !== expectedMode) {
+      // An unexpected mode always stops new submissions.
       paused = true
       log.append({ kind: 'control', enabled, paused, atMs: clock.nowMs() })
       log.records()
       options.changed()
     }
-    trace('capabilities', alias, isLocal && supportsScene ? 'ok_local_scene' : `blocked_${caps.target.mode}`)
+    trace('capabilities', alias, caps.target.mode === expectedMode && supportsScene ? `ok_${expectedMode}_scene` : `blocked_${caps.target.mode}`)
     return { ok: true, capabilities: caps, supportsScene, isLocal }
   }
 
@@ -850,8 +863,9 @@ export function openRc1Queue(options: {
     }
 
     const runPromise = (async (): Promise<Rc1OrderRecord> => {
-      // 1. Validate request & local target before touching budget or client
-      if (input.target.mode !== 'local') {
+      // 1. Default queues never accept external targets. External books cannot fall back to local.
+      const external = input.target.mode === 'external'
+      if (external !== Boolean(options.consumeExternalApproval) || (external && input.redraw)) {
         throw new Error('RC1_EXTERNAL_MODE_FORBIDDEN')
       }
       const validated = validateRc1RequestRaw(input.body, input.target)
@@ -867,9 +881,11 @@ export function openRc1Queue(options: {
       if (!capCheck.ok) {
         throw new Error(`RC1_CAPABILITIES_FAILED:${capCheck.cause}`)
       }
-      if (!capCheck.isLocal || !capCheck.supportsScene || !sameRc1Target(capCheck.capabilities.target, input.target)) {
+      if (!capCheck.supportsScene || !sameRc1Target(capCheck.capabilities.target, input.target)) {
         throw new Error('RC1_TARGET_OR_CAPABILITY_MISMATCH')
       }
+
+      if (closed || !enabled || paused || backupFrozen || options.blocked()) throw new Error('RC1_QUEUE_BLOCKED')
 
       // 3. Capacity check (leave headroom before facts.ts 32 MiB / 100k row limit)
       const cap = checkCapacityForNewOrder()
@@ -878,6 +894,21 @@ export function openRc1Queue(options: {
       }
       if (activeSubmits >= limits.maxConcurrentSubmits) {
         throw new Error('RC1_SUBMIT_CONCURRENCY_BUSY')
+      }
+
+      // The durable send boundary, including an unknown outcome, consumes this scene's slot.
+      // No await between consuming the native approval and persisting mayHaveSent.
+      if (external) {
+        const sent = [...orders.values()].filter(row => row.mayHaveSent)
+        const first = sent[0]
+        const eligible = intent.branchId === 'main' && intent.worldId === 'demo' && intent.intentGen === 1
+          && intent.sceneId === 'library-aisle'
+          && ((intent.revision === 3 && intent.eventId === 'evt-02' && sent.length === 0)
+            || (intent.revision === 4 && intent.eventId === 'evt-03' && sent.length === 1
+              && first.intent.revision === 3 && first.state === 'ready' && !first.cause
+              && first.target.mode === 'external' && first.target.workspace_id === input.target.workspace_id
+              && first.clientIdentity === client.identity))
+        if (!eligible || !options.consumeExternalApproval?.(input)) throw new Error('external_not_authorized')
       }
 
       // 4. Freeze immutable UTF-8 body file atomically + readback verify
@@ -974,6 +1005,7 @@ export function openRc1Queue(options: {
       }
 
       // Crash window right after server accepted but before LCA persists runId
+      if (closed) return order // the next opener recovers the durable 'submitting' record
       if (input.crashAt === 'after-accept-before-persist') {
         throw new Rc1InjectedCrashError('after-accept-before-persist')
       }
@@ -1050,16 +1082,37 @@ export function openRc1Queue(options: {
   }
 
   const verifyWorkspaceForExistingOrder = async (order: Rc1OrderRecord): Promise<boolean> => {
-    if (verifiedWorkspaceId === order.target.workspace_id) return true
+    if (order.clientIdentity !== client.identity) return false
+    // Each Render call rediscovers the service. Do not reuse a previous process's
+    // workspace check when sending an old key and body, or when reclaiming.
+    // Local-only orders never contact an external target; already-submitted external orders
+    // remain read-only recoverable on the same workspace even after Atelier rolls back to local.
     const cap = await checkCapabilities()
-    if (!cap.ok) return false
-    return cap.capabilities.target.workspace_id === order.target.workspace_id
+    return cap.ok && cap.capabilities.target.workspace_id === order.target.workspace_id
+      && (order.target.mode === 'local' ? cap.isLocal : Boolean(options.consumeExternalApproval))
   }
 
-  const reconcileOrder = async (
+  // A poll, a manual lookup and a reclaim can all refer to the same order.
+  // Share their entire read/claim transaction, including the durable transition.
+  const pendingReads = new Map<string, Promise<Rc1OrderRecord>>()
+  const readOnce = async (id: string, read: () => Promise<Rc1OrderRecord>) => {
+    const existing = pendingReads.get(id)
+    if (existing) return existing
+    const order = orders.get(id)
+    if (order && inFlightIntent.has(order.intentKey)) return order
+    const pending = read()
+    pendingReads.set(id, pending)
+    try {
+      return await pending
+    } finally {
+      pendingReads.delete(id)
+    }
+  }
+
+  const reconcileOrder = (
     orderId: string,
     opts?: { manualSchedule?: boolean; scheduledAttempt?: number; crashAt?: Rc1CrashStage; manualReconcileUnknown?: boolean },
-  ): Promise<Rc1OrderRecord> => {
+  ): Promise<Rc1OrderRecord> => readOnce(orderId, async () => {
     const order = orders.get(orderId)
     if (!order) throw new Error('RC1_ORDER_NOT_FOUND')
     if (closed || backupFrozen || options.blocked()) return order
@@ -1071,6 +1124,7 @@ export function openRc1Queue(options: {
     if ((!allowUnknown && isTerminalState(order.state)) || order.state === 'needs_confirm') return order
 
     const wsOk = await verifyWorkspaceForExistingOrder(order)
+    if (closed || backupFrozen || options.blocked()) return order
     if (!wsOk) {
       const updated = transition(order, { errorCategory: 'workspace_mismatch', cause: 'workspace_unverified_or_changed' })
       options.changed()
@@ -1098,6 +1152,7 @@ export function openRc1Queue(options: {
         activeReads--
         if (activeOps.get(order.orderId) === controller) activeOps.delete(order.orderId)
       }
+      if (closed || backupFrozen) return order
       if (res.ok) {
         trace('lookup', alias, `found_${res.value.job.state}`, order.orderId)
         return await handleReceivedJob(order, res.value.job, res.value.http, {
@@ -1143,6 +1198,7 @@ export function openRc1Queue(options: {
       activeReads--
       if (activeOps.get(order.orderId) === controller) activeOps.delete(order.orderId)
     }
+    if (closed || backupFrozen) return order
     if (res.ok) {
       trace('status', alias, res.value.job.state, order.orderId)
       return await handleReceivedJob(order, res.value.job, res.value.http, {
@@ -1169,21 +1225,22 @@ export function openRc1Queue(options: {
       schedulePoll(updated.orderId, (opts?.scheduledAttempt ?? 0))
     }
     return updated
-  }
+  })
 
   /** Re-claim original delivered image by runId without creating a new order or reviving rejected decisions. */
-  const reclaimOrder = async (orderId: string): Promise<Rc1OrderRecord> => {
+  const reclaimOrder = (orderId: string): Promise<Rc1OrderRecord> => readOnce(orderId, async () => {
     const order = orders.get(orderId)
     if (!order || !order.runId || !order.job || order.job.state !== 'delivered') {
       throw new Error('RC1_RECLAIM_NOT_AVAILABLE')
     }
     if (closed || backupFrozen || options.blocked()) return order
     const wsOk = await verifyWorkspaceForExistingOrder(order)
+    if (closed || backupFrozen || options.blocked()) return order
     if (!wsOk) {
       return transition(order, { errorCategory: 'workspace_mismatch', cause: 'workspace_unverified_or_changed' })
     }
     return await claimAndStageImage(order, order.job, { isReclaim: true })
-  }
+  })
 
   const persistControl = (nextEnabled: boolean, nextPaused: boolean) => withCommit(() => {
     enabled = nextEnabled
@@ -1191,7 +1248,6 @@ export function openRc1Queue(options: {
     log.append({ kind: 'control', enabled, paused, atMs: clock.nowMs() })
     log.records()
     if (!enabled) {
-      verifiedWorkspaceId = null
       for (const id of [...pollTimers.keys()]) cancelPollTimer(id)
       for (const ctrl of activeOps.values()) ctrl.abort()
       activeOps.clear()

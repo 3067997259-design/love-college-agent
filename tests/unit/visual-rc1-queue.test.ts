@@ -103,6 +103,56 @@ function setupHarness(options?: {
 }
 
 describe('V04-A2 exact fixtures.sequence lost-receipt -> advance -> restart -> lookup -> late archive', () => {
+  const pendingAisle = async (h: ReturnType<typeof setupHarness>, s: ReturnType<typeof h.open>) => {
+    s.queue.enable()
+    return s.queue.submitIntent({
+      intent: h.aisleIntent(), scene: h.aislePlan.compiled.snapshot.scene,
+      perspective: 'first_person', body: h.aislePlan.body, target: rc1DefaultTarget,
+      sourceCoord: 'journal:day1:seq5', authVersion: 'auth-v1', manualSchedule: true,
+    })
+  }
+
+  it('coalesces concurrent manual and timer reads before appending any receipt revision', async () => {
+    const h = setupHarness()
+    const s = h.open()
+    h.ledger.control.submitFault = 'drop-receipt'
+    const ord = await pendingAisle(h, s)
+    expect(ord.state).toBe('needs_lookup')
+    const reads = await Promise.allSettled(Array.from({ length: 4 }, () => s.queue.reconcileOrder(ord.orderId)))
+    expect(reads.every(item => item.status === 'fulfilled')).toBe(true)
+    expect(h.ledger.counters().lookup).toBe(1)
+    s.close()
+    expect(h.open().queue.getOrder(ord.orderId)?.runId).toBeTruthy()
+  })
+
+  it('never sends the frozen key/body to a changed workspace or external publication in the same session', async () => {
+    const h = setupHarness()
+    const s = h.open()
+    h.ledger.control.submitFault = 'drop-receipt'
+    const ord = await pendingAisle(h, s)
+    for (const next of [{ workspace_id: 'b'.repeat(32) }, { mode: 'external' as const }]) {
+      h.ledger.control.target = { ...rc1DefaultTarget, ...next }
+      const blocked = await s.queue.reconcileOrder(ord.orderId)
+      expect(blocked.errorCategory).toBe('workspace_mismatch')
+      expect(h.ledger.counters().lookup).toBe(0)
+    }
+    h.ledger.control.target = { ...rc1DefaultTarget, epoch: 3, release: 'V3' }
+    expect((await s.queue.reconcileOrder(ord.orderId)).runId).toBeTruthy()
+    expect(h.ledger.counters()).toMatchObject({ submit: 1, lookup: 1 })
+  })
+
+  it('rejects reclaim through a different client even when it advertises the same target', async () => {
+    const h = setupHarness()
+    const s = h.open()
+    h.ledger.control.submitImmediateTerminal = true
+    const ord = await pendingAisle(h, s)
+    expect(ord.state).toBe('ready')
+    s.close()
+    const other = h.open(h.lcaRoot, h.ledger.createClient('memory-mock:other'))
+    expect((await other.queue.reclaimOrder(ord.orderId)).errorCategory).toBe('workspace_mismatch')
+    expect(h.ledger.counters().image).toBe(1)
+  })
+
   it('runs T+0 (20x concurrent trigger + dropped receipt), T+1..59 advance to rev 4 + restart, T+60 lookup, T+120 claim into historical rev 3 only', async () => {
     const h = setupHarness()
     const first = h.open()
@@ -456,8 +506,8 @@ describe('V04-A2 crash injection across every write-ahead boundary, terminals, f
     // Advance clock through remaining backoff steps and past 20s observation window -> pauses cleanly, NEVER fails!
     for (const dt of [2_000, 4_000, 8_000, 15_000]) {
       h.clock.advanceBy(dt)
-      await Promise.resolve()
-      await Promise.resolve()
+      // Drain both capability verification and status before advancing the simulated clock.
+      await new Promise<void>(resolve => setImmediate(resolve))
     }
     const pausedOrder = s.queue.getOrder(first.orderId)!
     expect(pausedOrder.state).toBe('observation_paused')

@@ -3,7 +3,7 @@ import { mailForTurn } from './mail/reveal'
 import taskPrompts from './model/task-prompts.json'
 import { app, BrowserWindow, dialog, powerMonitor, protocol, shell, Notification, nativeImage } from 'electron'
 import { basename, join, resolve } from 'node:path'
-import { mkdirSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { systemClock } from './clock'
 import { initialOnboarding } from './onboarding/schema'
 import { createBinaryAssets, assetPath } from './storage/assets'
@@ -159,9 +159,17 @@ const visualLab = syntheticBook && process.env.LCA_VISUAL_LAB === prepared.profi
 const visual04aDir = /^book-[a-zA-Z0-9]{6}$/.test(basename(dataRoot)) || /^wv04[ab]-[a-zA-Z0-9_-]{3,24}$/.test(basename(dataRoot))
 const visual04aLab = !app.isPackaged && prepared.developer && !!prepared.profile.id &&
   !!process.env.LCA_DATA_DIR && visual04aDir && process.env.LCA_VISUAL_04A === prepared.profile.id
-const visual04aPickRoot = visual04aLab ? process.env.LCA_VISUAL_04A_PICK_ROOT : undefined
-const visual04aPickWorkspace = visual04aLab ? process.env.LCA_VISUAL_04A_PICK_WORKSPACE : undefined
-const visual04aAllowReal = visual04aLab && process.env.LCA_VISUAL_04B_ALLOW_REAL === prepared.profile.id && process.env.LCA_FORBID_REAL_ATELIER !== '1'
+const visual04aAllowReal = visual04aLab && /^wv04b-/.test(basename(dataRoot)) &&
+  process.env.LCA_VISUAL_04B_ALLOW_REAL === prepared.profile.id && process.env.LCA_FORBID_REAL_ATELIER !== '1'
+const externalScene = process.env.LCA_VISUAL_ROUND2_SCENE
+const visualRound2Scene = visual04aAllowReal && /^wv04b-r2b-/.test(basename(dataRoot))
+  && (externalScene === 'aisle' || externalScene === 'duo')
+  && existsSync(join(dataRoot, 'visual-04b-mode.txt'))
+  && readFileSync(join(dataRoot, 'visual-04b-mode.txt'), 'utf8').trim() === 'external-once'
+  ? externalScene : undefined
+delete process.env.LCA_VISUAL_ROUND2_SCENE
+const visual04aPickRoot = visual04aLab && !visual04aAllowReal ? process.env.LCA_VISUAL_04A_PICK_ROOT : undefined
+const visual04aPickWorkspace = visual04aLab && !visual04aAllowReal ? process.env.LCA_VISUAL_04A_PICK_WORKSPACE : undefined
 delete process.env.LCA_VISUAL_04A_PICK_ROOT
 delete process.env.LCA_VISUAL_04A_PICK_WORKSPACE
 delete process.env.LCA_VISUAL_04B_ALLOW_REAL
@@ -1170,7 +1178,9 @@ void app.whenReady().then(async () => {
         controller.attachIllustrationAlbum(album)
         if (visual04aLab) {
           const { createVisual04aService } = await import('./developer/visual-04a-service')
-          if (budget.policy().dailyCalls < 16) budget.configure({ dailyCalls: 16, dailyMaximum: null })
+          if (visualRound2Scene) {
+            if (budget.policy().dailyCalls === 0) budget.configure({ dailyCalls: 2, dailyMaximum: null })
+          } else if (budget.policy().dailyCalls < 16) budget.configure({ dailyCalls: 16, dailyMaximum: null })
           visual04a = createVisual04aService({
             dataDir,
             owner,
@@ -1188,6 +1198,27 @@ void app.whenReady().then(async () => {
             blocked: () => !!backup?.isBusy() || !!recontinue?.busy() || retiringContentPack || closing,
             pausedByHost: () => store!.projection().lightsOut || store!.projection().sleeping === true,
             allowRealAtelier: visual04aAllowReal,
+            external: visualRound2Scene ? {
+              scene: visualRound2Scene,
+              confirm: async ({ target, fingerprint, request, bodyHash }) => {
+                const first = visualRound2Scene === 'aisle'
+                const answer = await dialog.showMessageBox({
+                  type: 'warning', title: '阶段 B · 单次外发可能产生费用',
+                  message: first ? '仅提交一次书架够书 r3？' : '已审看并核账 r3，继续提交一次递书 r4？',
+                  detail: [
+                    '安装根指纹 ' + fingerprint + ' · 工作区 ' + target.workspace_id,
+                    target.release + ' / epoch ' + target.epoch + ' / external · demo/main',
+                    request,
+                    first ? '预期参考为晴汐夏装、书架近景。桃子不入镜。' : '预期参考为桃子、晴汐夏装、图书馆全景。',
+                    '请求摘要 ' + bodyHash,
+                    '请先在画室核对实际收件方、模型、素材授权、动作次数、有效期和费用。LCA 只能限制订单数，一单可能含多次付费调用。',
+                    '本次确认仅限本幕一单，120 秒内有效。取消或未核实请不要提交。',
+                  ].join('\n\n'),
+                  buttons: ['取消', '已核对画室，仅授权本单'], defaultId: 0, cancelId: 0, noLink: true,
+                })
+                return answer.response === 1
+              },
+            } : undefined,
             chooseRootDirectory: async () => {
               if (visual04aPickRoot) return visual04aPickRoot
               const opts = { title: '选择可信画室安装根（须含 .local/atelier-v2/runtime/python/python.exe 与 v2/render.py）', properties: ['openDirectory' as const, 'dontAddToRecent' as const] }
@@ -1197,7 +1228,7 @@ void app.whenReady().then(async () => {
             },
             chooseWorkspaceDirectory: async () => {
               if (visual04aPickWorkspace) return visual04aPickWorkspace
-              const opts = { title: '选择隔离画室工作区目录（ATELIER_V2_HOME，可选）', properties: ['openDirectory' as const, 'dontAddToRecent' as const] }
+              const opts = { title: '选择隔离画室工作区目录（ATELIER_V2_HOME）', properties: ['openDirectory' as const, 'dontAddToRecent' as const] }
               const parent = BrowserWindow.getFocusedWindow()
               const picked = parent ? await dialog.showOpenDialog(parent, opts) : await dialog.showOpenDialog(opts)
               return picked.canceled ? null : (picked.filePaths[0] ?? null)
@@ -1205,7 +1236,7 @@ void app.whenReady().then(async () => {
             confirmNativeRoot: visual04aPickRoot ? undefined : async ({ rootPath, workspacePath, fingerprintShort }) => {
               const detail = [
                 '安装根：' + rootPath,
-                '隔离工作区：' + (workspacePath ?? '使用该安装根默认库'),
+                '隔离工作区：' + (workspacePath ?? (visual04aAllowReal ? '待单独选择，禁止使用日用库' : '使用替身默认库')),
                 '二进制短指纹：' + fingerprintShort,
                 '',
                 '原路径只在系统原生对话框核对，不会暴露给网页界面或模型。',

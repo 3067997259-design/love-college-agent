@@ -193,6 +193,17 @@ describe('V04-A3 trust boundary, fake Windows Render subprocess & fault matrix',
     }
     fake.setControl({ corruptStdout: null })
 
+    // A successful process cannot override contradictory HTTP or order identity.
+    fake.setControl({ corruptStdout: 'bad-http' })
+    expect((await client.capabilities(new AbortController().signal)).ok).toBe(false)
+    const key = 'b'.repeat(32)
+    expect((await client.lookup(key, aislePlan.body, new AbortController().signal)).ok).toBe(false)
+    fake.setControl({ corruptStdout: 'bad-key', terminalState: 'failed' })
+    const wrongKey = await client.submit('e'.repeat(32), aislePlan.body, new AbortController().signal)
+    expect(wrongKey.ok).toBe(false)
+    if (!wrongKey.ok) expect(wrongKey.knownId).toBeUndefined()
+    fake.setControl({ corruptStdout: null })
+
     // 6. Exit 5 terminal no image preserves verified job + recordedState!
     fake.setControl({ submitImmediateTerminal: true, terminalState: 'failed-recorded-delivered' })
     const term = await client.submit('c'.repeat(32), aislePlan.body, new AbortController().signal)
@@ -214,6 +225,9 @@ describe('V04-A3 trust boundary, fake Windows Render subprocess & fault matrix',
     const wrongImg = await client.image(okSub.value.job.id, okSub.value.job, imgOut, new AbortController().signal)
     expect(wrongImg.ok).toBe(false)
     if (!wrongImg.ok) expect(wrongImg.category).toBe('receipt_or_io')
+    fake.setControl({ imageFault: null, corruptStdout: 'missing-job' })
+    const incomplete = await client.image(okSub.value.job.id, okSub.value.job, join(work, 'missing.png'), new AbortController().signal)
+    expect(incomplete.ok).toBe(false)
   })
 
   it('replays the exact A2 fixtures.sequence through openRc1Queue + real fake Render subprocess across restart', async () => {

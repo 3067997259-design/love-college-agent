@@ -440,12 +440,12 @@ export function createRenderCliClient(options: RenderCliOptions): AtelierClient 
     })
     if (!jobCheck.ok) return { ok: false, cause: `job_${jobCheck.reason}` }
     const job = jobCheck.job
-    if (obj.id !== undefined && obj.id !== job.id) return { ok: false, cause: 'outer_inner_id_mismatch' }
-    if (obj.state !== undefined && obj.state !== job.state) return { ok: false, cause: 'outer_inner_state_mismatch' }
-    if (obj.release !== undefined && obj.release !== job.release) return { ok: false, cause: 'outer_inner_release_mismatch' }
+    if (obj.id !== job.id) return { ok: false, cause: 'outer_inner_id_mismatch' }
+    if (obj.state !== job.state) return { ok: false, cause: 'outer_inner_state_mismatch' }
+    if (obj.release !== job.release) return { ok: false, cause: 'outer_inner_release_mismatch' }
     if (obj.ready !== undefined && obj.ready !== (job.state === 'delivered')) return { ok: false, cause: 'outer_inner_ready_mismatch' }
     if (obj.recordedState !== undefined && obj.recordedState !== job.recordedState) return { ok: false, cause: 'outer_inner_recorded_state_mismatch' }
-    if (opts?.expectedKey !== undefined && obj.key !== undefined && obj.key !== opts.expectedKey) {
+    if (opts?.expectedKey !== undefined && obj.key !== opts.expectedKey) {
       return { ok: false, cause: 'outer_key_mismatch' }
     }
     return { ok: true, job }
@@ -492,7 +492,11 @@ export function createRenderCliClient(options: RenderCliOptions): AtelierClient 
       : typeof obj.code === 'string' && obj.code.length > 0
         ? obj.code
         : undefined
-    const knownId = typeof obj.id === 'string' && RUN_ID_RE.test(obj.id) ? obj.id : undefined
+    // A syntactically valid id alone is not proof of this order. An invalid
+    // envelope must leave the caller on the original-key lookup path.
+    const knownId = typeof obj.id === 'string' && RUN_ID_RE.test(obj.id)
+      && (!expected?.expectedKey || obj.key === expected.expectedKey)
+      && (!expected?.expectedId || obj.id === expected.expectedId) ? obj.id : undefined
 
     // Preserve verified job even on non-zero exit (especially exit 5 failed/rejected/unknown)!
     let verifiedJob: Rc1Job | undefined
@@ -505,7 +509,6 @@ export function createRenderCliClient(options: RenderCliOptions): AtelierClient 
           exitCode: raw.exitCode ?? 7,
           http,
           cause: checked.cause,
-          knownId,
           definiteNotSent: false,
         }
       }
@@ -513,14 +516,14 @@ export function createRenderCliClient(options: RenderCliOptions): AtelierClient 
     }
 
     // Check ok/exitCode consistency
-    if (raw.exitCode !== 0 && obj.ok === true) {
+    if (obj.ok !== false || (verifiedJob && (raw.exitCode !== 5 ||
+      !['failed', 'rejected', 'unknown'].includes(verifiedJob.state) || (http !== 200 && !(op === 'submit' && http === 202))))) {
       return {
         ok: false,
         category: 'receipt_or_io',
         exitCode: raw.exitCode ?? 7,
         http,
-        cause: 'nonzero_exit_claimed_ok',
-        knownId: verifiedJob?.id ?? knownId,
+        cause: 'inconsistent_error_receipt',
         definiteNotSent: false,
       }
     }
@@ -593,8 +596,8 @@ export function createRenderCliClient(options: RenderCliOptions): AtelierClient 
       if (!capsCheck.ok) {
         return { ok: false, category: 'receipt_or_io', exitCode: 7, cause: `capabilities_${capsCheck.reason}`, definiteNotSent: true }
       }
-      const http = typeof parsed.obj.http === 'number' ? parsed.obj.http : 200
-      return { ok: true, http, exitCode: 0, value: capsCheck.value }
+      if (parsed.obj.http !== 200) return { ok: false, category: 'receipt_or_io', exitCode: 7, cause: 'unexpected_capabilities_http', definiteNotSent: true }
+      return { ok: true, http: 200, exitCode: 0, value: capsCheck.value }
     },
 
     async submit(key, body, signal, opts): Promise<AtelierClientResult<AtelierSubmitSuccess>> {
@@ -638,6 +641,7 @@ export function createRenderCliClient(options: RenderCliOptions): AtelierClient 
       if (raw.exitCode !== 0 || raw.timedOut || raw.spawnError || !parsed.ok) {
         return buildErrorFromReceipt('lookup', raw, parsed, { expectedKey: key })
       }
+      if (parsed.obj.http !== 200) return { ok: false, category: 'receipt_or_io', exitCode: 7, cause: 'unexpected_lookup_http', definiteNotSent: true }
       if (parsed.obj.ok !== true) {
         return { ok: false, category: 'receipt_or_io', exitCode: 7, cause: 'exit0_not_ok', definiteNotSent: true }
       }
@@ -664,6 +668,7 @@ export function createRenderCliClient(options: RenderCliOptions): AtelierClient 
       if (raw.exitCode !== 0 || raw.timedOut || raw.spawnError || !parsed.ok) {
         return buildErrorFromReceipt('status', raw, parsed, { expectedId: id, expectedTarget })
       }
+      if (parsed.obj.http !== 200) return { ok: false, category: 'receipt_or_io', exitCode: 7, cause: 'unexpected_status_http', definiteNotSent: true }
       if (parsed.obj.ok !== true) {
         return { ok: false, category: 'receipt_or_io', exitCode: 7, cause: 'exit0_not_ok', definiteNotSent: true }
       }
@@ -698,15 +703,19 @@ export function createRenderCliClient(options: RenderCliOptions): AtelierClient 
       if (raw.exitCode !== 0 || raw.timedOut || raw.spawnError || !parsed.ok) {
         return buildErrorFromReceipt('image', raw, parsed, { expectedId: id, expectedTarget: expectedJob.target })
       }
+      if (parsed.obj.http !== 200) return { ok: false, category: 'receipt_or_io', exitCode: 7, cause: 'unexpected_image_http', definiteNotSent: true }
       if (parsed.obj.ok !== true) {
         return { ok: false, category: 'receipt_or_io', exitCode: 7, cause: 'exit0_not_ok', definiteNotSent: true }
       }
-      if (parsed.obj.job !== undefined) {
+      if (parsed.obj.job === undefined) {
+        return { ok: false, category: 'receipt_or_io', exitCode: 7, cause: 'missing_image_job', definiteNotSent: true }
+      } else {
         const checked = extractJobAndCheckOuter(parsed.obj, parsed.lexInts, {
           expectedId: id,
           expectedTarget: expectedJob.target,
         })
-        if (!checked.ok || checked.job.state !== 'delivered') {
+        if (!checked.ok || checked.job.state !== 'delivered' || checked.job.sha256 !== expectedJob.sha256 ||
+          checked.job.bytes !== expectedJob.bytes || checked.job.width !== expectedJob.width || checked.job.height !== expectedJob.height) {
           return { ok: false, category: 'receipt_or_io', exitCode: 7, cause: checked.ok ? 'image_job_not_delivered' : checked.cause, definiteNotSent: true }
         }
       }
@@ -720,11 +729,8 @@ export function createRenderCliClient(options: RenderCliOptions): AtelierClient 
         || typeof retWidth !== 'number' || typeof retHeight !== 'number' || typeof retBytes !== 'number') {
         return { ok: false, category: 'receipt_or_io', exitCode: 7, cause: 'missing_image_receipt_fields', definiteNotSent: true }
       }
-      if (parsed.obj.id !== undefined && parsed.obj.id !== id) {
-        return { ok: false, category: 'receipt_or_io', exitCode: 7, cause: 'outer_image_id_mismatch', definiteNotSent: true }
-      }
-      if (parsed.obj.release !== undefined && parsed.obj.release !== expectedJob.release) {
-        return { ok: false, category: 'receipt_or_io', exitCode: 7, cause: 'outer_image_release_mismatch', definiteNotSent: true }
+      if (!isDriveAbsolutePath(retPath) || normCompare(retPath) !== normCompare(outPath)) {
+        return { ok: false, category: 'receipt_or_io', exitCode: 7, cause: 'returned_path_mismatch', definiteNotSent: true }
       }
       if (retSha !== expectedJob.sha256 || retWidth !== expectedJob.width
         || retHeight !== expectedJob.height || retBytes !== expectedJob.bytes) {

@@ -4,7 +4,7 @@
 
 ## 世界书试用后的开发顺序
 
-2026-12-17 · 接续[第 14 批同行](research/world-book-14.md)和[十四天独立试用](research/world-book-daily-trial.md)。V01、V02 与第 15 批已按[任务书](research/world-book-visual-persist-01.md)完成[隔离源码合验](research/world-book-visual-acceptance-01.md)。[第 16 批](research/world-book-16.md)与 [V03](research/world-visual-03.md)随后完成[第二次源码合验](research/world-book-visual-acceptance-02.md)。[V04-A 离线与假进程联调准备](research/world-visual-04a-acceptance.md)已完成 LCA 侧 A0–A7、C01–C06、三册对照与真实 ≥120 秒慢图验证，实际连接仍关闭，待画室补齐 M3.1 G05–G09 并获作者同意后再启动 V04-B。当前试用照常进行。
+2026-12-17 · 接续[第 14 批同行](research/world-book-14.md)和[十四天独立试用](research/world-book-daily-trial.md)。V01、V02 与第 15 批已按[任务书](research/world-book-visual-persist-01.md)完成[隔离源码合验](research/world-book-visual-acceptance-01.md)。[第 16 批](research/world-book-16.md)与 [V03](research/world-visual-03.md)随后完成[第二次源码合验](research/world-book-visual-acceptance-02.md)。[V04-A 离线与假进程联调准备](research/world-visual-04a-acceptance.md)已完成 LCA 侧 A0–A7、C01–C06、三册对照与真实 ≥120 秒慢图验证，12 月 18 日复核画室 G01–G09 及交接包，已修复隔离绑定与并发查单。可安排三单本机验证，真实双程序尚未联调。当前试用照常进行。
 
 本轮调整把**书写者如何在场、谁能听见、谁能执行**放到行动判定和故事扩展之前。先让已有的一个人有机会与你说话，再考虑扩写居民。其他人物使用现实工具单独放到最后，前面的故事即使永远不开这项能力也要成立。
 
@@ -37,7 +37,7 @@
 | V01 · 完整插画 | 第 15 批前 | 合成图完整呈现，预留多主体。候选、个人书页与公共素材分开，旧画可离线恢复 |
 | V02 · 绘制单 | V01 后 | 用本机模拟服务验证受理、异步核单、版本切换、预算和失败回退，实际画室保持断开 |
 | [V03 · 场景编译](research/world-visual-03.md) | 第 16 批后，已完成合成验证 | 提前用合成人物验证视角、同名异人、动作、关系和历史外观。当前协议无法表达的多人画面保留原意，不删人凑单。真实人物和地点生长仍在第 20 批 |
-| [V04 · 画室联调](research/world-visual-04-preflight.md) | V03 后；[V04-A](research/world-visual-04a-acceptance.md) LCA 侧已通过离线/假进程验收，V04-B 待画室补齐 G05–G09 及作者启动 | V04-A 已用替身与假 Render 子进程验证 `lca.scene/1`、丢执重启找回、130 秒慢图迟到归档与备份解耦；V04-B 首轮本机实联（`empty`/`aisle`/`duo`）仍待启动，未就绪时第 17 批仍可推进 |
+| [V04 · 画室联调](research/world-visual-04-preflight.md) | V03 后；[V04-A](research/world-visual-04a-acceptance.md) LCA 侧已通过离线/假进程验收，V04-B 已有同版 RC1 与独立本机发布，待作者启动 | V04-A 已用替身与假 Render 子进程验证 `lca.scene/1`、丢执重启找回、130 秒慢图迟到归档与备份解耦；V04-B 首轮本机实联（`empty`/`aisle`/`duo`）仍待启动，未就绪时第 17 批仍可推进 |
 | V05 · 一致性与纠错 | 第 17 批后，且已有可评价的真实工作流 | 对照人物、外观、地点与事件。限制重画次数和开销，核对拒绝、留白与旧页稳定性 |
 
 视觉支线独立验收，保留第 18～21 批顺序。联调、正式接入和素材采用分别决定，试用版继续使用已采用的素材。

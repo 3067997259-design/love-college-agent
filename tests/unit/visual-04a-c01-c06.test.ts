@@ -272,7 +272,8 @@ describe('V04-A6 structured C01–C06 verification matrix', () => {
       'after-freeze', 'after-reserve', 'after-may-send', 'after-accept-before-persist',
       'after-run-id', 'after-download', 'after-stage-before-ready',
     ]
-    let totalAccepted = 1
+    let totalCapabilities = h.ledger.counters().capabilities
+    let totalAccepted = h.ledger.counters().accepted
     let totalSubmit = h.ledger.counters().submit
     let totalLookup = h.ledger.counters().lookup
     let totalStatus = h.ledger.counters().status
@@ -316,6 +317,7 @@ describe('V04-A6 structured C01–C06 verification matrix', () => {
         expect(s2.budget.todaySummary().reservedCalls).toBe(1)
       }
       const c2 = hc.ledger.counters()
+      totalCapabilities += c2.capabilities
       totalAccepted += c2.accepted
       totalSubmit += c2.submit
       totalLookup += c2.lookup
@@ -328,7 +330,7 @@ describe('V04-A6 structured C01–C06 verification matrix', () => {
       id: 'C03',
       status: '通过',
       inputDigestSha256: sha256(`c03:${stages.join(',')}`),
-      counts: { capabilities: stages.length + 1, submit: totalSubmit, accepted: totalAccepted, lookup: totalLookup, status: totalStatus, image: totalImage },
+      counts: { capabilities: totalCapabilities, submit: totalSubmit, accepted: totalAccepted, lookup: totalLookup, status: totalStatus, image: totalImage },
       anonymizedRunAliases: ['c03-20x', ...stages.map(st => `c03-${st}`)],
       slotAttribution: '20 路并发仅 1 受理，409 key_conflict 保护原单，7 个崩溃窗口均无重复受理与双扣额',
       recovery: '发送前崩溃退回 needs_confirm 并释放预留；落号前崩溃仅允许 lookup；落号后仅按号 status/image；入册后崩溃幂等升 ready',
@@ -486,7 +488,7 @@ describe('V04-A6 structured C01–C06 verification matrix', () => {
       status: '通过',
       inputDigestSha256: sha256(subchecks.join('|')),
       counts: {
-        capabilities: c1.capabilities + c2.capabilities,
+        capabilities: c1.capabilities + c2.capabilities + hBud.ledger.counters().capabilities,
         submit: c1.submit + c2.submit,
         accepted: c1.accepted + c2.accepted,
         lookup: c1.lookup + c2.lookup,

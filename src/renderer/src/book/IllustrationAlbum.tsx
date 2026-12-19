@@ -60,6 +60,7 @@ function Plate({ bridge, card, decide, pending }: Pick<Props, 'bridge'> & {
   const label = hidden ? '已隐藏' : card.status === 'candidate' ? '待你审看' : card.status === 'selected' ? '已选入' : '早先的画'
   const sourceLabel = historical
     ? '存档只读'
+    : card.source === 'atelier-external' ? '画室外发'
     : card.source === 'atelier-local'
       ? '本机画室'
       : card.source === 'atelier-mock'

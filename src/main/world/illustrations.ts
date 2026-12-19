@@ -179,7 +179,7 @@ export function createIllustrationAlbum(options: {
         return { id: plate.id, title, dayKey: clock.iso(plate.scene.atMs + 8 * 3600000).slice(0, 10),
           width: plate.width, height: plate.height, historical: entry.historical, hidden: entry.hidden, release: plate.release,
           status: !entry.decision ? 'candidate' : selected.has(plate.id) ? 'selected' : 'previous', viewToken,
-          ...(plate.source === 'atelier-mock' || plate.source === 'atelier-local' ? { source: plate.source } : {}),
+          ...(plate.source === 'atelier-mock' || plate.source === 'atelier-local' || plate.source === 'atelier-external' ? { source: plate.source } : {}),
           ...(attr ? {
             placement: attr.placement,
             ...(attr.lateReason ? { lateReason: attr.lateReason } : {}),

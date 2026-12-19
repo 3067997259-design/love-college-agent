@@ -11,7 +11,7 @@ import type { ArtifactBudget } from '../artifacts/budget'
 import type { Clock } from '../clock'
 import type { JournalInput, JournalRecord } from '../journal/schema'
 import { sameRc1Target } from '../world/atelier/rc1-wire'
-import { openRc1Queue, type LiveSlotState, type Rc1OrderRecord, type Rc1Queue } from '../world/atelier/rc1-queue'
+import { openRc1Queue, type LiveSlotState, type Rc1OrderRecord, type Rc1Queue, type Rc1SubmitInput } from '../world/atelier/rc1-queue'
 import {
   assertInstallRootUnchanged, createRenderCliClient, verifyAtelierInstallRoot, verifyAtelierWorkspace,
   type VerifiedInstallRoot,
@@ -24,7 +24,9 @@ import {
 } from './visual-04a-source'
 
 const bindingFileSchema = z.strictObject({
-  version: z.literal(1),
+  version: z.literal(2),
+  pythonSha256: z.string().regex(/^[0-9a-f]{64}$/),
+  renderPySha256: z.string().regex(/^[0-9a-f]{64}$/),
   installRootPath: z.string().min(1).max(1024),
   workspacePath: z.string().min(1).max(1024).nullable().optional(),
 })
@@ -60,6 +62,11 @@ export interface Visual04aServiceOptions {
   blocked(): boolean
   pausedByHost?(): boolean
   allowRealAtelier?: boolean
+  requireIsolatedWorkspace?: boolean
+  external?: {
+    scene: 'aisle' | 'duo'
+    confirm(detail: { target: Rc1Target; fingerprint: string; request: string; bodyHash: string }): Promise<boolean>
+  }
   chooseRootDirectory(): Promise<string | null>
   chooseWorkspaceDirectory(): Promise<string | null>
   confirmNativeRoot?(detail: { rootPath: string; workspacePath: string | null; fingerprintShort: string }): Promise<boolean>
@@ -70,10 +77,14 @@ export interface Visual04aServiceOptions {
 
 function summarizeError(cause: string, http?: number | null): VisualAtelierErrorNotice {
   const map: Record<string, string> = {
+    isolated_workspace_required: '请先选择独立的联调工作区，禁止连接日用库。',
+    binding_invalid: '上次绑定已失效，请重新选择并核对安装根和工作区。',
     real_atelier_forbidden: '当前测试模式禁止指向真实画室目录。',
     invalid_root_path: '安装根路径无效，请重新通过本机目录选择器指定。',
     reparse_or_symlink_forbidden: '安装根或工作区包含符号链接/重解析点，已拒绝。',
     install_root_binary_changed: '安装根内的解释器或客户端脚本已变化，已停止新单，请重新核对。',
+    external_not_authorized: '单次外发确认已取消、过期或失效。请核对目标和原单。',
+    external_target_required: '阶段 B 只接受已核准的 external 发布，禁止回落到本机预览。',
     external_mode_forbidden: '检测到画室当前为 external 模式，已立即暂停新单，禁止自动外发。',
     no_scene_schema: '该画室实例不支持 lca.scene/1，请核对画室版本。',
     offline: '画室当前离线或无法通信，世界继续运行。',
@@ -101,6 +112,11 @@ export function createVisual04aService(options: Visual04aServiceOptions) {
     dataDir, owner, book, clock, budget, album, store, allowsOrigin, blocked, pausedByHost, changed,
   } = options
   const allowRealAtelier = options.allowRealAtelier === true && process.env.LCA_FORBID_REAL_ATELIER !== '1'
+  const external = options.external
+  const wall = options.processClock ?? clock
+  const expectedMode = external ? 'external' : 'local'
+  const requireWorkspace = !!external || allowRealAtelier || options.requireIsolatedWorkspace === true
+  let pending: { client: string; input: Rc1SubmitInput; approved: boolean; started: number } | null = null
   const baseDir = join(dataDir, worldScenesRuntimePath(owner))
   const bindingPath = join(baseDir, 'atelier-binding.json')
 
@@ -117,6 +133,7 @@ export function createVisual04aService(options: Visual04aServiceOptions) {
   const clientLastToken = new Map<string, string>()
 
   const invalidateAllConfirms = () => {
+    pending = null
     issuedConfirms.clear()
     clientLastToken.clear()
   }
@@ -153,6 +170,44 @@ export function createVisual04aService(options: Visual04aServiceOptions) {
     }
   }
 
+  // The launch argument selects one scene. Neither renderer commands nor re-binding reset a spent order.
+  const externalLimit = (): string | null => {
+    if (!external) return null
+    const sent = queue?.listOrders().filter(o => o.mayHaveSent) ?? []
+    if (sent.some(o => o.intent.revision === (external.scene === 'aisle' ? 3 : 4))) {
+      return '本幕已占用一次提交额度。仅可核对或复领原单。'
+    }
+    if (external.scene === 'duo' && (sent.length !== 1 || sent[0].intent.revision !== 3
+      || sent[0].state !== 'ready' || sent[0].cause || sent[0].target.mode !== 'external'
+      || sent[0].target.workspace_id !== lastCheckedCaps?.caps.target.workspace_id)) {
+      return '先在同一本书和同一工作区完成 r3 并核账，再确认 r4。'
+    }
+    return null
+  }
+
+  const externalReason = (entry: SyntheticObservationEntry | null): string | null => {
+    if (!external) return null
+    const limit = externalLimit()
+    if (limit) return limit
+    const live = currentLiveSlot()
+    if (!entry || entry.kind !== external.scene || !live || live.branchId !== 'main'
+      || live.eventId !== entry.occurrenceId || live.revision !== entry.revision || live.intentGen !== 1) {
+      return '请选择本次启动指定的当前合成事件。'
+    }
+    return null
+  }
+
+  const consumeExternalApproval = (input: Rc1SubmitInput): boolean => {
+    const grant = pending
+    pending = null
+    if (!grant || !grant.approved || grant.input !== input || !external || !verifiedRoot || !workspacePath
+      || !lastCheckedCaps || !sameRc1Target(lastCheckedCaps.caps.target, input.target)
+      || input.target.mode !== 'external' || input.redraw || pausedByHost?.() || computeBlockedReason()) return false
+    const age = wall.nowMs() - grant.started
+    const selected = findSelectedEntry(readObservationState().events)
+    return age >= 0 && age <= 120_000 && !externalReason(selected) && selected?.sourceCoord === input.sourceCoord
+  }
+
   const saveBinding = () => {
     mkdirSync(dirname(bindingPath), { recursive: true })
     if (!verifiedRoot) {
@@ -162,7 +217,9 @@ export function createVisual04aService(options: Visual04aServiceOptions) {
       return
     }
     const payload = JSON.stringify({
-      version: 1,
+      version: 2,
+      pythonSha256: verifiedRoot.pythonSha256,
+      renderPySha256: verifiedRoot.renderPySha256,
       installRootPath: verifiedRoot.rootPath,
       workspacePath,
     }, null, 2) + '\n'
@@ -171,8 +228,13 @@ export function createVisual04aService(options: Visual04aServiceOptions) {
     renameSync(tmp, bindingPath)
   }
 
+  const isDailyWorkspace = (root: VerifiedInstallRoot, ws: string) =>
+    ws.toLowerCase() === join(root.rootPath, 'data', 'atelier-v2').toLowerCase()
+
   const openQueueForVerifiedRoot = (root: VerifiedInstallRoot, wsPath: string | null) => {
     queue?.close()
+    queue = null
+    if (requireWorkspace && (!wsPath || isDailyWorkspace(root, wsPath))) return
     const client = createRenderCliClient({
       root,
       ...(wsPath ? { workspacePath: wsPath } : {}),
@@ -187,6 +249,7 @@ export function createVisual04aService(options: Visual04aServiceOptions) {
       album,
       client,
       plateSource: 'atelier-local',
+      ...(external ? { consumeExternalApproval } : {}),
       liveSlot: () => currentLiveSlot(),
       allowsSource: scene => allowsOrigin(scene),
       blocked,
@@ -197,6 +260,8 @@ export function createVisual04aService(options: Visual04aServiceOptions) {
       autoSchedule: options.autoSchedule ?? true,
       observationWindowMs: options.observationWindowMs,
     })
+    // Keep pending orders available for manual lookup. Never replay a real-mode approval.
+    if (requireWorkspace && queue.isEnabled()) queue.disable()
   }
 
   // Restore saved install-root binding across restarts (never auto-probes or auto-enables!)
@@ -206,22 +271,25 @@ export function createVisual04aService(options: Visual04aServiceOptions) {
       if (raw.length > 0) {
         const parsed = bindingFileSchema.parse(JSON.parse(raw))
         const rootCheck = verifyAtelierInstallRoot(parsed.installRootPath, { allowRealAtelier })
-        if (rootCheck.ok) {
-          let wsOk: string | null = null
-          if (parsed.workspacePath) {
-            const wc = verifyAtelierWorkspace(parsed.workspacePath, { allowRealAtelier })
-            if (wc.ok) wsOk = wc.workspacePath
-            else lastError = summarizeError(wc.cause)
-          }
-          verifiedRoot = rootCheck.root
-          workspacePath = wsOk
-          openQueueForVerifiedRoot(verifiedRoot, workspacePath)
-        } else {
+        if (!rootCheck.ok) {
           lastError = summarizeError(rootCheck.cause)
+        } else if (parsed.pythonSha256 !== rootCheck.root.pythonSha256 || parsed.renderPySha256 !== rootCheck.root.renderPySha256) {
+          lastError = summarizeError('install_root_binary_changed')
+        } else {
+          verifiedRoot = rootCheck.root
+          const ws = parsed.workspacePath ? verifyAtelierWorkspace(parsed.workspacePath, { allowRealAtelier }) : null
+          if (ws && !ws.ok) {
+            lastError = summarizeError('binding_invalid')
+          } else if (requireWorkspace && (!ws || isDailyWorkspace(verifiedRoot, ws.workspacePath))) {
+            lastError = summarizeError('isolated_workspace_required')
+          } else {
+            workspacePath = ws?.workspacePath ?? null
+            openQueueForVerifiedRoot(verifiedRoot, workspacePath)
+          }
         }
       }
     } catch {
-      lastError = summarizeError('invalid_root_path')
+      lastError = summarizeError('binding_invalid')
     }
   }
 
@@ -230,11 +298,12 @@ export function createVisual04aService(options: Visual04aServiceOptions) {
 
   const computeBlockedReason = (): string | null => {
     if (!verifiedRoot) return 'root_not_bound'
+    if (!queue) return 'isolated_workspace_required'
     const drift = assertInstallRootUnchanged(verifiedRoot, { allowRealAtelier })
     if (!drift.ok) return drift.cause
     if (!lastCheckedCaps) return 'capabilities_not_checked'
     if (!lastCheckedCaps.supportsScene) return 'no_scene_schema'
-    if (!lastCheckedCaps.isLocal) return 'external_mode_forbidden'
+    if (lastCheckedCaps.caps.target.mode !== expectedMode) return external ? 'external_target_required' : 'external_mode_forbidden'
     if (blocked()) return 'host_busy_or_blocked'
     return null
   }
@@ -255,7 +324,8 @@ export function createVisual04aService(options: Visual04aServiceOptions) {
     activeBranchId: string,
     live: LiveSlotState | null,
   ): string | null => {
-    if (!verifiedRoot || !lastCheckedCaps || !lastCheckedCaps.isLocal || !lastCheckedCaps.supportsScene) return null
+    if (!verifiedRoot || !lastCheckedCaps || lastCheckedCaps.caps.target.mode !== expectedMode || !lastCheckedCaps.supportsScene || pending) return null
+    if (purpose === 'submit' && externalReason(entry)) return null
     const targetKey = JSON.stringify(lastCheckedCaps.caps.target)
     const rev = entry?.revision ?? live?.revision ?? 0
     const gen = live?.intentGen ?? 1
@@ -304,8 +374,12 @@ export function createVisual04aService(options: Visual04aServiceOptions) {
       changed()
       return
     }
-    const res = await queue.checkCapabilities()
+    const active = queue
+    const res = await active.checkCapabilities()
+    if (closed || active !== queue) return
     if (!res.ok) {
+      lastCheckedCaps = null
+      active.disable()
       invalidateAllConfirms()
       lastError = summarizeError(res.cause, res.http ?? null)
       changed()
@@ -318,12 +392,13 @@ export function createVisual04aService(options: Visual04aServiceOptions) {
       supportsScene: res.supportsScene,
       isLocal: res.isLocal,
     }
-    if (!prevTarget || !sameRc1Target(prevTarget, res.capabilities.target)) {
+    if (!prevTarget || !sameRc1Target(prevTarget, res.capabilities.target) || !res.supportsScene) {
       invalidateAllConfirms()
+      if (active.isEnabled() && (prevTarget || !res.isLocal || !res.supportsScene)) active.disable()
     }
-    if (!res.isLocal) {
+    if (res.capabilities.target.mode !== expectedMode) {
       invalidateAllConfirms()
-      lastError = summarizeError('external_mode_forbidden')
+      lastError = summarizeError(external ? 'external_target_required' : 'external_mode_forbidden')
     } else if (!res.supportsScene) {
       invalidateAllConfirms()
       lastError = summarizeError('no_scene_schema')
@@ -340,22 +415,22 @@ export function createVisual04aService(options: Visual04aServiceOptions) {
       changed()
       return false
     }
+    if (closed) return false
     if (options.confirmNativeRoot) {
       const approved = await options.confirmNativeRoot({
         rootPath: check.root.rootPath,
         workspacePath,
         fingerprintShort: check.root.fingerprintShort,
       })
-      if (!approved) return false
+      if (!approved || closed) return false
     }
     const changedRoot = !verifiedRoot || verifiedRoot.identity !== check.root.identity
     verifiedRoot = check.root
-    if (changedRoot) {
-      lastCheckedCaps = null
-      invalidateAllConfirms()
-    }
+    if (changedRoot && requireWorkspace) workspacePath = null
+    lastCheckedCaps = null
+    invalidateAllConfirms()
     openQueueForVerifiedRoot(verifiedRoot, workspacePath)
-    if (changedRoot) queue?.disable()
+    if (queue?.isEnabled()) queue.disable()
     saveBinding()
     lastError = null
     changed()
@@ -363,12 +438,18 @@ export function createVisual04aService(options: Visual04aServiceOptions) {
   }
 
   const bindWorkspacePath = async (picked: string | null): Promise<boolean> => {
+    if (closed || !verifiedRoot) return false
     if (picked === null) {
       workspacePath = null
     } else {
       const check = verifyAtelierWorkspace(picked, { allowRealAtelier })
       if (!check.ok) {
         lastError = summarizeError(check.cause)
+        changed()
+        return false
+      }
+      if (requireWorkspace && isDailyWorkspace(verifiedRoot, check.workspacePath)) {
+        lastError = summarizeError('isolated_workspace_required')
         changed()
         return false
       }
@@ -441,6 +522,12 @@ export function createVisual04aService(options: Visual04aServiceOptions) {
     return {
       enabled,
       paused,
+      ...(external ? { external: {
+        scene: external.scene,
+        remaining: queue?.listOrders().some(o => o.mayHaveSent && o.intent.revision === (external.scene === 'aisle' ? 3 : 4)) ? 0 as const : 1 as const,
+        confirming: Boolean(pending),
+        reason: externalReason(selected),
+      } } : {}),
       rootBound: Boolean(verifiedRoot),
       rootFingerprintShort: verifiedRoot?.fingerprintShort ?? null,
       workspaceBound: Boolean(workspacePath),
@@ -480,7 +567,7 @@ export function createVisual04aService(options: Visual04aServiceOptions) {
         slotId: selected.slotId,
         revision: selected.revision,
         intentGen: live && live.eventId === selected.occurrenceId && live.revision === selected.revision ? live.intentGen : 1,
-        canSubmit: enabled && !paused && !blockedReason && selected.orderable,
+        canSubmit: enabled && !paused && !blockedReason && selected.orderable && !pending && !externalReason(selected),
         ...(!selected.orderable ? { reason: '该事件只用于推进槽位或对照，不可下单。' } : {}),
       } : null,
       events: events.map(e => ({
@@ -517,8 +604,9 @@ export function createVisual04aService(options: Visual04aServiceOptions) {
     }
 
     if (cmd.type === 'developer.visual04a.pick-workspace') {
+      const selectedRoot = verifiedRoot
       void options.chooseWorkspaceDirectory().then(picked => {
-        if (picked) void bindWorkspacePath(picked)
+        if (picked && selectedRoot === verifiedRoot) void bindWorkspacePath(picked)
       })
       return true
     }
@@ -565,7 +653,7 @@ export function createVisual04aService(options: Visual04aServiceOptions) {
       if (!issued || issued.client !== client || issued.purpose !== 'enable' || issued.rootIdentity !== verifiedRoot.identity) {
         return false
       }
-      if (!lastCheckedCaps || !lastCheckedCaps.isLocal || !lastCheckedCaps.supportsScene) return false
+      if (!lastCheckedCaps || lastCheckedCaps.caps.target.mode !== expectedMode || !lastCheckedCaps.supportsScene || computeBlockedReason()) return false
       if (JSON.stringify(lastCheckedCaps.caps.target) !== issued.targetKey) return false
       issuedConfirms.delete(cmd.confirmToken)
       clientLastToken.delete(client)
@@ -589,6 +677,17 @@ export function createVisual04aService(options: Visual04aServiceOptions) {
     }
 
     if (cmd.type === 'developer.visual04a.emit-event') {
+      if (external && cmd.event !== 'unrelated') {
+        if (cmd.event !== external.scene || externalLimit() || computeBlockedReason() || !queue?.isEnabled()
+          || queue.isPaused() || pending) return false
+        const previous = readObservationState().events.find(e => e.kind === cmd.event)
+        if (previous) {
+          selectedEventKey = previous.eventKey
+          invalidateAllConfirms()
+          changed()
+          return true
+        }
+      }
       const idx = cmd.event === 'unrelated' ? ++unrelatedCounter : 0
       const input = buildSyntheticJournalInput(book, cmd.event, clock.nowMs(), idx)
       store.append(input)
@@ -612,7 +711,7 @@ export function createVisual04aService(options: Visual04aServiceOptions) {
     }
 
     if (cmd.type === 'developer.visual04a.arm-drop-duo') {
-      if (!queue) return false
+      if (!queue || external) return false
       queue.armOneShotDropNextDuo(cmd.armed)
       changed()
       return true
@@ -644,7 +743,8 @@ export function createVisual04aService(options: Visual04aServiceOptions) {
         return false
       }
       const target: Rc1Target = { ...lastCheckedCaps.caps.target }
-      if (JSON.stringify(target) !== issued.targetKey || target.mode !== 'local') {
+      if (external && (pending || cmd.redraw || externalReason(entry) || pausedByHost?.() || computeBlockedReason())) return false
+      if (JSON.stringify(target) !== issued.targetKey || target.mode !== expectedMode) {
         lastError = summarizeError('target_changed')
         changed()
         return false
@@ -654,6 +754,7 @@ export function createVisual04aService(options: Visual04aServiceOptions) {
         branchId: activeBranchId,
         entry,
         target,
+        allowExternal: !!external,
         clock,
         allowsOrigin,
       })
@@ -663,7 +764,8 @@ export function createVisual04aService(options: Visual04aServiceOptions) {
         return false
       }
       const activeQueue = queue
-      void activeQueue.submitIntent({
+      const fingerprint = verifiedRoot.fingerprintShort
+      const input: Rc1SubmitInput = {
         intent: {
           book,
           worldId: 'demo',
@@ -681,12 +783,46 @@ export function createVisual04aService(options: Visual04aServiceOptions) {
         sourceCoord: entry.sourceCoord,
         authVersion: `${verifiedRoot.fingerprintShort}:${target.release}:e${target.epoch}`,
         redraw: cmd.redraw,
-      }).then(ord => {
+      }
+      const submit = async () => {
+        if (!external) return activeQueue.submitIntent(input)
+        invalidateAllConfirms()
+        const grant = { client, input, started: wall.nowMs(), approved: false }
+        pending = grant
+        try {
+          const approved = await external.confirm({
+            target: { ...target }, fingerprint,
+            request: JSON.parse(input.body).request, bodyHash: sha256Text(input.body),
+          })
+          const age = wall.nowMs() - grant.started
+          if (!approved || age < 0 || age > 120_000 || grant !== pending || closed || queue !== activeQueue
+            || !activeQueue.isEnabled() || activeQueue.isPaused() || computeBlockedReason()) {
+            throw new Error('external_not_authorized')
+          }
+          grant.approved = true
+          return await activeQueue.submitIntent(input)
+        } finally {
+          if (pending === grant) pending = null
+        }
+      }
+      void submit().then(ord => {
+        if (closed || queue !== activeQueue) return
+        if (ord.cause === 'target_changed' || ord.cause === 'schema_unavailable') {
+          lastCheckedCaps = null
+          invalidateAllConfirms()
+          activeQueue.disable()
+        }
         if (ord.cause) lastError = summarizeError(ord.cause, ord.httpStatus)
         else lastError = null
         changed()
       }, err => {
+        if (closed || queue !== activeQueue) return
         const msg = err instanceof Error ? err.message : 'submit_failed'
+        if (msg === 'RC1_TARGET_OR_CAPABILITY_MISMATCH' || msg.startsWith('RC1_CAPABILITIES_FAILED:')) {
+          lastCheckedCaps = null
+          invalidateAllConfirms()
+          activeQueue.disable()
+        }
         const code = msg.includes(':') ? msg.split(':').slice(1).join(':') : msg
         if (code === 'RC1_TARGET_OR_CAPABILITY_MISMATCH') {
           lastError = summarizeError('target_changed')
@@ -738,6 +874,7 @@ export function createVisual04aService(options: Visual04aServiceOptions) {
     bindRootPath,
     bindWorkspacePath,
     releaseClient(client: string) {
+      if (pending?.client === client) invalidateAllConfirms()
       const prev = clientLastToken.get(client)
       if (prev) issuedConfirms.delete(prev)
       clientLastToken.delete(client)
@@ -745,6 +882,7 @@ export function createVisual04aService(options: Visual04aServiceOptions) {
     busyCommit: () => queue?.busyCommit() ?? false,
     busyRemote: () => queue?.busyRemote() ?? false,
     pauseForBackup() {
+      if (external) invalidateAllConfirms()
       queue?.pauseForBackup()
     },
     resumeAfterBackup() {

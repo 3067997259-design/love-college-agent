@@ -59,14 +59,21 @@ export function VisualAtelierControls({ bridge, snapshot }: { bridge: AppBridge;
   }
 
   const caps = va.capabilities
+  const external = va.external
   const statusBadge = !va.rootBound
     ? '○ 未绑定安装根'
     : va.enabled
-      ? (va.paused ? '‖ 已启用 · 暂停新单' : '● 已启用 · 本机模式')
+      ? (va.paused ? '‖ 已启用 · 暂停新单' : external ? '● 外发待逐单核准' : '● 已启用 · 本机模式')
       : '○ 总开关已关闭'
 
   return <section className="visual-atelier-controls" aria-label="本机画室隔离联调" data-visual-atelier>
     <h2>本机画室隔离联调（RC1）</h2>
+    {external && <div role="status" data-va-external>
+      <strong>阶段 B · 可能计费 · {external.scene === 'aisle' ? '晴汐够书 r3' : '双人递书 r4'}</strong>
+      <p>本幕剩余 {external.remaining} / 1 单。每次须由你在系统弹窗核准。请在画室核对收件方、参考图、调用次数和金额。一单可能触发多次付费调用。</p>
+      {external.confirming ? <p>正在等待原生确认或复核目标。暂停或关闭可使本次确认失效。</p>
+        : external.reason && <p>{external.reason}</p>}
+    </div>}
     <p data-va-status>
       <strong>{statusBadge}</strong>
       {va.rootFingerprintShort ? ` · 根指纹 ${va.rootFingerprintShort}` : ''}
@@ -77,18 +84,18 @@ export function VisualAtelierControls({ bridge, snapshot }: { bridge: AppBridge;
     <div>
       <button type="button" disabled={busy} onClick={() => void run({ type: 'developer.visual04a.pick-root' })}>选择安装根</button>
       <button type="button" disabled={busy || !va.rootBound} onClick={() => void run({ type: 'developer.visual04a.pick-workspace' })}>选择隔离工作区</button>
-      {va.workspaceBound && <button type="button" disabled={busy} onClick={() => void run({ type: 'developer.visual04a.clear-workspace' })}>改回默认库</button>}
+      {va.workspaceBound && <button type="button" disabled={busy} onClick={() => void run({ type: 'developer.visual04a.clear-workspace' })}>清除工作区绑定</button>}
       {va.rootBound && <button type="button" disabled={busy} onClick={() => void run({ type: 'developer.visual04a.unbind-root' })}>解绑安装根</button>}
-      <button type="button" disabled={busy || !va.rootBound} onClick={() => void run({ type: 'developer.visual04a.check-capabilities' })}>检查只读能力</button>
+      <button type="button" disabled={busy || !va.rootBound || va.blockedReason === 'isolated_workspace_required'} onClick={() => void run({ type: 'developer.visual04a.check-capabilities' })}>检查只读能力</button>
     </div>
 
     {caps ? (
       <p data-va-capabilities>
         协议 {caps.protocol} · 工作流 {caps.workflow} · 格式 {caps.supportsScene ? 'lca.scene/1 ✓' : '缺少 lca.scene/1 ✕'} ·
-        目标 {caps.release}#e{caps.epoch} · 模式 {caps.mode === 'local' ? 'local（本机）' : 'external（已拦截）'} · 工作区 {caps.workspaceShort}
+        目标 {caps.release}#e{caps.epoch} · 模式 {caps.mode === 'local' ? 'local（本机）' : external ? 'external（须逐单核准）' : 'external（已拦截）'} · 工作区 {caps.workspaceShort}
       </p>
     ) : (
-      <p>尚未检查能力。原路径仅在系统原生弹窗核对，不进入界面。</p>
+      <p>{va.blockedReason === 'isolated_workspace_required' ? '请选择隔离工作区。联调不能使用画室日用库。' : '尚未检查能力。原路径仅在系统原生弹窗核对，不进入界面。'}</p>
     )}
 
     {va.blockedReason && <p role="status" data-va-blocked>当前阻止：{va.blockedReason}</p>}
@@ -105,7 +112,7 @@ export function VisualAtelierControls({ bridge, snapshot }: { bridge: AppBridge;
             confirmToken: va.confirmToken,
           })}
         >
-          确认本机模式并开启
+          {external ? '开启单幕确认（尚未外发）' : '确认本机模式并开启'}
         </button>
       ) : (
         <>
@@ -138,12 +145,12 @@ export function VisualAtelierControls({ bridge, snapshot }: { bridge: AppBridge;
 
     <h3>受控合成图书馆见闻</h3>
     <div>
-      {EVENT_BUTTONS.map(btn => (
+      {EVENT_BUTTONS.filter(btn => !external || btn.kind === external.scene || btn.kind === 'unrelated').map(btn => (
         <button
           key={btn.kind}
           type="button"
           data-va-emit={btn.kind}
-          disabled={busy}
+          disabled={busy || (!!external && btn.kind !== 'unrelated' && (!va.enabled || va.paused || external.confirming || !external.remaining || external.reason?.startsWith('先在')) )}
           onClick={() => void run({ type: 'developer.visual04a.emit-event', event: btn.kind })}
         >
           写入：{btn.label}
@@ -194,9 +201,9 @@ export function VisualAtelierControls({ bridge, snapshot }: { bridge: AppBridge;
               confirmToken: va.confirmToken,
             })}
           >
-            确认并提交新单
+            {external ? '核对并申请本次外发' : '确认并提交新单'}
           </button>
-          <button
+          {!external && <button
             type="button"
             data-va-redraw
             disabled={busy || !va.confirmToken || !va.selectedSummary.canSubmit}
@@ -207,12 +214,12 @@ export function VisualAtelierControls({ bridge, snapshot }: { bridge: AppBridge;
             })}
           >
             明确重画（新意图）
-          </button>
+          </button>}
         </div>
       </div>
     )}
 
-    <label>
+    {!external && <label>
       <input
         type="checkbox"
         data-va-drop-duo
@@ -221,7 +228,7 @@ export function VisualAtelierControls({ bridge, snapshot }: { bridge: AppBridge;
         onChange={e => void run({ type: 'developer.visual04a.arm-drop-duo', armed: e.target.checked })}
       />
       一次性丢执演练：截断下一笔合成 duo 成功回执并暂停自动核对（用后失效）
-    </label>
+    </label>}
 
     <h3>订单与核对（能力 {va.counts.capabilities} / 提交 {va.counts.submitAttempts} / 受理 {va.counts.accepted} / 找回 {va.counts.lookup} / 查单 {va.counts.status} / 领图 {va.counts.image}）</h3>
     {va.orders.length === 0 ? (

@@ -69,7 +69,13 @@ function writeStdoutSync(text) {
 function emitJson(obj, exitCode, control) {
   if (control && control.corruptStdout) {
     const mode = control.corruptStdout
-    if (mode === 'empty') {
+    if (mode === 'bad-http') {
+      obj.http = 503
+    } else if (mode === 'missing-job') {
+      delete obj.job
+    } else if (mode === 'bad-key') {
+      obj.key = 'different'
+    } else if (mode === 'empty') {
       process.exit(exitCode)
     } else if (mode === 'multiline') {
       writeStdoutSync(JSON.stringify(obj) + '\n' + JSON.stringify({ extra: true }) + '\n')

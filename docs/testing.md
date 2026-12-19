@@ -12,7 +12,13 @@
 
 `pnpm test:world-visual-04-preflight` 生成[七张合成联调样单](research/world-visual-04-preflight.md)，离线演练换版复领、断线和回执核对。使用独立的无脚本预览页。真实画室与供应商不参与。
 
-`pnpm test:world-visual-04a` 校验冻结 RC1 四份契约/向量输入摘要，并运行协议、持久队列、Windows 假 Render 子进程、合成溯源、权限隔离与 C01–C06 故障矩阵（`realAtelierCalls=0`，拒绝真实画室路径）。`pnpm test:world-visual-04a-book` 严格复用已构建 `out/`（缺构建或指纹不符直接报错，不自动重编），运行真实 Electron 三册对比、冷重启原键找回、一次性 `duo` 丢执演练、权限隔离及真实墙钟 ≥120 秒假子进程慢图（途中对话、交付、推进与 `.lca-save` 备份）。`pnpm test:world-visual-04a-handoff` 离线校验只读脱敏交接包摘要、字段、计数与脱敏规则，并在干净临时目录验证缺件、改字节、伪造通过和泄密四类负例均被拒绝。隔离联调启动与恢复入口为 `pnpm world-visual-04b:book -- --run <runId> --mode mock`（默认替身演练、按 `<runId>` 复用独立数据根并拒绝日用路径；V04-B 本机实联需显式 `--mode local-real --i-confirm-v04b-local-only`，详见[V04-A 验收报告](research/world-visual-04a-acceptance.md)）。
+`pnpm test:world-visual-04a` 校验冻结 RC1 四份契约/向量输入摘要，并运行协议、持久队列、Windows 假 Render 子进程、合成溯源、权限隔离与 C01–C06 故障矩阵（`realAtelierCalls=0`，拒绝真实画室路径）。`pnpm test:world-visual-04a-book` 严格复用已构建 `out/`（缺构建或指纹不符直接报错，不自动重编），运行真实 Electron 三册对比、冷重启原键找回、一次性 `duo` 丢执演练、权限隔离及真实墙钟 ≥120 秒假子进程慢图（途中对话、交付、推进与 `.lca-save` 备份）。`pnpm test:world-visual-04a-handoff` 离线校验只读脱敏交接包摘要、字段、计数与脱敏规则，并在干净临时目录验证缺件、改字节、伪造通过和泄密四类负例均被拒绝。隔离联调启动与恢复入口为 `pnpm world-visual-04b:book -- --run <runId> --mode mock`（默认替身演练、按 `<runId>` 复用独立数据根并拒绝日用路径；V04-B 本机实联需显式 `--mode local-real --i-confirm-v04b-local-only`，历史证据见[V04-A 验收报告](research/world-visual-04a-acceptance.md)）。
+
+2026-12-18 复核 M3.1 的 G01–G09 和同版 RC1 向量。实联与替身应分别使用全新 run ID。开发书从模拟日 10:00 按 1 倍速运行。进入「工具与设置 → 本机画室隔离联调」后，实联必须先选安装根、再选独立测试工作区。能力应为 `atelier.render/1`、`lca-scene`、`lca.scene/1` 和 `local`，核对目标再启用。重启保留订单，实联总开关回到关闭。换库、切到外发或执行文件变化时停下核对，禁止换键补单。
+
+首轮按 `empty`、`aisle`、`duo` 各一单。前两张等到入册，第二单期间插入无关事件。第三单勾选一次性丢执，推进到修订 5，重启后原键找回，预期只归修订 4 历史。界面次数按进程分段，最终对齐双方持久记录、三张图摘要和零外发动作。修复后通过 101 项专项与 Electron 三册替身回归，真实双程序尚未验收。
+
+第二轮阶段 B 如需验证单幕外发，必须与本机书严格分离，使用独立 `r2b-*` 隔离书：`pnpm world-visual-04b:book -- --run r2b-<id> --mode external-once --scene aisle|duo --i-confirm-round2-external`（与 `--i-confirm-v04b-local-only` 互斥，受 `LCA_FORBID_REAL_ATELIER=1` 拦截）。外发书默认总开关关闭，只允许核准后的 `external` 目标（禁止回落本机预览），按 `r3 → r4` 顺序每幕最多一次 `mayHaveSent` 提交额度且跨重启持久保留，提交前须通过主进程原生弹窗确认（120 秒过期、暂停/漂移失效），并在画室回退 `local` 止血时保留原工作区已发订单的只读找回与复领。
 
 `pnpm test:world-visual-cost` 用无图、百日复用一图、百日各有一图三组书，逐一核对归档、恢复、体积和翻页延迟。按[百日脚本](../scripts/world-visual-cost.mjs)记录原始样本。只比较同机、同构建、同输入的结果。这些专项都用源码检出，清除继承的 `LCA_TEST_EXECUTABLE`，为测试分配独立的 `LCA_TEST_DATA_ROOT` 和 `LCA_TEST_CACHE_ROOT`。
 
