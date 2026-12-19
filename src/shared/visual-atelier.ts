@@ -115,6 +115,8 @@ export interface VisualAtelierOrderSummary {
  * Absent from normal books, mini window, overlays, debug MCP, models and plugins.
  */
 export interface VisualAtelierView {
+  /** Only set for the dedicated, per-scene external lab. Never a supplier credential. */
+  external?: { scene: 'aisle' | 'duo'; remaining: 0 | 1; confirming: boolean; reason: string | null }
   enabled: boolean
   paused: boolean
   rootBound: boolean
@@ -124,7 +126,7 @@ export interface VisualAtelierView {
   capabilities: VisualAtelierCapabilitySummary | null
   blockedReason: string | null
   lastError: VisualAtelierErrorNotice | null
-  /** Opaque confirmation token bound to the current verified local target, client window and selected intent. */
+  /** Opaque confirmation token bound to the current verified target, client window and selected intent. */
   confirmToken: string | null
   oneShotDropDuoArmed: boolean
   activeBranchId: string

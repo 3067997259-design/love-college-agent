@@ -45,7 +45,7 @@ export const illustrationPlateSchema = z.strictObject({
   scene: illustrationSceneSchema,
   createdAtMs: time,
   intentHash: hash,
-  source: z.enum(['fixture', 'simulator', 'atelier-mock', 'atelier-local']),
+  source: z.enum(['fixture', 'simulator', 'atelier-mock', 'atelier-local', 'atelier-external']),
   release: z.string().regex(/^V[1-9][0-9]{0,15}$/),
   originalHash: hash,
   sha256: hash,
