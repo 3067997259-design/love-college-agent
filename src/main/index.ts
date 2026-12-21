@@ -1,7 +1,7 @@
 import { redactSecrets } from './privacy/redact'
 import { mailForTurn } from './mail/reveal'
 import taskPrompts from './model/task-prompts.json'
-import { app, BrowserWindow, dialog, powerMonitor, protocol, shell, Notification, nativeImage } from 'electron'
+import { app, BrowserWindow, dialog, powerMonitor, protocol, safeStorage, shell, Notification, nativeImage } from 'electron'
 import { join, resolve } from 'node:path'
 import { mkdirSync } from 'node:fs'
 import { systemClock } from './clock'
@@ -147,6 +147,7 @@ import { BetterSqliteWorldAdapter } from './world/storage/world-sqlite'
 import { migrateLegacyLifeToWorldSqlite } from './world/storage/migrate-legacy-life'
 import { consumeRestoredWorldMinEpoch, exportWorldSqliteSnapshot, worldOwnerKey } from './world/storage/world-backup'
 import { createWorldRuntimeService, defaultWorldSqlitePath, type WorldRuntimeService } from './world/runtime-service'
+import { createAtelierService, type AtelierService } from './world/atelier/service'
 
 initializeBuiltinWorldRegistry(app.isPackaged
   ? { mode: 'skip-invalid', onRejected: (rejection) => console.error(JSON.stringify({ event: 'world/pack-rejected', ...rejection })) }
@@ -196,6 +197,7 @@ let extensionPorts: ExtensionPorts | undefined
 let artifactHub: ArtifactHub | undefined
 let worldScenes: WorldScenesService | undefined
 let worldRuntime: WorldRuntimeService | undefined
+let atelierService: AtelierService | undefined
 let contentPacks: ContentPacksService | undefined
 let artifactMutex: ReturnType<typeof openResourceMutex> | undefined
 let skills: SkillsService | undefined
@@ -548,7 +550,7 @@ void app.whenReady().then(async () => {
       canCapture: () => !!bookWindow && !bookWindow.isDestroyed() && !backup?.isBusy() && controller?.getSnapshot().onboarding?.status === 'completed',
       capture: (sessionId) => captureHistoryScene(bookWindow, sessionId, systemClock) })
     controller.attachPhotos(photos)
-    scheduler.schedule('history.photos', clock.nowMs() + 5000, () => photos?.reconcile(), { everyMs: 5000 })
+    // Background 5s capturePage polling is retired in living-world v2; legacy history/photo PNGs stay read-only readable.
     vault = openEvidenceVault(dataDir, store.scope)
     const fakeMailbox = prepared.developer ? createFakeMailbox(clock) : undefined
     let realMailbox: MailSource | undefined
@@ -577,7 +579,7 @@ void app.whenReady().then(async () => {
       changed: () => { for (const key of memorySettings?.credentials() ?? []) if (!privateCredentials.includes(key)) privateCredentials.push(key); continuousWork?.stateChanged(); controller?.refresh('connection') } })
     memory = createMemoryService({ clock, store, scheduler, repository: memoryRepository, facts: memoryFacts, get model() { return fakeMemory?.model ?? taskModels.memory }, development: fakeMemory,
       compactRoot: async operationId => dshExecution ? dshExecution.compact(operationId) : { rootSessionId: '', outcome: 'no_range' },
-      beforeRoll: async () => { if (photos && !photos.photo(store!.scope.sessionId)) { photos.capture('day-end', 'day-end:' + store!.scope.sessionId); await photos.idle() } },
+      beforeRoll: async () => {},
       closingDay: () => { if (!sleep || sleep.set(true, 'day-end')) throw new Error('DAY_END_BUSY') },
       isBusy: () => herBusy() || !!lifeWork?.active() || !!worldReading?.activeReading() || !!minecraft?.active() || !!memorySettings?.isBusy(), changed: () => controller?.refresh('connection'),
       rolled: () => { controller?.refresh('connection'); dshExecution?.stateChanged(); pomodoro?.reconcile(); campus?.stateChanged(); documents?.stateChanged() },
@@ -727,7 +729,30 @@ void app.whenReady().then(async () => {
     })
     if (store.projection().lightsOut) worldRuntime.setLightsOut(true)
     worldRuntime.syncPomodoro(pomodoro.read())
+    atelierService = createAtelierService({
+      root: join(dataDir, 'world', worldOwnerKey(owner), 'atelier'),
+      clock,
+      readLiveFacts: () => worldRuntime!.engine.exportVisualFacts({}),
+      readFactsForQuery: (query) => worldRuntime!.engine.exportVisualFacts(query),
+      chooseWorkspace: async () => {
+        const opts = { title: '选择本机 LCA-Atelier 画室目录', properties: ['openDirectory' as const] }
+        const parent = BrowserWindow.getFocusedWindow()
+        const selected = parent ? await dialog.showOpenDialog(parent, opts) : await dialog.showOpenDialog(opts)
+        return selected.canceled ? null : selected.filePaths[0] ?? null
+      },
+      legacyPhotoUrlForDay: (dayKey) => photos?.photos().find((p) => p.dayKey === dayKey)?.imageUrl ?? null,
+      crypto: {
+        isAvailable: () => safeStorage.isEncryptionAvailable(),
+        encrypt: (plain) => safeStorage.encryptString(plain).toString('base64'),
+        decrypt: (encoded) => safeStorage.decryptString(Buffer.from(encoded, 'base64')),
+      },
+      errorDetails,
+      isBlocked: () => !!backup?.isBusy() || store!.projection().lightsOut,
+      changed: () => controller?.refresh('connection'),
+    })
+    worldRuntime.setVisualSlotBuilder((facts) => atelierService?.buildVisualSlot(facts))
     controller.attachWorldRuntime(worldRuntime)
+    controller.attachAtelier(atelierService)
     controller.attachContentPacks(contentPacks)
     sleep = createSleep({ store, clock, scheduler, canSleep: () => !herBusy() && !lifeWork?.active() && !worldReading?.activeReading() && !minecraft?.active() && store!.projection().pomodoro.status !== 'running' && life?.view().locationId === 'room' && controller?.getSnapshot().onboarding?.status === 'completed',
       changed: () => { voice?.interrupt(); lifeWork?.foreground(); worldReading?.foreground(); controller?.refresh('mode') } })
@@ -1296,6 +1321,7 @@ app.on('before-quit', (event) => {
     companionWindows?.dispose()
     sleep?.close()
     life?.close()
+    atelierService?.close()
     worldRuntime?.close()
     notifications?.close()
     const closeCampus = campus?.close()
@@ -1307,5 +1333,5 @@ app.on('before-quit', (event) => {
     artifactMutex?.close(); artifactMutex = undefined
     // Keep the development clock alive until every service has finished its cancellation/release RPCs.
     void Promise.all([closeExecution, closeCampus, closeDocuments, closeMemory, closeGame, gifts?.close(), backup?.close(), modelSettings?.close(), diary?.close(), character?.close(), photos?.close(), lifeWork?.close(), worldReading?.close(), optical?.close(), voice?.close()]).then(() => runtime?.close()).then(() => mcpFixture?.close()).then(() => scriptedEndpoint?.close()).catch(() => { console.error('Shutdown interrupted; durable data preserved.') }).finally(() => { controller?.dispose(); bridge?.dispose(); memoryRepository?.close(); documentVault?.close(); vault?.close(); store?.close(); resourceBudget?.close(); storageClosed = true; app.quit() })
-  } else if (!storageClosed) { contentPacks?.close(); worldScenes?.close(); worldRuntime?.close(); artifactHub?.close(); artifactMutex?.close(); artifactMutex = undefined; scheduler?.dispose(); controller?.dispose(); bridge?.dispose(); store?.close(); resourceBudget?.close(); storageClosed = true }
+  } else if (!storageClosed) { contentPacks?.close(); worldScenes?.close(); atelierService?.close(); worldRuntime?.close(); artifactHub?.close(); artifactMutex?.close(); artifactMutex = undefined; scheduler?.dispose(); controller?.dispose(); bridge?.dispose(); store?.close(); resourceBudget?.close(); storageClosed = true }
 })

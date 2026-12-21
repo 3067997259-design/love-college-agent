@@ -1,4 +1,3 @@
-import { readPaperCloseup } from './paper'
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -96,8 +95,6 @@ const checked = (bytes: Buffer, owner: ScenesHistoryOwner): WorldScenesHistory =
 const validateBytes = (descriptor: ArtifactDescriptor, bytes: Buffer) => {
   validatePng(bytes)
   validateArtifactBytes(offerForStoredArtifact(descriptor), bytes)
-  if (descriptor.origin.kind === 'provider' && descriptor.origin.sceneReceipt?.observer === 'local.paper-pixels.v1' &&
-    !readPaperCloseup(bytes)) throw new Error('WORLD_SCENES_INVALID_PAPER')
 }
 
 export function hasWorldScenesHistoryArtifact(root: string, descriptor: ArtifactDescriptor): boolean {

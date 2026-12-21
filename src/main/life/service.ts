@@ -18,7 +18,7 @@ import { createVisit, observeVisit } from './visits'
 import { openChronicle } from './chronicle'
 import { digest, type LifeCalendar } from './ledger'
 import { endPresence, joinTrip, together, travelRef } from './attendance'
-import { bookmarkPaper } from '../../shared/world-scene-facts'
+import { bookmarkPaper } from '../../shared/world-scenes'
 const DAY = 86_400_000
 /** She takes her walk some time in this afternoon window, once you have been away a while. */
 const WALK_WINDOW = { start: '14:00', end: '18:00' } as const

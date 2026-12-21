@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { closeSync, existsSync, fstatSync, fsyncSync, linkSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, realpathSync, unlinkSync, writeSync } from 'node:fs'
+import { closeSync, existsSync, fstatSync, fsyncSync, linkSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, realpathSync, renameSync, unlinkSync, writeSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { inflateSync } from 'node:zlib'
 import { ARTIFACT_MAX_BYTES, artifactOfferSchema, artifactRefSchema, type ArtifactDescriptor, type ArtifactOffer } from '../../shared/artifact-providers'
@@ -140,18 +140,33 @@ export function createManagedArtifactStore(dataDir: string, maximumStoredBytes =
       const temporary = join(blobs, randomUUID() + '.' + process.pid + '.tmp'), fd = openSync(temporary, 'wx', 0o600), owned = fstatSync(fd)
       activeTemporary.add(temporary)
       let cleanupFailed = false
+      let fdClosed = false
+      let movedByRename = false
       try {
         let offset = 0; while (offset < content.length) { const written = writeSync(fd, content, offset, content.length - offset); if (!written) throw new ArtifactFailure('unavailable'); offset += written }
         fsyncSync(fd); checkRoot()
         // Atomic no-overwrite publication. Concurrent identical publication remains idempotent.
-        try { linkSync(temporary, path) } catch { if (!existsSync(path)) throw new ArtifactFailure('unavailable') }
-      } finally {
-        closeSync(fd)
         try {
-          checkRoot(); const current = lstatSync(temporary)
-          if (dirname(temporary) !== blobs || current.isSymbolicLink() || current.ino !== owned.ino || current.dev !== owned.dev) cleanupFailed = true
-          else unlinkSync(temporary)
-        } catch { cleanupFailed = true }
+          linkSync(temporary, path)
+        } catch (err) {
+          if (!existsSync(path)) {
+            if ((err as NodeJS.ErrnoException)?.code === 'EPERM') {
+              closeSync(fd); fdClosed = true
+              try { renameSync(temporary, path); movedByRename = true } catch { if (!existsSync(path)) throw new ArtifactFailure('unavailable') }
+            } else {
+              throw new ArtifactFailure('unavailable')
+            }
+          }
+        }
+      } finally {
+        if (!fdClosed) closeSync(fd)
+        if (!movedByRename) {
+          try {
+            checkRoot(); const current = lstatSync(temporary)
+            if (dirname(temporary) !== blobs || current.isSymbolicLink() || current.ino !== owned.ino || current.dev !== owned.dev) cleanupFailed = true
+            else unlinkSync(temporary)
+          } catch { cleanupFailed = true }
+        }
         activeTemporary.delete(temporary)
       }
       if (cleanupFailed) throw new ArtifactFailure('unavailable')
