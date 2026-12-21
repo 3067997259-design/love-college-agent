@@ -341,6 +341,19 @@ export interface ScheduleChronicleView {
   specimens: readonly SpecimenShelfEntry[]
 }
 
+/** Isolated cross-wall chat message visible ONLY inside the active borrowed resident session. */
+export interface ScopedResidentMessageView {
+  id: string
+  seatActorId: string
+  speakerLabel: string
+  borrowSessionId: string
+  channelId: string
+  role: 'user' | 'resident'
+  text: string
+  atMs: number
+  quotes?: readonly CitedArtifactRef[]
+}
+
 export interface WorldLiveView {
   engineMode: 'entelecheia-live' | 'legacy-fallback' | 'uninitialized'
   worldNow: WorldNowView
@@ -352,6 +365,10 @@ export interface WorldLiveView {
   chronicle: ScheduleChronicleView
   activeDraft?: WorldDraftView | null
   bookDayRange: { firstDay: number; latestDay: number; totalDays: number }
+  /** Indexed pages available for calendar jump from the live spread without opening an old page first. */
+  availableDays?: readonly BookPageDayIndex[]
+  /** Projected ONLY when `!terminalSeat.isHostCompanion`, strictly scoped to the active borrowSessionId. */
+  residentMessages?: readonly ScopedResidentMessageView[]
 }
 
 export type WorldRuntimeCommand =
@@ -366,6 +383,7 @@ export type WorldRuntimeCommand =
   | { type: 'world.attendance.leave' }
   | { type: 'work.delegation.confirm'; promptId: string }
   | { type: 'work.delegation.chat_only'; promptId: string }
+  | { type: 'work.delegation.revoke'; grantId?: string }
   | {
       type: 'message.send.scoped'
       text: string
