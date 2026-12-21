@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import {
   RC1_SCHEMA,
@@ -56,6 +56,8 @@ export interface AtelierServiceOptions {
   errorDetails?: ErrorDetailStore
   /** Optional test hook to inject deterministic AtelierClient without spawning Python. */
   createClient?: (workspacePath: string) => { ok: true; client: AtelierClient; label: string } | { ok: false; message: string; cause: string }
+  /** Optional explicit ATELIER_V2_HOME override (used by isolated tri-party debug runs). */
+  atelierHomePath?: string
   /** Optional lights-out / busy guard. */
   isBlocked?: () => boolean
   /** Poll interval for async jobs (default 1500ms). */
@@ -106,6 +108,19 @@ interface SlotTransientState {
   refusalReason?: string
   error?: PublicError
   intentGen: number
+}
+
+interface PersistedOrderRecord {
+  orderId: string
+  slotId: string
+  idempotencyKey: string
+  bodySha256: string
+  target: Rc1Target
+  facts: VisualMomentFacts
+  intentGen: number
+  runId: string | null
+  state: 'pending_send' | 'queued' | 'running' | 'delivered' | 'failed' | 'rejected' | 'unknown' | 'rejected_scope'
+  createdAtMs: number
 }
 
 interface ActiveOrder {
@@ -168,6 +183,33 @@ export function createAtelierService(options: AtelierServiceOptions) {
   const byViewToken = new Map<string, string>()
   const slotState = new Map<string, SlotTransientState>()
   const activeOrders = new Map<string, ActiveOrder>()
+  const pendingRecoveryOrders = new Map<string, PersistedOrderRecord>()
+  let recoveredOrderCount = 0
+  let unreconciledOrderCount = 0
+
+  const persistOrder = (rec: PersistedOrderRecord) => {
+    try {
+      writeJsonAtomic(join(ordersDir, `${rec.orderId}.json`), rec)
+    } catch {
+      // Auxiliary order audit failure must not crash host
+    }
+  }
+
+  const settlePersistedOrder = (order: ActiveOrder, state: PersistedOrderRecord['state']) => {
+    pendingRecoveryOrders.delete(order.orderId)
+    persistOrder({
+      orderId: order.orderId,
+      slotId: order.slotId,
+      idempotencyKey: order.idempotencyKey,
+      bodySha256: order.bodySha256,
+      target: order.target,
+      facts: order.facts,
+      intentGen: order.intentGen,
+      runId: order.runId,
+      state,
+      createdAtMs: clock.nowMs(),
+    })
+  }
 
   const recordError = (summary: string, code: PublicErrorCode, detail?: { httpStatus?: number; providerCode?: string; rawExcerpt?: string }): PublicError => {
     const retryable = code !== 'permission-denied' && code !== 'invalid-command'
@@ -255,6 +297,24 @@ export function createAtelierService(options: AtelierServiceOptions) {
         byViewToken.set(c.viewToken, c.candidateId)
       }
     }
+    try {
+      for (const file of readdirSync(ordersDir)) {
+        if (!file.endsWith('.json')) continue
+        const rec = readJsonSafe<PersistedOrderRecord>(join(ordersDir, file))
+        if (!rec || typeof rec.orderId !== 'string' || typeof rec.idempotencyKey !== 'string' || !rec.facts) continue
+        if (rec.state === 'pending_send' || rec.state === 'queued' || rec.state === 'running') {
+          pendingRecoveryOrders.set(rec.orderId, rec)
+          unreconciledOrderCount += 1
+          slotState.set(rec.slotId, {
+            status: rec.state === 'running' ? 'rendering' : 'queued',
+            ...(rec.runId ? { activeRunId: rec.runId } : {}),
+            intentGen: rec.intentGen,
+          })
+        }
+      }
+    } catch {
+      // Ignore unreadable orders dir during fresh startup
+    }
   }
 
   loadPersisted()
@@ -323,7 +383,11 @@ export function createAtelierService(options: AtelierServiceOptions) {
         return { ok: false, error: lastError }
       }
       verifiedRoot = verified.root
-      builtClient = createRenderCliClient({ root: verified.root, clock })
+      builtClient = createRenderCliClient({
+        root: verified.root,
+        clock,
+        ...(options.atelierHomePath ? { workspacePath: options.atelierHomePath } : {}),
+      })
       displayLabel = basename(verified.root.rootPath) || 'Atelier'
     }
 
@@ -347,6 +411,9 @@ export function createAtelierService(options: AtelierServiceOptions) {
     const nextStatus = applyCapabilities(capsRes.value, priorTargetMode)
     persistConfig()
     options.changed()
+    if (pendingRecoveryOrders.size > 0 && (nextStatus === 'ready_local' || nextStatus === 'ready_external')) {
+      await reconcilePersistedOrders()
+    }
     return { ok: nextStatus === 'ready_local' || nextStatus === 'ready_external' || nextStatus === 'paused_external_escalation' }
   }
 
@@ -467,6 +534,11 @@ export function createAtelierService(options: AtelierServiceOptions) {
 
     if (placement.outcome === 'rejected-scope') {
       cleanupTmp()
+      settlePersistedOrder(order, 'rejected_scope')
+      const prior = slotState.get(order.slotId)
+      if (prior && (prior.status === 'queued' || prior.status === 'rendering')) {
+        slotState.delete(order.slotId)
+      }
       activeOrders.delete(order.orderId)
       options.changed()
       return
@@ -520,7 +592,72 @@ export function createAtelierService(options: AtelierServiceOptions) {
       }
     }
 
+    settlePersistedOrder(order, 'delivered')
     activeOrders.delete(order.orderId)
+    options.changed()
+  }
+
+  const reconcilePersistedOrders = async (): Promise<void> => {
+    if (closed || !client) return
+    const pending = [...pendingRecoveryOrders.values()]
+    for (const rec of pending) {
+      if (closed || !client) break
+      const abort = new AbortController()
+      const res = await client.lookup(rec.idempotencyKey, rec.bodySha256, abort.signal)
+      if (closed) break
+      if (!res.ok) {
+        if (res.definiteNotSent) {
+          pendingRecoveryOrders.delete(rec.orderId)
+          unreconciledOrderCount = Math.max(0, unreconciledOrderCount - 1)
+          persistOrder({ ...rec, state: 'failed' })
+          const prior = slotState.get(rec.slotId)
+          if (prior && (prior.status === 'queued' || prior.status === 'rendering')) {
+            slotState.delete(rec.slotId)
+          }
+        }
+        continue
+      }
+      const job = res.value.job
+      const order: ActiveOrder = {
+        orderId: rec.orderId,
+        slotId: rec.slotId,
+        idempotencyKey: rec.idempotencyKey,
+        bodySha256: rec.bodySha256,
+        target: rec.target,
+        facts: rec.facts,
+        intentGen: rec.intentGen,
+        runId: job.id,
+        abort,
+      }
+      activeOrders.set(order.orderId, order)
+      pendingRecoveryOrders.delete(rec.orderId)
+      unreconciledOrderCount = Math.max(0, unreconciledOrderCount - 1)
+      recoveredOrderCount += 1
+      if (job.state === 'delivered') {
+        await finalizeDeliveredJob(order, job)
+      } else if (job.state === 'failed' || job.state === 'rejected' || job.state === 'unknown') {
+        settlePersistedOrder(order, job.state)
+        activeOrders.delete(order.orderId)
+        slotState.set(order.slotId, {
+          status: 'failed',
+          intentGen: rec.intentGen,
+          error: recordError(`重启核对发现原单未完成（${job.state}）。`, 'unavailable', {
+            providerCode: job.code ?? job.state,
+            rawExcerpt: job.error,
+          }),
+        })
+      } else {
+        persistOrder({ ...rec, runId: job.id, state: job.state === 'running' ? 'running' : 'queued' })
+        slotState.set(order.slotId, {
+          status: job.state === 'running' ? 'rendering' : 'queued',
+          activeRunId: job.id,
+          intentGen: rec.intentGen,
+        })
+        order.cancelPoll = clock.after(options.pollIntervalMs ?? 1500, () => {
+          void pollOrder(order, 0)
+        })
+      }
+    }
     options.changed()
   }
 
@@ -528,6 +665,7 @@ export function createAtelierService(options: AtelierServiceOptions) {
     if (closed || !client || !order.runId || order.abort.signal.aborted) return
     const maxAttempts = options.maxPollAttempts ?? 60
     if (attempt >= maxAttempts) {
+      settlePersistedOrder(order, 'unknown')
       slotState.set(order.slotId, {
         status: 'failed',
         intentGen: order.intentGen,
@@ -558,6 +696,7 @@ export function createAtelierService(options: AtelierServiceOptions) {
       return
     }
     if (job.state === 'failed' || job.state === 'rejected' || job.state === 'unknown') {
+      settlePersistedOrder(order, job.state)
       slotState.set(order.slotId, {
         status: 'failed',
         intentGen: order.intentGen,
@@ -637,19 +776,18 @@ export function createAtelierService(options: AtelierServiceOptions) {
     // Write-before-send order journal for idempotency & crash safety
     const orderId = `ord_${randomUUID().slice(0, 12)}`
     const idempotencyKey = `lca_${createHash('sha256').update(`${slotId}:${nextGen}:${compiled.sha256}`).digest('hex').slice(0, 24)}`
-    try {
-      writeJsonAtomic(join(ordersDir, `${orderId}.json`), {
-        orderId,
-        slotId,
-        idempotencyKey,
-        bodySha256: compiled.sha256,
-        target: activeTarget,
-        intentGen: nextGen,
-        createdAtMs: clock.nowMs(),
-      })
-    } catch {
-      // Proceed even if auxiliary order audit file fails
-    }
+    persistOrder({
+      orderId,
+      slotId,
+      idempotencyKey,
+      bodySha256: compiled.sha256,
+      target: activeTarget,
+      facts,
+      intentGen: nextGen,
+      runId: null,
+      state: 'pending_send',
+      createdAtMs: clock.nowMs(),
+    })
 
     const abort = new AbortController()
     const order: ActiveOrder = {
@@ -685,11 +823,24 @@ export function createAtelierService(options: AtelierServiceOptions) {
 
     const job = submitRes.value.job
     order.runId = job.id
+    persistOrder({
+      orderId,
+      slotId,
+      idempotencyKey,
+      bodySha256: compiled.sha256,
+      target: activeTarget,
+      facts,
+      intentGen: nextGen,
+      runId: job.id,
+      state: job.state,
+      createdAtMs: clock.nowMs(),
+    })
     if (job.state === 'delivered') {
       await finalizeDeliveredJob(order, job)
       return { ok: true, status: slotState.get(slotId)?.status ?? 'ready_candidate' }
     }
     if (job.state === 'failed' || job.state === 'rejected' || job.state === 'unknown') {
+      settlePersistedOrder(order, job.state)
       activeOrders.delete(orderId)
       const err = recordError(`画室拒绝或未能完成本次冲印（${job.state}）。`, 'unavailable', {
         providerCode: job.code ?? job.state,
@@ -719,7 +870,6 @@ export function createAtelierService(options: AtelierServiceOptions) {
         c.slotId === slotId
         && c.worldId === facts.worldId
         && c.branchId === facts.branchId
-        && c.epoch === facts.epoch
         && c.status !== 'rejected',
       )
       .sort((a, b) => b.createdAtMs - a.createdAtMs)
@@ -873,8 +1023,10 @@ export function createAtelierService(options: AtelierServiceOptions) {
       targetEpoch: activeTarget?.epoch ?? null,
       dailyCap,
       usedToday,
-      inFlightCount: activeOrders.size,
+      inFlightCount: activeOrders.size + pendingRecoveryOrders.size,
       pendingReviewCount,
+      recoveredOrderCount,
+      unreconciledOrderCount,
       ...(lastError ? { lastError } : {}),
     }
   }
@@ -885,6 +1037,7 @@ export function createAtelierService(options: AtelierServiceOptions) {
     connectWorkspace,
     disconnectWorkspace,
     refreshCapabilitiesIfConnected,
+    reconcilePersistedOrders,
     requestRenderForFacts,
     buildVisualSlot,
     readAsset,

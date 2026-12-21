@@ -308,8 +308,8 @@ describe('Phase 5 L3 — Hanaikada 3-Mode Matrix (on-time / out-of-order / ateli
     const page13AfterDay102 = runtime.readBookPage({ dayOfBook: 13 })
     const page102 = runtime.readBookPage({ dayOfBook: 102 })
 
-    const oakOn13 = page13AfterDay102.artifacts.find((a) => a.entityId === 'spec:oak-leaf')
-    const oakOn102 = page102.artifacts.find((a) => a.entityId === 'spec:oak-leaf')
+    const oakOn13 = page13AfterDay102.artifacts.find((a) => a.entityId === 'spec.oak-leaf')
+    const oakOn102 = page102.artifacts.find((a) => a.entityId === 'spec.oak-leaf')
     expect(oakOn13?.stateRevision).toBe(1)
     expect(oakOn13?.labelAtPage).toBe('半描的高山栎叶脉纸')
     expect(oakOn13?.artifactVariant).toBe('oak-leaf-half-penciled')
@@ -317,9 +317,9 @@ describe('Phase 5 L3 — Hanaikada 3-Mode Matrix (on-time / out-of-order / ateli
     expect(oakOn102?.labelAtPage).toBe('塑封好的高山栎叶脉书签')
 
     // H08: private_container bag letter is NEVER exposed on Day 13's Taozi-witnessed page
-    expect(page13AfterDay102.artifacts.some((a) => a.entityId === 'spec:private-bag-letter')).toBe(false)
+    expect(page13AfterDay102.artifacts.some((a) => a.entityId === 'spec.private-bag-letter')).toBe(false)
     // Non-spoiling appellation: Day 13 actor card never calls her "晴汐" as appellationAtPage
-    const linwanOn13 = page13AfterDay102.actors.find((a) => a.actorId === 'resident:linwan')
+    const linwanOn13 = page13AfterDay102.actors.find((a) => a.actorId === 'linwan')
     expect(linwanOn13?.appellationAtPage).not.toContain('晴汐')
     expect(linwanOn13?.todayMarginalia?.recognizedLabel).toBe('晴汐')
 
@@ -475,5 +475,153 @@ describe('Phase 5 L3 — Coastal Footpath 3-Record Lifecycle & Unobserved Reside
     expect(livePage.worldDraft?.surfaceTraces).toEqual(expect.arrayContaining(['rain_puddle', 'footprints']))
     const traceEvents = livePage.entries.filter((e) => e.summary.includes('鞋印'))
     expect(traceEvents.every((e) => !e.witnessIds.includes('taozi'))).toBe(true)
+  })
+})
+
+describe('Step 3C Atelier Restart Durability — epoch+1 retention & lookup() recovery', () => {
+  it('keeps adopted candidate across epoch+1 restart and recovers in-flight order via lookup() without resubmitting', async () => {
+    const root = makeTempDir('lca-atelier-restart-')
+    const clock = createManualClock(Date.parse('2026-10-01T09:00:00+08:00'))
+    const sqlite1 = BetterSqliteWorldAdapter.open(join(root, 'world.sqlite'), {
+      worldId: 'local',
+      initialWallMs: clock.nowMs(),
+    })
+    const runtime1 = createWorldRuntimeService({ sqlite: sqlite1, clock, changed: () => {} })
+    const day13Facts = runtime1.engine.exportVisualFacts({ dayOfBook: 13 })
+
+    const png1 = makeValidPng([34, 88, 120])
+    const sha1 = createHash('sha256').update(png1).digest('hex')
+    const runId1 = '11111111111111111111111111111111'
+    const png2 = makeValidPng([90, 120, 60])
+    const sha2 = createHash('sha256').update(png2).digest('hex')
+    const runId2 = '22222222222222222222222222222222'
+
+    let submitCalls = 0
+    let lookupCalls = 0
+    const mockDir = join(root, 'atelier')
+    const mkClient = (deliverSecondOnLookup: boolean): AtelierClient => ({
+      kind: 'memory-mock',
+      identity: 'restart-mock',
+      capabilities: async () => ({
+        ok: true, http: 200, exitCode: 0,
+        value: { protocol: RC1_PROTOCOL, workflow: RC1_WORKFLOW, schemas: [RC1_SCHEMA], target: LOCAL_TARGET },
+      }),
+      submit: async () => {
+        submitCalls += 1
+        const isFirst = submitCalls === 1
+        const id = isFirst ? runId1 : runId2
+        const bytes = isFirst ? png1 : png2
+        const sha = isFirst ? sha1 : sha2
+        return {
+          ok: true as const, http: 202 as const, exitCode: 0,
+          value: {
+            http: 202 as const,
+            job: {
+              schema: RC1_SCHEMA, target: LOCAL_TARGET, id, release: LOCAL_TARGET.release,
+              state: isFirst ? 'delivered' : 'running',
+              status_url: `/v1/renders/${id}`, image_url: `/v1/renders/${id}/image`,
+              pending: !isFirst, ready: isFirst, can_retry: false,
+              created: '2026-10-13T10:00:00Z', updated: '2026-10-13T10:00:01Z',
+              ...(isFirst ? { width: 2, height: 2, bytes: bytes.length, sha256: sha } : {}),
+            },
+          },
+        }
+      },
+      lookup: async () => {
+        lookupCalls += 1
+        if (!deliverSecondOnLookup) return { ok: false, category: 'offline_or_auth', definiteNotSent: true }
+        return {
+          ok: true, http: 200, exitCode: 0,
+          value: {
+            http: 200,
+            job: {
+              schema: RC1_SCHEMA, target: LOCAL_TARGET, id: runId2, release: LOCAL_TARGET.release,
+              state: 'delivered',
+              status_url: `/v1/renders/${runId2}`, image_url: `/v1/renders/${runId2}/image`,
+              pending: false, ready: true, can_retry: false,
+              created: '2026-10-13T10:00:00Z', updated: '2026-10-13T10:05:00Z',
+              width: 2, height: 2, bytes: png2.length, sha256: sha2,
+            },
+          },
+        }
+      },
+      status: async (id) => ({
+        ok: true, http: 200, exitCode: 0,
+        value: {
+          http: 200,
+          job: {
+            schema: RC1_SCHEMA, target: LOCAL_TARGET, id, release: LOCAL_TARGET.release,
+            state: 'running', status_url: `/v1/renders/${id}`, image_url: `/v1/renders/${id}/image`,
+            pending: true, ready: false, can_retry: false,
+            created: '2026-10-13T10:00:00Z', updated: '2026-10-13T10:00:02Z',
+          },
+        },
+      }),
+      image: async (id, _job, outPath) => {
+        const bytes = id === runId1 ? png1 : png2
+        const sha = id === runId1 ? sha1 : sha2
+        writeFileSync(outPath, bytes)
+        return { ok: true, http: 200, exitCode: 0, value: { path: outPath, width: 2, height: 2, bytes: bytes.length, sha256: sha } }
+      },
+    })
+
+    const svc1 = createAtelierService({
+      root: mockDir, clock,
+      readLiveFacts: () => runtime1.engine.exportVisualFacts({}),
+      readFactsForQuery: (q) => runtime1.engine.exportVisualFacts(q),
+      createClient: () => ({ ok: true, client: mkClient(false), label: 'mock' }),
+      changed: () => {},
+    })
+    await svc1.connectWorkspace(mockDir)
+    svc1.dispatch({ type: 'atelier.mode.set', mode: 'manual_stamp', dailyCap: 10 })
+    const r1 = await svc1.requestRenderForFacts(day13Facts)
+    expect(r1.ok).toBe(true)
+    const slotBefore = svc1.buildVisualSlot(day13Facts)
+    const cand1 = slotBefore.tier1Atelier.pendingCandidates[0]
+    expect(cand1).toBeTruthy()
+    expect(svc1.dispatch({
+      type: 'atelier.candidate.decide',
+      slotId: slotBefore.slotId,
+      candidateId: cand1.candidateId,
+      decision: 'adopt',
+    })).toBeUndefined()
+
+    // Leave a second order in-flight on a different day
+    clock.advanceBy(86_400_000)
+    const day14Facts = runtime1.engine.exportVisualFacts({ dayOfBook: 2 })
+    const r2 = await svc1.requestRenderForFacts(day14Facts)
+    expect(r2.ok).toBe(true)
+    expect(r2.status).toBe('rendering')
+    expect(submitCalls).toBe(2)
+
+    // Simulate crash/restart: close svc1 & sqlite1, reopen (bumps epoch from 1 -> 2!)
+    svc1.close()
+    runtime1.close()
+    const sqlite2 = BetterSqliteWorldAdapter.open(join(root, 'world.sqlite'), {
+      worldId: 'local',
+      initialWallMs: clock.nowMs(),
+    })
+    expect(sqlite2.epoch).toBe(sqlite1.epoch + 1)
+    const runtime2 = createWorldRuntimeService({ sqlite: sqlite2, clock, changed: () => {} })
+    cleanups.push(() => runtime2.close())
+    const svc2 = createAtelierService({
+      root: mockDir, clock,
+      readLiveFacts: () => runtime2.engine.exportVisualFacts({}),
+      readFactsForQuery: (q) => runtime2.engine.exportVisualFacts(q),
+      createClient: () => ({ ok: true, client: mkClient(true), label: 'mock' }),
+      changed: () => {},
+    })
+    cleanups.push(() => svc2.close())
+
+    // Adopted candidate survives epoch+1 restart!
+    const afterSlot13 = svc2.buildVisualSlot(runtime2.engine.exportVisualFacts({ dayOfBook: 13 }))
+    expect(afterSlot13.tier1Atelier.status).toBe('adopted')
+    expect(afterSlot13.tier1Atelier.adoptedCandidate?.candidateId).toBe(cand1.candidateId)
+
+    // Connecting triggers lookup() recovery with ZERO resubmissions
+    await svc2.connectWorkspace(mockDir)
+    expect(lookupCalls).toBe(1)
+    expect(submitCalls).toBe(2)
+    expect(svc2.view().recoveredOrderCount).toBe(1)
   })
 })

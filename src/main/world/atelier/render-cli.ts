@@ -133,20 +133,40 @@ export function verifyAtelierInstallRoot(
     return { ok: false, cause: 'root_not_directory', message: '所选路径不是有效目录。' }
   }
 
-  const py = verifyRegularFileInside(rootCheck.realPath, REL_PYTHON)
+  let targetRoot = rootCheck.realPath
+  const editionPath = join(rootCheck.realPath, 'atelier-edition.json')
+  if (existsSync(editionPath)) {
+    try {
+      const edition = JSON.parse(readFileSync(editionPath, 'utf8')) as {
+        schema?: unknown
+        productRoot?: unknown
+      }
+      if (edition.schema === 'lca.atelier.edition/1' && typeof edition.productRoot === 'string' && edition.productRoot.length > 0 && !edition.productRoot.includes('..') && !isAbsolute(edition.productRoot)) {
+        const candidateRoot = resolve(rootCheck.realPath, edition.productRoot)
+        const candCheck = verifyNoReparsePoints(candidateRoot)
+        if (candCheck.ok && lstatSync(candCheck.realPath).isDirectory()) {
+          targetRoot = candCheck.realPath
+        }
+      }
+    } catch {
+      return { ok: false, cause: 'invalid_edition_manifest', message: 'atelier-edition.json 格式无效，无法定位画室主干目录。' }
+    }
+  }
+
+  const py = verifyRegularFileInside(targetRoot, REL_PYTHON)
   if (!py.ok) {
     return { ok: false, cause: `python_${py.cause}`, message: '未找到受信任的独立 Python 解释器（.local/atelier-v2/runtime/python/python.exe）。' }
   }
-  const script = verifyRegularFileInside(rootCheck.realPath, REL_RENDER_PY)
+  const script = verifyRegularFileInside(targetRoot, REL_RENDER_PY)
   if (!script.ok) {
     return { ok: false, cause: `render_py_${script.cause}`, message: '未找到配套客户端脚本（v2/render.py）。' }
   }
 
-  const digest = sha256Text(`${normCompare(rootCheck.realPath)}\n${py.sha256}\n${script.sha256}`)
+  const digest = sha256Text(`${normCompare(targetRoot)}\n${py.sha256}\n${script.sha256}`)
   return {
     ok: true,
     root: {
-      rootPath: rootCheck.realPath,
+      rootPath: targetRoot,
       pythonPath: py.fullPath,
       renderPyPath: script.fullPath,
       pythonSha256: py.sha256,
