@@ -579,6 +579,8 @@ export interface AppSnapshot {
   artifactProviders?: import('./artifact-providers').ArtifactProvidersView
   /** Optional until IM03: safe scene vignette projections and D5 runtime settings. */
   worldScenes?: import('./world-scenes').WorldScenesView
+  /** Always-on living world runtime projection (worldNow, Taozi occupation, terminal seat, chronicle). */
+  worldLive?: import('./world-runtime').WorldLiveView
 }
 export interface CharacterPackView {
   activeId: string
@@ -666,7 +668,9 @@ export interface VoiceView {
 }
 /** Why a paid model call happened. Only spontaneous background work is charged to the
  * autonomous budget; a user's own message or an explicit retry is not. */
-export type ResourcePurpose = 'memory' | 'diary' | 'mail' | 'desk' | 'other'
+export type CoreResourcePurpose = 'memory' | 'diary' | 'mail' | 'desk' | 'other'
+export type ResourcePurpose = CoreResourcePurpose | 'world'
+export type ResourcePurposeBreakdown = Record<CoreResourcePurpose, number> & { world?: number }
 export interface ResourceBudgetView {
   status: 'ready' | 'unavailable'
   /** Conservative reservations before dispatch; never actual billing or fabricated currency cost. */
@@ -682,9 +686,9 @@ export interface ResourceBudgetView {
     attemptCount: number | null
     legacyReservedUnits: number | null
     /** Autonomous spend split by the kind of background work. */
-    autonomousBreakdown: Record<ResourcePurpose, number>
+    autonomousBreakdown: ResourcePurposeBreakdown
     /** Effective per-purpose ceilings derived from the autonomous cap. */
-    autonomousPurposeLimits: Record<ResourcePurpose, number>
+    autonomousPurposeLimits: ResourcePurposeBreakdown
   }
   speech: {
     dayKey: string

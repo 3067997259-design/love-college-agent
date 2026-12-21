@@ -31,6 +31,8 @@ export interface AppBridge {
   readConnectionTest?(slot: ModelProviderSlot): Promise<ConnectionTestRead>
   /** Book-only: a helper's recent steps, read when her card opens. Rejects when the member is gone or stale. */
   readMemberSteps?(address: AgentAddress): Promise<MemberStepsRead>
+  /** Book-only: read a dual-time historical or live book page projection for a given day/tick/observer. */
+  readBookPage?(query: import('./world-runtime').BookPageQuery): Promise<import('./world-runtime').BookPageView | null>
 }
 
 export const IPC_CHANNELS = {
@@ -50,4 +52,5 @@ export const IPC_CHANNELS = {
   voice: 'lca:voice-audio',
   connectionTest: 'lca:user-connection-test',
   memberSteps: 'lca:user-member-steps',
+  bookPage: 'lca:user-book-page',
 } as const
