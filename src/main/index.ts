@@ -41,6 +41,8 @@ import { createWorkCollaboration } from './work/collaboration'
 import { createContinuousWork, type ContinuousWorkService, type WorkRuntimeContext } from './work/service'
 import { openWorkStore } from './work/store'
 import { workTools, workCompletionTools, workContext } from './work/tools'
+import { createWorkDelegationService, type WorkDelegationService } from './work/delegation'
+import { createErrorDetailStore, type ErrorDetailStore } from './errors/detail-store'
 import { workExperience } from './work/experience'
 import { authoredUserMessage } from './questions/authored'
 import { dshLocations } from './dsh/locations'
@@ -510,10 +512,16 @@ void app.whenReady().then(async () => {
     questions = createQuestions({ store, clock, changed: () => controller?.refresh('task'),
       safeText: (text) => privateCredentials.reduce((clean, key) => key ? clean.replaceAll(key, '[redacted]') : clean, text) })
     controller.attachQuestions(questions)
+    let errorDetails: ErrorDetailStore | undefined
+    let workDelegation: WorkDelegationService | undefined
+    errorDetails = createErrorDetailStore({ clock, secretValues: () => privateCredentials })
+    controller.attachErrorDetails(errorDetails)
+    workDelegation = createWorkDelegationService({ clock, sessionId: () => store!.scope.sessionId, changed: () => controller?.refresh('task') })
+    controller.attachDelegation(workDelegation)
     resourceBudget = createResourceBudget({ root: join(prepared.developer ? dataDir : dataRoot, 'runtime-resources'), clock, configurable: true, booth: prepared.booth })
     resourceBudget.bootstrap(JSON.stringify([dataDir, owner.userId, owner.characterId]), store.history?.() ?? store.records())
     controller.attachResources(resourceBudget)
-    let taskModels = createTaskModelPorts(providers, clock, store, undefined, resourceBudget, !privacyEnabled(), () => memory?.manualActive() ? 'work' : 'autonomous')
+    let taskModels = createTaskModelPorts(providers, clock, store, undefined, resourceBudget, !privacyEnabled(), () => memory?.manualActive() ? 'work' : 'autonomous', errorDetails)
     scheduler = createScheduler(clock, () => { console.error('Scheduler stopped: local operation failed.'); app.quit() })
     photos = createHistoryPhotos({ store, clock, assets: binaryAssets, changed: () => controller?.refresh('task'),
       canCapture: () => !!bookWindow && !bookWindow.isDestroyed() && !backup?.isBusy() && controller?.getSnapshot().onboarding?.status === 'completed',
@@ -887,7 +895,7 @@ void app.whenReady().then(async () => {
         // It names no traits: imported characters get the same reminder, and their voice comes from their own card.
         suffix: () => '【回复提醒】开口前在内部思考里从「角色设定」的性格视角快速做一次判断与去重（绝不写进正文，不套网文刻板语料）：1. 前文你自己已经说过的意象、个人小事（如泡茶放凉、某件器物用法）或同一趟外出的景物见闻（如某道潮线、树影）一律在脑子里划掉翻篇，严禁换个词再说第二遍！2. 顺着当下语境自然回应，不套固定分段：如果一句话已经接准或轻轻点破了对方，说完直接停笔，绝不为了凑画面或凑长度硬续第二段。接话时跳过归纳评价，不在段尾补“听着就很舒服/安静待着就很好/这样要省心多了”这类盖章句，也不复读“难得不忙”或空喊“我们就这么慢慢聊着吧”；优先顺着对方话里本身的意象或逻辑往前聊半步，不必每轮都搬“我平时做某事也是这样”来陪跑。闲聊中对方只应“说的是/嗯”时，往尚未聊过的新细节轻轻拨半步。作为在场的“我”轻声说话，不用旁白判词（如“话留了半截”），首句不把对方的话复述成普遍规律，不用“允许自己……”式鸡汤或软绵绵的哄人话。用干净透明的基础词，不用老气熟词、文艺造句、破折号长句、儿化音或市井俗语（如“这会儿”“够呛”）。对方倾诉疲倦或深谈收尾时安静停在句号留白，不挂“吃过饭了吗/回住处了吗”的问号尾巴；发问只问单一短问题（不重问，不用“……还是……？”）。外出途中或返程不重复背同一条见闻。书里支持简单 Markdown，文件名与命令用代码格式，日常聊天不写成报告。工作途中插话先简短回应再继续，做完说清结果。',
         tools: () => worker ? [...herTools().filter(tool => /^(memory\.(search|read)|history\.|document\.|mcp\.)/.test(tool.templateId)), ...workCompletionTools(continuousWork!, worker.work.identity)]
-          : [...herTools(), ...(continuousWork ? workTools(continuousWork) : [])],
+          : [...herTools(), ...(continuousWork ? workTools(continuousWork, workDelegation) : [])],
         // Your message supersedes a question she is waiting on; an approval keeps waiting for its own answer.
         foreground: () => { if (!worker && !questions?.approvalPending()) questions?.interruptForeground(); memory?.foreground(); diary?.foreground(); lifeWork?.foreground(); worldReading?.foreground(); optical?.foreground() },
         // A message takes conversational priority. Its content may not imply a change of location.
@@ -1134,7 +1142,7 @@ void app.whenReady().then(async () => {
         const loaded = resolveModelProviders(await readModelProviders(file), routing)
         providers.clear(); for (const [slot, config] of loaded) providers.set(slot, config)
         for (const key of await readPrivateCredentialValues(file)) if (!privateCredentials.includes(key)) privateCredentials.push(key)
-        taskModels = createTaskModelPorts(providers, clock, store!, undefined, resourceBudget, !privacyEnabled(), () => memory?.manualActive() ? 'work' : 'autonomous')
+        taskModels = createTaskModelPorts(providers, clock, store!, undefined, resourceBudget, !privacyEnabled(), () => memory?.manualActive() ? 'work' : 'autonomous', errorDetails)
         if (!privacyEnabled()) prepared.pluginSettings.update((draft) => { draft.fileFilteringEnabled = false })
         modelReady = prepared.developer || providers.has('chat')
         extensions?.disconnected(); extensionPorts?.disconnected(); artifactHub?.disconnected(); skills?.disconnected()

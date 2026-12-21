@@ -18,14 +18,20 @@ const chunkSchema = z.object({
 })
 
 /** Only content/refusal and function deltas are consumed; reasoning/metadata are ignored. */
-export async function readCompletionStream(response: Response, signal: AbortSignal, onBytes: () => void, redact: (text: string) => string): Promise<ModelReply> {
+export async function readCompletionStream(response: Response, signal: AbortSignal, onBytes: () => void, redact: (text: string) => string, onDelta?: (delta: string) => void, allowThinkTags = false): Promise<ModelReply> {
   if (!response.body) throw new ModelFailure('invalid-output')
   const reader = response.body.getReader()
   const decoder = new TextDecoder('utf-8', { fatal: true })
   let buffer = ''; let text = ''; let totalBytes = 0; let finished = false
   let usage: ModelUsage = { inputTokens: 0, outputTokens: 0 }
   const calls = new Map<number, { id: string; name: string; arguments: string }>()
-  const visible = () => /<\/?(?:think|thinking|analysis|reasoning)\b|^(?:analysis|reasoning|思考过程|推理过程)\s*[:：]/im.test(text) ? '' : redact(text)
+  const stripThinkBlocks = (value: string) => value.replace(/<(think|thinking)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
+  const visible = () => {
+    const candidate = allowThinkTags ? stripThinkBlocks(text) : text
+    if (/<\/?(?:think|thinking|analysis|reasoning)\b|^(?:analysis|reasoning|思考过程|推理过程)\s*[:：]/im.test(candidate)) return ''
+    return redact(candidate)
+  }
+  let emittedVisibleLength = 0
   // The latest usage frame wins for totals; a cache observation survives a later frame that omits it.
   // Observations that contradict prompt_tokens are treated as unreported, and the missing side of a
   // reported hit/miss pair is derived so the recorded pair stays consistent with the prompt count.
@@ -50,7 +56,23 @@ export async function readCompletionStream(response: Response, signal: AbortSign
     if (chunk.usage) applyUsage(chunk.usage)
     for (const choice of chunk.choices) {
       if (choice.index !== 0) continue
-      text += choice.delta.content ?? choice.delta.refusal ?? ''
+      const deltaText = choice.delta.content ?? choice.delta.refusal ?? ''
+      text += deltaText
+      if (deltaText && onDelta) {
+        if (allowThinkTags) {
+          const stripped = stripThinkBlocks(text)
+          // Hold emission while inside an unclosed <think>/<thinking> block or partial opening tag.
+          if (!/<\/?(?:think|thinking|analysis|reasoning)\b/i.test(stripped) && !/<(?:t(?:h(?:i(?:n(?:k(?:i(?:n(?:g)?)?)?)?)?)?)?)?$/i.test(stripped)) {
+            const safe = redact(stripped)
+            if (safe.length > emittedVisibleLength) {
+              onDelta(safe.slice(emittedVisibleLength))
+              emittedVisibleLength = safe.length
+            }
+          }
+        } else if (!/<\/?(?:think|thinking|analysis|reasoning)\b/i.test(text)) {
+          onDelta(redact(deltaText))
+        }
+      }
       if (text.length > 200_000) throw new ModelFailure('invalid-output')
       for (const delta of choice.delta.tool_calls ?? []) {
         const call = calls.get(delta.index) ?? { id: '', name: '', arguments: '' }
@@ -92,8 +114,13 @@ export async function readCompletionStream(response: Response, signal: AbortSign
     const toolCalls = [...calls.entries()].sort((a, b) => a[0] - b[0]).map(([, call]) => ({ id: redact(call.id), name: redact(call.name), arguments: cleanArguments(call.arguments) }))
     if (toolCalls.some((call) => !call.id || !/^[a-zA-Z0-9_-]{1,64}$/.test(call.name)) || new Set(toolCalls.map((call) => call.id)).size !== toolCalls.length) throw new ModelFailure('invalid-output')
     // Inline reasoning tags must never reach a user-facing message or tool loop.
-    if (text && !visible()) throw new ModelFailure('invalid-output')
-    return { text: redact(text), toolCalls, usage }
+    const finalVisible = visible()
+    if (text && !finalVisible.trim()) throw new ModelFailure('invalid-output')
+    if (allowThinkTags && onDelta && finalVisible.length > emittedVisibleLength) {
+      onDelta(finalVisible.slice(emittedVisibleLength))
+      emittedVisibleLength = finalVisible.length
+    }
+    return { text: finalVisible, toolCalls, usage }
   } catch (error) {
     if (error instanceof ModelFailure) throw error
     throw new ModelFailure(text ? 'interrupted' : 'network', visible())

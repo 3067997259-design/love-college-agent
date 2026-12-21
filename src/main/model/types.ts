@@ -33,6 +33,10 @@ export interface ModelRequest {
   maxOutputTokens?: number
   /** At most this many attempts per slot (default 4). A connection test uses 1 to report the first failure as it is. */
   attempts?: number
+  /** Optional incremental text delta callback for streaming non-DSH resident turns. */
+  onDelta?: (delta: string) => void
+  /** When true (structured JSON / resident-mind tasks), strip complete <think>...</think> blocks instead of failing the stream. */
+  allowThinkTags?: boolean
 }
 export interface ModelAttempt {
   slot: ProviderSlot; attempt: number; status: 'started' | 'success' | 'failed' | 'retry'; waitMs: number

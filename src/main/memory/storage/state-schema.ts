@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { isSameMemoryScope, parseMemorySourceContext, type MemoryScope } from '../airi/core'
+import { isSupportedEmbeddingDimension } from '../airi/embedding'
 
 const text = z.string().max(20_000)
 const id = z.string().min(1).max(256)
@@ -7,8 +8,8 @@ const time = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER)
 const scopeSchema = z.strictObject({ userId: z.string().min(1).max(128), characterId: z.string().min(1).max(128) })
 const presentation = { title: z.string().max(64).optional(), summary: z.string().max(150).optional(), revision: z.number().int().positive().optional(),
   summaryRevision: z.number().int().nonnegative().optional(), pinned: z.boolean().optional(), pinOrder: z.number().int().nonnegative().optional() }
-const embedding = z.array(z.number().finite()).refine(value => [768, 1024, 1536].includes(value.length))
-const metadata = z.strictObject({ embeddingProvider: z.string().max(256), embeddingModel: z.string().max(256), embeddingDimensions: z.union([z.literal(768), z.literal(1024), z.literal(1536)]),
+const embedding = z.array(z.number().finite()).refine(value => isSupportedEmbeddingDimension(value.length))
+const metadata = z.strictObject({ embeddingProvider: z.string().max(256), embeddingModel: z.string().max(256), embeddingDimensions: z.number().int().refine(value => isSupportedEmbeddingDimension(value)),
   embeddingInputType: z.enum(['query', 'document']), embeddingSourceFingerprint: z.string().max(8192), embeddedAt: time, embeddingStatus: z.enum(['active', 'stale']) })
 const absolute = { ...presentation, content: text.optional(), category: z.string().max(128).optional(), importance: z.number().finite().optional(),
   reviewStatus: z.enum(['pending', 'approved', 'rejected']).optional(), factStatus: z.enum(['active', 'superseded', 'disputed']).optional(),

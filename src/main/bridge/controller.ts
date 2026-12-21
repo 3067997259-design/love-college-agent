@@ -31,6 +31,8 @@ import type { CollaborationPort } from '../dsh/collaboration'
 import { agentAddressSchema } from '../dsh/identity'
 import type { ProjectsService } from '../dsh/projects'
 import type { ContinuousWorkService } from '../work/service'
+import type { WorkDelegationService } from '../work/delegation'
+import type { ErrorDetailStore } from '../errors/detail-store'
 import type { ContinuousWorkCommand } from '../../shared/continuity'
 import { workCommandSchemas } from '../work/commands'
 import type { WorldScenesService } from '../world/scenes'
@@ -223,6 +225,8 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
   let collaboration: CollaborationPort | undefined
   let projects: ProjectsService | undefined
   let continuousWork: ContinuousWorkService | undefined
+  let delegation: WorkDelegationService | undefined
+  let errorDetails: ErrorDetailStore | undefined
   let windows: CompanionWindows | undefined
   let gifts: GiftService | undefined
   let legacyFlows: LegacyFlowRecords | undefined
@@ -356,6 +360,13 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
     if (collaboration) snapshot.collaboration = collaboration.view(); else delete snapshot.collaboration
     if (projects) snapshot.work = projects.view(); else delete snapshot.work
     if (continuousWork) snapshot.continuousWorks = continuousWork.view(); else delete snapshot.continuousWorks
+    if (delegation && snapshot.worldLive) {
+      snapshot.worldLive = {
+        ...snapshot.worldLive,
+        pendingDelegation: delegation.pendingView(),
+        activeWorkGrant: delegation.activeGrantView(),
+      }
+    }
     if (windows) snapshot.windows = windows.view()
     snapshot.companion.daypart = deriveDaypart(snapshot.clock.nowMs, daypartSchedule)
     const activeOuting = snapshot.life?.outings.findLast(outing => outing.status === 'away' && outing.place === snapshot.companion.locationId)
@@ -481,7 +492,7 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
       snapshot.companion.lightsOut = command.lightsOut
       optical?.foreground()
       lifeWork?.foreground()
-      if (command.lightsOut) worldReading?.retireConversation(); else worldReading?.foreground()
+      if (command.lightsOut) { worldReading?.retireConversation(); delegation?.invalidateAll() } else worldReading?.foreground()
       life?.reconcile()
       gifts?.stateChanged()
       diary?.foreground()
@@ -602,6 +613,10 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
     } else if (collaboration && /^(agent\.|team\.)/.test(command.type)) {
       try { const error = collaboration.dispatch(command); ack = error ? reject(command.requestId, error) : { protocolVersion: PROTOCOL_VERSION, requestId: command.requestId, epoch: snapshot.epoch, status: 'accepted' }; publish('task', command.requestId) }
       catch { ack = reject(command.requestId, 'internal') }
+    } else if (delegation && (command.type === 'work.delegation.confirm' || command.type === 'work.delegation.chat_only')) {
+      const error = delegation.dispatch(command)
+      ack = error ? reject(command.requestId, error) : { protocolVersion: PROTOCOL_VERSION, requestId: command.requestId, epoch: snapshot.epoch, status: 'accepted' }
+      publish('task', command.requestId)
     } else if (continuousWork && command.type.startsWith('work.')) {
       const input = Object.fromEntries(Object.entries(command).filter(([key]) => !['protocolVersion', 'requestId', 'epoch'].includes(key)))
       const result = continuousWork.dispatch(input as ContinuousWorkCommand, `command:${command.requestId}`)
@@ -624,6 +639,7 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
       ack = { protocolVersion: PROTOCOL_VERSION, requestId: command.requestId, epoch: snapshot.epoch, status: 'accepted' }
     } else if (command.type === 'turn.stop' && execution) {
       if (!execution.stop(command.taskId)) return reject(command.requestId, 'invalid-command')
+      delegation?.invalidateAll()
       ack = { protocolVersion: PROTOCOL_VERSION, requestId: command.requestId, epoch: snapshot.epoch, status: 'accepted' }
     } else if (campus && (command.type.startsWith('candidate.') || command.type === 'mail.scan' || command.type === 'campus.export' || command.type === 'artifact.open' || command.type === 'developer.mailbox')) {
       try {
@@ -717,6 +733,9 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
     attachCollaboration: (port?: CollaborationPort) => { collaboration = port; publish('task') },
     attachProjects: (port: ProjectsService) => { projects = port; publish('task') },
     attachContinuousWork: (port: ContinuousWorkService) => { continuousWork = port; publish('task') },
+    attachDelegation: (port: WorkDelegationService) => { delegation = port; publish('task') },
+    attachErrorDetails: (storePort: ErrorDetailStore) => { errorDetails = storePort },
+    readErrorDetail: (detailsId: unknown) => errorDetails?.read(detailsId) ?? null,
     attachWindows: (port: CompanionWindows) => { windows = port; publish('mode') },
     attachDiagnostics: (read: () => DiagnosticsView) => { diagnostics = read },
     readDiagnostics: () => { if (runtime?.view().developer.mode !== 'developer' || !diagnostics) throw new Error('DIAGNOSTICS_UNAVAILABLE'); return diagnostics() },

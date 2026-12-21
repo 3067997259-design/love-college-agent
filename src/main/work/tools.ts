@@ -8,8 +8,9 @@ import { checkpointProposalSchema } from './journal'
 import { createWorkInput as create, updateWorkInput as update } from './request-schema'
 import { authoredWorkRequest, checkWorkRequest } from './request'
 import { workResultContext } from './result'
+import { HOST_COMPANION_SEAT, isStudentHubMutationTarget, type WorkDelegationService } from './delegation'
 
-export function workTools(service: ContinuousWorkService): HarnessTool[] {
+export function workTools(service: ContinuousWorkService, delegation?: WorkDelegationService): HarnessTool[] {
   const query = z.strictObject({ workId: z.string().uuid().optional() })
   const value = (result: unknown) => { const data = JSON.parse(JSON.stringify(result)) as Record<string, never>; return { ok: true, raw: data, visible: data } }
   const clarify = (reason: string) => value({ error: 'work-clarification-required', reason, applied: false,
@@ -32,8 +33,26 @@ export function workTools(service: ContinuousWorkService): HarnessTool[] {
       if (bound.length) return clarify('request-already-bound-to-work')
       const rows = context.store.records(), latest = rows.findLastIndex(row => row.type === 'user/message' && row.id === request.latest.id)
       if (rows.slice(latest + 1).some(row => row.type === 'work/activity' && row.turnId === context.turnId && row.templateId === 'work.update')) return clarify('update-request-cannot-create-work')
+      if (delegation && delegation.currentSeat() !== HOST_COMPANION_SEAT) {
+        return value({ error: 'permission-denied', reason: 'borrowed-seat-cannot-delegate', applied: false })
+      }
+      if (isStudentHubMutationTarget({ requestedTaskSummary: request.text })) {
+        return value({ error: 'permission-denied', reason: 'student-hub-read-only', applied: false })
+      }
       const issue = checkWorkRequest(request, works, { action: 'create' })
-      if (issue) return clarify(issue)
+      if (issue) {
+        // Explicit user confirmation of a 6-bound WorkGrant unlocks start_work for valid
+        // non-withdrawn requests without relying on brittle phrasing regexes.
+        const granted = issue !== 'request-withdrawn'
+          ? delegation?.consumeGrant({
+              sessionId: context.store.scope.sessionId,
+              projectId: 'current',
+              seatActorId: delegation.currentSeat(),
+              objectiveText: request.text,
+            }) ?? null
+          : null
+        if (!granted) return clarify(issue)
+      }
       const command: ContinuousWorkCommand = { type: 'work.create', projectId: 'current', objective: request.text,
         acceptance: parsed.acceptance.filter(text => request.decisions.some(item => item.text.includes(text))), decisionIds: ids }
       return value(service.dispatch(command, workDigest([context.turnId, context.callId])))

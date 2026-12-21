@@ -31,11 +31,12 @@ export function registerAppBridge(controller: ReturnType<typeof createAppControl
   ipcMain.handle(IPC_CHANNELS.voice, (event, input: unknown) => { if (assertTrusted(event) !== 'book') throw new Error('Restricted user read.'); return controller.readVoice(input) })
   ipcMain.handle(IPC_CHANNELS.connectionTest, (event, slot: unknown) => { if (assertTrusted(event) !== 'book') throw new Error('Restricted user read.'); return controller.readConnectionTest(slot) })
   ipcMain.handle(IPC_CHANNELS.memberSteps, (event, address: unknown) => { if (assertTrusted(event) !== 'book') throw new Error('Restricted user read.'); return controller.readMemberSteps(address) })
+  ipcMain.handle(IPC_CHANNELS.errorDetail, (event, detailsId: unknown) => { if (assertTrusted(event) !== 'book') throw new Error('Restricted user read.'); return controller.readErrorDetail(detailsId) })
   const unsubscribe = controller.subscribe((event) => {
     for (const [window, surface] of windows) if (!window.isDestroyed()) window.webContents.send(IPC_CHANNELS.event, { ...event, snapshot: controller.clientSnapshot(event.snapshot, surface === 'book' ? 'book:' + window.webContents.id : undefined) })
   })
   return {
     attach: (window: BrowserWindow, surface: WindowSurface = 'book') => { const id = 'book:' + window.webContents.id; windows.set(window, surface); window.once('closed', () => { windows.delete(window); controller.releaseClient(id) }) },
-    dispose: () => { unsubscribe(); for (const channel of [IPC_CHANNELS.snapshot, IPC_CHANNELS.command, IPC_CHANNELS.extensionOriginal, IPC_CHANNELS.extensionAsset, IPC_CHANNELS.artifact, IPC_CHANNELS.evidence, IPC_CHANNELS.files, IPC_CHANNELS.session, IPC_CHANNELS.diagnostics, IPC_CHANNELS.diary, IPC_CHANNELS.heartFlow, IPC_CHANNELS.opticalMemory, IPC_CHANNELS.voice, IPC_CHANNELS.connectionTest, IPC_CHANNELS.memberSteps]) ipcMain.removeHandler(channel); windows.clear() },
+    dispose: () => { unsubscribe(); for (const channel of [IPC_CHANNELS.snapshot, IPC_CHANNELS.command, IPC_CHANNELS.extensionOriginal, IPC_CHANNELS.extensionAsset, IPC_CHANNELS.artifact, IPC_CHANNELS.evidence, IPC_CHANNELS.files, IPC_CHANNELS.session, IPC_CHANNELS.diagnostics, IPC_CHANNELS.diary, IPC_CHANNELS.heartFlow, IPC_CHANNELS.opticalMemory, IPC_CHANNELS.voice, IPC_CHANNELS.connectionTest, IPC_CHANNELS.memberSteps, IPC_CHANNELS.errorDetail]) ipcMain.removeHandler(channel); windows.clear() },
   }
 }

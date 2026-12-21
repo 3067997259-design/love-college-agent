@@ -23,7 +23,7 @@ it('applies the booth cap at the shared admission point even for manual probes, 
   booth.recordModel(8000, 'work', 'memory')
   expect(() => booth.recordModel(2001, 'work', 'diary')).toThrow()
   booth.reserveModel(2000, 'work')
-  for (const purpose of ['diary', 'memory', 'desk', 'mail', 'other', undefined] as const) {
+  for (const purpose of ['diary', 'memory', 'world', 'desk', 'mail', 'other', undefined] as const) {
     expect(() => booth.recordModel(1, 'work', purpose)).toThrow()
   }
   expect(booth.view().model).toMatchObject({ totalReservedUnits: 10_000, attemptCount: 2 })
@@ -31,16 +31,19 @@ it('applies the booth cap at the shared admission point even for manual probes, 
   expect(f.reopen().view().model.totalReservedUnits).toBe(12_000)
 })
 it('reserves before dispatch, never refunds failed requests, and splits the autonomous budget by purpose', () => {
-  const f = fixture(); f.ledger.reserveModel(5000, 'work'); f.ledger.reserveModel(149999, 'autonomous', 'memory')
-  // Memory upkeep can use its half of the 300k autonomous share but not the diary's.
+  const f = fixture(); f.ledger.reserveModel(5000, 'work'); f.ledger.reserveModel(104999, 'autonomous', 'memory')
+  // Memory upkeep can use its 35% of the 300k autonomous share (105k) without eating world or diary shares.
   expect(() => f.ledger.reserveModel(1, 'autonomous', 'memory')).not.toThrow()
   expect(() => f.ledger.reserveModel(1, 'autonomous', 'memory')).toThrow()
-  f.ledger.reserveModel(60000, 'autonomous', 'diary')
+  f.ledger.reserveModel(75000, 'autonomous', 'world')
+  expect(() => f.ledger.reserveModel(1, 'autonomous', 'world')).toThrow()
+  f.ledger.reserveModel(45000, 'autonomous', 'diary')
   expect(() => f.ledger.reserveModel(1, 'autonomous', 'diary')).toThrow()
-  expect(f.reopen().view().model).toMatchObject({ totalReservedUnits: 215000, autonomousReservedUnits: 210000, attemptCount: 4,
-    autonomousBreakdown: { memory: 150000, diary: 60000, mail: 0, desk: 0, other: 0 }, autonomousPurposeLimits: { memory: 150000, diary: 60000, mail: 0, desk: 60000, other: 30000 } })
+  expect(f.reopen().view().model).toMatchObject({ totalReservedUnits: 230000, autonomousReservedUnits: 225000, attemptCount: 5,
+    autonomousBreakdown: { memory: 105000, world: 75000, diary: 45000, mail: 0, desk: 0, other: 0 },
+    autonomousPurposeLimits: { memory: 105000, world: 75000, diary: 45000, mail: 0, desk: 45000, other: 30000 } })
   // A user-started call is recorded even when the autonomous bucket is full.
-  f.ledger.recordModel(8000, 'work'); expect(f.reopen().view().model.totalReservedUnits).toBe(223000)
+  f.ledger.recordModel(8000, 'work'); expect(f.reopen().view().model.totalReservedUnits).toBe(238000)
   for (let i = 0; i < 10; i++) f.ledger.reserveSpeech(1200)
   expect(() => f.ledger.reserveSpeech(1)).toThrow(); expect(f.reopen().view().speech).toMatchObject({ reservedChars: 12000, attemptCount: 10 })
   const short = fixture(); for (let i = 0; i < 30; i++) short.ledger.reserveSpeech(1)
@@ -48,9 +51,10 @@ it('reserves before dispatch, never refunds failed requests, and splits the auto
 })
 it('leaves her desk room for its own eight daily attempts and gives mail no autonomous share', () => {
   const f = fixture()
-  // Eight desk steps of about 6.5k each (read and write jobs, plus a cancelled and an invalid attempt).
-  for (let i = 0; i < 8; i++) f.ledger.reserveModel(7000, 'autonomous', 'desk')
-  expect(f.ledger.view().model.autonomousBreakdown.desk).toBe(56000)
+  // Eight desk steps of about 5.5k each within the 15% (45k) desk share.
+  for (let i = 0; i < 8; i++) f.ledger.reserveModel(5500, 'autonomous', 'desk')
+  expect(f.ledger.view().model.autonomousBreakdown.desk).toBe(44000)
+  expect(() => f.ledger.reserveModel(1001, 'autonomous', 'desk')).toThrow()
   // Reading mail is recorded as work; an autonomous mail reservation has nowhere to go.
   expect(() => f.ledger.reserveModel(1, 'autonomous', 'mail')).toThrow()
   expect(() => f.ledger.recordModel(5000, 'work', 'mail')).not.toThrow()
@@ -58,8 +62,8 @@ it('leaves her desk room for its own eight daily attempts and gives mail no auto
 it('allows only an operator to change valid limits and applies reductions to subsequent admissions', () => {
   const f = fixture(); f.ledger.reserveModel(12000, 'work'); f.ledger.configure({ dailyTotalUnits: 10000, dailyAutonomousUnits: 0 })
   expect(() => f.ledger.reserveModel(1, 'work')).toThrow(); expect(f.ledger.view().model.totalReservedUnits).toBe(12000)
-  f.ledger.configure({ dailyTotalUnits: 1000000, dailyAutonomousUnits: 500000 }); f.ledger.reserveModel(200000, 'autonomous', 'memory')
-  const normal = openResourceLedger({ ...f.options, configurable: false }); expect(normal.view().model.autonomousReservedUnits).toBe(200000)
+  f.ledger.configure({ dailyTotalUnits: 1000000, dailyAutonomousUnits: 500000 }); f.ledger.reserveModel(175000, 'autonomous', 'memory')
+  const normal = openResourceLedger({ ...f.options, configurable: false }); expect(normal.view().model.autonomousReservedUnits).toBe(175000)
   expect(() => normal.configure({ dailyTotalUnits: 10000, dailyAutonomousUnits: 0 })).toThrow()
   for (const value of [{ dailyTotalUnits: 10000, dailyAutonomousUnits: 10001 }, { dailyTotalUnits: 5000001, dailyAutonomousUnits: 0 }, { dailyTotalUnits: 9999, dailyAutonomousUnits: 0 }, { dailyTotalUnits: 10000.1, dailyAutonomousUnits: 0 }]) expect(() => f.ledger.configure(value)).toThrow()
 })

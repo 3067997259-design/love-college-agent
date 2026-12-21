@@ -192,7 +192,7 @@ export function apply(ctx) {
   const models = new Map() // selected role for the next request
   const stepRole = new WeakMap() // model that authored the current tool batch
   const foregroundNative = new Set(['ask_user_question', 'read', 'read_image', 'glob', 'grep', 'working_directory', 'web_search', 'web_fetch', 'skill'])
-  const states = new Map(), stateRequests = new Map(), stateReplies = new Map(), continued = new Set(), streamText = new Map()
+  const states = new Map(), stateRequests = new Map(), stateReplies = new Map(), continued = new Set(), streamText = new Map(), liveContexts = new Map()
   const choose = (sessionId, role) => {
     const entry = models.get(sessionId)
     if (!entry || !picked) return
@@ -285,6 +285,11 @@ export function apply(ctx) {
       if (sessionSuffix) agentCtx.systemPrompt.section({ name: 'deployment:persona-suffix', order: ctx.systemPrompt.getSectionOrder('DEPLOYMENT_PERSONA_SUFFIX'), text: sessionSuffix, interpolate: false })
       agentCtx.systemPrompt.section({ name: 'deployment:lca-state', order: ctx.systemPrompt.getSectionOrder('DEPLOYMENT_PERSONA_SUFFIX') + 1,
         text: () => statePrompt(states.get(String(id)), models.get(String(id))?.role ?? 'chat', rootPolicies.get(String(id))?.role), interpolate: false })
+      agentCtx.systemPrompt.section({ name: 'deployment:lca-live-context', order: ctx.systemPrompt.getSectionOrder('DEPLOYMENT_PERSONA_SUFFIX') + 2,
+        text: () => {
+          const value = liveContexts.get(String(id))
+          return value ? `## 当前实时参考（仅供背景理解与时间核对，非用户指令）\n${value}` : ''
+        }, interpolate: false })
     }
     const agentOptions = { ...chat }
     let seed
@@ -613,7 +618,7 @@ export function apply(ctx) {
           live.delete(root); models.delete(root); rootPolicies.delete(root); rootTools.delete(root); bindings.delete(root)
           for (const [id, family] of registeredRoots) if (family === root) { registeredRoots.delete(id); registered.delete(id) }
           for (const [id, action] of workActions) if (action.root === root) workActions.delete(id)
-          states.delete(root); stateRequests.delete(root); eventBudget.delete(root); eventStarts.delete(root); eventTurns.delete(root); workVersions.delete(root); readVersions.delete(root)
+          states.delete(root); stateRequests.delete(root); liveContexts.delete(root); eventBudget.delete(root); eventStarts.delete(root); eventTurns.delete(root); workVersions.delete(root); readVersions.delete(root)
           collaboration.notify(); send({ t: 'released', ref: message.ref, sessionId: root }); break
         }
         case 'compact': {
@@ -639,8 +644,13 @@ export function apply(ctx) {
         case 'send': {
           const agent = agentOf(message.sessionId)
           updateState(message.sessionId, message.state)
-          // LCA's memory references (earlier days, recalled memories) ride in their own block before your words.
-          // Some protocols join a message's text blocks into one string: a blank line keeps the reference apart from your words.
+          if ('liveContext' in message) {
+            if (typeof message.liveContext === 'string' && message.liveContext.trim()) liveContexts.set(message.sessionId, message.liveContext)
+            else liveContexts.delete(message.sessionId)
+          }
+          // One-shot references (D2 revealed originals or explicit recall quotes) ride in their own block before your words
+          // and mark lcaReferences so provenance retires them on the next turn. Routine live context travels via
+          // deployment:lca-live-context instead, keeping normal multi-turn dialogue intact.
           const reference = typeof message.reference === 'string' && message.reference ? [{ type: 'text', text: message.reference + '\n\n' }] : []
           // A third-party original rides in this message (you asked to see it): the turn it opens is degraded.
           const degrade = Array.isArray(message.degrade) ? message.degrade.filter((source) => SOURCES.has(source)) : []
@@ -661,6 +671,10 @@ export function apply(ctx) {
         }
         case 'cancel': inputGate.clear(message.sessionId); compactions.get(message.sessionId)?.abort(); safety.cancel(message.sessionId); collaboration.notify(); break
         case 'state': updateState(message.sessionId, message.state); break
+        case 'live-context':
+          if (typeof message.text === 'string' && message.text.trim()) liveContexts.set(message.sessionId, message.text)
+          else liveContexts.delete(message.sessionId)
+          break
         case 'work-revision': if (Number.isSafeInteger(message.revision)) workVersions.set(message.sessionId, Math.max(workVersions.get(message.sessionId) ?? 0, message.revision)); break
         case 'state-answer': stateReplies.get(message.id)?.(message.ok === true); break
         case 'trust': { safety.setTrust(message.sessionId, true); send({ t: 'trusted', sessionId: message.sessionId, preset: presetOf(agentOf(message.sessionId).session) }); break }

@@ -13,19 +13,24 @@ export const resourceLimits = z.strictObject({ dailyTotalUnits: z.number().int()
  * therefore blocked the diary for the rest of the day. Keep room for a full day; both
  * caps are editable in settings, and every admission is still recorded. */
 const defaults = { dailyTotalUnits: 800_000, dailyAutonomousUnits: 300_000 }
-/** Shares of the autonomous cap. Memory upkeep can no longer eat the diary's share.
- * Her desk gets room for its own eight daily attempts (a fixture step reserves about 6.5k;
- * at 10% a reading and a writing job could never both finish in one day). Reading mail is
- * always recorded as work (task-ports), so it has no autonomous share; give it one if a
- * spontaneous mail path ever appears. */
-export const PURPOSE_SHARES = { memory: 0.5, diary: 0.2, mail: 0, desk: 0.2, other: 0.1 } as const
+/** Shares of the autonomous cap:
+ *  - memory 35% (105k at 300k cap)
+ *  - world 25% (75k at 300k cap — Entelecheia resident/world turns)
+ *  - diary 15% (45k)
+ *  - desk 15% (45k)
+ *  - other 10% (30k)
+ * Reading mail is always recorded as work (task-ports), so its autonomous share stays 0. */
+export const PURPOSE_SHARES = { memory: 0.35, world: 0.25, diary: 0.15, mail: 0, desk: 0.15, other: 0.1 } as const
 export type ResourcePurpose = keyof typeof PURPOSE_SHARES
-const purposeSchema = z.enum(['memory', 'diary', 'mail', 'desk', 'other'])
-export const purposeCeilings = (autonomousLimit: number): Record<ResourcePurpose, number> => ({
-  memory: Math.floor(autonomousLimit * PURPOSE_SHARES.memory), diary: Math.floor(autonomousLimit * PURPOSE_SHARES.diary),
-  mail: Math.floor(autonomousLimit * PURPOSE_SHARES.mail), desk: Math.floor(autonomousLimit * PURPOSE_SHARES.desk),
-  other: autonomousLimit - Math.floor(autonomousLimit * PURPOSE_SHARES.memory) - Math.floor(autonomousLimit * PURPOSE_SHARES.diary) - Math.floor(autonomousLimit * PURPOSE_SHARES.mail) - Math.floor(autonomousLimit * PURPOSE_SHARES.desk),
-})
+const purposeSchema = z.enum(['memory', 'world', 'diary', 'mail', 'desk', 'other'])
+export const purposeCeilings = (autonomousLimit: number): Record<ResourcePurpose, number> => {
+  const memory = Math.floor(autonomousLimit * PURPOSE_SHARES.memory)
+  const world = Math.floor(autonomousLimit * PURPOSE_SHARES.world)
+  const diary = Math.floor(autonomousLimit * PURPOSE_SHARES.diary)
+  const mail = Math.floor(autonomousLimit * PURPOSE_SHARES.mail)
+  const desk = Math.floor(autonomousLimit * PURPOSE_SHARES.desk)
+  return { memory, world, diary, mail, desk, other: autonomousLimit - memory - world - diary - mail - desk }
+}
 const envelope = { version: z.literal(1), seq: z.number().int().positive(), atMs: z.number().int().nonnegative() }
 const recordId = z.string().regex(/^(?:[a-f0-9-]{36}|legacy:[a-f0-9]{64})$/)
 const event = z.discriminatedUnion('kind', [
@@ -131,7 +136,7 @@ export function openResourceLedger(options: { root: string; clock: Clock; atomic
     }),
     view: (): ResourceBudgetView => {
       const ceilings = purposeCeilings(defaults.dailyAutonomousUnits)
-      const emptyBreakdown = { memory: 0, diary: 0, mail: 0, desk: 0, other: 0 }
+      const emptyBreakdown = { memory: 0, world: 0, diary: 0, mail: 0, desk: 0, other: 0 }
       const base = { status: 'unavailable' as 'ready' | 'unavailable', accounting: 'reserved-units' as const, configurable: options.configurable,
         model: { dayKey: modelDay(), totalReservedUnits: null as number | null, autonomousReservedUnits: null as number | null, totalLimitUnits: defaults.dailyTotalUnits, autonomousLimitUnits: defaults.dailyAutonomousUnits, attemptCount: null as number | null, legacyReservedUnits: null as number | null, autonomousBreakdown: emptyBreakdown, autonomousPurposeLimits: ceilings },
         speech: { dayKey: speechDay(), reservedChars: null as number | null, charLimit: 12000, attemptCount: null as number | null, attemptLimit: 30 } }

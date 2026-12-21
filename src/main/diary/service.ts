@@ -19,7 +19,7 @@ const DIARY_DAILY_ATTEMPTS = 3
 /** A written diary is readable at once. A page she folded waits for its own evening; older entries carry their own past unlock time. */
 const FOLDED_PAGE_HOLD_MS = 18 * 3600_000
 const readableAt = (entry: { createdAtMs: number; unlockAtMs: number }) => entry.unlockAtMs
-export function createDiary(options: { clock: Clock; scheduler: Scheduler; store: SessionStore; assets: BinaryAssets; model: DiaryModel | null; busy(): boolean; changed(): void; projected(): void; sceneVisitsForDay?(dayKey: string): readonly string[] }) {
+export function createDiary(options: { clock: Clock; scheduler: Scheduler; store: SessionStore; assets: BinaryAssets; model: DiaryModel | null; busy(): boolean; changed(): void; projected(): void; sceneVisitsForDay?(dayKey: string): readonly string[]; dayWorldHighlights?(dayKey: string): readonly { id: string; text: string }[] }) {
   const { store, clock } = options; const rows = () => store.history?.() ?? store.records(); const entries = () => rows().flatMap((row) => row.type === 'diary/written' ? [row.diary] : [])
   let active: AbortController | undefined; let worker: Promise<void> | undefined; let failed = false
   const unfinishedAttempt = () => rows().some((row) => row.type === 'diary/attempt' && !entries().some((entry) => entry.dayKey === row.dayKey) && row.dayKey >= sessionDayKey(clock, clock.nowMs() - 3 * 86400000))
@@ -38,14 +38,26 @@ export function createDiary(options: { clock: Clock; scheduler: Scheduler; store
     const pages = new Map(store.pages?.().map((page) => [page.sessionId, page.dayKey]) ?? [])
     const sourceDay = (source: { sessionId: string; atMs: number }) => pages.get(source.sessionId) ?? sessionDayKey(clock, source.atMs)
     const today = store.dayKey?.() ?? sessionDayKey(clock)
-    const fragments = seenFragments(history).filter((source) => sourceDay(source) < today && sourceDay(source) >= sessionDayKey(clock, now - 3 * 86400000))
-    const day = fragments.map(sourceDay).filter((day) => !entries().some((entry) => entry.dayKey === day)).sort().at(-1)
+    const earliestDay = sessionDayKey(clock, now - 3 * 86400000)
+    const fragments = seenFragments(history).filter((source) => sourceDay(source) < today && sourceDay(source) >= earliestDay)
+    const candidateDays = new Set<string>(fragments.map(sourceDay))
+    if (options.dayWorldHighlights) {
+      for (let offset = 1; offset <= 3; offset++) {
+        const recentDay = sessionDayKey(clock, now - offset * 86400000)
+        if (recentDay < today && recentDay >= earliestDay && (options.dayWorldHighlights(recentDay)?.length ?? 0) > 0) candidateDays.add(recentDay)
+      }
+    }
+    const day = [...candidateDays].filter((candidate) => !entries().some((entry) => entry.dayKey === candidate)).sort().at(-1)
     if (!day) return Promise.resolve()
     const lastAttempt = history.findLast((row) => row.type === 'diary/attempt' && row.dayKey === day)?.atMs
     if (!manual && lastAttempt !== undefined && now - lastAttempt < DIARY_RETRY_GAP_MS) return Promise.resolve()
     const attempts = history.filter((row) => row.type === 'diary/attempt' && sessionDayKey(clock, row.atMs) === sessionDayKey(clock)).length
     if (!manual && attempts >= DIARY_DAILY_ATTEMPTS) { failed = true; options.changed(); return Promise.resolve() }
-    const input = fragments.filter((fragment) => sourceDay(fragment) === day).slice(-12).map(({ id, text }) => ({ id, text }))
+    const worldHighlights = (options.dayWorldHighlights?.(day) ?? [])
+      .slice(-6)
+      .map((item, idx) => ({ id: item.id.startsWith('world:') ? item.id : `world:${day}:${idx}:${item.id}`, text: redactFixed(item.text).slice(0, 320) }))
+      .filter((item) => item.text.trim().length > 0)
+    const input = [...fragments.filter((fragment) => sourceDay(fragment) === day).slice(-12).map(({ id, text }) => ({ id, text })), ...worldHighlights]
     const abort = new AbortController(); active = abort; failed = false; store.append({ type: 'diary/attempt', dayKey: day }); options.changed()
     worker = (async () => {
       const stop = clock.after(DIARY_WRITE_TIMEOUT_MS, () => abort.abort()); let remove = () => {}
@@ -71,7 +83,7 @@ export function createDiary(options: { clock: Clock; scheduler: Scheduler; store
       const entry = entries().find(diary => diary.id === id)
       if (!entry || clock.nowMs() < readableAt(entry)) throw new Error('DIARY_LOCKED')
       const allowed = new Set(seenFragments(rows()).map(source => source.id))
-      const archived = entry.sourceIds.some(id => !allowed.has(id))
+      const archived = entry.sourceIds.some(sourceId => !sourceId.startsWith('world:') && !allowed.has(sourceId))
       const sceneVisitIds = options.sceneVisitsForDay?.(entry.dayKey) ?? []
       return { id: entry.id, dayKey: entry.dayKey, key: entry.key,
         text: (archived ? '这篇主观日记引用了后来撤下或失效的对话，保留为当时的记录。\n\n' : '') + decryptDiaryZip(options.assets.read(entry.asset), entry.key), subjective: true,

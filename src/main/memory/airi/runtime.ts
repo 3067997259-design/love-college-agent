@@ -5,7 +5,9 @@ import type { MemoryCommitIdentity } from '../storage/commits'
 import { memoryCell, memoryComputed } from '../storage/state'
 import { createDuckDbMemoryRepository } from './repository/local-memory'
 const errorMessageFrom = (error: unknown) => error instanceof Error ? error.message : String(error)
-import type { MemoryDreamIdea, MemoryDreamIdeaStatus, MemoryEmbeddingMetadata, MemoryEmbeddingQueryMetadata, MemoryExtraction, MemoryFragment, MemoryMood, MemoryOperation, MemoryPresentation, MemoryProposal, MemoryRepository, MemoryScope, MemoryScoreWeights, MemorySourceContext, MemorySubscriptionEvent, ScoredMemoryFragment } from './core'
+import type { MemoryDreamIdea, MemoryDreamIdeaStatus, MemoryEmbeddingMetadata, MemoryEmbeddingQueryMetadata, MemoryExtraction, MemoryFragment, MemoryMood, MemoryOperation, MemoryPresentation, MemoryProposal, MemoryRepository, MemoryReviewStatus, MemoryScope, MemoryScoreWeights, MemorySourceContext, MemorySubscriptionEvent, ScoredMemoryFragment } from './core'
+import { isSupportedEmbeddingDimension } from './embedding'
+import { relevance } from '../retrieval'
 
 import type { MemoryInteractionRepository } from './repository/interaction-repository'
 import type { MemoryInteractionContext, MemoryReadReference } from './repository/interactions'
@@ -180,7 +182,7 @@ export const MEMORY_BROWSER_SESSION_ID = 'settings-memory-browser'
  * validate their dimension, so this only rejects shapes the stores cannot hold.
  */
 function hasStorableVector(vector: number[] | undefined): boolean {
-  return !!vector && (vector.length === 768 || vector.length === 1024 || vector.length === 1536)
+  return !!vector && isSupportedEmbeddingDimension(vector.length)
 }
 
 function copyMemoryScope(scope: MemoryScope | undefined): MemoryScope | undefined {
@@ -722,6 +724,74 @@ export function createAiriMemoryRuntime(ports: AiriMemoryPorts) {
    */
   function linkedUserIdsForScope(scope: MemoryScope): string[] { return ports.linkedUserIds?.(scope) ?? [] }
 
+  /**
+   * Zero-config lexical + recency fallback used ONLY when embeddings are
+   * unconfigured, unavailable, or vector init times out. Keeps CJK bigram and
+   * ASCII token retrieval working out of the box without altering vector threshold
+   * evaluation when an embedding provider is active.
+   */
+  async function retrieveLexical(
+    memoryRepository: MemoryInteractionRepository,
+    query: string,
+    sessionId: string,
+    options: { recordAccess?: boolean, scope: MemoryScope, trace?: MemoryRetrievalTraceCapture },
+  ): Promise<ScoredMemoryFragment[]> {
+    const now = clock.nowMs()
+    const normalizedQuery = normalizeMemoryRetrievalQuery(query)
+    if (options.trace) {
+      options.trace.originalQuery = query
+      options.trace.normalizedQuery = normalizedQuery || undefined
+      options.trace.normalizedQueryCalled = false
+    }
+    const candidates = (await memoryRepository.list({
+      limit: 10_000,
+      scope: options.scope,
+      linkedUserIds: linkedUserIdsForScope(options.scope),
+    })).filter(fragment => isActionableMemoryFragment(fragment))
+    const weights = getScoreWeights()
+    const scored: ScoredMemoryFragment[] = []
+    for (const fragment of candidates) {
+      const text = [fragment.title, fragment.summary, fragment.content].filter(Boolean).join(' ')
+      const originalSim = relevance(query, text)
+      const normalizedSim = normalizedQuery && normalizedQuery !== query.trim() ? relevance(normalizedQuery, text) : 0
+      const similarity = Math.max(originalSim, normalizedSim)
+      if (similarity <= 0)
+        continue
+      scored.push({
+        ...scoreMemoryFragment({
+          fragment,
+          similarity,
+          now,
+          mood: currentMood.value,
+          weights,
+        }),
+        originalSimilarity: originalSim,
+        ...(normalizedSim > 0 ? { normalizedSimilarity: normalizedSim } : {}),
+        retrievalQuery: originalSim > 0 && normalizedSim > 0 ? 'both' : normalizedSim > 0 ? 'normalized' : 'original',
+      })
+    }
+    const results = scored
+      .sort((left, right) => right.score - left.score || right.lastAccessed - left.lastAccessed || left.id.localeCompare(right.id))
+      .slice(0, 3)
+    if (options.trace) {
+      options.trace.originalCandidateIds = results.map(evaluationMemoryId)
+      options.trace.normalizedCandidateIds = []
+    }
+    if (options.recordAccess !== false && results.length) {
+      await memoryRepository.recordAccess({
+        memoryIds: results.map(result => result.id),
+        sessionId,
+      })
+      try {
+        await checkpointMemoryDb()
+      }
+      catch (error) {
+        databaseError.value = errorMessageFrom(error) ?? 'Unknown memory checkpoint error'
+      }
+    }
+    return results
+  }
+
   async function retrieve(query: string, sessionId: string, options: { recordAccess?: boolean, scope: MemoryScope, trace?: MemoryRetrievalTraceCapture, similarityThreshold?: number }): Promise<ScoredMemoryFragment[]> {
     if (!enabled.value || !query.trim())
       return []
@@ -729,6 +799,7 @@ export function createAiriMemoryRuntime(ports: AiriMemoryPorts) {
     const memoryRepository = await initialize()
     if (!memoryRepository)
       return []
+    let vectorsAvailable = true
     if (directoryEnabled.value || toolsEnabled.value) {
       if (vectorFactsRevision !== factsRevision.value) backgroundVectorsReady = false
       // Ready persisted vectors must participate in the first turn. Bound
@@ -751,7 +822,7 @@ export function createAiriMemoryRuntime(ports: AiriMemoryPorts) {
             }),
           ])
           if (!ready)
-            return []
+            vectorsAvailable = false
         }
         finally {
           timeout?.()
@@ -759,8 +830,11 @@ export function createAiriMemoryRuntime(ports: AiriMemoryPorts) {
       }
     }
     else if (!await initializeVectors(memoryRepository)) {
-      return []
+      vectorsAvailable = false
     }
+
+    if (!vectorsAvailable)
+      return retrieveLexical(memoryRepository, query, sessionId, options)
 
     try {
       const { activeMemoryEmbeddingMetadata, activeMemoryEmbeddingUsage, embedMemoryText } = ports.embedding
@@ -768,7 +842,7 @@ export function createAiriMemoryRuntime(ports: AiriMemoryPorts) {
         options.trace.originalQuery = query
       const originalEmbedding = await embedWithInteractionBudget(query, 'query', embedMemoryText)
       if (!originalEmbedding)
-        return []
+        return retrieveLexical(memoryRepository, query, sessionId, options)
       if (options.trace)
         options.trace.queryTokenCount = activeMemoryEmbeddingUsage()?.promptTokens
       const originalResults = await memoryRepository.search({
@@ -1193,7 +1267,7 @@ export function createAiriMemoryRuntime(ports: AiriMemoryPorts) {
       const current = await tx.get(id)
       if (!current)
         return {}
-      if (expected && (!isSameMemoryScope(current.scope, expected.scope) || current.revision !== expected.revision || current.reviewStatus !== 'pending'))
+      if (expected && (!isSameMemoryScope(current.scope, expected.scope) || current.revision !== expected.revision || current.reviewStatus === status))
         throw new Error('Memory review revision or scope changed')
       const superseded = current.supersedesId ? await tx.get(current.supersedesId) : undefined
       if (status === 'approved' && current.supersedesId && (!superseded || superseded.factStatus !== 'active' || ((current.scope || superseded.scope) && !isSameMemoryScope(current.scope, superseded.scope))))
@@ -1564,12 +1638,13 @@ export function createAiriMemoryRuntime(ports: AiriMemoryPorts) {
     }
     const vectorsReady = interactive ? backgroundVectorsReady : await initializeVectors(memoryRepository)
     const fragments: MemoryFragment[] = []
+    const batchInsertedIds = new Set<string>()
     const writes: ((tx: MemoryInteractionRepository) => Promise<MemoryFragment | undefined>)[] = []
     for (const candidate of prepared.accepted) {
       if (isCurrent && !isCurrent())
         break
       const { extraction, sourceContext: persistedSourceContext } = candidate
-      if (!await isExtractionSourceCurrent(memoryRepository, candidate, scope)) {
+      if (!await isExtractionSourceCurrent(memoryRepository, candidate, scope, batchInsertedIds)) {
         captureFailure.value = 'Memory source changed during reconciliation; capture deferred'
         continue
       }
@@ -1588,16 +1663,21 @@ export function createAiriMemoryRuntime(ports: AiriMemoryPorts) {
         if (isCurrent && !isCurrent())
           throw new Error('Memory capture revoked')
         // No model or embedding runs inside the transaction. A new handled
-        // claim invalidates the earlier comparison rather than racing its insert.
-        if (!await isExtractionSourceCurrent(tx, candidate, scope)) {
+        // claim invalidates the earlier comparison rather than racing its insert,
+        // while sibling inserts from this same extraction batch do not invalidate each other.
+        if (!await isExtractionSourceCurrent(tx, candidate, scope, batchInsertedIds)) {
           captureFailure.value = 'Memory source changed before capture commit; capture deferred'
           return undefined
         }
+        const defaultReviewStatus: MemoryReviewStatus = persistedSourceContext?.sourceType === 'successful-input'
+          ? 'approved'
+          : 'pending'
         const result = await tx.insert({
           ...extraction,
-          // MEMORY-DESIGN §11.2: fresh extractions wait for human approval
-          // before they may be promoted to long-term memory.
-          ...(extraction.reviewStatus === undefined ? { reviewStatus: 'pending' as const } : {}),
+          // Clean user↔companion chat facts become active immediately so recall works
+          // across turns; users can still reject, edit, or forget them in memory review.
+          // Non-chat / external-source extractions remain pending explicit human approval.
+          ...(extraction.reviewStatus === undefined ? { reviewStatus: defaultReviewStatus } : {}),
           ...(persistedSourceContext ? { sourceContext: persistedSourceContext } : {}),
           scope,
           embedding,
@@ -1607,6 +1687,7 @@ export function createAiriMemoryRuntime(ports: AiriMemoryPorts) {
         })
         if (isCurrent && !isCurrent())
           throw new Error('Memory capture revoked')
+        batchInsertedIds.add(result.id)
         return result
       }
       if (options?.commitIdentity) writes.push(write)

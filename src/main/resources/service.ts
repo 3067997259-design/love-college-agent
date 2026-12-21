@@ -16,7 +16,7 @@ export function createResourceBudget(options: { root: string; clock: Clock; conf
     bootstrap: (profile: string, rows: readonly JournalRecord[]) => { try { required().bootstrap(profile, rows) } catch { ledger = undefined } },
     view: (): ResourceBudgetView => ledger?.view() ?? { status: 'unavailable', accounting: 'reserved-units', configurable: options.configurable,
       model: { dayKey: options.clock.iso(options.clock.nowMs() + 4 * 3600000).slice(0, 10), totalReservedUnits: null, autonomousReservedUnits: null, totalLimitUnits: 800000, autonomousLimitUnits: 300000, attemptCount: null, legacyReservedUnits: null,
-        autonomousBreakdown: { memory: 0, diary: 0, mail: 0, desk: 0, other: 0 }, autonomousPurposeLimits: purposeCeilings(300000) },
+        autonomousBreakdown: { memory: 0, world: 0, diary: 0, mail: 0, desk: 0, other: 0 }, autonomousPurposeLimits: purposeCeilings(300000) },
       speech: { dayKey: options.clock.iso(options.clock.nowMs() + 8 * 3600000).slice(0, 10), reservedChars: null, charLimit: 12000, attemptCount: null, attemptLimit: 30 } },
     dispatch: (command: AppCommand): PublicErrorCode | undefined => {
       if (command.type !== 'resources.configure') return 'invalid-command'

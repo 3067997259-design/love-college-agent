@@ -223,12 +223,19 @@ export async function reconcileMemoryExtractions(
 }
 
 /** Rechecks claim coverage inside the insert transaction; no model call runs there. */
-export async function isExtractionSourceCurrent(repository: Pick<MemoryInteractionRepository, 'sourceOperations' | 'sourceFacts'>, candidate: ReconciledMemoryExtraction, scope: MemoryScope): Promise<boolean> {
+export async function isExtractionSourceCurrent(
+  repository: Pick<MemoryInteractionRepository, 'sourceOperations' | 'sourceFacts'>,
+  candidate: ReconciledMemoryExtraction,
+  scope: MemoryScope,
+  excludeFactIds?: ReadonlySet<string>,
+): Promise<boolean> {
   // Explicit user revisions inherit provenance but do not run automatic
   // extraction. Their own review boundary owns the revision, without a model proof.
   if (candidate.operationBasis === undefined || !candidate.sourceContext?.messageId)
     return true
   const operations = await repository.sourceOperations(scope, candidate.sourceContext.sessionId, candidate.sourceContext.messageId)
-  const facts = uncoveredFacts(operations, await repository.sourceFacts(scope, candidate.sourceContext.sessionId, candidate.sourceContext.messageId))
+  const rawFacts = await repository.sourceFacts(scope, candidate.sourceContext.sessionId, candidate.sourceContext.messageId)
+  const filteredFacts = excludeFactIds?.size ? rawFacts.filter(fact => !excludeFactIds.has(fact.id)) : rawFacts
+  const facts = uncoveredFacts(operations, filteredFacts)
   return operationBasis(operations, facts) === candidate.operationBasis
 }

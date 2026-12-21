@@ -125,8 +125,16 @@ describe('background memory scheduling and context assembly', () => {
     const f = fixture(); f.turn('我把纸桥放在书桌上，给它取名叫周五桥。')
     expect(f.memory.dispatch(f.command({ type: 'memory.extract' }))).toBeUndefined(); await f.memory.idle()
     expect(f.memory.view().shortTermCount).toBe(1)
-    expect(await f.memory.reference('周五桥', 'before-review', false)).toBeNull()
-    const suggested = f.facts.factViews()[0]; await f.facts.reviewFact(suggested.id, suggested.revision, true)
+    // Clean user-companion chat captures are auto-active immediately so recall works across turns.
+    const immediate = await f.memory.reference('周五桥', 'immediate-recall', false)
+    expect(immediate).toMatchObject({ trust: 'unreviewed-reference' }); expect(JSON.stringify(immediate?.memoryReference)).toContain('周五桥')
+    // User can still explicitly reject a fact to remove it from future recall.
+    const captured = f.facts.factViews()[0]
+    expect(captured.reviewStatus).toBe('approved')
+    await f.facts.reviewFact(captured.id, captured.revision, false)
+    expect(await f.memory.reference('周五桥', 'after-reject', false)).toBeNull()
+    const rejected = f.facts.factViews()[0]
+    await f.facts.reviewFact(rejected.id, rejected.revision, true)
     const reference = await f.memory.reference('周五桥', 'next-turn', false)
     expect(reference).toMatchObject({ trust: 'unreviewed-reference' }); expect(JSON.stringify(reference?.memoryReference)).toContain('周五桥')
     f.store.append({ type: 'tool/result', turnId: 'search', callId: 'lookup', ok: true, raw: { secret: 'RAW_ONLY_MEMORY_TEST' }, visible: { memoryReference: '周五桥' }, elapsedMs: 0 })
