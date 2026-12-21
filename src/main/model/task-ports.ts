@@ -82,9 +82,18 @@ export function createTaskModelPorts(providers: ReadonlyMap<ProviderSlot, Provid
   ): Promise<string> => {
     const abort = new AbortController(); const signal = AbortSignal.any([parent, abort.signal]); signal.throwIfAborted()
     const stop = clock.after(timeoutMs, () => abort.abort()); const turnId = randomUUID()
-    // SeenFragment.text was already scrubbed; its generated provenance IDs must remain exact for validation.
+    // SeenFragment.text was already scrubbed; preserve its exact provenance IDs while ALWAYS redacting secrets & API keys.
     const serialized = typeof input === 'string' ? input : JSON.stringify(input)
-    const content = trustedMain ? [...providers.values()].reduce((text, provider) => text.replaceAll(provider.api_key, '[密钥已遮盖]'), redactSecrets(serialized)) : preserveSourceIds ? serialized : redactFixed(serialized)
+    const scrubSecretsAndKeys = (raw: string) =>
+      [...providers.values()].reduce(
+        (text, provider) => (provider.api_key ? text.replaceAll(provider.api_key, '[密钥已遮盖]') : text),
+        redactSecrets(raw),
+      )
+    const content = trustedMain
+      ? scrubSecretsAndKeys(serialized)
+      : preserveSourceIds
+        ? scrubSecretsAndKeys(serialized)
+        : scrubSecretsAndKeys(redactFixed(serialized))
     const reservation = Buffer.byteLength(content) + maxOutputTokens + 2048
     let remove = () => {}
     try {
@@ -236,5 +245,37 @@ export function createTaskModelPorts(providers: ReadonlyMap<ProviderSlot, Provid
     },
   } : null
   const residentStream = residentMind
-  return { memory, mail, document, mainDocument, narrow, diary, lifeWork, extension, residentMind, residentStream }
+  const entelecheiaDelegate = residentMind
+    ? async (req: {
+        task: string
+        systemPrompt: string
+        userPayload: unknown
+        model: string
+        signal?: AbortSignal
+        maxOutputTokens?: number
+        actorId?: string
+        bucket?: 'work' | 'autonomous'
+        purpose?: string
+      }) => {
+        const requestId = `ent_${randomUUID().slice(0, 12)}`
+        const data = await residentMind.completeJson({
+          systemPrompt: req.systemPrompt,
+          userInput: (req.userPayload && typeof req.userPayload === 'object'
+            ? req.userPayload
+            : { value: req.userPayload }) as Record<string, unknown>,
+          signal: req.signal ?? new AbortController().signal,
+          maxOutputTokens: req.maxOutputTokens ?? 1536,
+          bucket: req.bucket ?? 'autonomous',
+          ...(req.actorId ? { actorId: req.actorId } : {}),
+        })
+        return {
+          data: (data && typeof data === 'object' && !Array.isArray(data)
+            ? data
+            : { result: data }) as Record<string, unknown>,
+          requestId,
+          usage: { inputTokens: null, outputTokens: null, totalTokens: null, reasoningTokens: null },
+        }
+      }
+    : null
+  return { memory, mail, document, mainDocument, narrow, diary, lifeWork, extension, residentMind, residentStream, entelecheiaDelegate }
 }

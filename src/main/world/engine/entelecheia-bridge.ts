@@ -1,22 +1,41 @@
 import { createHash } from 'node:crypto'
-import type {
-  BookPageDayIndex,
-  BookPageQuery,
-  BookPageView,
-  Daypart,
-  PageActorCardView,
-  PageArtifactCardView,
-  PageNarrativeEntry,
-  ResidentCrossWallDossier,
-  ScheduleChronicleView,
-  SpecimenRevisionEntry,
-  SpecimenShelfEntry,
-  TaoziAttendanceState,
-  TaoziLiveStatus,
-  TaoziOccupation,
-  WorldDraftSurfaceTrace,
-  WorldDraftView,
-  WorldInterludeSummary,
+import {
+  Draft,
+  exportVisualSnapshotV2 as coreExportVisualSnapshotV2,
+  LcaHostBridge,
+  sliceForSpeech as coreSliceForSpeech,
+  Tables,
+  WallClockMapper,
+  World,
+  type EntityId,
+  type HostGrantV2,
+  type HostRequestV2,
+  type HostResultV2,
+  type MessageChannel,
+  type VisualSnapshotV2,
+  type WorldPersistenceAdapter as CoreWorldPersistenceAdapter,
+  type WorldScope,
+} from 'lca-entelecheia'
+import {
+  normalizeWorldEntityId,
+  type BookPageDayIndex,
+  type BookPageQuery,
+  type BookPageView,
+  type Daypart,
+  type PageActorCardView,
+  type PageArtifactCardView,
+  type PageNarrativeEntry,
+  type PageVisualSlot,
+  type ResidentCrossWallDossier,
+  type ScheduleChronicleView,
+  type SpecimenRevisionEntry,
+  type SpecimenShelfEntry,
+  type TaoziAttendanceState,
+  type TaoziLiveStatus,
+  type TaoziOccupation,
+  type WorldDraftSurfaceTrace,
+  type WorldDraftView,
+  type WorldInterludeSummary,
 } from '../../../shared'
 import type { Clock } from '../../clock'
 import { deriveDaypart } from '../../clock/daypart'
@@ -185,8 +204,14 @@ const DEFAULT_PLACES: readonly WorldPlaceRecord[] = [
   { id: 'room', label: '房间', kind: 'room', description: '书桌、窗台与一盏暖黄台灯。' },
   { id: 'coast', label: '海堤', kind: 'outdoor', description: '风里带着潮气，石阶一直延伸到防波堤。' },
   { id: 'shop', label: '旧书店', kind: 'shop', description: '木门推开会响起清脆铃声，架上码着旧画册。' },
+  { id: 'bookstore', label: '旧书店', kind: 'shop', description: '靠窗长桌边常摆着图鉴与硫酸纸。' },
   { id: 'swing', label: '河湾秋千', kind: 'outdoor', description: '沿河绿树荫下有一架漆色微旧的木秋千。' },
   { id: 'cafe', label: '街角咖啡馆', kind: 'cafe', description: '靠窗有两张小木桌，常能闻到焙豆香。' },
+  { id: 'west-bank', label: '河湾西岸', kind: 'outdoor', description: '西岸临水，春樱斜枝垂到回水弯上方。' },
+  { id: 'slow-bend', label: '缓流回水弯', kind: 'outdoor', description: '河水在此处打了个缓旋，落花容易汇聚。' },
+  { id: 'wood-bridge', label: '下游木桥', kind: 'outdoor', description: '木栏高 105 cm，桥面干燥平整。' },
+  { id: 'art-shop', label: '街角画材铺', kind: 'shop', description: '陈列画布、纸袋与写生用具。' },
+  { id: 'tea-room', label: '临河茶室', kind: 'cafe', description: '北窗望向木桥一角，桌上红茶温热。' },
 ]
 
 function deterministicFloat(seed: string, salt: string): number {
@@ -218,18 +243,125 @@ export function dayOfBookForTick(atTick: number): number {
 }
 
 /**
- * Core living-world simulation kernel backed directly by LCA's multi-branch CoW `world.sqlite`.
- * Enforces:
- * - Hard split: Taozi (`dshManaged: true`) is NEVER driven by `residentMind`.
- * - 3-stage lock-free resident stepping (`collectDue` -> `proposeAsync` -> `adjudicateAndCommit`).
- * - Observer-relative historical appellations & versioned specimen revisions (zero retroactive spoilers).
- * - Interactive pencil draft 3-record lifecycle (`sketch` -> `erase` -> `commit` + `surfaceTraces`).
- * - Single-pass zero-model offline interlude settlement.
+ * Adapts LCA's Electron-ABI `better-sqlite3` multi-branch CoW adapter to
+ * `lca-entelecheia` Core v1's `WorldPersistenceAdapter` contract.
+ * Guarantees single-source persistence with zero experimental `node:sqlite` files.
+ */
+function wrapSqliteForCore(sqlite: BetterSqliteWorldAdapter): CoreWorldPersistenceAdapter {
+  return {
+    get epoch() {
+      return sqlite.epoch
+    },
+    get checkpointInterval() {
+      return sqlite.checkpointInterval
+    },
+    appendRow(row, tablesAfter) {
+      sqlite.appendRow(
+        {
+          seq: row.seq,
+          id: row.id,
+          at: row.at,
+          domain: row.domain,
+          actor: row.actor ?? null,
+          summary: row.summary,
+          reads: row.reads,
+          changes: row.changes,
+        },
+        tablesAfter ?? null,
+      )
+    },
+    advanceIdleCursor(at) {
+      sqlite.advanceIdleCursor(at)
+    },
+    loadSnapshotAt(at) {
+      return sqlite.loadSnapshotAt(at)
+    },
+    loadSnapshotAtSeq(seq) {
+      return sqlite.loadSnapshotAtSeq(seq)
+    },
+    getCursor() {
+      return sqlite.getCursor()
+    },
+    getLatestSeq() {
+      return sqlite.getLatestSeq()
+    },
+    listRows(fromSeq, toSeq) {
+      return sqlite.listRows(fromSeq, toSeq).map(r => ({
+        seq: r.seq,
+        id: r.id,
+        at: r.at,
+        domain: r.domain,
+        actor: r.actor ?? null,
+        ...(r.summary !== undefined ? { summary: r.summary } : {}),
+        reads: r.reads,
+        changes: r.changes,
+      }))
+    },
+    getWorldSeed() {
+      return sqlite.getWorldSeed()
+    },
+    setWorldSeed(seed) {
+      sqlite.setWorldSeed(seed)
+    },
+    forkBranch(newBranchId, options) {
+      return wrapSqliteForCore(sqlite.forkBranch(newBranchId, options))
+    },
+    close() {
+      sqlite.close()
+    },
+  }
+}
+
+/**
+ * Normalizes legacy colon-delimited records inside a reconstructed table snapshot
+ * so every entity, actor, and appellation key conforms to Entelecheia Core v1's
+ * colon-free entity ID invariant.
+ */
+function normalizeLegacySnapshot(tables: ReconstructedWorldTables): SerializedWorldTables {
+  const records: Array<[string, unknown]> = []
+  const versions: Array<[string, number]> = []
+  for (const [key, val] of tables.records.entries()) {
+    let nextKey = key
+    if (key.startsWith('actor:')) {
+      nextKey = `actor:${normalizeWorldEntityId(key.slice('actor:'.length))}`
+    } else if (key.startsWith('appellation:')) {
+      const rest = key.slice('appellation:'.length)
+      const splitIdx = rest.indexOf(':')
+      if (splitIdx > 0) {
+        const obs = normalizeWorldEntityId(rest.slice(0, splitIdx))
+        const act = normalizeWorldEntityId(rest.slice(splitIdx + 1))
+        nextKey = `appellation:${obs}:${act}`
+      }
+    } else if (key.startsWith('entity:')) {
+      nextKey = `entity:${normalizeWorldEntityId(key.slice('entity:'.length))}`
+    }
+    records.push([nextKey, structuredClone(val)])
+    versions.push([nextKey, tables.versions.get(key) ?? 1])
+  }
+  return { records, versions }
+}
+
+/**
+ * Host facade embedding the real `lca-entelecheia` Core v1 engine (`World`, `Tables`,
+ * `LcaHostBridge`, `WallClockMapper`) directly inside Electron's main process over
+ * `BetterSqliteWorldAdapter` (`better-sqlite3`, Electron ABI 149, O(1) CoW branches).
+ *
+ * Single Source of Truth:
+ * - Zero parallel homegrown simulation loop.
+ * - All Core v1 entities use canonical colon-free IDs (`taozi`, `qingxi`, `linwan`, `shopkeeper`).
+ * - Taozi (`dshManaged: true`) stays in DSH for foreground conversation & real work,
+ *   receiving zero-leak `sliceForSpeech` context from `LcaHostBridge`.
  */
 export class WorldKernelEngine {
   private readonly sqlite: BetterSqliteWorldAdapter
+  private readonly coreStore: CoreWorldPersistenceAdapter
   private readonly clock: Clock
   private readonly getResidentMind: () => ResidentMindPort | null
+  readonly coreTables: Tables
+  readonly coreWorld: World
+  readonly hostBridge: LcaHostBridge
+  readonly clockMapper: WallClockMapper
+  readonly scope: WorldScope
 
   constructor(options: {
     sqlite: BetterSqliteWorldAdapter
@@ -239,6 +371,44 @@ export class WorldKernelEngine {
     this.sqlite = options.sqlite
     this.clock = options.clock
     this.getResidentMind = options.getResidentMind ?? (() => null)
+    this.coreStore = wrapSqliteForCore(this.sqlite)
+
+    const branchId = this.sqlite.getActiveBranchId()
+    const headSeq = this.sqlite.getLatestSeq(branchId)
+    const reconstructed = this.sqlite.reconstructTablesAtSeq(headSeq, branchId)
+    const normalized = normalizeLegacySnapshot(reconstructed)
+    this.coreTables = Tables.fromSnapshot(normalized)
+
+    const rawScope = this.sqlite.getScope(branchId)
+    this.scope = {
+      world: rawScope.world,
+      branch: rawScope.branch,
+      epoch: rawScope.epoch,
+      rulesVersion: rawScope.rulesVersion || '2.0.0',
+      policyVersion: Math.max(1, rawScope.policyVersion || 1),
+    }
+
+    this.coreWorld = new World({
+      scope: this.scope,
+      tables: this.coreTables,
+      store: this.coreStore,
+      seed: this.sqlite.getWorldSeed(),
+      initialAt: this.sqlite.getCursor(branchId),
+    })
+
+    this.clockMapper = new WallClockMapper({
+      anchorWallMs: this.clock.nowMs(),
+      anchorTick: this.sqlite.getCursor(branchId),
+    })
+
+    this.hostBridge = new LcaHostBridge({
+      scope: this.scope,
+      tables: this.coreTables,
+      store: this.coreStore,
+      clockMapper: this.clockMapper,
+      externalExportAllowed: true,
+    })
+
     this.ensureGenesis()
   }
 
@@ -246,11 +416,50 @@ export class WorldKernelEngine {
     return this.sqlite
   }
 
+  /** Executes a trusted host request through Entelecheia Core v1 `LcaHostBridge` (contracts/v2). */
+  executeHostRequest(grant: HostGrantV2, request: HostRequestV2): HostResultV2 {
+    return this.hostBridge.execute(grant, request)
+  }
+
+  /** Produces a zero-leakage `sliceForSpeech` projection for Taozi's DSH `liveContexts` or resident turns. */
+  speechSliceFor(
+    speakerId: string,
+    audienceIds: readonly string[],
+    channel: MessageChannel = 'dm',
+    atTick?: number,
+  ) {
+    const cleanSpeaker = normalizeWorldEntityId(speakerId)
+    const cleanAudience = audienceIds.map(normalizeWorldEntityId)
+    const tick = atTick ?? this.getCurrentTick()
+    return coreSliceForSpeech(this.coreTables, cleanSpeaker, cleanAudience, channel, tick)
+  }
+
+  /** Reloads Core v1 `coreTables` from the currently active SQLite branch after CoW fork/switch. */
+  syncFromActiveBranch(): void {
+    const branchId = this.sqlite.getActiveBranchId()
+    const headSeq = this.sqlite.getLatestSeq(branchId)
+    const state = this.sqlite.reconstructTablesAtSeq(headSeq, branchId)
+    const normalized = normalizeLegacySnapshot(state)
+    const reloaded = Tables.fromSnapshot(normalized)
+    // Copy records & versions into the live `coreTables` instance so `hostBridge` and `coreWorld` stay in sync.
+    const snap = reloaded.toSnapshot()
+    this.coreTables.apply({
+      seq: Math.max(1, headSeq),
+      id: `sync:${branchId}:${headSeq}`,
+      at: this.sqlite.getCursor(branchId),
+      domain: 'sync',
+      actor: 'host',
+      reads: [],
+      changes: snap.records.map(([k, v]) => [k, null, v]),
+    })
+  }
+
   private ensureGenesis(): void {
     const branchId = this.sqlite.getActiveBranchId()
     const headSeq = this.sqlite.getLatestSeq(branchId)
     const state = this.sqlite.reconstructTablesAtSeq(headSeq, branchId)
-    if (state.records.has('world:config') && state.records.has('actor:taozi')) return
+    const hasCoreEntities = Boolean(this.coreTables.getRecord('e:taozi') && this.coreTables.getRecord('e:qingxi'))
+    if (state.records.has('world:config') && state.records.has('actor:taozi') && hasCoreEntities) return
 
     const nowMs = this.clock.nowMs()
     const dayKey = calendarDayKey(this.clock, nowMs)
@@ -264,12 +473,11 @@ export class WorldKernelEngine {
       state.versions.set(key, (state.versions.get(key) ?? 0) + 1)
     }
 
-    const config: WorldConfigRecord = {
+    put('world:config', {
       bookStartMs: nowMs,
       season: 'spring',
       weather: 'clear',
-    }
-    put('world:config', config)
+    } satisfies WorldConfigRecord)
 
     for (const place of DEFAULT_PLACES) {
       put(`place:${place.id}`, place)
@@ -296,7 +504,7 @@ export class WorldKernelEngine {
     put('actor:taozi', taozi)
 
     const linwan: WorldActorRecord = {
-      id: 'resident:linwan',
+      id: 'linwan',
       defaultLabel: '那位女生',
       dshManaged: false,
       placeId: 'coast',
@@ -313,10 +521,30 @@ export class WorldKernelEngine {
       canBorrowTerminal: true,
       lastStepTick: atTick,
     }
-    put('actor:resident:linwan', linwan)
+    put('actor:linwan', linwan)
+
+    const qingxi: WorldActorRecord = {
+      id: 'qingxi',
+      defaultLabel: '那位写生的女生',
+      dshManaged: false,
+      placeId: 'west-bank',
+      occupation: 'idle',
+      attendance: 'none',
+      lockAutonomousMove: false,
+      expectedReturnAtMs: null,
+      activitySummary: '在河湾西岸安静写生，身旁放着牛皮纸袋',
+      whoFacet: '常在河湾西岸与画材铺出现的居民，随身带一只厚牛皮纸袋。',
+      familiarPlacesFacet: ['河湾西岸', '街角画材铺'],
+      recentTraceFacet: '上午曾在西岸看水光。',
+      sharedHistoryFacet: [],
+      firstMetDay: null,
+      canBorrowTerminal: true,
+      lastStepTick: atTick,
+    }
+    put('actor:qingxi', qingxi)
 
     const shopkeeper: WorldActorRecord = {
-      id: 'resident:shopkeeper',
+      id: 'shopkeeper',
       defaultLabel: '旧书店店主',
       dshManaged: false,
       placeId: 'shop',
@@ -333,33 +561,88 @@ export class WorldKernelEngine {
       canBorrowTerminal: false,
       lastStepTick: atTick,
     }
-    put('actor:resident:shopkeeper', shopkeeper)
+    put('actor:shopkeeper', shopkeeper)
 
-    put('appellation:taozi:resident:linwan', {
+    put('appellation:taozi:linwan', {
       observerId: 'taozi',
-      actorId: 'resident:linwan',
+      actorId: 'linwan',
       history: [{ atTick: 0, dayOfBook: 1, label: '那位女生' }],
     } satisfies WorldAppellationRecord)
 
-    put('appellation:taozi:resident:shopkeeper', {
+    put('appellation:taozi:qingxi', {
       observerId: 'taozi',
-      actorId: 'resident:shopkeeper',
+      actorId: 'qingxi',
+      history: [{ atTick: 0, dayOfBook: 1, label: '那位写生的女生' }],
+    } satisfies WorldAppellationRecord)
+
+    put('appellation:taozi:shopkeeper', {
+      observerId: 'taozi',
+      actorId: 'shopkeeper',
       history: [{ atTick: 0, dayOfBook: 1, label: '旧书店店主' }],
     } satisfies WorldAppellationRecord)
+
+    // Seed native Core v1 entities (`e:*`) & placement links (`r:at:*`) via Draft
+    const d = new Draft(this.coreTables, atTick, `genesis-core:${branchId}`)
+    for (const place of DEFAULT_PLACES) {
+      if (!d.entity(place.id)) {
+        d.spawnEntity({
+          id: place.id,
+          label: place.label,
+          kind: 'place',
+          caps: ['place', 'anchor', 'surface'],
+          precision: 'P3',
+          v: { stateRevision: 1, ...(place.id === 'wood-bridge' ? { railingHeightCm: 105 } : {}) },
+        })
+      }
+    }
+    const coreActors: Array<{ id: string; label: string; place: string; height: number; reach: number }> = [
+      { id: 'taozi', label: '桃子', place: 'room', height: 161, reach: 196 },
+      { id: 'qingxi', label: '晴汐', place: 'west-bank', height: 155, reach: 189 },
+      { id: 'linwan', label: '林湾', place: 'coast', height: 165, reach: 200 },
+      { id: 'shopkeeper', label: '旧书店店主', place: 'shop', height: 174, reach: 212 },
+    ]
+    for (const act of coreActors) {
+      if (!d.entity(act.id)) {
+        d.spawnEntity({
+          id: act.id,
+          label: act.label,
+          kind: 'resident',
+          caps: ['person'],
+          precision: 'P3',
+          v: { stateRevision: 1 },
+          profile: { standingHeightCm: act.height, reachCm: act.reach },
+        })
+        d.link('at', act.id, act.place)
+      }
+    }
+    const coreRow = d.toJournalRow(headSeq + 1, 'genesis-core', 'host', '初始化 Entelecheia Core v1 实体')
+    for (const [k, , after] of coreRow.changes) {
+      if (after === undefined || after === null) {
+        state.records.delete(k)
+      } else {
+        state.records.set(k, structuredClone(after))
+      }
+      state.versions.set(k, (state.versions.get(k) ?? 0) + 1)
+      changes.push([k, null, after])
+    }
+    this.coreTables.apply(coreRow)
 
     if (changes.length > 0) {
       const nextSeq = headSeq + 1
       const snapAfter = serializeTables(state)
-      this.sqlite.appendRow({
-        seq: nextSeq,
-        id: `world:genesis:${branchId}`,
-        at: atTick,
-        domain: 'world',
-        actor: 'system',
-        summary: '世界册页初始化完成',
-        reads: [],
-        changes,
-      }, snapAfter)
+      this.sqlite.appendRow(
+        {
+          seq: nextSeq,
+          id: `world.genesis.${branchId}`,
+          at: atTick,
+          domain: 'world',
+          actor: 'host',
+          summary: '世界册页与 Entelecheia Core v1 初始化完成',
+          reads: [],
+          changes,
+        },
+        snapAfter,
+      )
       this.sqlite.writeCheckpoint(nextSeq, atTick, snapAfter, branchId)
       this.sqlite.upsertPageIndex({
         branchId,
@@ -414,7 +697,6 @@ export class WorldKernelEngine {
     const headSeq = this.sqlite.getLatestSeq(branchId)
     const state = this.sqlite.reconstructTablesAtSeq(headSeq, branchId)
 
-    // Optimistic pre-read verification (Stage 3 OCC)
     for (const [key, expectedVersion] of options.reads ?? []) {
       const actualVersion = state.versions.get(key) ?? 0
       if (actualVersion !== expectedVersion) {
@@ -438,16 +720,19 @@ export class WorldKernelEngine {
 
     const nextSeq = headSeq + 1
     const snapAfter = serializeTables(state)
-    this.sqlite.appendRow({
+    const row = {
       seq: nextSeq,
       id: options.id,
       at: options.atTick,
       domain: options.domain,
-      actor: options.actor ?? null,
+      actor: options.actor ?? 'host',
       summary: options.summary,
       reads: options.reads ?? [],
       changes,
-    }, snapAfter)
+    }
+    this.sqlite.appendRow(row, snapAfter)
+    // Keep live Core v1 Tables strictly synchronized with the single committed journal row.
+    this.coreTables.apply(row)
 
     this.sqlite.upsertPageIndex({
       branchId,
@@ -463,10 +748,7 @@ export class WorldKernelEngine {
     return { seq: nextSeq, committed: true }
   }
 
-  /**
-   * Stage 1: Collect non-Taozi resident windows due to step at `nowTick`.
-   * Taozi (`dshManaged: true`) is strictly excluded from `residentMind` stepping.
-   */
+  /** Stage 1: Collect non-Taozi resident windows due to step at `nowTick`. */
   collectDue(nowTick: number, minIntervalTicks = 60, branchId?: string): DueResidentWindow[] {
     const state = this.getCurrentTables(branchId)
     const due: DueResidentWindow[] = []
@@ -486,11 +768,7 @@ export class WorldKernelEngine {
     return due
   }
 
-  /**
-   * Stage 2: Propose resident actions completely OUTSIDE any SQLite write lock.
-   * Uses `residentMind` when online and configured; degrades cleanly to deterministic `world_seed`
-   * ambient motion when offline/unconfigured/budget-limited.
-   */
+  /** Stage 2: Propose resident actions outside any SQLite write lock. */
   async proposeAsync(
     windows: readonly DueResidentWindow[],
     options: { nowTick: number; dayOfBook: number; online: boolean; signal: AbortSignal },
@@ -498,7 +776,7 @@ export class WorldKernelEngine {
     const proposals: ResidentStepProposal[] = []
     const seed = this.sqlite.getWorldSeed()
     const mind = options.online ? this.getResidentMind() : null
-    const outdoorPlaces = ['coast', 'shop', 'swing', 'cafe']
+    const outdoorPlaces = ['coast', 'shop', 'swing', 'cafe', 'west-bank', 'wood-bridge']
 
     for (const win of windows) {
       if (options.signal.aborted) break
@@ -513,7 +791,7 @@ export class WorldKernelEngine {
             signal: options.signal,
             systemPrompt: [
               '你是生活世界里的配角居民心智（绝不是主陪伴者桃子）。',
-              '只输出严格 JSON：{"nextPlaceId":"coast|shop|swing|cafe","summary":"一句不超过48字的当刻动作","traceNote":"一句不超过36字的近期痕迹"}。',
+              '只输出严格 JSON：{"nextPlaceId":"coast|shop|swing|cafe|west-bank|wood-bridge","summary":"一句不超过48字的当刻动作","traceNote":"一句不超过36字的近期痕迹"}。',
               '禁止出现任何系统元话语、分数或越界操作。',
             ].join('\n'),
             userInput: {
@@ -549,13 +827,13 @@ export class WorldKernelEngine {
             }
           }
         } catch {
-          // Graceful fallback to deterministic ambient progression when model/quota fails.
+          // Graceful fallback to deterministic seed-based motion when model/quota fails.
         }
       }
 
       if (!proposal) {
         const roll = deterministicFloat(seed, `${win.actorId}:${options.dayOfBook}:${options.nowTick}`)
-        const nextPlaceId = win.actorId === 'resident:shopkeeper'
+        const nextPlaceId = win.actorId === 'shopkeeper'
           ? 'shop'
           : outdoorPlaces[Math.floor(roll * outdoorPlaces.length) % outdoorPlaces.length]
         const placeLabel = DEFAULT_PLACES.find(p => p.id === nextPlaceId)?.label ?? nextPlaceId
@@ -576,35 +854,35 @@ export class WorldKernelEngine {
     return proposals
   }
 
-  /**
-   * Stage 3: Adjudicate proposals with OCC version checks and commit atomically.
-   */
+  /** Stage 3: Adjudicate proposals with OCC version checks and commit atomically into Core v1 + SQLite. */
   adjudicateAndCommit(
     proposals: readonly ResidentStepProposal[],
     options: { nowTick: number; dayOfBook: number; dayKey: string },
   ): Array<{ actorId: string; committed: boolean; eventId?: string }> {
     const results: Array<{ actorId: string; committed: boolean; eventId?: string }> = []
     for (const prop of proposals) {
-      const eventId = `ev:resident:${prop.actorId}:${options.nowTick}`
+      const cleanActorId = normalizeWorldEntityId(prop.actorId)
+      const eventId = `ev.resident.${cleanActorId}.${options.nowTick}`
       const outcome = this.commitAtomic({
         id: eventId,
         atTick: options.nowTick,
         dayOfBook: options.dayOfBook,
         dayKey: options.dayKey,
         domain: 'resident_step',
-        actor: prop.actorId,
+        actor: cleanActorId,
         summary: prop.summary,
         reads: prop.preReads,
         mutate: (state) => {
-          const actorKey = `actor:${prop.actorId}`
+          const actorKey = `actor:${cleanActorId}`
           const current = state.records.get(actorKey) as WorldActorRecord | undefined
           if (!current || current.dshManaged) return []
           const place = (state.records.get(`place:${prop.nextPlaceId}`) as WorldPlaceRecord | undefined) ?? DEFAULT_PLACES[0]
           const taozi = state.records.get('actor:taozi') as WorldActorRecord | undefined
           const taoziCoPresent = Boolean(taozi && taozi.placeId === prop.nextPlaceId)
-          const witnessIds = [...new Set([...prop.witnessIds, ...(taoziCoPresent ? ['taozi'] : [])])]
+          const witnessIds = [...new Set([...prop.witnessIds.map(normalizeWorldEntityId), ...(taoziCoPresent ? ['taozi'] : [])])]
           const nextActor: WorldActorRecord = {
             ...current,
+            id: cleanActorId,
             placeId: prop.nextPlaceId,
             activitySummary: prop.summary,
             recentTraceFacet: prop.traceNote,
@@ -624,16 +902,25 @@ export class WorldKernelEngine {
             placeLabel: place.label,
             summary: prop.summary,
             witnessIds,
-            actorId: prop.actorId,
+            actorId: cleanActorId,
             visibility: 'public',
           }
-          return [
+          const changes: WorldJournalChange[] = [
             [actorKey, current, nextActor],
             [`event:${eventId}`, null, ev],
           ]
+          // Keep Core v1 spatial edge (`r:at:*`) aligned for snapshot/epistemic slicing.
+          const d = new Draft(this.coreTables, options.nowTick, eventId)
+          if (d.entity(cleanActorId) && d.entity(place.id)) {
+            d.unlink('at', cleanActorId, null)
+            d.link('at', cleanActorId, place.id)
+            const edgeRow = d.toJournalRow(this.sqlite.getLatestSeq() + 1, 'resident_step', cleanActorId, prop.summary)
+            for (const c of edgeRow.changes) changes.push(c)
+          }
+          return changes
         },
       })
-      results.push({ actorId: prop.actorId, committed: outcome.committed, ...(outcome.committed ? { eventId } : {}) })
+      results.push({ actorId: cleanActorId, committed: outcome.committed, ...(outcome.committed ? { eventId } : {}) })
     }
     return results
   }
@@ -664,12 +951,11 @@ export class WorldKernelEngine {
     })
   }
 
-  /** Update Taozi's host-owned state (in-situ Pomodoro co-focus, attendance, location). */
   updateTaoziState(
     patch: Partial<Pick<WorldActorRecord, 'placeId' | 'occupation' | 'attendance' | 'lockAutonomousMove' | 'expectedReturnAtMs' | 'activitySummary'>>,
     options: { atTick: number; dayOfBook: number; dayKey: string; reason: string; recordEvent?: boolean },
   ): TaoziLiveStatus {
-    const id = `taozi:${options.reason}:${options.atTick}:${this.sqlite.getLatestSeq() + 1}`
+    const id = `taozi.${options.reason}.${options.atTick}.${this.sqlite.getLatestSeq() + 1}`
     this.commitAtomic({
       id,
       atTick: options.atTick,
@@ -688,10 +974,18 @@ export class WorldKernelEngine {
           dshManaged: true,
         }
         const changes: WorldJournalChange[] = [['actor:taozi', current, next]]
+        const d = new Draft(this.coreTables, options.atTick, id)
+        if (d.entity('taozi') && d.entity(next.placeId)) {
+          d.unlink('at', 'taozi', null)
+          d.link('at', 'taozi', next.placeId)
+          for (const c of d.toJournalRow(this.sqlite.getLatestSeq() + 1, 'taozi_state', 'taozi', options.reason).changes) {
+            changes.push(c)
+          }
+        }
         if (options.recordEvent) {
           const place = (state.records.get(`place:${next.placeId}`) as WorldPlaceRecord | undefined) ?? DEFAULT_PLACES[0]
           const ev: WorldEventRecord = {
-            id: `ev:${id}`,
+            id: `ev.${id}`,
             atTick: options.atTick,
             dayOfBook: options.dayOfBook,
             dayKey: options.dayKey,
@@ -727,7 +1021,6 @@ export class WorldKernelEngine {
     }
   }
 
-  /** Observer-relative appellation update (e.g. Day 13 '那位女生' -> Day 68 '晴汐'). */
   setAppellation(input: {
     observerId: string
     actorId: string
@@ -737,19 +1030,21 @@ export class WorldKernelEngine {
     dayKey: string
     sourceEventId?: string
   }): void {
-    const key = `appellation:${input.observerId}:${input.actorId}`
+    const obsId = normalizeWorldEntityId(input.observerId)
+    const actId = normalizeWorldEntityId(input.actorId)
+    const key = `appellation:${obsId}:${actId}`
     this.commitAtomic({
-      id: `appellation:${input.observerId}:${input.actorId}:${input.atTick}:${this.sqlite.getLatestSeq() + 1}`,
+      id: `appellation.${obsId}.${actId}.${input.atTick}.${this.sqlite.getLatestSeq() + 1}`,
       atTick: input.atTick,
       dayOfBook: input.dayOfBook,
       dayKey: input.dayKey,
       domain: 'appellation',
-      actor: input.observerId,
+      actor: obsId,
       summary: `记住称呼：${input.label}`,
       mutate: (state) => {
         const prior = (state.records.get(key) as WorldAppellationRecord | undefined) ?? {
-          observerId: input.observerId,
-          actorId: input.actorId,
+          observerId: obsId,
+          actorId: actId,
           history: [],
         }
         const history = [...prior.history, {
@@ -760,7 +1055,7 @@ export class WorldKernelEngine {
         }].sort((a, b) => a.atTick - b.atTick)
         const next: WorldAppellationRecord = { ...prior, history }
         const changes: WorldJournalChange[] = [[key, prior, next]]
-        const actorKey = `actor:${input.actorId}`
+        const actorKey = `actor:${actId}`
         const actor = state.records.get(actorKey) as WorldActorRecord | undefined
         if (actor && actor.firstMetDay === null) {
           changes.push([actorKey, actor, { ...actor, firstMetDay: input.dayOfBook }])
@@ -776,10 +1071,12 @@ export class WorldKernelEngine {
     atTick: number,
     headTables?: ReconstructedWorldTables,
   ): { appellationAtPage: string; todayMarginalia?: { recognizedLabel: string; recognizedDay: number } } {
+    const obsId = normalizeWorldEntityId(observerId)
+    const actId = normalizeWorldEntityId(actorId)
     const latestState = headTables ?? this.getCurrentTables()
-    const record = latestState.records.get(`appellation:${observerId}:${actorId}`) as WorldAppellationRecord | undefined
-    const actor = latestState.records.get(`actor:${actorId}`) as WorldActorRecord | undefined
-    const fallbackLabel = actor?.defaultLabel ?? actorId
+    const record = latestState.records.get(`appellation:${obsId}:${actId}`) as WorldAppellationRecord | undefined
+    const actor = latestState.records.get(`actor:${actId}`) as WorldActorRecord | undefined
+    const fallbackLabel = actor?.defaultLabel ?? actId
     if (!record || record.history.length === 0) {
       return { appellationAtPage: fallbackLabel }
     }
@@ -793,7 +1090,6 @@ export class WorldKernelEngine {
     return { appellationAtPage, ...(todayMarginalia ? { todayMarginalia } : {}) }
   }
 
-  /** Record or update an entity/specimen with strict revision history & epistemic visibility. */
   recordSpecimenRevision(input: {
     entityId: string
     label: string
@@ -807,14 +1103,16 @@ export class WorldKernelEngine {
     containerLabel?: string
     witnessedBy: readonly string[]
   }): WorldEntityRecord {
-    const key = `entity:${input.entityId}`
+    const cleanId = normalizeWorldEntityId(input.entityId)
+    const cleanWitnesses = [...new Set(input.witnessedBy.map(normalizeWorldEntityId))]
+    const key = `entity:${cleanId}`
     this.commitAtomic({
-      id: `entity:${input.entityId}:rev:${input.atTick}:${this.sqlite.getLatestSeq() + 1}`,
+      id: `entity.${cleanId}.rev.${input.atTick}.${this.sqlite.getLatestSeq() + 1}`,
       atTick: input.atTick,
       dayOfBook: input.dayOfBook,
       dayKey: input.dayKey,
       domain: 'entity',
-      actor: input.witnessedBy[0] ?? 'system',
+      actor: cleanWitnesses[0] ?? 'host',
       summary: input.note ?? `${input.label}（${input.variant}）`,
       mutate: (state) => {
         const place = state.records.get(`place:${input.placeId}`) as WorldPlaceRecord | undefined
@@ -828,23 +1126,24 @@ export class WorldKernelEngine {
           variant: input.variant,
           label: input.label,
           ...(input.note ? { note: input.note } : {}),
-          witnessedBy: [...new Set(input.witnessedBy)],
+          witnessedBy: cleanWitnesses,
         }
         const next: WorldEntityRecord = prior
           ? {
               ...prior,
+              id: cleanId,
               label: input.label,
               placeId: input.placeId,
               placeLabel,
               visibility: input.visibility ?? prior.visibility,
               ...(input.containerLabel !== undefined ? { containerLabel: input.containerLabel } : {}),
-              witnessedBy: [...new Set([...prior.witnessedBy, ...input.witnessedBy])],
+              witnessedBy: [...new Set([...prior.witnessedBy.map(normalizeWorldEntityId), ...cleanWitnesses])],
               stateRevision: nextRevision,
               artifactVariant: input.variant,
               revisions: [...prior.revisions, revisionEntry],
             }
           : {
-              id: input.entityId,
+              id: cleanId,
               kind: 'artifact',
               label: input.label,
               placeId: input.placeId,
@@ -853,33 +1152,65 @@ export class WorldKernelEngine {
               acquiredDay: input.dayOfBook,
               visibility: input.visibility ?? 'public',
               ...(input.containerLabel ? { containerLabel: input.containerLabel } : {}),
-              witnessedBy: [...new Set(input.witnessedBy)],
+              witnessedBy: cleanWitnesses,
               stateRevision: 1,
               artifactVariant: input.variant,
               originText: input.note ?? `${placeLabel}的${input.label}`,
               revisions: [revisionEntry],
             }
-        return [[key, prior ?? null, next]]
+        const changes: WorldJournalChange[] = [[key, prior ?? null, next]]
+        // Mirror into Core v1 native entity storage (`e:*`) for `exportVisualSnapshotV2`.
+        const d = new Draft(this.coreTables, input.atTick, `specimen.${cleanId}.${nextRevision}`)
+        const isPrivate = next.visibility === 'private_container'
+        if (!d.entity(cleanId)) {
+          d.spawnEntity({
+            id: cleanId,
+            label: next.label,
+            kind: next.artifactVariant,
+            caps: isPrivate ? ['portable', 'pouch'] : ['portable'],
+            precision: 'P3',
+            v: {
+              stateRevision: next.stateRevision,
+              appearance: next.originText,
+              ...(isPrivate ? { privateTo: cleanWitnesses[0] ?? 'qingxi' } : {}),
+            },
+          })
+          if (d.entity(input.placeId)) d.link('at', cleanId, input.placeId)
+        } else {
+          d.alter(cleanId, {
+            stateRevision: next.stateRevision,
+            appearance: input.note ?? next.originText,
+            ...(isPrivate ? { privateTo: cleanWitnesses[0] ?? 'qingxi' } : {}),
+          }, { label: next.label })
+        }
+        for (const c of d.toJournalRow(this.sqlite.getLatestSeq() + 1, 'entity', cleanWitnesses[0] ?? 'host').changes) {
+          changes.push(c)
+        }
+        return changes
       },
     })
     return this.getCurrentTables().records.get(key) as WorldEntityRecord
   }
 
-  /** Record a narrative event on the timeline. */
   recordEvent(input: Omit<WorldEventRecord, 'placeLabel'> & { placeLabel?: string }): WorldEventRecord {
+    const cleanId = normalizeWorldEntityId(input.id)
+    const cleanActor = input.actorId ? normalizeWorldEntityId(input.actorId) : undefined
     const state = this.getCurrentTables()
     const place = state.records.get(`place:${input.placeId}`) as WorldPlaceRecord | undefined
     const event: WorldEventRecord = {
       ...input,
+      id: cleanId,
+      ...(cleanActor ? { actorId: cleanActor } : {}),
+      witnessIds: input.witnessIds.map(normalizeWorldEntityId),
       placeLabel: input.placeLabel ?? place?.label ?? input.placeId,
     }
     this.commitAtomic({
-      id: `event:${event.id}`,
+      id: `event.${event.id}`,
       atTick: event.atTick,
       dayOfBook: event.dayOfBook,
       dayKey: event.dayKey,
       domain: 'event',
-      actor: event.actorId ?? 'system',
+      actor: event.actorId ?? 'host',
       summary: event.summary,
       isInterlude: Boolean(event.isInterlude),
       mutate: () => [[`event:${event.id}`, null, event]],
@@ -887,7 +1218,6 @@ export class WorldKernelEngine {
     return event
   }
 
-  /** Interactive Pencil Draft 3-record contract: sketch -> erase -> commit -> surface trace. */
   sketchDraft(input: {
     draftId?: string
     placeId: string
@@ -897,7 +1227,7 @@ export class WorldKernelEngine {
     dayOfBook: number
     dayKey: string
   }): WorldDraftRecord {
-    const draftId = input.draftId ?? `draft:${input.placeId}:${input.dayOfBook}`
+    const draftId = normalizeWorldEntityId(input.draftId ?? `draft.${input.placeId}.${input.dayOfBook}`)
     const key = `draft:${draftId}`
     const record: WorldDraftRecord = {
       draftId,
@@ -910,7 +1240,7 @@ export class WorldKernelEngine {
       updatedAtTick: input.atTick,
     }
     this.commitAtomic({
-      id: `draft:sketch:${draftId}:${input.atTick}:${this.sqlite.getLatestSeq() + 1}`,
+      id: `draft.sketch.${draftId}.${input.atTick}.${this.sqlite.getLatestSeq() + 1}`,
       atTick: input.atTick,
       dayOfBook: input.dayOfBook,
       dayKey: input.dayKey,
@@ -920,7 +1250,7 @@ export class WorldKernelEngine {
       mutate: (state) => {
         const prior = state.records.get(key) ?? null
         const ev: WorldEventRecord = {
-          id: `ev:draft:sketch:${draftId}:${input.atTick}`,
+          id: `ev.draft.sketch.${draftId}.${input.atTick}`,
           atTick: input.atTick,
           dayOfBook: input.dayOfBook,
           dayKey: input.dayKey,
@@ -941,16 +1271,17 @@ export class WorldKernelEngine {
   }
 
   eraseDraft(input: { draftId: string; atTick: number; dayOfBook: number; dayKey: string }): WorldDraftRecord | null {
-    const key = `draft:${input.draftId}`
+    const cleanId = normalizeWorldEntityId(input.draftId)
+    const key = `draft:${cleanId}`
     let updated: WorldDraftRecord | null = null
     this.commitAtomic({
-      id: `draft:erase:${input.draftId}:${input.atTick}:${this.sqlite.getLatestSeq() + 1}`,
+      id: `draft.erase.${cleanId}.${input.atTick}.${this.sqlite.getLatestSeq() + 1}`,
       atTick: input.atTick,
       dayOfBook: input.dayOfBook,
       dayKey: input.dayKey,
       domain: 'world_draft',
       actor: 'user',
-      summary: `橡皮擦去草稿`,
+      summary: '橡皮擦去草稿',
       mutate: (state) => {
         const prior = state.records.get(key) as WorldDraftRecord | undefined
         if (!prior || prior.stage === 'committed') return []
@@ -974,16 +1305,17 @@ export class WorldKernelEngine {
     dayKey: string
     actorId?: string
   }): WorldDraftRecord | null {
-    const key = `draft:${input.draftId}`
+    const cleanId = normalizeWorldEntityId(input.draftId)
+    const key = `draft:${cleanId}`
     let updated: WorldDraftRecord | null = null
     this.commitAtomic({
-      id: `draft:commit:${input.draftId}:${input.atTick}:${this.sqlite.getLatestSeq() + 1}`,
+      id: `draft.commit.${cleanId}.${input.atTick}.${this.sqlite.getLatestSeq() + 1}`,
       atTick: input.atTick,
       dayOfBook: input.dayOfBook,
       dayKey: input.dayKey,
       domain: 'world_draft',
-      actor: input.actorId ?? 'user',
-      summary: `定稿落笔`,
+      actor: input.actorId ? normalizeWorldEntityId(input.actorId) : 'user',
+      summary: '定稿落笔',
       mutate: (state) => {
         const prior = state.records.get(key) as WorldDraftRecord | undefined
         if (!prior || prior.stage !== 'pencil_draft') return []
@@ -992,12 +1324,12 @@ export class WorldKernelEngine {
           stage: 'committed',
           committedDay: input.dayOfBook,
           committedTick: input.atTick,
-          committedByActorId: input.actorId ?? 'user',
+          committedByActorId: input.actorId ? normalizeWorldEntityId(input.actorId) : 'user',
           updatedAtTick: input.atTick,
         }
         const placeLabel = (state.records.get(`place:${prior.placeId}`) as WorldPlaceRecord | undefined)?.label ?? prior.placeId
         const ev: WorldEventRecord = {
-          id: `ev:draft:commit:${input.draftId}:${input.atTick}`,
+          id: `ev.draft.commit.${cleanId}.${input.atTick}`,
           atTick: input.atTick,
           dayOfBook: input.dayOfBook,
           dayKey: input.dayKey,
@@ -1026,15 +1358,16 @@ export class WorldKernelEngine {
     dayKey: string
     summary?: string
   }): WorldDraftRecord | null {
-    const key = `draft:${input.draftId}`
+    const cleanId = normalizeWorldEntityId(input.draftId)
+    const key = `draft:${cleanId}`
     let updated: WorldDraftRecord | null = null
     this.commitAtomic({
-      id: `draft:trace:${input.draftId}:${input.trace}:${input.atTick}:${this.sqlite.getLatestSeq() + 1}`,
+      id: `draft.trace.${cleanId}.${input.trace}.${input.atTick}.${this.sqlite.getLatestSeq() + 1}`,
       atTick: input.atTick,
       dayOfBook: input.dayOfBook,
       dayKey: input.dayKey,
       domain: 'world_draft',
-      actor: input.witnessedByTaozi ? 'taozi' : 'system',
+      actor: input.witnessedByTaozi ? 'taozi' : 'host',
       summary: input.summary ?? `小路留痕：${input.trace}`,
       mutate: (state) => {
         const prior = state.records.get(key) as WorldDraftRecord | undefined
@@ -1051,7 +1384,7 @@ export class WorldKernelEngine {
           ? `一场雨后，${prior.label}低洼处积了几汪水洼。`
           : `沿${prior.label}石阶留下了浅浅的脚印。`)
         const ev: WorldEventRecord = {
-          id: `ev:draft:trace:${input.draftId}:${input.trace}:${input.atTick}`,
+          id: `ev.draft.trace.${cleanId}.${input.trace}.${input.atTick}`,
           atTick: input.atTick,
           dayOfBook: input.dayOfBook,
           dayKey: input.dayKey,
@@ -1071,10 +1404,6 @@ export class WorldKernelEngine {
     return updated
   }
 
-  /**
-   * Single-pass zero-model offline interlude settlement (L1 macro ceiling).
-   * Never invokes any LLM; explicitly supports quiet whitespace when nothing notable occurred.
-   */
   settleOfflineInterlude(input: {
     fromWallMs: number
     toWallMs: number
@@ -1089,7 +1418,7 @@ export class WorldKernelEngine {
     const untilDayKey = calendarDayKey(this.clock, input.toWallMs)
     const gapDays = Math.max(1, Math.floor(gapMs / WORLD_DAY_MS))
     const seed = this.sqlite.getWorldSeed()
-    const interludeId = `interlude:${fromDayKey}:${untilDayKey}:${untilTick}`
+    const interludeId = `interlude.${fromDayKey}.${untilDayKey}.${untilTick}`
 
     const stateNow = this.getCurrentTables()
     if (stateNow.records.has(`interlude:${interludeId}`)) {
@@ -1108,7 +1437,7 @@ export class WorldKernelEngine {
         const dBook = dayOfBookForWallMs(sliceMs, cfg.bookStartMs)
         const place = places[Math.floor(deterministicFloat(seed, `interlude:${interludeId}:${i}`) * places.length) % places.length]
         out.push({
-          id: `${interludeId}:entry:${i + 1}`,
+          id: `${interludeId}.entry.${i + 1}`,
           dayOfBook: dBook,
           dayKey: dKey,
           placeLabel: place.label,
@@ -1131,12 +1460,12 @@ export class WorldKernelEngine {
 
     const endDay = dayOfBookForWallMs(input.toWallMs, cfg.bookStartMs)
     this.commitAtomic({
-      id: `settle:${interludeId}`,
+      id: `settle.${interludeId}`,
       atTick: untilTick,
       dayOfBook: endDay,
       dayKey: untilDayKey,
       domain: 'interlude',
-      actor: 'system',
+      actor: 'host',
       summary: quiet ? '离席期间风平浪静，留白一页。' : `离席间册页简记（${entries.length} 条）`,
       isInterlude: true,
       mutate: () => {
@@ -1164,7 +1493,7 @@ export class WorldKernelEngine {
     return summary
   }
 
-  /** Export clean point-in-time facts for `readBookPage` and Phase 3's 4-gate `VisualCompiler`. */
+  /** Export clean point-in-time facts with multi-observer first-person / third-person support. */
   exportVisualFacts(query: BookPageQuery = {}): VisualMomentFacts {
     const scope = this.sqlite.getScope(query.branchId)
     const branchId = scope.branch
@@ -1176,7 +1505,7 @@ export class WorldKernelEngine {
     let targetTick = query.atTick
     let targetDay = query.dayOfBook
     let targetDayKey = query.dayKey
-    const targetEventId: string | null = query.eventId ?? null
+    const targetEventId: string | null = query.eventId ? normalizeWorldEntityId(query.eventId) : null
 
     if (targetEventId) {
       const ev = headTables.records.get(`event:${targetEventId}`) as WorldEventRecord | undefined
@@ -1208,10 +1537,15 @@ export class WorldKernelEngine {
     const dayKey = targetDayKey
       ?? indexRows.find(r => r.dayOfBook === dayOfBook)?.dayKey
       ?? calendarDayKey(this.clock, cfg.bookStartMs + (dayOfBook - 1) * WORLD_DAY_MS)
-    const observerId = query.observerId ?? 'taozi'
+    const rawObserver = query.observerId?.trim()
+    const observerId = rawObserver ? normalizeWorldEntityId(rawObserver) : 'taozi'
+    const isPublicCamera = observerId === '__public_camera__' || observerId === 'public'
 
     const taozi = (momentTables.records.get('actor:taozi') as WorldActorRecord | undefined)
       ?? (headTables.records.get('actor:taozi') as WorldActorRecord | undefined)
+    const observerActor = !isPublicCamera
+      ? (momentTables.records.get(`actor:${observerId}`) as WorldActorRecord | undefined)
+      : undefined
     const momentEvents = [...momentTables.records.entries()]
       .filter(([k]) => k.startsWith('event:'))
       .map(([, v]) => v as WorldEventRecord)
@@ -1219,7 +1553,7 @@ export class WorldKernelEngine {
       .sort((a, b) => a.atTick - b.atTick)
 
     const anchorEvent = (targetEventId ? momentEvents.find(ev => ev.id === targetEventId) : momentEvents.at(-1)) ?? null
-    const placeId = anchorEvent?.placeId ?? taozi?.placeId ?? 'room'
+    const placeId = anchorEvent?.placeId ?? observerActor?.placeId ?? taozi?.placeId ?? 'room'
     const place = (momentTables.records.get(`place:${placeId}`) as WorldPlaceRecord | undefined) ?? DEFAULT_PLACES[0]
 
     const actors: VisualMomentFacts['actors'] = []
@@ -1231,7 +1565,7 @@ export class WorldKernelEngine {
         actorId: actor.id,
         appellationAtPage: actor.id === 'taozi' ? actor.defaultLabel : resolved.appellationAtPage,
         placeId: actor.placeId,
-        visibleToObserver: actor.placeId === placeId && (actor.id !== observerId),
+        visibleToObserver: actor.placeId === placeId && (isPublicCamera || actor.id !== observerId),
         activitySummary: actor.activitySummary,
       })
     }
@@ -1251,7 +1585,7 @@ export class WorldKernelEngine {
         descriptionAtPage: rev?.note ?? entity.originText,
         visibility: entity.visibility ?? 'public',
         ...(entity.containerLabel ? { containerLabel: entity.containerLabel } : {}),
-        witnessedBy: rev?.witnessedBy ?? entity.witnessedBy ?? ['taozi'],
+        witnessedBy: (rev?.witnessedBy ?? entity.witnessedBy ?? ['taozi']).map(normalizeWorldEntityId),
         establishedAtTick: rev?.atTick ?? entity.acquiredTick ?? 0,
       })
     }
@@ -1273,10 +1607,10 @@ export class WorldKernelEngine {
       dayKey,
       atTick,
       eventId: anchorEvent?.id ?? null,
-      sceneId: `scene:${placeId}:d${dayOfBook}:${anchorEvent?.id ?? 'ambient'}`,
+      sceneId: `scene.${placeId}.d${dayOfBook}.${anchorEvent?.id ?? 'ambient'}`,
       sceneRevision: Math.max(1, momentTables.atSeq),
       observerId,
-      perspective: observerId === 'taozi' ? 'first_person' : 'third_person',
+      perspective: isPublicCamera ? 'third_person' : 'first_person',
       placeId,
       placeLabel: place.label,
       daypart,
@@ -1288,10 +1622,32 @@ export class WorldKernelEngine {
     }
   }
 
-  /** Build a dual-time `BookPageView` with observer-relative appellations & non-spoiling artifact revisions. */
+  /** Export an open-world `visual-snapshot/2` payload directly from Entelecheia Core v1. */
+  exportVisualSnapshotV2(query: BookPageQuery = {}): VisualSnapshotV2 {
+    const facts = this.exportVisualFacts(query)
+    return coreExportVisualSnapshotV2(this.coreTables, {
+      scope: {
+        world: facts.worldId,
+        branch: facts.branchId,
+        epoch: facts.epoch,
+      },
+      at: facts.atTick,
+      placeId: facts.placeId as EntityId,
+      viewMode: facts.perspective,
+      ...(facts.perspective === 'first_person' ? { observer: facts.observerId as EntityId } : {}),
+      intent: 'event',
+      event: facts.eventId ?? `day_${facts.dayOfBook}`,
+      step: Math.max(1, facts.sceneRevision),
+      sceneId: facts.sceneId,
+      sceneRevision: facts.sceneRevision,
+      weather: facts.weather,
+      daypart: facts.daypart,
+    })
+  }
+
   buildBookPage(
     query: BookPageQuery = {},
-    buildVisualSlot?: (facts: VisualMomentFacts) => import('../../../shared').PageVisualSlot | undefined,
+    buildVisualSlot?: (facts: VisualMomentFacts) => PageVisualSlot | undefined,
   ): BookPageView {
     const facts = this.exportVisualFacts(query)
     const headTables = this.getCurrentTables(facts.branchId)
@@ -1382,7 +1738,6 @@ export class WorldKernelEngine {
     }
   }
 
-  /** Build the 4-facet cross-wall dossiers, interludes, and specimen shelf (zero affection meters). */
   buildChronicle(branchId?: string): ScheduleChronicleView {
     const state = this.getCurrentTables(branchId)
     const headTick = Math.max(this.sqlite.getCursor(branchId), this.getCurrentTick())
@@ -1438,7 +1793,6 @@ export class WorldKernelEngine {
     return { interludes, residents, specimens }
   }
 
-  /** Witnessed day highlights fed into Taozi's encrypted subjective diary (`createDiary.dayWorldHighlights`). */
   dayWorldHighlights(dayKey: string, branchId?: string): Array<{ id: string; text: string }> {
     const state = this.getCurrentTables(branchId)
     const out: Array<{ id: string; text: string }> = []
@@ -1462,8 +1816,9 @@ export class WorldKernelEngine {
   }
 
   getResident(actorId: string, branchId?: string): WorldActorRecord | null {
+    const cleanId = normalizeWorldEntityId(actorId)
     const state = this.getCurrentTables(branchId)
-    const actor = state.records.get(`actor:${actorId}`) as WorldActorRecord | undefined
+    const actor = state.records.get(`actor:${cleanId}`) as WorldActorRecord | undefined
     return actor && !actor.dshManaged ? actor : null
   }
 }

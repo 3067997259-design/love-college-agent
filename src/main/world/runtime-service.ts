@@ -16,7 +16,7 @@ import type {
   WorldLiveView,
   WorldRuntimeCommand,
 } from '../../shared'
-import { makeScopedDraftKey, parseScopedDraftKey } from '../../shared'
+import { makeScopedDraftKey, normalizeWorldEntityId, parseScopedDraftKey } from '../../shared'
 import type { Clock } from '../clock'
 import { deriveDaypart } from '../clock/daypart'
 import type { ResidentMindPort } from '../model/task-ports'
@@ -115,7 +115,7 @@ export function createWorldRuntimeService(options: WorldRuntimeServiceOptions) {
       : actorId
     return [
       {
-        channelId: `dm:${actorId}`,
+        channelId: `dm.${actorId}`,
         kind: 'resident_dm',
         label: `与${label}的跨墙暂聊`,
         counterpartActorId: actorId,
@@ -369,7 +369,8 @@ export function createWorldRuntimeService(options: WorldRuntimeServiceOptions) {
         return undefined
       }
       case 'world.seat.select': {
-        if (command.seatActorId === 'taozi') {
+        const cleanSeat = normalizeWorldEntityId(command.seatActorId)
+        if (cleanSeat === 'taozi') {
           seatActorId = 'taozi'
           borrowSessionId = 'host'
           activeChannelId = command.channelId && HOST_CHANNELS.some(c => c.channelId === command.channelId)
@@ -379,11 +380,11 @@ export function createWorldRuntimeService(options: WorldRuntimeServiceOptions) {
           options.changed()
           return undefined
         }
-        const resident = engine.getResident(command.seatActorId)
+        const resident = engine.getResident(cleanSeat)
         if (!resident || !resident.canBorrowTerminal) return 'permission-denied'
         seatActorId = resident.id
         borrowSessionId = `borrow-${randomUUID().slice(0, 12)}`
-        activeChannelId = `dm:${resident.id}`
+        activeChannelId = `dm.${resident.id}`
         addressVersion++
         options.changed()
         return undefined
@@ -581,6 +582,7 @@ export function createWorldRuntimeService(options: WorldRuntimeServiceOptions) {
       const parentBranchId = sqlite.getActiveBranchId()
       const boundedSeq = Math.max(0, Math.min(fromSeq, sqlite.getLatestSeq(parentBranchId)))
       sqlite.forkBranch(nextBranchId, { seq: boundedSeq, setActive: true, createdAtMs: clock.nowMs() })
+      engine.syncFromActiveBranch()
       // Reset any borrowed seat back to host cleanly on branch switch.
       seatActorId = 'taozi'
       borrowSessionId = 'host'
@@ -591,6 +593,7 @@ export function createWorldRuntimeService(options: WorldRuntimeServiceOptions) {
     },
     switchBranch: (branchId: string): void => {
       sqlite.switchBranch(branchId)
+      engine.syncFromActiveBranch()
       seatActorId = 'taozi'
       borrowSessionId = 'host'
       activeChannelId = 'private'

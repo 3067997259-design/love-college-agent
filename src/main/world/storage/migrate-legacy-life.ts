@@ -1,4 +1,4 @@
-import type { Scope, WorldLifeState } from '../../../shared'
+import { normalizeWorldEntityId, type Scope, type WorldLifeState } from '../../../shared'
 import type { JournalRecord } from '../../journal/schema'
 import { createLifeLedger, preserveOldPages } from '../../life/ledger'
 import type { BetterSqliteWorldAdapter, SerializedWorldTables, WorldJournalChange } from './world-sqlite'
@@ -88,7 +88,7 @@ export function migrateLegacyLifeToWorldSqlite(options: {
       : `${item.kind}-${creased ? 'altered' : 'original'}`
     const label = item.instance?.name ?? item.tombstone?.name ?? item.kind
     const placeLabel = item.tombstone?.placeLabel ?? placeNames.get(item.place) ?? item.place
-    const normalizedId = item.id.startsWith('item:') ? item.id : `item:${item.id}`
+    const normalizedId = normalizeWorldEntityId(item.id.startsWith('item:') ? item.id : `item.${item.id}`)
     const key = `entity:${normalizedId}`
     const value = {
       id: normalizedId,

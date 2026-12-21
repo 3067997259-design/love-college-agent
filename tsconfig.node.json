@@ -3,7 +3,10 @@
     "target": "ES2023", "module": "ESNext", "moduleResolution": "Bundler",
     "strict": true, "noEmit": true, "skipLibCheck": true,
     "esModuleInterop": true, "resolveJsonModule": true,
-    "types": ["node", "electron-vite/node"]
+    "types": ["node", "electron-vite/node"],
+    "paths": {
+      "lca-entelecheia": ["../LCA-Entelecheia/dist/esm/index.d.ts"]
+    }
   },
   "include": ["electron.vite.config.ts", "vitest.config.ts", "art/tools/**/*.ts", "scripts/fixtures/place-workflow-probe.ts", "scripts/fixtures/dsh-extension-probe.ts", "scripts/fixtures/artifact-providers-probe.ts", "scripts/fixtures/campus-facade-probe.ts", "scripts/fixtures/memory-conversation.ts", "scripts/fixtures/world-live-gateway.ts", "scripts/fixtures/continuity-live-gateway.ts", "scripts/fixtures/provider-curl-probe.ts", "scripts/fixtures/provider-diagnosis.ts", "tests/unit/**/*.ts", "src/main/**/*.ts", "src/preload/**/*.ts", "src/shared/**/*.ts"]
 }

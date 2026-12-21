@@ -4,7 +4,8 @@ import react from '@vitejs/plugin-react'
 
 export default defineConfig({
   main: {
-    plugins: [externalizeDepsPlugin()],
+    resolve: { alias: { 'lca-entelecheia': resolve('../LCA-Entelecheia/dist/esm/index.js') } },
+    plugins: [externalizeDepsPlugin({ exclude: ['lca-entelecheia'] })],
     build: { rollupOptions: { input: { index: resolve('src/main/index.ts'), documentWorker: resolve('src/main/documents/pdf-worker.ts'), memoryWorker: resolve('src/main/memory/storage/worker.ts') }, output: { format: 'cjs', entryFileNames: '[name].cjs' } } },
   },
   preload: {
