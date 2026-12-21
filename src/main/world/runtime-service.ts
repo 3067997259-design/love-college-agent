@@ -26,6 +26,7 @@ import {
   calendarDayKey,
   WorldKernelEngine,
   type VisualMomentFacts,
+  type WorldScenarioCartridge,
 } from './engine/entelecheia-bridge'
 import type { BetterSqliteWorldAdapter } from './storage/world-sqlite'
 
@@ -63,6 +64,8 @@ export interface WorldRuntimeServiceOptions {
   changed: () => void
   /** Step cadence in ms (default 5 minutes on unified Scheduler). */
   stepIntervalMs?: number
+  /** Scenario cartridge: default `'minimal'` (pure room/coast/swing + taozi); `'hanaikada'` loads legacy demo cast. */
+  scenarioCartridge?: WorldScenarioCartridge
 }
 
 const HOST_CHANNELS: readonly TerminalChannelOption[] = [
@@ -87,6 +90,7 @@ export function createWorldRuntimeService(options: WorldRuntimeServiceOptions) {
     sqlite,
     clock,
     getResidentMind: options.getResidentMind,
+    scenarioCartridge: options.scenarioCartridge,
   })
 
   let lightsOutFrozen = false

@@ -183,7 +183,7 @@ function seedHanaikadaTimeline(root: string, clock: ReturnType<typeof createManu
     worldId: 'local',
     initialWallMs: clock.nowMs(),
   })
-  const runtime = createWorldRuntimeService({ sqlite, clock, changed: () => {} })
+  const runtime = createWorldRuntimeService({ sqlite, clock, scenarioCartridge: 'hanaikada', changed: () => {} })
   cleanups.push(() => runtime.close())
 
   // Day 13
@@ -422,7 +422,7 @@ describe('Phase 5 L3 — Coastal Footpath 3-Record Lifecycle & Unobserved Reside
       worldId: 'local',
       initialWallMs: clock.nowMs(),
     })
-    const runtime = createWorldRuntimeService({ sqlite, clock, changed: () => {} })
+    const runtime = createWorldRuntimeService({ sqlite, clock, scenarioCartridge: 'hanaikada', changed: () => {} })
     cleanups.push(() => runtime.close())
 
     // Record 1: sketch -> erase returns cleanly to blank without committing footpath
