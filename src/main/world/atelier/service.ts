@@ -58,6 +58,8 @@ export interface AtelierServiceOptions {
   createClient?: (workspacePath: string) => { ok: true; client: AtelierClient; label: string } | { ok: false; message: string; cause: string }
   /** Optional explicit ATELIER_V2_HOME override (used by isolated tri-party debug runs). */
   atelierHomePath?: string
+  /** True when starting after a `.lca-save` backup restore; pre-restore orders are fenced off. */
+  restoredFromBackup?: boolean
   /** Optional lights-out / busy guard. */
   isBlocked?: () => boolean
   /** Poll interval for async jobs (default 1500ms). */
@@ -115,6 +117,7 @@ interface PersistedOrderRecord {
   slotId: string
   idempotencyKey: string
   bodySha256: string
+  canonicalBody?: string
   target: Rc1Target
   facts: VisualMomentFacts
   intentGen: number
@@ -128,10 +131,12 @@ interface ActiveOrder {
   slotId: string
   idempotencyKey: string
   bodySha256: string
+  canonicalBody?: string
   target: Rc1Target
   facts: VisualMomentFacts
   intentGen: number
   runId: string | null
+  recoveredAcrossRestart?: boolean
   abort: AbortController
   cancelPoll?: () => void
 }
@@ -202,6 +207,7 @@ export function createAtelierService(options: AtelierServiceOptions) {
       slotId: order.slotId,
       idempotencyKey: order.idempotencyKey,
       bodySha256: order.bodySha256,
+      ...(order.canonicalBody !== undefined ? { canonicalBody: order.canonicalBody } : {}),
       target: order.target,
       facts: order.facts,
       intentGen: order.intentGen,
@@ -303,6 +309,10 @@ export function createAtelierService(options: AtelierServiceOptions) {
         const rec = readJsonSafe<PersistedOrderRecord>(join(ordersDir, file))
         if (!rec || typeof rec.orderId !== 'string' || typeof rec.idempotencyKey !== 'string' || !rec.facts) continue
         if (rec.state === 'pending_send' || rec.state === 'queued' || rec.state === 'running') {
+          if (options.restoredFromBackup) {
+            persistOrder({ ...rec, state: 'rejected_scope' })
+            continue
+          }
           pendingRecoveryOrders.set(rec.orderId, rec)
           unreconciledOrderCount += 1
           slotState.set(rec.slotId, {
@@ -511,13 +521,19 @@ export function createAtelierService(options: AtelierServiceOptions) {
       return
     }
 
-    // Authoritative late-delivery & branch/epoch guard
+    // Authoritative late-delivery & branch/epoch guard.
+    // Normal restarts bump world.sqlite's monotonic epoch without restoring a backup;
+    // orders reclaimed via lookup() against the same Atelier workspace_id are still valid.
     const live = options.readLiveFacts()
     const currentGen = slotState.get(order.slotId)?.intentGen ?? order.intentGen
+    const effectiveDeliveryEpoch =
+      order.recoveredAcrossRestart && order.facts.epoch < live.epoch
+        ? live.epoch
+        : order.facts.epoch
     const placement = classifyDeliveryPlacement({
       worldId: order.facts.worldId,
       branchId: order.facts.branchId,
-      epoch: order.facts.epoch,
+      epoch: effectiveDeliveryEpoch,
       eventId: order.facts.eventId,
       sceneId: order.facts.sceneId,
       sceneRevision: order.facts.sceneRevision,
@@ -602,8 +618,18 @@ export function createAtelierService(options: AtelierServiceOptions) {
     const pending = [...pendingRecoveryOrders.values()]
     for (const rec of pending) {
       if (closed || !client) break
+      if (!activeTarget || rec.target.workspace_id !== activeTarget.workspace_id) {
+        pendingRecoveryOrders.delete(rec.orderId)
+        unreconciledOrderCount = Math.max(0, unreconciledOrderCount - 1)
+        persistOrder({ ...rec, state: 'rejected_scope' })
+        const prior = slotState.get(rec.slotId)
+        if (prior && (prior.status === 'queued' || prior.status === 'rendering')) {
+          slotState.delete(rec.slotId)
+        }
+        continue
+      }
       const abort = new AbortController()
-      const res = await client.lookup(rec.idempotencyKey, rec.bodySha256, abort.signal)
+      const res = await client.lookup(rec.idempotencyKey, rec.canonicalBody ?? rec.bodySha256, abort.signal)
       if (closed) break
       if (!res.ok) {
         if (res.definiteNotSent) {
@@ -623,10 +649,12 @@ export function createAtelierService(options: AtelierServiceOptions) {
         slotId: rec.slotId,
         idempotencyKey: rec.idempotencyKey,
         bodySha256: rec.bodySha256,
+        ...(rec.canonicalBody !== undefined ? { canonicalBody: rec.canonicalBody } : {}),
         target: rec.target,
         facts: rec.facts,
         intentGen: rec.intentGen,
         runId: job.id,
+        recoveredAcrossRestart: true,
         abort,
       }
       activeOrders.set(order.orderId, order)
@@ -781,6 +809,7 @@ export function createAtelierService(options: AtelierServiceOptions) {
       slotId,
       idempotencyKey,
       bodySha256: compiled.sha256,
+      canonicalBody: compiled.canonicalBody,
       target: activeTarget,
       facts,
       intentGen: nextGen,
@@ -795,6 +824,7 @@ export function createAtelierService(options: AtelierServiceOptions) {
       slotId,
       idempotencyKey,
       bodySha256: compiled.sha256,
+      canonicalBody: compiled.canonicalBody,
       target: activeTarget,
       facts,
       intentGen: nextGen,
@@ -828,6 +858,7 @@ export function createAtelierService(options: AtelierServiceOptions) {
       slotId,
       idempotencyKey,
       bodySha256: compiled.sha256,
+      canonicalBody: compiled.canonicalBody,
       target: activeTarget,
       facts,
       intentGen: nextGen,

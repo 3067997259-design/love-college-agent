@@ -148,6 +148,8 @@
     "test:characters": "pnpm build && node scripts/smoke-characters.mjs",
     "test:voice": "pnpm build && node scripts/smoke-voice.mjs",
     "test:optical": "pnpm build && node scripts/smoke-optical.mjs",
+    "test:living-world": "vitest run tests/unit/living-world-phase1.test.ts tests/unit/living-world-l3-hanaikada-footpath.test.ts",
+    "test:triparty:hanaikada": "node scripts/triparty-hanaikada-joint.mjs",
     "test:privacy-inspect": "node scripts/smoke-privacy-inspect.mjs"
   },
   "dependencies": {

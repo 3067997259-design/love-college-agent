@@ -107,7 +107,7 @@ try {
     const next = await window.lca.getSnapshot()
     return next.worldLive?.terminalSeat
   })
-  assert.equal(borrowedSeat?.seatActorId, 'resident:linwan')
+  assert.equal(borrowedSeat?.seatActorId, 'linwan')
   assert.equal(borrowedSeat?.canUseProjectWorkspace, false)
   await page.waitForFunction(() => {
     const el = document.querySelector('textarea')

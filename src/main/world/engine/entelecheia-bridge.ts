@@ -625,24 +625,24 @@ export class WorldKernelEngine {
       state.versions.set(k, (state.versions.get(k) ?? 0) + 1)
       changes.push([k, null, after])
     }
-    this.coreTables.apply(coreRow)
 
     if (changes.length > 0) {
       const nextSeq = headSeq + 1
       const snapAfter = serializeTables(state)
-      this.sqlite.appendRow(
-        {
-          seq: nextSeq,
-          id: `world.genesis.${branchId}`,
-          at: atTick,
-          domain: 'world',
-          actor: 'host',
-          summary: '世界册页与 Entelecheia Core v1 初始化完成',
-          reads: [],
-          changes,
-        },
-        snapAfter,
-      )
+      const genesisRow = {
+        seq: nextSeq,
+        id: `world.genesis.${branchId}`,
+        at: atTick,
+        domain: 'world',
+        actor: 'host',
+        summary: '世界册页与 Entelecheia Core v1 初始化完成',
+        reads: [],
+        changes,
+      }
+      this.sqlite.appendRow(genesisRow, snapAfter)
+      // Apply the COMPLETE genesis row (`world:config`, `place:*`, `actor:*`, `appellation:*`, `e:*`, `r:*`)
+      // so `coreTables` matches `world.sqlite` byte-for-byte.
+      this.coreTables.apply(genesisRow)
       this.sqlite.writeCheckpoint(nextSeq, atTick, snapAfter, branchId)
       this.sqlite.upsertPageIndex({
         branchId,
@@ -720,6 +720,7 @@ export class WorldKernelEngine {
 
     const nextSeq = headSeq + 1
     const snapAfter = serializeTables(state)
+    // Ensure `before` values come straight from `coreTables` when applying incrementally to preserve MVCC replay invariant.
     const row = {
       seq: nextSeq,
       id: options.id,
@@ -731,8 +732,10 @@ export class WorldKernelEngine {
       changes,
     }
     this.sqlite.appendRow(row, snapAfter)
-    // Keep live Core v1 Tables strictly synchronized with the single committed journal row.
-    this.coreTables.apply(row)
+    this.coreTables.apply({
+      ...row,
+      changes: changes.map(([k, , after]) => [k, this.coreTables.getRecord(k), after]),
+    })
 
     this.sqlite.upsertPageIndex({
       branchId,
@@ -1249,8 +1252,9 @@ export class WorldKernelEngine {
       summary: `铅笔起稿：${input.label}`,
       mutate: (state) => {
         const prior = state.records.get(key) ?? null
+        const evSeq = this.sqlite.getLatestSeq() + 1
         const ev: WorldEventRecord = {
-          id: `ev.draft.sketch.${draftId}.${input.atTick}`,
+          id: `ev.draft.sketch.${draftId}.${input.atTick}.${evSeq}`,
           atTick: input.atTick,
           dayOfBook: input.dayOfBook,
           dayKey: input.dayKey,
@@ -1328,8 +1332,9 @@ export class WorldKernelEngine {
           updatedAtTick: input.atTick,
         }
         const placeLabel = (state.records.get(`place:${prior.placeId}`) as WorldPlaceRecord | undefined)?.label ?? prior.placeId
+        const evSeq = this.sqlite.getLatestSeq() + 1
         const ev: WorldEventRecord = {
-          id: `ev.draft.commit.${cleanId}.${input.atTick}`,
+          id: `ev.draft.commit.${cleanId}.${input.atTick}.${evSeq}`,
           atTick: input.atTick,
           dayOfBook: input.dayOfBook,
           dayKey: input.dayKey,
@@ -1383,8 +1388,9 @@ export class WorldKernelEngine {
         const traceText = input.summary ?? (input.trace === 'rain_puddle'
           ? `一场雨后，${prior.label}低洼处积了几汪水洼。`
           : `沿${prior.label}石阶留下了浅浅的脚印。`)
+        const evSeq = this.sqlite.getLatestSeq() + 1
         const ev: WorldEventRecord = {
-          id: `ev.draft.trace.${cleanId}.${input.trace}.${input.atTick}`,
+          id: `ev.draft.trace.${cleanId}.${input.trace}.${input.atTick}.${evSeq}`,
           atTick: input.atTick,
           dayOfBook: input.dayOfBook,
           dayKey: input.dayKey,

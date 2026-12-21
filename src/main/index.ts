@@ -730,6 +730,7 @@ void app.whenReady().then(async () => {
     atelierService = createAtelierService({
       root: join(dataDir, 'world', worldOwnerKey(owner), 'atelier'),
       clock,
+      restoredFromBackup: restoreReceipt?.status === 'restored',
       readLiveFacts: () => worldRuntime!.engine.exportVisualFacts({}),
       readFactsForQuery: (query) => worldRuntime!.engine.exportVisualFacts(query),
       chooseWorkspace: async () => {

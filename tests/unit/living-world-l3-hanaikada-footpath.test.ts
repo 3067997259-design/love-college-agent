@@ -618,10 +618,35 @@ describe('Step 3C Atelier Restart Durability — epoch+1 retention & lookup() re
     expect(afterSlot13.tier1Atelier.status).toBe('adopted')
     expect(afterSlot13.tier1Atelier.adoptedCandidate?.candidateId).toBe(cand1.candidateId)
 
-    // Connecting triggers lookup() recovery with ZERO resubmissions
+    // Connecting triggers lookup() recovery with ZERO resubmissions and lands the recovered PNG despite epoch+1
     await svc2.connectWorkspace(mockDir)
     expect(lookupCalls).toBe(1)
     expect(submitCalls).toBe(2)
     expect(svc2.view().recoveredOrderCount).toBe(1)
+    const recoveredSlot14 = svc2.buildVisualSlot(runtime2.engine.exportVisualFacts({ dayOfBook: 2 }))
+    expect(recoveredSlot14.tier1Atelier.pendingCandidates.length).toBe(1)
+    expect(recoveredSlot14.tier1Atelier.pendingCandidates[0]?.runId).toBe(runId2)
+
+    // Backup-restore guard: pre-restore pending orders are marked rejected_scope and never looked up
+    clock.advanceBy(86_400_000)
+    const day15Facts = runtime2.engine.exportVisualFacts({ dayOfBook: 3 })
+    const r3 = await svc2.requestRenderForFacts(day15Facts)
+    expect(r3.ok).toBe(true)
+    expect(r3.status).toBe('rendering')
+    svc2.close()
+
+    const lookupBeforeRestore = lookupCalls
+    const svcRestored = createAtelierService({
+      root: mockDir, clock,
+      restoredFromBackup: true,
+      readLiveFacts: () => runtime2.engine.exportVisualFacts({}),
+      readFactsForQuery: (q) => runtime2.engine.exportVisualFacts(q),
+      createClient: () => ({ ok: true, client: mkClient(true), label: 'mock' }),
+      changed: () => {},
+    })
+    cleanups.push(() => svcRestored.close())
+    expect(svcRestored.view().unreconciledOrderCount).toBe(0)
+    await svcRestored.connectWorkspace(mockDir)
+    expect(lookupCalls).toBe(lookupBeforeRestore)
   })
 })
