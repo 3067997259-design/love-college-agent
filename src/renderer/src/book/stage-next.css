@@ -1,0 +1,968 @@
+/* Phase 4 ui-next promoted layout, three-posture viewport, Lightbox, ProofSlip, WorldDraftCanvas (U4 fix),
+ * PocketWatch, BreakHandoffSlip, ScheduleChronicle, and red-green color-weakness quadruple-coding */
+
+.stage-inner.wide-leaf {
+  width: 1820px;
+}
+
+.book.book-wide-leaf {
+  width: 1660px;
+  grid-template-columns: 720px 940px;
+}
+
+.book.book-settings-spread {
+  grid-template-columns: 720px 720px;
+}
+
+.settings-spread-pair {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: 720px 720px;
+  height: 100%;
+}
+
+/* Folded single-page notebook shell (< 1120px viewport) — 1:1 readable font size */
+.folded-notebook-shell {
+  position: fixed;
+  inset: 10px;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  gap: 8px;
+  max-width: 780px;
+  margin: 0 auto;
+  z-index: 10;
+}
+
+.folded-cameo-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 14px;
+  background: var(--paper);
+  border: 1.5px solid var(--navy);
+  border-radius: 10px;
+  box-shadow: var(--shadow-card);
+}
+
+.folded-cameo-status {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.folded-cameo-status strong {
+  font-size: 14px;
+  color: var(--ink-her);
+}
+
+.folded-cameo-status span {
+  font-size: 12px;
+  color: var(--graphite);
+}
+
+.folded-cameo-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.folded-cameo-actions button {
+  padding: 4px 10px;
+  font: 12.5px var(--font-body);
+  color: var(--navy);
+  background: color-mix(in oklab, var(--paper) 88%, white);
+  border: 1.5px solid color-mix(in oklab, var(--pencil) 70%, transparent);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.folded-page-host {
+  min-height: 0;
+  overflow: hidden;
+  border-radius: 10px;
+  border: 1.5px solid color-mix(in oklab, var(--pencil) 65%, transparent);
+  background: var(--paper);
+}
+
+.folded-page-host > .page {
+  width: 100%;
+  height: 100%;
+  border-radius: 10px;
+}
+
+/* Shared paper action buttons */
+.btn-paper-primary {
+  padding: 5px 13px;
+  font: 13px var(--font-body);
+  color: var(--paper);
+  background: var(--navy);
+  border: 1.5px solid var(--navy);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.btn-paper-primary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.btn-paper-ghost {
+  padding: 5px 12px;
+  font: 13px var(--font-body);
+  color: var(--ink-her);
+  background: color-mix(in oklab, var(--paper) 85%, white);
+  border: 1.5px solid color-mix(in oklab, var(--pencil) 75%, transparent);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+/* Living-world spatiotemporal strip on LeftPage */
+.left-world-ribbon {
+  position: absolute;
+  left: 56px;
+  right: 64px;
+  top: 12px;
+  z-index: 12;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 3px 10px;
+  background: color-mix(in oklab, var(--paper) 90%, white);
+  border: 1px dashed color-mix(in oklab, var(--pencil) 70%, transparent);
+  border-radius: 999px;
+  font-size: 12.5px;
+  color: var(--graphite);
+}
+
+.left-world-ribbon strong {
+  color: var(--ink-her);
+  font-weight: 600;
+}
+
+.left-world-status-pill {
+  padding: 1px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--navy);
+  color: var(--navy);
+  font-size: 12px;
+  background: color-mix(in oklab, var(--paper) 94%, white);
+}
+
+.left-world-status-pill[data-focus='true'] {
+  background: color-mix(in oklab, var(--peach) 36%, var(--paper));
+  border-color: var(--peach-mid);
+  color: var(--ink-her);
+  font-weight: 600;
+}
+
+/* U4 FIX: WorldDraftCanvas explicitly fills plate height with min-height: 360px and object-fit: cover */
+.wash-demo-canvas {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 360px;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1.5px dashed color-mix(in oklab, var(--pencil) 70%, transparent);
+  background: var(--paper);
+}
+
+.wash-line-layer {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: grayscale(1) contrast(2.1) brightness(1.26);
+  mix-blend-mode: multiply;
+  opacity: 0.65;
+}
+
+.draft-vector-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.blank-page-prompt {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 10px;
+  text-align: center;
+  padding: 20px;
+  background: color-mix(in oklab, var(--paper) 55%, transparent);
+}
+
+.pencil-draft-tag {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 11px;
+  background: color-mix(in oklab, var(--paper) 94%, white);
+  border: 1.5px dashed var(--navy);
+  border-radius: 9px;
+  font-size: 12.5px;
+  color: var(--navy);
+}
+
+.pencil-draft-tag.committed {
+  border-style: solid;
+  border-width: 2px;
+}
+
+.pencil-draft-btns {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.pencil-draft-tag button {
+  padding: 3px 10px;
+  font: 12px var(--font-body);
+  color: var(--ink-her);
+  background: var(--peach);
+  border: 1px solid var(--peach-mid);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.pencil-draft-tag button.muted {
+  background: transparent;
+  color: var(--graphite);
+  border-color: var(--pencil);
+}
+
+.draft-trace-badges {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.draft-trace-badges em {
+  font-style: normal;
+  padding: 1px 8px;
+  border: 1px solid var(--navy);
+  border-radius: 999px;
+  font-size: 11.5px;
+}
+
+/* Historical dual-time overlay + live-cameo-pip + Atelier corner badge */
+.historical-page-plate {
+  position: absolute;
+  inset: 52px 56px 140px 56px;
+  z-index: 16;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 10px;
+  padding: 14px;
+  background: color-mix(in oklab, var(--paper) 94%, white);
+  border: 1.5px solid var(--navy);
+  border-radius: 10px;
+  box-shadow: var(--shadow-card);
+}
+
+.historical-plate-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--navy);
+}
+
+.live-cameo-pip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  background: color-mix(in oklab, var(--paper) 96%, white);
+  border: 1.5px solid var(--peach-mid);
+  border-radius: 999px;
+  font: 12px var(--font-body);
+  color: var(--ink-her);
+  cursor: pointer;
+}
+
+.historical-artifacts-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+  overflow-y: auto;
+}
+
+.historical-artifact-card {
+  display: grid;
+  gap: 6px;
+  padding: 8px;
+  background: color-mix(in oklab, var(--paper) 82%, white);
+  border: 1.5px solid color-mix(in oklab, var(--pencil) 70%, transparent);
+  border-radius: 8px;
+}
+
+.historical-artifact-hit {
+  border: none;
+  background: none;
+  padding: 0;
+  cursor: zoom-in;
+  display: block;
+}
+
+.historical-artifact-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.atelier-corner-bookmark {
+  position: absolute;
+  right: 68px;
+  top: 62px;
+  z-index: 18;
+  padding: 5px 12px;
+  font: 12.5px var(--font-body);
+  color: var(--ink-her);
+  background: color-mix(in oklab, var(--paper) 96%, white);
+  border: 1.5px solid var(--peach-mid);
+  border-radius: 999px;
+  box-shadow: var(--shadow-card);
+  cursor: pointer;
+}
+
+.atelier-stamp-btn {
+  position: absolute;
+  left: 68px;
+  top: 62px;
+  z-index: 18;
+  padding: 4px 11px;
+  font: 12px var(--font-body);
+  color: var(--navy);
+  background: color-mix(in oklab, var(--paper) 94%, white);
+  border: 1.5px dashed var(--navy);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+/* RightPage enhanced header, PocketWatch, Host Tray, Borrowed Seat, Scoped Composer */
+.wb-head-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.pocket-watch-cluster,
+.pocket-watch-active {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.quiet-posture-pill,
+.watch-start-btn,
+.watch-step-btn,
+.watch-mini-btn,
+.host-tray-btn,
+.foldout-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  font: 12px var(--font-body);
+  color: var(--graphite);
+  background: color-mix(in oklab, var(--paper) 86%, white);
+  border: 1.5px solid color-mix(in oklab, var(--pencil) 65%, transparent);
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.quiet-posture-pill[data-quiet] {
+  color: var(--navy);
+  border-style: dashed;
+  border-color: var(--navy);
+  font-weight: 600;
+}
+
+.watch-svg,
+.watch-arc-svg {
+  width: 20px;
+  height: 20px;
+}
+
+.watch-time-label {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  font-size: 12px;
+}
+
+.watch-time-label em {
+  font-style: normal;
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+}
+
+.pop-anchor {
+  position: relative;
+}
+
+.host-reality-popover,
+.calendar-jump-popover {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  width: 340px;
+  max-height: 400px;
+  overflow-y: auto;
+  z-index: 40;
+  padding: 12px 14px;
+  background: color-mix(in oklab, var(--paper) 97%, white);
+  border: 1.5px solid var(--navy);
+  border-radius: 11px;
+  box-shadow: 0 14px 32px rgb(16 14 32 / 0.25);
+  display: grid;
+  gap: 8px;
+}
+
+.calendar-jump-popover {
+  right: auto;
+  left: 0;
+}
+
+.host-pop-head,
+.cal-jump-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  color: var(--navy);
+}
+
+.cal-jump-legend {
+  margin: 0;
+  display: flex;
+  gap: 12px;
+  font-size: 11.5px;
+  color: var(--graphite);
+}
+
+.cal-milestone-grid {
+  display: grid;
+  gap: 6px;
+}
+
+.cal-milestone-card {
+  text-align: left;
+  padding: 6px 10px;
+  background: color-mix(in oklab, var(--paper) 82%, white);
+  border: 1px solid color-mix(in oklab, var(--pencil) 60%, transparent);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.cal-milestone-card[data-active] {
+  border: 2px solid var(--navy);
+}
+
+.cal-m-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+}
+
+.page-num-inline {
+  margin-left: 6px;
+  font-style: normal;
+  font-size: 11.5px;
+  color: var(--graphite);
+}
+
+/* BreakHandoffSlip & HumanDelegationCard & Borrowed Seat */
+.break-handoff-slip {
+  position: relative;
+  display: grid;
+  gap: 8px;
+  padding: 11px 14px;
+  margin-bottom: 10px;
+  background: color-mix(in oklab, var(--paper) 94%, white);
+  border: 1.5px dashed var(--navy);
+  border-left: 4px solid var(--navy);
+  border-radius: 9px;
+}
+
+.handoff-slip-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13px;
+  color: var(--navy);
+}
+
+.handoff-slip-rows p {
+  margin: 2px 0;
+  font-size: 13px;
+  color: var(--graphite);
+}
+
+.handoff-slip-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.human-approval-card {
+  display: grid;
+  gap: 8px;
+  padding: 10px 14px;
+  margin-bottom: 8px;
+  background: color-mix(in oklab, var(--notice-bg, #f7df9d) 28%, var(--paper));
+  border: 2px double #7d5b1b;
+  border-radius: 10px;
+}
+
+.human-approval-top {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.human-approval-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  flex: 1;
+  min-width: 220px;
+}
+
+.shield-tag {
+  padding: 2px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  background: #f5d379;
+  color: #3b2a12;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+
+.human-approval-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.bounds-toggle-link {
+  padding: 3px 9px;
+  font: 12px var(--font-body);
+  color: #3b2a12;
+  background: transparent;
+  border: 1px dashed #7d5b1b;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.six-bounds-drawer {
+  margin: 0;
+  padding-top: 8px;
+  border-top: 1px dashed #8a6a2a;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 6px 12px;
+  font-size: 12px;
+}
+
+.six-bounds-drawer dt {
+  font-weight: 600;
+  color: #3b2a12;
+}
+
+.six-bounds-drawer dd {
+  margin: 1px 0 0;
+  color: var(--graphite);
+}
+
+.isolated-guest-sheet-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  margin-bottom: 8px;
+  background: color-mix(in oklab, var(--paper) 92%, white);
+  border: 1.5px dashed var(--navy);
+  border-left: 4px solid var(--navy);
+  border-radius: 8px;
+  font-size: 12.5px;
+  color: var(--navy);
+}
+
+.scoped-drift-banner {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 11px;
+  margin-bottom: 6px;
+  background: color-mix(in oklab, var(--notice-bg, #f7df9d) 30%, var(--paper));
+  border: 1.5px dashed #7d5b1b;
+  border-radius: 8px;
+  font-size: 12.5px;
+  color: #3b2a12;
+}
+
+.scoped-quotes-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 5px;
+}
+
+.scoped-quote-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 9px;
+  font-size: 12px;
+  color: var(--ink-her);
+  background: color-mix(in oklab, var(--peach) 32%, var(--paper));
+  border: 1px solid var(--peach-mid);
+  border-radius: 999px;
+}
+
+.scoped-quote-chip button {
+  border: none;
+  background: none;
+  cursor: pointer;
+  color: var(--graphite);
+}
+
+/* ScheduleChronicle subvolume tabs & dossiers */
+.subvolume-tabs {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.subvolume-tabs button {
+  padding: 4px 12px;
+  font: 13px var(--font-body);
+  color: var(--graphite);
+  background: color-mix(in oklab, var(--paper) 84%, white);
+  border: 1.5px solid color-mix(in oklab, var(--pencil) 65%, transparent);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.subvolume-tabs button[data-active='true'] {
+  color: var(--paper);
+  background: var(--navy);
+  border-color: var(--navy);
+}
+
+.paper-card-lite {
+  padding: 12px 14px;
+  margin-bottom: 10px;
+  background: color-mix(in oklab, var(--paper) 82%, white);
+  border: 1.5px solid color-mix(in oklab, var(--pencil) 60%, transparent);
+  border-radius: 10px;
+  display: grid;
+  gap: 8px;
+}
+
+.paper-card-lite h3 {
+  margin: 0;
+  font-size: 15px;
+  color: var(--ink-her);
+}
+
+.card-lite-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.tl-badge {
+  padding: 1px 7px;
+  font-size: 11.5px;
+  border: 1px solid var(--navy);
+  border-radius: 999px;
+  color: var(--navy);
+  white-space: nowrap;
+}
+
+.people-cards-grid {
+  display: grid;
+  gap: 8px;
+}
+
+.person-dossier {
+  padding: 10px 12px;
+  background: color-mix(in oklab, var(--paper) 92%, white);
+  border: 1px solid color-mix(in oklab, var(--pencil) 65%, transparent);
+  border-radius: 8px;
+  display: grid;
+  gap: 6px;
+}
+
+.person-dossier header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13.5px;
+  color: var(--ink-her);
+}
+
+.facet-mini-list {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 4px 10px;
+  font-size: 12px;
+}
+
+.facet-mini-list dt {
+  font-weight: 600;
+  color: var(--navy);
+}
+
+.facet-mini-list dd {
+  margin: 0;
+  color: var(--graphite);
+}
+
+.specimen-grid {
+  display: grid;
+  gap: 8px;
+}
+
+.specimen-item {
+  padding: 8px 10px;
+  border: 1px dashed color-mix(in oklab, var(--pencil) 70%, transparent);
+  border-radius: 8px;
+}
+
+.specimen-rev-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.link-dot-btn {
+  padding: 2px 8px;
+  font: 12px var(--font-body);
+  color: var(--navy);
+  background: transparent;
+  border: 1px dashed var(--navy);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+/* AtelierLightbox & ProofSlipDrawer modals */
+.atelier-lightbox-backdrop,
+.proof-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgb(18 18 28 / 0.64);
+}
+
+.atelier-lightbox,
+.proof-drawer {
+  width: min(920px, 94vw);
+  max-height: 90vh;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  gap: 12px;
+  padding: 18px 20px;
+  background: var(--paper);
+  border: 2px solid var(--navy);
+  border-radius: 14px;
+  box-shadow: 0 24px 60px rgb(10 10 20 / 0.45);
+  overflow: hidden;
+}
+
+.lightbox-head,
+.proof-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  border-bottom: 1.5px dashed color-mix(in oklab, var(--pencil) 65%, transparent);
+  padding-bottom: 10px;
+}
+
+.proof-kicker {
+  display: block;
+  font-size: 11.5px;
+  color: var(--navy);
+}
+
+.lightbox-head h3,
+.proof-head h3 {
+  margin: 2px 0 0;
+  font: 22px var(--font-hand);
+  color: var(--ink-her);
+}
+
+.lightbox-controls,
+.proof-head-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.lightbox-stage {
+  min-height: 300px;
+  display: grid;
+  place-items: center;
+  overflow: auto;
+  background: color-mix(in oklab, var(--paper-edge) 35%, var(--paper));
+  border-radius: 10px;
+  padding: 12px;
+}
+
+.lightbox-canvas-wrap {
+  transition: transform 180ms ease;
+}
+
+.lightbox-photo {
+  max-width: 100%;
+  max-height: 54vh;
+  display: block;
+  border-radius: 8px;
+}
+
+.paper-artifact-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.lightbox-foot {
+  display: grid;
+  gap: 8px;
+  border-top: 1px dashed color-mix(in oklab, var(--pencil) 60%, transparent);
+  padding-top: 10px;
+}
+
+.lightbox-facts {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  font-size: 12.5px;
+}
+
+.lightbox-facts dt {
+  font-weight: 600;
+  color: var(--navy);
+}
+
+.lightbox-facts dd {
+  margin: 0;
+  color: var(--graphite);
+}
+
+.lightbox-marginalia {
+  font-size: 12.5px;
+  color: var(--graphite);
+  padding: 6px 10px;
+  border: 1px dashed var(--pencil);
+  border-radius: 8px;
+}
+
+.lightbox-decision-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* ProofSlip red-green color-weakness quadruple-coded diff */
+.diff-rg-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 12px;
+}
+
+.paper-diff-table {
+  overflow: auto;
+  max-height: 50vh;
+  border: 1px solid color-mix(in oklab, var(--pencil) 65%, transparent);
+  border-radius: 8px;
+  font: 12.5px / 1.5 var(--font-mono);
+}
+
+.paper-diff-row {
+  display: grid;
+  grid-template-columns: 42px 42px 24px 1fr;
+  padding: 2px 8px;
+}
+
+.paper-diff-row[data-kind='del'] {
+  background: color-mix(in oklab, var(--paper-edge) 55%, var(--paper));
+  border-left: 2px dashed var(--graphite);
+  text-decoration: line-through;
+  color: var(--graphite);
+}
+
+.paper-diff-row[data-kind='add'] {
+  background: color-mix(in oklab, var(--peach) 28%, var(--paper));
+  border-left: 3px solid var(--ink-her);
+  color: var(--ink-her);
+  font-weight: 600;
+}
+
+/* Cross-gutter file pass animation */
+.gutter-passing-file {
+  position: absolute;
+  left: 50%;
+  bottom: 92px;
+  z-index: 45;
+  display: grid;
+  gap: 2px;
+  padding: 7px 13px;
+  background: color-mix(in oklab, var(--paper) 96%, white);
+  border: 1.5px solid var(--navy);
+  border-radius: 8px;
+  pointer-events: none;
+  animation: pass-file-leftward 860ms cubic-bezier(0.22, 0.88, 0.26, 1) forwards;
+}
+
+@keyframes pass-file-leftward {
+  0% { opacity: 0; transform: translate(140px, 10px); }
+  25% { opacity: 1; }
+  80% { opacity: 1; transform: translate(-170px, -14px); }
+  100% { opacity: 0; transform: translate(-220px, -20px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gutter-passing-file,
+  .lightbox-canvas-wrap {
+    animation: none !important;
+    transition: none !important;
+  }
+}

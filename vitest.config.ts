@@ -7,7 +7,7 @@ import { defineConfig } from 'vitest/config'
 const temp = realpathSync.native(tmpdir())
 export default defineConfig({
   test: {
-    environment: 'node', include: ['tests/unit/**/*.test.ts'], maxWorkers: 2,
+    environment: 'node', include: ['tests/unit/**/*.test.ts', 'tests/unit/**/*.test.tsx'], maxWorkers: 2,
     env: { TMP: temp, TEMP: temp, TMPDIR: temp },
   },
 })
