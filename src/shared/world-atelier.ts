@@ -141,6 +141,18 @@ export type AtelierConnectionStatus =
   | 'paused_external_escalation'
   | 'error'
 
+export type VisualSnapshotV2Role = 'place' | 'person' | 'prop' | 'phenomenon'
+
+export interface VisualSnapshotV2Summary {
+  snapshotId: string
+  format: 'visual-snapshot/2'
+  placeId: string
+  observerId?: string
+  viewMode: 'first_person' | 'third_person'
+  roleCounts: Record<VisualSnapshotV2Role, number>
+  distribution: 'local_only' | 'atelier_rc1_eligible'
+}
+
 export interface AtelierSettingsView {
   /** Safe display folder label only; never exposes DPAPI tokens or full secret paths. */
   workspaceLabel: string | null
@@ -154,6 +166,8 @@ export interface AtelierSettingsView {
   usedToday: number
   inFlightCount: number
   pendingReviewCount: number
+  recoveredOrderCount?: number
+  unreconciledOrderCount?: number
   lastError?: PublicError
 }
 

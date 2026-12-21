@@ -94,6 +94,38 @@ export interface CitedArtifactRef {
   placeLabel?: string
 }
 
+export const CANONICAL_WORLD_ENTITY_ID_RE = /^[a-z0-9][a-z0-9._-]{0,63}$/
+
+const LEGACY_ENTITY_ALIAS_MAP: Readonly<Record<string, string>> = {
+  'actor:taozi': 'taozi',
+  'resident:taozi': 'taozi',
+  'resident:linwan': 'linwan',
+  'resident:qingxi': 'qingxi',
+  'resident:shopkeeper': 'shopkeeper',
+  t: 'taozi',
+  q: 'qingxi',
+  k: 'shopkeeper',
+}
+
+/**
+ * Normalizes legacy colon-delimited entity IDs into canonical colon-free IDs
+ * shared across LCA, Entelecheia Core v1, and Atelier (`^[a-z0-9][a-z0-9._-]{0,63}$`).
+ * Idempotent: calling it twice yields the same string.
+ */
+export function normalizeWorldEntityId(raw: string): string {
+  const trimmed = raw.trim()
+  if (!trimmed) return 'entity'
+  const direct = LEGACY_ENTITY_ALIAS_MAP[trimmed]
+  if (direct) return direct
+  const lowered = trimmed
+    .toLowerCase()
+    .replace(/:/g, '.')
+    .replace(/[^a-z0-9._-]+/g, '_')
+    .replace(/^[._-]+/, '')
+    .slice(0, 64)
+  return lowered.length > 0 ? lowered : 'entity'
+}
+
 /** 5-tuple scoped draft key: `${bookId}:${branchId}:${seatActorId}:${borrowSessionId}:${channelId}` */
 export type ScopedDraftKey = `${string}:${string}:${string}:${string}:${string}`
 

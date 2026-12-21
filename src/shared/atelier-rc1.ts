@@ -21,7 +21,7 @@ export const RC1_MAX_PNG_SIDE = 3200
 export const RC1_MAX_INT32 = 2_147_483_647
 
 export const RC1_RESERVED_KEYS = new Set([
-  'constructor', 'prototype', 'toString', 'valueOf', 'hasOwnProperty',
+  'constructor', 'prototype', '__proto__', 'toString', 'valueOf', 'hasOwnProperty',
   'then', 'isPrototypeOf', 'propertyIsEnumerable', 'toLocaleString',
 ])
 
