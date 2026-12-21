@@ -1651,6 +1651,50 @@ export class WorldKernelEngine {
     })
   }
 
+  listAvailableBookDays(
+    branchId?: string,
+    buildVisualSlot?: (facts: VisualMomentFacts) => PageVisualSlot | undefined,
+  ): BookPageDayIndex[] {
+    const scope = this.sqlite.getScope(branchId)
+    const targetBranch = scope.branch
+    const nowMs = this.clock.nowMs()
+    const todayOfBook = this.getCurrentDayOfBook(nowMs)
+    const todayKey = calendarDayKey(this.clock, nowMs)
+    const indexRows = this.sqlite.listPageIndex(targetBranch)
+
+    const byDay = new Map<number, BookPageDayIndex>()
+    for (const row of indexRows) {
+      let hasVisual = row.hasVisual
+      let hasLateCandidate = false
+      if (buildVisualSlot) {
+        const slot = buildVisualSlot(this.exportVisualFacts({ branchId: targetBranch, dayOfBook: row.dayOfBook }))
+        if (slot) {
+          hasVisual = hasVisual || Boolean(slot.tier1Atelier.adoptedCandidate)
+          hasLateCandidate = slot.tier1Atelier.historicalLateCount > 0 || slot.tier1Atelier.pendingCandidates.length > 0
+        }
+      }
+      byDay.set(row.dayOfBook, {
+        dayOfBook: row.dayOfBook,
+        dayKey: row.dayKey,
+        hasVisual,
+        ...(hasLateCandidate ? { hasLateCandidate: true } : {}),
+        isInterlude: row.isInterlude,
+      })
+    }
+    if (!byDay.has(todayOfBook)) {
+      const todaySlot = buildVisualSlot ? buildVisualSlot(this.exportVisualFacts({ branchId: targetBranch, dayOfBook: todayOfBook })) : undefined
+      const hasLate = Boolean(todaySlot && (todaySlot.tier1Atelier.historicalLateCount > 0 || todaySlot.tier1Atelier.pendingCandidates.length > 0))
+      byDay.set(todayOfBook, {
+        dayOfBook: todayOfBook,
+        dayKey: todayKey,
+        hasVisual: Boolean(todaySlot?.tier1Atelier.adoptedCandidate),
+        ...(hasLate ? { hasLateCandidate: true } : {}),
+        isInterlude: false,
+      })
+    }
+    return [...byDay.values()].sort((a, b) => a.dayOfBook - b.dayOfBook)
+  }
+
   buildBookPage(
     query: BookPageQuery = {},
     buildVisualSlot?: (facts: VisualMomentFacts) => PageVisualSlot | undefined,
@@ -1658,15 +1702,7 @@ export class WorldKernelEngine {
     const facts = this.exportVisualFacts(query)
     const headTables = this.getCurrentTables(facts.branchId)
     const headTick = Math.max(this.sqlite.getCursor(facts.branchId), this.getCurrentTick())
-    const indexRows = this.sqlite.listPageIndex(facts.branchId)
-    const availableDays: BookPageDayIndex[] = indexRows.length > 0
-      ? indexRows.map(row => ({
-          dayOfBook: row.dayOfBook,
-          dayKey: row.dayKey,
-          hasVisual: row.hasVisual,
-          isInterlude: row.isInterlude,
-        }))
-      : [{ dayOfBook: facts.dayOfBook, dayKey: facts.dayKey, hasVisual: false, isInterlude: false }]
+    const availableDays = this.listAvailableBookDays(facts.branchId, buildVisualSlot)
 
     const sortedDays = availableDays.map(d => d.dayOfBook).sort((a, b) => a - b)
     const pos = sortedDays.indexOf(facts.dayOfBook)

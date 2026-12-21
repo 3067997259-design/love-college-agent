@@ -23,21 +23,21 @@ describe('Phase 4 ui-next promotion — scoped drafts, CSS U4 floors & diary sec
     const shopkeeperKey = makeScopedDraftKey({
       bookId: 'local',
       branchId: 'main',
-      seatActorId: 'resident:shopkeeper',
+      seatActorId: 'shopkeeper',
       borrowSessionId: 'borrow-sk1',
-      channelId: 'dm:resident:shopkeeper',
+      channelId: 'dm.shopkeeper',
     })
     const qingxiKey = makeScopedDraftKey({
       bookId: 'local',
       branchId: 'main',
-      seatActorId: 'resident:linwan',
+      seatActorId: 'linwan',
       borrowSessionId: 'borrow-qx1',
-      channelId: 'dm:resident:linwan',
+      channelId: 'dm.linwan',
     })
 
     const day13Quote: CitedArtifactRef = {
-      refId: 'spec:oak-leaf:v1:d13',
-      entityId: 'spec:oak-leaf',
+      refId: 'spec.oak-leaf:v1:d13',
+      entityId: 'spec.oak-leaf',
       atTick: 18_720,
       stateRevision: 1,
       pageDay: 13,
@@ -63,11 +63,11 @@ describe('Phase 4 ui-next promotion — scoped drafts, CSS U4 floors & diary sec
     expect(state.byKey[qingxiKey]?.quotes).toEqual([])
   })
 
-  it('U4: both production and prototype CSS enforce min-height >= 360px on wash-demo-canvas', () => {
+  it('U4: production CSS and WorldDraftCanvas enforce min-height >= 360px on wash-demo-canvas', () => {
     const prodCss = readFileSync(join(process.cwd(), 'src/renderer/src/book/stage-next.css'), 'utf8')
-    const protoCss = readFileSync(join(process.cwd(), 'prototypes/ui-next/src/styles/left-galgame.css'), 'utf8')
+    const canvasSrc = readFileSync(join(process.cwd(), 'src/renderer/src/book/WorldDraftCanvas.tsx'), 'utf8')
     expect(prodCss).toContain('min-height: 360px')
-    expect(protoCss).toContain('min-height: 360px')
+    expect(canvasSrc).toContain('minHeight: 360')
   })
 
   it('removes plaintext diary zip password exposure from DiaryControls', () => {

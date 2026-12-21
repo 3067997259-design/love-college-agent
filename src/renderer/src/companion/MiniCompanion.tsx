@@ -55,7 +55,15 @@ export function MiniCompanion({ snapshot, onExpand, onHover, onMove }: {
   const src = imported ?? awayArtUrl(awayArt) ?? sceneSrc(art.key)
   const lighting = awayArt ? awayArt.lighting : packageArt?.lighting ?? art.lighting
   const onBreak = pomodoro.phase === 'short-break' || pomodoro.phase === 'long-break'
+  const isFocus = pomodoro.phase === 'focus' && pomodoro.status !== 'idle'
   const away = companion.locationId !== 'room'
+  const awayPlaceLabel = snapshot.worldLive?.taozi.placeLabel
+    ?? locationLabel(companion.locationId, snapshot.world, currentAway(snapshot.life?.outings, companion.locationId)?.worldId)
+  const arcRadius = 136
+  const arcCirc = 2 * Math.PI * arcRadius
+  const arcRatio = pomodoro.phaseDurationMs > 0
+    ? Math.max(0, Math.min(1, 1 - remaining / pomodoro.phaseDurationMs))
+    : 0
   const mailReady = capabilities.find((c) => c.id === 'mail')?.status === 'ready'
   const newMail = mailReady && companion.mailboxUnseen > 0 && !away
   const label = onBreak ? '休息了，点一下回到书本' : '回到书本'
@@ -118,6 +126,21 @@ export function MiniCompanion({ snapshot, onExpand, onHover, onMove }: {
           </g>
           {/* 铅笔描的纸边：铅笔是你的，颜色是她的 */}
           <path className="mini-outline" d={PAPER} filter={`url(#${id}-rough)`} />
+          {(isFocus || onBreak) && pomodoro.phaseDurationMs > 0 && (
+            <circle
+              cx={VIEW / 2}
+              cy={VIEW / 2}
+              r={arcRadius}
+              fill="none"
+              stroke={isFocus ? 'var(--navy, #2e3350)' : 'var(--ink-her, #5c3a2e)'}
+              strokeWidth="3.2"
+              strokeLinecap="round"
+              strokeDasharray={isFocus ? `${arcCirc}` : '9 6'}
+              strokeDashoffset={isFocus ? arcCirc * (1 - arcRatio) : 0}
+              transform={`rotate(-90 ${VIEW / 2} ${VIEW / 2})`}
+              opacity="0.82"
+            />
+          )}
           {newMail && (
             <g className="mini-letter" transform={`translate(${LETTER.x} ${LETTER.y}) rotate(-8)`}>
               <rect width="30" height="20" rx="2" />
@@ -135,7 +158,7 @@ export function MiniCompanion({ snapshot, onExpand, onHover, onMove }: {
         {companion.lightsOut ? '熄灯中'
           : pomodoro.phase === 'focus' ? <>{pomodoro.status === 'paused' ? '暂停' : '专注'} <span className="mini-time">{formatRemaining(remaining)}</span></>
             : onBreak ? <>休息 <span className="mini-time">{formatRemaining(remaining)}</span></>
-              : away ? `她去${locationLabel(companion.locationId, snapshot.world, currentAway(snapshot.life?.outings, companion.locationId)?.worldId)}了` : companion.pose === 'sleeping' ? '她睡着了' : '在书桌前'}
+              : away ? `她去${awayPlaceLabel}了` : companion.pose === 'sleeping' ? '她睡着了' : '在书桌前'}
       </p>
       <p className="mini-note" aria-live="polite" data-status={approval ? 'approval' : doing ? doing.status : work ? 'running' : undefined}>{note}</p>
     </div>

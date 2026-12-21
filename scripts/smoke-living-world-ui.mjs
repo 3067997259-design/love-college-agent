@@ -94,7 +94,8 @@ try {
   }, null, { timeout: 8_000 })
   await textbox.fill('房间公开频道草稿-L3')
 
-  // Switch to borrowed resident seat -> must isolate draft AND set canUseProjectWorkspace=false
+  // Switch to borrowed resident seat -> must isolate draft, hide host tray, AND set canUseProjectWorkspace=false
+  await page.locator('.host-tray-btn').waitFor({ state: 'visible', timeout: 8_000 })
   const borrowedSeat = await page.evaluate(async () => {
     const snap = await window.lca.getSnapshot()
     await window.lca.dispatch({
@@ -113,8 +114,18 @@ try {
     const el = document.querySelector('textarea')
     return el && el.value === ''
   }, null, { timeout: 8_000 })
+  assert.equal(await page.locator('.host-tray-btn').count(), 0, 'Host reality tray must be hidden on borrowed resident seat')
+  await page.locator('.borrowed-empty-note').waitFor({ state: 'visible', timeout: 8_000 })
 
-  // Return to Taozi host seat & private channel -> exact original draft restored!
+  // Send an isolated resident message and verify deterministic reply renders in borrowed seat
+  await textbox.fill('林湾你好，旧书店今天安静吗？')
+  await page.getByRole('button', { name: '发送', exact: true }).click()
+  await page.locator('.resident-isolated-msg[data-resident-role="resident"]').waitFor({ state: 'visible', timeout: 8_000 })
+  assert.equal(await page.locator('.resident-isolated-msg').count(), 2)
+  const speakerBadge = await page.locator('.resident-speaker-badge').textContent()
+  assert.ok(speakerBadge && speakerBadge.includes('那位女生') && !speakerBadge.includes('林湾'), `Expected Day-1 epistemic appellation 那位女生 without future-name leak, got: ${speakerBadge}`)
+
+  // Return to Taozi host seat & private channel -> resident stream hidden, host tray & exact original draft restored!
   await page.evaluate(async () => {
     const snap = await window.lca.getSnapshot()
     await window.lca.dispatch({
@@ -136,12 +147,42 @@ try {
     const el = document.querySelector('textarea')
     return el && el.value === '桃子私聊草稿-L3-隔离检验'
   }, null, { timeout: 8_000 })
+  assert.equal(await page.locator('.resident-isolated-msg').count(), 0, 'Borrowed resident messages must not leak into Taozi host stream')
+  await page.locator('.host-tray-btn').waitFor({ state: 'visible', timeout: 8_000 })
 
   // 5. Cherry Studio InlineErrorCard preserves unsent draft on unconfigured send
   await page.getByRole('button', { name: '发送', exact: true }).click()
   const alertText = await page.getByRole('alert').textContent()
   assert.ok(alertText && alertText.includes('⚠'), `Expected Cherry Studio ⚠ error card, got: ${alertText}`)
   assert.equal(await textbox.inputValue(), '桃子私聊草稿-L3-隔离检验')
+
+  // 5b. Live-page CalendarJumpPopover (availableDays + late-candidate legend) & Co-attendance ribbon toggle
+  await page.locator('.page-head-date .link-button').first().click()
+  const calPop = page.locator('.calendar-jump-popover')
+  await calPop.waitFor({ state: 'visible', timeout: 8_000 })
+  const calText = await calPop.textContent()
+  assert.ok(calText && calText.includes('◇ 待审/迟到候选'), 'CalendarJumpPopover must display quadruple-coded late candidate legend')
+  await page.locator('.page-head-date .link-button').first().click()
+  await calPop.waitFor({ state: 'hidden', timeout: 8_000 })
+
+  await page.evaluate(async () => {
+    const snap = await window.lca.getSnapshot()
+    await window.lca.dispatch({
+      protocolVersion: 1,
+      epoch: snap.epoch,
+      requestId: crypto.randomUUID(),
+      type: 'world.attendance.invite',
+      placeId: 'coast',
+    })
+  })
+  const attendBtn = page.locator('.ribbon-attend-btn')
+  await attendBtn.waitFor({ state: 'visible', timeout: 8_000 })
+  assert.equal((await attendBtn.textContent())?.trim(), '结束同行')
+  await attendBtn.click()
+  await page.waitForFunction(() => {
+    const btn = document.querySelector('.ribbon-attend-btn')
+    return btn && btn.textContent?.includes('陪她同行')
+  }, null, { timeout: 8_000 })
 
   // 6. Viewport 1366x768 — standard laptop spread stays visible
   await page.setViewportSize({ width: 1366, height: 768 })
@@ -152,14 +193,23 @@ try {
   await page.locator('.folded-notebook-shell').waitFor({ state: 'visible', timeout: 8_000 })
   await page.locator('.folded-cameo-bar').waitFor({ state: 'visible', timeout: 8_000 })
 
-  // 8. Dual-page SettingsSpread (back at 1366x768) with zero booth clutter
+  // 8. Dual-page SettingsSpread (back at 1366x768) with zero booth clutter & zero prototype raw-fetch controls
   await page.setViewportSize({ width: 1366, height: 768 })
   await page.locator('.bookmark', { hasText: '设置' }).click()
   await page.locator('.book-settings-spread').waitFor({ state: 'visible', timeout: 8_000 })
+  const connectionPaneText = await page.locator('.book-settings-spread').textContent()
+  assert.ok(!/拉取模型列表/.test(connectionPaneText ?? ''), 'SettingsSpread must not render CSP-violating prototype fetch card')
   await page.locator('.settings-nav-item', { hasText: '作息与额度' }).click()
   const settingsBody = await page.locator('.book-settings-spread').textContent()
   assert.ok(settingsBody && settingsBody.includes('本机画室'), 'SettingsSpread rhythm pane should render product Atelier card')
   assert.ok(!/microdollar|booth/i.test(settingsBody ?? ''), 'SettingsSpread must not expose booth/microdollar debug clutter')
+  await page.locator('[data-settings-card="atelier"]').waitFor({ state: 'visible', timeout: 8_000 })
+  const capInput = page.locator('[data-settings-card="atelier"] input[type="number"]')
+  await capInput.fill('64')
+  await page.waitForFunction(async () => {
+    const snap = await window.lca.getSnapshot()
+    return snap.atelier?.dailyCap === 64
+  }, null, { timeout: 8_000 })
 
   assert.equal(consoleErrors.length, 0, `Unexpected renderer console errors: ${JSON.stringify(consoleErrors)}`)
   console.log('L3_LIVING_WORLD_UI_PASS: 1920x1080 + 1366x768 + 980x800 folded + U2/U3 + U4>=360px + InlineErrorCard + SettingsSpread')

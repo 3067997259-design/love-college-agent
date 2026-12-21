@@ -11,4 +11,5 @@ export const workCommandSchemas = <T extends z.ZodRawShape>(envelope: T) => [
   z.strictObject({ ...envelope, type: z.literal('work.query'), workId: z.string().uuid() }),
   z.strictObject({ ...envelope, type: z.literal('work.delegation.confirm'), promptId: z.string().min(1).max(160) }),
   z.strictObject({ ...envelope, type: z.literal('work.delegation.chat_only'), promptId: z.string().min(1).max(160) }),
+  z.strictObject({ ...envelope, type: z.literal('work.delegation.revoke'), grantId: z.string().min(1).max(160).optional() }),
 ]

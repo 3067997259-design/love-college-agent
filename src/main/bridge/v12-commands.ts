@@ -77,7 +77,7 @@ export function v12CommandSchemas(envelope: { protocolVersion: z.ZodLiteral<1>; 
     }),
     z.strictObject({ ...envelope, type: z.literal('atelier.workspace.pick') }),
     z.strictObject({ ...envelope, type: z.literal('atelier.workspace.disconnect') }),
-    z.strictObject({ ...envelope, type: z.literal('atelier.mode.set'), mode: z.enum(['off', 'manual_stamp', 'daily_budget_auto']), dailyCap: z.number().int().min(1).max(50).optional() }),
+    z.strictObject({ ...envelope, type: z.literal('atelier.mode.set'), mode: z.enum(['off', 'manual_stamp', 'daily_budget_auto']), dailyCap: z.number().int().min(1).max(100).optional() }),
     z.strictObject({ ...envelope, type: z.literal('atelier.external.confirm'), confirm: z.boolean() }),
     z.strictObject({ ...envelope, type: z.literal('atelier.slot.render'), slotId: id, dayOfBook: z.number().int().positive().optional(), atTick: z.number().int().nonnegative().optional() }),
     z.strictObject({ ...envelope, type: z.literal('atelier.candidate.decide'), slotId: id, candidateId: id, decision: z.enum(['adopt', 'stash', 'reject']) }),

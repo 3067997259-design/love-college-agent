@@ -43,6 +43,7 @@ export function CalendarJumpPopover({
       <p className="cal-jump-legend">
         <span>● 有记录</span>
         <span>□ 有插画</span>
+        <span>◇ 待审/迟到候选</span>
         <span>✦ 离线间章</span>
       </p>
       {days.length === 0 ? (
@@ -66,7 +67,7 @@ export function CalendarJumpPopover({
                   <em className="page-num-inline">第 {d.dayOfBook} 页</em>
                 </div>
                 <span className="cal-marks" aria-hidden>
-                  ● {d.hasVisual ? '□ ' : ''}{d.isInterlude ? '✦' : ''}
+                  ● {d.hasVisual ? '□ ' : ''}{d.hasLateCandidate ? '◇ ' : ''}{d.isInterlude ? '✦' : ''}
                 </span>
               </div>
             </button>

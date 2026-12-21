@@ -224,6 +224,11 @@ export function createWorldRuntimeService(options: WorldRuntimeServiceOptions) {
     const firstDay = pages[0]?.dayOfBook ?? 1
     const latestDay = Math.max(dayOfBook, pages.at(-1)?.dayOfBook ?? 1)
     const activeDraft = engine.listDrafts(scope.branch).find(d => d.stage !== 'blank') ?? null
+    const terminalSeat = getTerminalSeat()
+    const availableDays = engine.listAvailableBookDays(scope.branch, buildVisualSlotHook)
+    const rawResidentThread = !terminalSeat.isHostCompanion
+      ? (residentThreads.get(`${scope.branch}:${seatActorId}:${borrowSessionId}:${activeChannelId}`) ?? [])
+      : []
 
     return {
       engineMode: 'entelecheia-live',
@@ -241,7 +246,7 @@ export function createWorldRuntimeService(options: WorldRuntimeServiceOptions) {
         online: !lightsOutFrozen,
       },
       taozi: engine.getTaoziStatus(),
-      terminalSeat: getTerminalSeat(),
+      terminalSeat,
       breakHandoffSlip,
       pendingDelegation: options.delegation?.pendingView() ?? null,
       activeWorkGrant: options.delegation?.activeGrantView() ?? null,
@@ -252,6 +257,18 @@ export function createWorldRuntimeService(options: WorldRuntimeServiceOptions) {
         latestDay,
         totalDays: Math.max(1, latestDay - firstDay + 1),
       },
+      availableDays,
+      residentMessages: rawResidentThread.map(m => ({
+        id: m.id,
+        seatActorId: m.seatActorId,
+        speakerLabel: m.role === 'user' ? '你' : terminalSeat.seatActorLabel,
+        borrowSessionId: m.borrowSessionId,
+        channelId: m.channelId,
+        role: m.role,
+        text: m.text,
+        atMs: m.atMs,
+        ...(m.quotes ? { quotes: m.quotes } : {}),
+      })),
     }
   }
 
@@ -382,6 +399,7 @@ export function createWorldRuntimeService(options: WorldRuntimeServiceOptions) {
         }
         const resident = engine.getResident(cleanSeat)
         if (!resident || !resident.canBorrowTerminal) return 'permission-denied'
+        options.delegation?.invalidateAll()
         seatActorId = resident.id
         borrowSessionId = `borrow-${randomUUID().slice(0, 12)}`
         activeChannelId = `dm.${resident.id}`
@@ -437,7 +455,8 @@ export function createWorldRuntimeService(options: WorldRuntimeServiceOptions) {
         return undefined
       }
       case 'work.delegation.confirm':
-      case 'work.delegation.chat_only': {
+      case 'work.delegation.chat_only':
+      case 'work.delegation.revoke': {
         if (!options.delegation) return 'unavailable'
         const err = options.delegation.dispatch(command)
         options.changed()

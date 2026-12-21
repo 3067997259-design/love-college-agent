@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type {
   AppBridge,
   AppSnapshot,
+  AtelierAssetRead,
   BookPageView,
   CitedArtifactRef,
   LightboxOpenPayload,
@@ -49,6 +50,7 @@ export function LeftPage({
   historyPhoto = null,
   viewingBookPage = null,
   onReturnToLivePage,
+  onJumpToWorldDay,
   onOpenLightbox,
   onCiteArtifact,
   showSpeech = true,
@@ -61,6 +63,7 @@ export function LeftPage({
   historyPhoto?: PhotoOverlay | null
   viewingBookPage?: BookPageView | null
   onReturnToLivePage?: () => void
+  onJumpToWorldDay?: (dayOfBook: number) => void
   onOpenLightbox?: (payload: LightboxOpenPayload) => void
   onCiteArtifact?: (citation: CitedArtifactRef) => void
   showSpeech?: boolean
@@ -142,9 +145,38 @@ export function LeftPage({
   }
 
   const activeVisualSlot = viewingBookPage?.visualSlot ?? liveVisualSlot
+  const tier1Status = activeVisualSlot?.tier1Atelier.status ?? 'off'
+  const adoptedCandidate = activeVisualSlot?.tier1Atelier.adoptedCandidate ?? null
   const pendingCandidate = activeVisualSlot?.tier1Atelier.pendingCandidates[0] ?? null
   const activeDraft = viewingBookPage?.worldDraft ?? worldLive?.activeDraft ?? null
   const showDraftCanvas = !intro && !viewingBookPage && (draftOpen || (activeDraft && activeDraft.stage !== 'blank'))
+  const [adoptedAsset, setAdoptedAsset] = useState<AtelierAssetRead | null>(null)
+
+  useEffect(() => {
+    const token = adoptedCandidate?.viewToken
+    if (!token || adoptedCandidate?.mediaUrl || !bridge.readAtelierAsset) {
+      setAdoptedAsset(null)
+      return
+    }
+    let cancelled = false
+    void bridge.readAtelierAsset(token).then((res) => {
+      if (!cancelled) setAdoptedAsset(res)
+    }).catch(() => {
+      if (!cancelled) setAdoptedAsset(null)
+    })
+    return () => { cancelled = true }
+  }, [adoptedCandidate?.viewToken, adoptedCandidate?.mediaUrl, bridge])
+
+  const adoptedImgUrl = adoptedCandidate?.mediaUrl ?? adoptedAsset?.dataUrl ?? null
+  const herName = snapshot.onboarding?.characterName ?? '桃子'
+  const seat = worldLive?.terminalSeat
+  const activeChannel = seat?.channels.find((ch) => ch.channelId === seat.activeChannelId)
+  const citationAskLabel = seat && !seat.isHostCompanion
+    ? `拿这张问${seat.seatActorLabel} ›`
+    : activeChannel?.kind === 'room_public'
+      ? '拿这张在现场提起 ›'
+      : `拿这张问${herName} ›`
+  const defaultDraftLabel = `${worldLive?.taozi.placeLabel ?? '海堤'}铅笔小径`
 
   const scene = importedScene ? (
     <div className="character character-color">
@@ -192,15 +224,37 @@ export function LeftPage({
             <strong>{viewingBookPage ? `${viewingBookPage.placeLabel}（第 ${viewingBookPage.moment.dayOfBook} 页）` : worldLive.taozi.placeLabel}</strong>
             {' · '}第 {worldLive.worldNow.dayOfBook} 页
           </span>
-          <span
-            className="left-world-status-pill"
-            data-focus={worldLive.taozi.occupation === 'pomodoro_focus'}
-          >
-            {worldLive.taozi.occupation === 'pomodoro_focus'
-              ? '◉ 在地专注陪读'
-              : worldLive.terminalSeat.isHostCompanion
-                ? (worldLive.taozi.attendance === 'co_attending' ? '✦ 同行中' : worldLive.worldNow.lightsOutFrozen ? '○ 已熄灯冻结' : '● 实况')
-                : `❖ ${worldLive.terminalSeat.seatActorLabel}借用终端`}
+          <span className="left-world-ribbon-right">
+            {worldLive.terminalSeat.isHostCompanion
+              && !worldLive.worldNow.lightsOutFrozen
+              && worldLive.taozi.occupation !== 'pomodoro_focus'
+              && (worldLive.taozi.attendance === 'co_attending' ? (
+                <button
+                  type="button"
+                  className="ribbon-attend-btn"
+                  onClick={() => { void command({ type: 'world.attendance.leave' }) }}
+                >
+                  结束同行
+                </button>
+              ) : !worldLive.taozi.inRoom ? (
+                <button
+                  type="button"
+                  className="ribbon-attend-btn"
+                  onClick={() => { void command({ type: 'world.attendance.invite', placeId: worldLive.taozi.placeId }) }}
+                >
+                  ✦ 陪她同行
+                </button>
+              ) : null)}
+            <span
+              className="left-world-status-pill"
+              data-focus={worldLive.taozi.occupation === 'pomodoro_focus'}
+            >
+              {worldLive.taozi.occupation === 'pomodoro_focus'
+                ? '◉ 在地专注陪读'
+                : worldLive.terminalSeat.isHostCompanion
+                  ? (worldLive.taozi.attendance === 'co_attending' ? '✦ 同行中' : worldLive.worldNow.lightsOutFrozen ? '○ 已熄灯冻结' : '● 实况')
+                  : `❖ ${worldLive.terminalSeat.seatActorLabel}借用终端`}
+            </span>
           </span>
         </div>
       )}
@@ -265,10 +319,12 @@ export function LeftPage({
           )
         ) : (
           <>
-            <div className="wall-clock room-ui" data-photo-omit data-phase={pomodoro.phase} data-status={pomodoro.status}>
-              <span className="wall-clock-time">{timerOn ? formatRemaining(remaining) : formatClock(snapshot.clock.nowMs)}</span>
-              {timerOn && <span className="wall-clock-phase">{pomodoro.phase === 'focus' ? '专注' : '休息'}</span>}
-            </div>
+            {!awayArt && (
+              <div className="wall-clock room-ui" data-photo-omit data-phase={pomodoro.phase} data-status={pomodoro.status}>
+                <span className="wall-clock-time">{timerOn ? formatRemaining(remaining) : formatClock(snapshot.clock.nowMs)}</span>
+                {timerOn && <span className="wall-clock-phase">{pomodoro.phase === 'focus' ? '专注' : '休息'}</span>}
+              </div>
+            )}
             {!away && pose !== 'sleeping' && <DoorSign snapshot={snapshot} onCommand={command} failed={commandFailed} />}
             {newMail && !awayArt && !team && (
               <div className="mail-slot room-ui" title={`${companion.mailboxUnseen} 封新邮件`}>
@@ -285,23 +341,133 @@ export function LeftPage({
         )}
       </div>
 
-      {/* Dual-time historical page view (non-spoiling Tier 0 paper + live-cameo-pip) */}
+      {/* Dual-time historical page view (non-spoiling Tier 0 paper + adopted plate + narrative + live-cameo-pip) */}
       {!intro && viewingBookPage && (
         <div className="historical-page-plate" role="region" aria-label={`第 ${viewingBookPage.moment.dayOfBook} 页历史画页`}>
           <div className="historical-plate-head">
-            <strong>
-              📖 第 {viewingBookPage.moment.dayOfBook} 页 · {viewingBookPage.placeLabel}
-            </strong>
-            {onReturnToLivePage && (
-              <button type="button" className="live-cameo-pip" onClick={onReturnToLivePage}>
-                ● 回到此刻实况（{worldLive?.taozi.placeLabel ?? '书房'}）
-              </button>
-            )}
+            <div className="historical-title-group">
+              <strong>
+                📖 第 {viewingBookPage.moment.dayOfBook} 页 · {viewingBookPage.placeLabel}
+              </strong>
+              <span className="historical-perspective-tag">
+                {viewingBookPage.visualSlot?.perspective === 'third_person'
+                  ? '◎ 第三人称纪事'
+                  : `👁 ${viewingBookPage.moment.observerId === 'taozi' ? herName : (viewingBookPage.actors.find(a => a.actorId === viewingBookPage.moment.observerId)?.appellationAtPage ?? viewingBookPage.moment.observerId)}所见`}
+              </span>
+            </div>
+            <div className="historical-nav-btns">
+              {viewingBookPage.previousDay !== null && onJumpToWorldDay && (
+                <button
+                  type="button"
+                  className="btn-paper-ghost"
+                  onClick={() => onJumpToWorldDay(viewingBookPage.previousDay!)}
+                >
+                  ‹ 第 {viewingBookPage.previousDay} 页
+                </button>
+              )}
+              {viewingBookPage.nextDay !== null && onJumpToWorldDay && (
+                <button
+                  type="button"
+                  className="btn-paper-ghost"
+                  onClick={() => onJumpToWorldDay(viewingBookPage.nextDay!)}
+                >
+                  第 {viewingBookPage.nextDay} 页 ›
+                </button>
+              )}
+              {onReturnToLivePage && (
+                <button type="button" className="live-cameo-pip" onClick={onReturnToLivePage}>
+                  ● 回到此刻实况（{worldLive?.taozi.placeLabel ?? '书房'}）
+                </button>
+              )}
+            </div>
           </div>
+
+          {adoptedCandidate && (
+            <div className="historical-adopted-plate">
+              <button
+                type="button"
+                className="historical-adopted-hit"
+                onClick={() =>
+                  onOpenLightbox?.({
+                    purpose: 'inspect_original',
+                    slotId: viewingBookPage.visualSlot?.slotId ?? `page:${viewingBookPage.moment.dayOfBook}`,
+                    entityId: adoptedCandidate.candidateId,
+                    stateRevision: adoptedCandidate.sceneRevision,
+                    artifactVariant: 'adopted-illustration',
+                    labelAtPage: `第 ${viewingBookPage.moment.dayOfBook} 页已采用插画（${viewingBookPage.placeLabel}）`,
+                    pageDay: viewingBookPage.moment.dayOfBook,
+                    caption: `场景 ${adoptedCandidate.sceneId} · rev ${adoptedCandidate.sceneRevision}`,
+                    mediaUrl: adoptedImgUrl,
+                  })
+                }
+                title="点击放大查看本页已采用插画"
+              >
+                {adoptedImgUrl ? (
+                  <img
+                    className="historical-adopted-img"
+                    src={adoptedImgUrl}
+                    alt={`第 ${viewingBookPage.moment.dayOfBook} 页已采用插画`}
+                    draggable={false}
+                  />
+                ) : (
+                  <span className="historical-adopted-loading">🖼 正在载入本页已采用插画…</span>
+                )}
+              </button>
+              <small>✓ 本页已采用画室插画（点图放大细看）</small>
+            </div>
+          )}
+
+          {viewingBookPage.actors.length > 0 && (
+            <div className="historical-actors-strip" aria-label="当页在场与结识记录">
+              {viewingBookPage.actors.map((actor) => (
+                <div key={actor.actorId} className="historical-actor-chip">
+                  <span>
+                    ❖ <strong>{actor.appellationAtPage}</strong>
+                    {actor.roleNote ? ` · ${actor.roleNote}` : ''}
+                  </span>
+                  {actor.todayMarginalia && (
+                    <details className="actor-marginalia-inline">
+                      <summary>今日旁注</summary>
+                      <small>
+                        第 {actor.todayMarginalia.recognizedDay} 页记作「{actor.todayMarginalia.recognizedLabel}」
+                      </small>
+                    </details>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+
+          {viewingBookPage.entries.length > 0 && (
+            <ul className="historical-entries-list" aria-label="当页记事">
+              {viewingBookPage.entries.map((entry) => (
+                <li key={entry.id}>
+                  <span className="entry-bullet" aria-hidden>•</span>
+                  <span>{entry.placeLabel ? `[${entry.placeLabel}] ` : ''}{entry.summary}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {viewingBookPage.worldDraft && viewingBookPage.worldDraft.stage !== 'blank' && (
+            <div className="historical-draft-preview">
+              <WorldDraftCanvas
+                placeLabel={viewingBookPage.placeLabel}
+                stage={viewingBookPage.worldDraft.stage}
+                label={viewingBookPage.worldDraft.label}
+                surfaceTraces={viewingBookPage.worldDraft.surfaceTraces}
+                disabled
+              />
+            </div>
+          )}
 
           <div className="historical-artifacts-grid">
             {viewingBookPage.artifacts.length === 0 ? (
-              <p className="sheet-empty">这一页没有额外收录的纸上物证。</p>
+              viewingBookPage.entries.length === 0
+              && !adoptedCandidate
+              && (!viewingBookPage.worldDraft || viewingBookPage.worldDraft.stage === 'blank') ? (
+                <p className="sheet-empty">这一页留着安静的空白，没有额外收录的记事或纸上物证。</p>
+              ) : null
             ) : (
               viewingBookPage.artifacts.map((artItem) => (
                 <div key={artItem.entityId} className="historical-artifact-card">
@@ -357,7 +523,7 @@ export function LeftPage({
                           })
                         }
                       >
-                        拿这张问她 ›
+                        {citationAskLabel}
                       </button>
                     )}
                   </div>
@@ -380,14 +546,14 @@ export function LeftPage({
           <WorldDraftCanvas
             placeLabel={worldLive?.taozi.placeLabel ?? '海堤'}
             stage={activeDraft?.stage ?? 'blank'}
-            label={activeDraft?.label ?? '海岸铅笔小径'}
+            label={activeDraft?.label ?? defaultDraftLabel}
             surfaceTraces={activeDraft?.surfaceTraces ?? []}
             disabled={companion.lightsOut}
             onSketch={() => {
               void command({
                 type: 'world.draft.sketch',
                 placeId: worldLive?.taozi.placeId ?? 'coast',
-                label: '海岸铅笔小径',
+                label: defaultDraftLabel,
               })
             }}
             onErase={() => {
@@ -400,7 +566,7 @@ export function LeftPage({
         </div>
       )}
 
-      {/* Atelier Tier 1 candidate corner bookmark & manual stamp trigger */}
+      {/* Atelier Tier 1 candidate corner bookmark, adopted viewer & quadruple-coded status pill */}
       {!intro && activeVisualSlot && pendingCandidate && onOpenLightbox && (
         <button
           type="button"
@@ -421,6 +587,46 @@ export function LeftPage({
         </button>
       )}
 
+      {!intro && !viewingBookPage && activeVisualSlot && adoptedCandidate && !pendingCandidate && onOpenLightbox && (
+        <button
+          type="button"
+          className="atelier-adopted-badge"
+          onClick={() =>
+            onOpenLightbox({
+              purpose: 'inspect_original',
+              slotId: activeVisualSlot.slotId,
+              entityId: adoptedCandidate.candidateId,
+              stateRevision: adoptedCandidate.sceneRevision,
+              artifactVariant: 'adopted-illustration',
+              labelAtPage: `第 ${activeVisualSlot.dayOfBook} 页已采用插画（${activeVisualSlot.tier0Paper.placeLabel}）`,
+              pageDay: activeVisualSlot.dayOfBook,
+              caption: `场景 ${adoptedCandidate.sceneId} · rev ${adoptedCandidate.sceneRevision}`,
+              mediaUrl: adoptedImgUrl,
+            })
+          }
+        >
+          {adoptedImgUrl && <img className="atelier-adopted-thumb" src={adoptedImgUrl} alt="" draggable={false} />}
+          <span>🖼 本页已采用插画 · 点此细看</span>
+        </button>
+      )}
+
+      {!intro && activeVisualSlot && !pendingCandidate && (tier1Status === 'queued' || tier1Status === 'rendering' || tier1Status === 'refused_local_only' || tier1Status === 'failed') && (
+        <div
+          className="atelier-status-pill"
+          data-atelier-status={tier1Status}
+          role="status"
+          title={activeVisualSlot.tier1Atelier.refusalReason ?? undefined}
+        >
+          {tier1Status === 'queued'
+            ? '⏳ 画室排队冲印中…'
+            : tier1Status === 'rendering'
+              ? '⏳ 画室正在冲印…'
+              : tier1Status === 'refused_local_only'
+                ? `◇ 已留在离线纸面：${activeVisualSlot.tier1Atelier.refusalReason ?? '未外发'}`
+                : '⚠ 冲印未通过（已保留离线纸面）'}
+        </div>
+      )}
+
       {!intro && activeVisualSlot?.canRequestRender && !pendingCandidate && (
         <button
           type="button"
@@ -434,7 +640,7 @@ export function LeftPage({
             })
           }}
         >
-          🎨 冲印这一刻
+          {adoptedCandidate ? '🎨 重新冲印这一刻' : '🎨 冲印这一刻'}
         </button>
       )}
 

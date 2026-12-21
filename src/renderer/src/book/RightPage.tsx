@@ -15,6 +15,7 @@ import type {
   TaskView,
 } from '../../../shared'
 import { ActivityFold, CandidateCard, DeliveryCard, GiftCard, MadeGiftCard, PlanCard, RestoreCard, TaskCard } from './cards'
+import type { ProofSlipData } from './ProofSlipDrawer'
 import { sourceText } from './life/text'
 import book from '../voice/book.zh.json'
 import slash from '../voice/slash.zh.json'
@@ -88,6 +89,7 @@ export function RightPage({
   onClearQuote,
   onRestoreQuote,
   onFilePassed,
+  onOpenProofSlip,
 }: {
   snapshot: AppSnapshot
   bridge: AppBridge
@@ -106,10 +108,10 @@ export function RightPage({
   onClearQuote?: () => void
   onRestoreQuote?: (quote: Quote) => void
   onFilePassed?: (fileName: string) => void
+  onOpenProofSlip?: (slip: ProofSlipData) => void
 }) {
   const { messages, candidates, deliveries, task, activities, pomodoro, privacy, quill, backup, worldLive } = snapshot
   void onOpenPlugins
-  void onFilePassed
   const recall = snapshot.history?.recall
   const herName = snapshot.onboarding?.characterName ?? '桃子'
   const restoreReceipt = backup && (backup.status === 'restored' || (backup.status === 'failed' && backup.error?.code === 'restore-failed')) ? backup : null
@@ -122,6 +124,7 @@ export function RightPage({
 
   // Five-tuple isolated composer draft & citation state (fixes U2 & U3)
   const seat = worldLive?.terminalSeat
+  const isBorrowedSeat = Boolean(seat && !seat.isHostCompanion)
   const scoped = useScopedDrafts(
     {
       bookId: worldLive?.worldNow.worldId ?? 'local',
@@ -134,6 +137,19 @@ export function RightPage({
     seat?.seatActorLabel ?? herName,
     snapshot.recontinue?.completed?.draft ?? '',
   )
+
+  useEffect(() => {
+    setCalOpen(false)
+    setHostTrayOpen(false)
+    setSlashHidden(true)
+  }, [seat?.seatActorId, seat?.borrowSessionId, seat?.activeChannelId])
+
+  useEffect(() => {
+    const el = inputRef.current
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = `${Math.min(156, Math.max(36, el.scrollHeight))}px`
+  }, [scoped.text])
 
   useEffect(() => {
     if (!incomingCitation) return
@@ -326,9 +342,12 @@ export function RightPage({
     inputRef.current?.focus()
   }
 
+  const activeGrant = worldLive?.activeWorkGrant ?? null
   const hostRealityCount = candidates.filter((c) => c.status === 'confirmed').length
     + (snapshot.extensionPorts?.schedules ?? []).reduce((n, s) => n + s.snapshot.items.length, 0)
+    + (activeGrant?.status === 'active' ? 1 : 0)
   const canUseWorkspace = seat ? seat.canUseProjectWorkspace : true
+  const residentMessages = worldLive?.residentMessages ?? []
 
   return (
     <section className="page page-right" aria-label="你的页面" hidden={hidden}>
@@ -351,7 +370,7 @@ export function RightPage({
           )}
           <CalendarJumpPopover
             open={calOpen}
-            days={viewingBookPage?.availableDays ?? (worldLive ? [{ dayOfBook: worldLive.worldNow.dayOfBook, dayKey: worldLive.worldNow.dayKey, hasVisual: false, isInterlude: false }] : [])}
+            days={viewingBookPage?.availableDays ?? worldLive?.availableDays ?? (worldLive ? [{ dayOfBook: worldLive.worldNow.dayOfBook, dayKey: worldLive.worldNow.dayKey, hasVisual: false, isInterlude: false }] : [])}
             currentDay={viewingBookPage?.moment.dayOfBook ?? worldLive?.worldNow.dayOfBook ?? 1}
             onClose={() => setCalOpen(false)}
             onJumpDay={(day) => onJumpToWorldDay?.(day)}
@@ -361,36 +380,69 @@ export function RightPage({
         <div className="wb-head-controls">
           <PocketWatchControl snapshot={snapshot} onCommand={(body) => { void dispatch(body) }} />
 
-          <div className="pop-anchor">
-            <button
-              type="button"
-              className="host-tray-btn"
-              aria-expanded={hostTrayOpen}
-              onClick={() => setHostTrayOpen((v) => !v)}
-              title="查看独立于角色对话的真实提醒与学业截止"
-            >
-              📌 真实事项 ({hostRealityCount})
-            </button>
-            {hostTrayOpen && (
-              <section className="host-reality-popover" role="dialog" aria-label="宿主真实事项">
-                <header className="host-pop-head">
-                  <strong>📌 宿主保护的真实事项</strong>
-                  <button type="button" className="btn-paper-ghost" onClick={() => setHostTrayOpen(false)}>合上</button>
-                </header>
-                <small>直连校内信源与本机账本，任何角色台词无权静音或篡改。</small>
-                {candidates.filter((c) => c.status === 'confirmed').length === 0 ? (
-                  <p className="sheet-empty">暂无已确认的现实提醒。</p>
-                ) : (
-                  candidates.filter((c) => c.status === 'confirmed').slice(0, 6).map((c) => (
-                    <div key={c.id} className="paper-card-lite">
-                      <strong>{c.title}</strong>
-                      <small>{formatIso(c.eventStartIso ?? c.deadlineIso ?? undefined)}</small>
-                    </div>
-                  ))
-                )}
-              </section>
-            )}
-          </div>
+          {!isBorrowedSeat && (
+            <div className="pop-anchor">
+              <button
+                type="button"
+                className="host-tray-btn"
+                aria-expanded={hostTrayOpen}
+                onClick={() => setHostTrayOpen((v) => !v)}
+                title="查看独立于角色对话的真实提醒、学业截止与单次工作授权"
+              >
+                📌 真实事项 ({hostRealityCount})
+              </button>
+              {hostTrayOpen && (
+                <section className="host-reality-popover" role="dialog" aria-label="宿主真实事项">
+                  <header className="host-pop-head">
+                    <strong>📌 宿主保护的真实事项</strong>
+                    <button type="button" className="btn-paper-ghost" onClick={() => setHostTrayOpen(false)}>合上</button>
+                  </header>
+                  <small>直连校内信源与本机账本，任何角色台词无权静音或篡改。</small>
+                  {candidates.filter((c) => c.status === 'confirmed').length === 0 ? (
+                    <p className="sheet-empty">暂无已确认的现实提醒。</p>
+                  ) : (
+                    candidates.filter((c) => c.status === 'confirmed').slice(0, 6).map((c) => (
+                      <div key={c.id} className="paper-card-lite">
+                        <strong>{c.title}</strong>
+                        <small>{formatIso(c.eventStartIso ?? c.deadlineIso ?? undefined)}</small>
+                      </div>
+                    ))
+                  )}
+                  <div className="host-grant-section">
+                    <small className="host-grant-kicker">生效中的单次工作委托</small>
+                    {!activeGrant ? (
+                      <p className="sheet-empty">暂无生效中的跨源单次工作委托。</p>
+                    ) : (
+                      <div className="paper-card-lite host-grant-card" data-grant-status={activeGrant.status}>
+                        <div className="host-grant-top">
+                          <strong>
+                            {activeGrant.status === 'active'
+                              ? '✓ 生效中'
+                              : activeGrant.status === 'expired'
+                                ? '○ 已到期'
+                                : '− 已撤销'}
+                            {' · '}受托人：{herName}
+                          </strong>
+                          {activeGrant.status === 'active' && (
+                            <button
+                              type="button"
+                              className="btn-paper-ghost"
+                              onClick={() => { void dispatch({ type: 'work.delegation.revoke', grantId: activeGrant.grantId }) }}
+                            >
+                              立即撤销
+                            </button>
+                          )}
+                        </div>
+                        <small>
+                          目录：<code>{activeGrant.boundary.projectRootLabel}</code> ｜ 动作：{activeGrant.boundary.allowedActions.join('、')}
+                        </small>
+                      </div>
+                    )}
+                  </div>
+                </section>
+              )}
+            </div>
+          )}
 
           {onToggleWideLeaf && (
             <button
@@ -455,123 +507,154 @@ export function RightPage({
           </div>
         )}
 
-        {items.map((item) => {
-          switch (item.kind) {
-            case 'message': {
-              const failure = item.view.failure
-              if (!failure) {
-                const candidate = snapshot.recontinue?.candidates?.[item.id]
-                const retryTarget = snapshot.recontinue?.retryTargets?.[item.id]
-                const blocked = continuing || !!scoped.text.trim() || !!quote || snapshot.session?.rolloverPending ? '请先处理输入框中的草稿或引用' : undefined
-                return (
-                  <MessageRow
+        {isBorrowedSeat ? (
+          residentMessages.length === 0 ? (
+            <p className="msg msg-narrator borrowed-empty-note" role="status">
+              空白的跨墙暂聊页：写下的话只留在这一次借用会话中，离席即封存。
+            </p>
+          ) : (
+            residentMessages.map((rmsg) => (
+              <div
+                key={rmsg.id}
+                className={`msg ${rmsg.role === 'user' ? 'msg-user' : 'msg-assistant'} resident-isolated-msg`}
+                data-resident-role={rmsg.role}
+              >
+                {rmsg.role === 'resident' && (
+                  <span className="resident-speaker-badge">❖ {rmsg.speakerLabel}</span>
+                )}
+                {rmsg.quotes && rmsg.quotes.length > 0 && (
+                  <div className="resident-msg-quotes">
+                    {rmsg.quotes.map((q) => (
+                      <small key={q.refId}>引用：第 {q.pageDay} 页 · {q.labelAtCitation} (v{q.stateRevision})</small>
+                    ))}
+                  </div>
+                )}
+                <span>{rmsg.text}</span>
+                <time className="msg-time">{formatClock(rmsg.atMs)}</time>
+              </div>
+            ))
+          )
+        ) : (
+          <>
+            {items.map((item) => {
+              switch (item.kind) {
+                case 'message': {
+                  const failure = item.view.failure
+                  if (!failure) {
+                    const candidate = snapshot.recontinue?.candidates?.[item.id]
+                    const retryTarget = snapshot.recontinue?.retryTargets?.[item.id]
+                    const blocked = continuing || !!scoped.text.trim() || !!quote || snapshot.session?.rolloverPending ? '请先处理输入框中的草稿或引用' : undefined
+                    return (
+                      <MessageRow
+                        key={item.id}
+                        view={item.view}
+                        candidate={candidate}
+                        retryTarget={retryTarget}
+                        disabledHint={blocked}
+                        onRecontinue={
+                          snapshot.recontinue
+                            ? () => {
+                                void dispatch({
+                                  type: 'recontinue.preview',
+                                  sessionId: snapshot.scope.sessionId,
+                                  messageId: item.id,
+                                  revision: snapshot.recontinue!.revision,
+                                })
+                              }
+                            : undefined
+                        }
+                        onRetry={
+                          retryTarget
+                            ? () => {
+                                void dispatch({
+                                  type: 'recontinue.preview',
+                                  sessionId: snapshot.scope.sessionId,
+                                  messageId: retryTarget,
+                                  revision: snapshot.recontinue!.revision,
+                                })
+                              }
+                            : undefined
+                        }
+                        onFeedback={(verdict) => { void dispatch({ type: 'reply.feedback', messageId: item.id, verdict }) }}
+                      >
+                        <Message view={item.view} herName={herName} />
+                      </MessageRow>
+                    )
+                  }
+                  const source = failure.sourceMessageId ? messages.find((message) => message.role === 'user' && message.id === failure.sourceMessageId) : undefined
+                  const canRetry = !!source && ['connection-failed', 'upstream-busy'].includes(failure.code) && snapshot.recontinue?.candidates?.[source.id]?.available === true
+                  return (
+                    <div key={item.id} className="narration">
+                      <Message view={item.view} herName={herName} />
+                      <FailureDetails
+                        failure={failure}
+                        bridge={bridge}
+                        onDraft={source ? () => { void restoreRequest(source, failure) } : undefined}
+                        onRetry={canRetry && source ? () => { void dispatch({ type: 'message.retry', messageId: source.id }) } : undefined}
+                      />
+                    </div>
+                  )
+                }
+                case 'task': return task && <TaskCard key={item.id} task={task} activities={activities} onOpenProofSlip={onOpenProofSlip} />
+                case 'activities': return <ActivityFold key={item.id} activities={item.view} onOpenProofSlip={onOpenProofSlip} />
+                case 'candidate': return (
+                  <CandidateCard
+                    key={`${item.id}:${item.view.revision ?? 0}`}
+                    view={item.view}
+                    bridge={bridge}
+                    entering={entering.has(item.id)}
+                    onReveal={() => { void dispatch({ type: 'context.reveal', source: 'mail', ref: item.view.evidenceRef }) }}
+                    onCommand={(type, candidateId, expectedRevision, plannedCompletionIso) => {
+                      void dispatch(type === 'candidate.confirm' ? { type, candidateId, expectedRevision, plannedCompletionIso } : { type, candidateId, expectedRevision })
+                    }}
+                  />
+                )
+                case 'delivery': return (
+                  <DeliveryCard
                     key={item.id}
                     view={item.view}
-                    candidate={candidate}
-                    retryTarget={retryTarget}
-                    disabledHint={blocked}
-                    onRecontinue={
-                      snapshot.recontinue
-                        ? () => {
-                            void dispatch({
-                              type: 'recontinue.preview',
-                              sessionId: snapshot.scope.sessionId,
-                              messageId: item.id,
-                              revision: snapshot.recontinue!.revision,
-                            })
-                          }
-                        : undefined
-                    }
-                    onRetry={
-                      retryTarget
-                        ? () => {
-                            void dispatch({
-                              type: 'recontinue.preview',
-                              sessionId: snapshot.scope.sessionId,
-                              messageId: retryTarget,
-                              revision: snapshot.recontinue!.revision,
-                            })
-                          }
-                        : undefined
-                    }
-                    onFeedback={(verdict) => { void dispatch({ type: 'reply.feedback', messageId: item.id, verdict }) }}
-                  >
-                    <Message view={item.view} />
-                  </MessageRow>
+                    entering={entering.has(item.id)}
+                    onOpen={(artifactId) => { void dispatch({ type: 'artifact.open', artifactId }) }}
+                  />
+                )
+                case 'gift': return <GiftCard key={item.id} entering={entering.has(item.id)} />
+                case 'made': return (
+                  <MadeGiftCard
+                    key={item.id}
+                    gift={item.view}
+                    from={sourceText(snapshot, item.view.sourceMemoryId)}
+                    entering={entering.has(item.id)}
+                    onShelf={onOpenShelf}
+                  />
+                )
+                case 'plan': return (
+                  <PlanCard
+                    key={item.id}
+                    plan={item.view}
+                    pomodoro={pomodoro}
+                    entering={entering.has(item.id)}
+                    onConfirm={() => { void dispatch({ type: 'pomodoro.confirm', planId: item.id }) }}
+                    onDismiss={() => { void dispatch({ type: 'pomodoro.discard', planId: item.id }) }}
+                  />
                 )
               }
-              const source = failure.sourceMessageId ? messages.find((message) => message.role === 'user' && message.id === failure.sourceMessageId) : undefined
-              const canRetry = !!source && ['connection-failed', 'upstream-busy'].includes(failure.code) && snapshot.recontinue?.candidates?.[source.id]?.available === true
-              return (
-                <div key={item.id} className="narration">
-                  <Message view={item.view} />
-                  <FailureDetails
-                    failure={failure}
-                    bridge={bridge}
-                    onDraft={source ? () => { void restoreRequest(source, failure) } : undefined}
-                    onRetry={canRetry && source ? () => { void dispatch({ type: 'message.retry', messageId: source.id }) } : undefined}
-                  />
-                </div>
-              )
-            }
-            case 'task': return task && <TaskCard key={item.id} task={task} activities={activities} />
-            case 'activities': return <ActivityFold key={item.id} activities={item.view} />
-            case 'candidate': return (
-              <CandidateCard
-                key={`${item.id}:${item.view.revision ?? 0}`}
-                view={item.view}
-                bridge={bridge}
-                entering={entering.has(item.id)}
-                onReveal={() => { void dispatch({ type: 'context.reveal', source: 'mail', ref: item.view.evidenceRef }) }}
-                onCommand={(type, candidateId, expectedRevision, plannedCompletionIso) => {
-                  void dispatch(type === 'candidate.confirm' ? { type, candidateId, expectedRevision, plannedCompletionIso } : { type, candidateId, expectedRevision })
-                }}
-              />
-            )
-            case 'delivery': return (
-              <DeliveryCard
-                key={item.id}
-                view={item.view}
-                entering={entering.has(item.id)}
-                onOpen={(artifactId) => { void dispatch({ type: 'artifact.open', artifactId }) }}
-              />
-            )
-            case 'gift': return <GiftCard key={item.id} entering={entering.has(item.id)} />
-            case 'made': return (
-              <MadeGiftCard
-                key={item.id}
-                gift={item.view}
-                from={sourceText(snapshot, item.view.sourceMemoryId)}
-                entering={entering.has(item.id)}
-                onShelf={onOpenShelf}
-              />
-            )
-            case 'plan': return (
-              <PlanCard
-                key={item.id}
-                plan={item.view}
-                pomodoro={pomodoro}
-                entering={entering.has(item.id)}
-                onConfirm={() => { void dispatch({ type: 'pomodoro.confirm', planId: item.id }) }}
-                onDismiss={() => { void dispatch({ type: 'pomodoro.discard', planId: item.id }) }}
-              />
-            )
-          }
-        })}
-        {restoreReceipt && <RestoreCard view={restoreReceipt} onDone={() => { void dispatch({ type: 'backup.cancel' }) }} />}
-        {recalling && <p className="msg msg-narrator recall-line" role="status">{book.history.recalling.replace('{name}', herName)}</p>}
+            })}
+            {restoreReceipt && <RestoreCard view={restoreReceipt} onDone={() => { void dispatch({ type: 'backup.cancel' }) }} />}
+            {recalling && <p className="msg msg-narrator recall-line" role="status">{book.history.recalling.replace('{name}', herName)}</p>}
+          </>
+        )}
       </div>
 
       <div className="dock">
-        {worldLive?.pendingDelegation && (
+        {!isBorrowedSeat && worldLive?.pendingDelegation && (
           <HumanDelegationCard
             prompt={worldLive.pendingDelegation}
             onConfirm={(promptId) => { void dispatch({ type: 'work.delegation.confirm', promptId }) }}
             onChatOnly={(promptId) => { void dispatch({ type: 'work.delegation.chat_only', promptId }) }}
           />
         )}
-        <ContinuousWorks snapshot={snapshot} bridge={bridge} />
-        <QuestionControls snapshot={snapshot} bridge={bridge} />
+        {!isBorrowedSeat && <ContinuousWorks snapshot={snapshot} bridge={bridge} />}
+        {!isBorrowedSeat && <QuestionControls snapshot={snapshot} bridge={bridge} />}
         {commandError && (
           <InlineErrorCard
             code={commandError.code}
@@ -582,7 +665,7 @@ export function RightPage({
         )}
       </div>
 
-      <FileIntake snapshot={snapshot} bridge={bridge} />
+      {!isBorrowedSeat && <FileIntake snapshot={snapshot} bridge={bridge} onFilePassed={onFilePassed} />}
 
       {receipt && (
         <ActionToast
@@ -632,7 +715,7 @@ export function RightPage({
       {continuing && <p role="status">{snapshot.recontinue?.phase === 'committing' ? '正在停止旧回合并准备继续位置……' : '正在核对切点和影响范围……'}</p>}
       {snapshot.recontinue?.error && <InlineErrorCard summary={snapshot.recontinue.error} bridge={bridge} />}
 
-      <Starters snapshot={snapshot} sending={sending} say={sendStarter} pickProject={() => { void dispatch({ type: 'project.pick' }) }} />
+      {!isBorrowedSeat && <Starters snapshot={snapshot} sending={sending} say={sendStarter} pickProject={() => { void dispatch({ type: 'project.pick' }) }} />}
 
       {scoped.driftNotice && (
         <div className="scoped-drift-banner" role="status">
@@ -658,7 +741,7 @@ export function RightPage({
 
       <footer className="composer">
         {canUseWorkspace && <ProjectChip snapshot={snapshot} bridge={bridge} />}
-        {seat && seat.channels.length > 1 && (
+        {seat && seat.channels.length > 1 ? (
           <select
             aria-label="选择对话频道"
             className="composer-channel-select"
@@ -669,7 +752,11 @@ export function RightPage({
               <option key={ch.channelId} value={ch.channelId}>{ch.label}</option>
             ))}
           </select>
-        )}
+        ) : seat ? (
+          <span className="composer-recipient-pill" data-borrowed={isBorrowedSeat || undefined}>
+            {isBorrowedSeat ? `❖ 发给：${seat.seatActorLabel}` : `● ${seat.channels[0]?.label ?? herName}`}
+          </span>
+        ) : null}
         {slashOpen && (
           <div className="slash-menu" role="listbox" aria-label={slash.label}>
             {slashMatches.map((item, index) => (
@@ -740,14 +827,14 @@ function taskAt(task: TaskView, activities: readonly ActivityView[], lastUserAt:
   return started.length ? Math.min(...started) : lastUserAt + 0.5
 }
 
-function Message({ view }: { view: MessageView }) {
+function Message({ view, herName }: { view: MessageView; herName: string }) {
   const md = useMarkdown(view.role === 'assistant' && !view.kind ? view.text : '')
   if (view.kind) return <ApprovalMessage view={view} time={formatClock(view.createdAtMs)} />
   const rich = view.role === 'assistant'
   const Tag = rich && !md.plain ? 'div' : 'p'
   return (
     <Tag className={`msg msg-${view.role}`} data-status={view.status} data-rich={rich && !md.plain ? 'block' : undefined}>
-      {view.role === 'assistant' && <span className="msg-who" aria-label="桃子" />}
+      {view.role === 'assistant' && <span className="msg-who" aria-label={herName} />}
       {view.role === 'narrator' && <span className="narrator-tag">{failureWords.label}</span>}
       <MsgText md={rich ? md : null} text={view.text} />
       {view.status === 'streaming' && <span className="speech-caret" />}

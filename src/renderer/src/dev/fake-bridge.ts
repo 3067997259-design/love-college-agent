@@ -4,7 +4,24 @@
  * 番茄钟照主进程的规则粗略模拟（docs/experience-design.md），只为在浏览器里点得通；
  * 真正的计时、落盘和阶段事件都在主进程，这里点通不代表真实运行通过。
  */
-import type { AppBridge, AppCommand, AppEvent, AppSnapshot, CommandAck, HistoryPhotoView, LifeView, OutingView, PomodoroView, PublicErrorCode } from '../../../shared'
+import type {
+  AppBridge,
+  AppCommand,
+  AppEvent,
+  AppSnapshot,
+  BookPageView,
+  CommandAck,
+  HistoryPhotoView,
+  LifeView,
+  OutingView,
+  PageVisualSlot,
+  PomodoroView,
+  PublicErrorCode,
+  ScopedResidentMessageView,
+  WorldDraftView,
+  WorldLiveView,
+} from '../../../shared'
+import { normalizeWorldEntityId } from '../../../shared'
 import { DEFAULT_SCENARIO, evidence, fakeDiary, fakeImpressions, fakeMemberSteps, fakePages, SCENARIOS, type ScenarioId } from './scenarios'
 import { withDemoWorld } from './world-projection'
 
@@ -56,9 +73,184 @@ export function createFakeBridge(initial: ScenarioId = DEFAULT_SCENARIO): FakeBr
   let pausedByLights = false
   let frame = 0
 
+  let fakeSeatActorId = 'taozi'
+  let fakeBorrowId = 'host'
+  let fakeChannelId = 'private'
+  let fakeAddressVersion = 1
+  let fakeAttendance: 'none' | 'co_attending' = 'none'
+  let fakeDraft: WorldDraftView | null = null
+  const fakeResidentThreads = new Map<string, ScopedResidentMessageView[]>()
+  let fakeCandidateStatus: 'pending_review' | 'adopted' | 'stashed' | 'rejected' = 'pending_review'
+
+  function previewIllustrationDataUrl(label: string): string {
+    if (typeof document === 'undefined') return ''
+    const canvas = document.createElement('canvas')
+    canvas.width = 480
+    canvas.height = 300
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return ''
+    ctx.fillStyle = '#efe6d6'
+    ctx.fillRect(0, 0, 480, 300)
+    ctx.fillStyle = '#cfd8e3'
+    ctx.fillRect(0, 175, 480, 125)
+    ctx.strokeStyle = '#2e3350'
+    ctx.lineWidth = 2.2
+    ctx.strokeRect(12, 12, 456, 276)
+    ctx.fillStyle = '#2e3350'
+    ctx.font = '18px "Microsoft YaHei UI", sans-serif'
+    ctx.fillText(label, 28, 52)
+    ctx.font = '14px "Microsoft YaHei UI", sans-serif'
+    ctx.fillText('离线合成预览插画（CSP data: PNG）', 28, 84)
+    return canvas.toDataURL('image/png')
+  }
+
+  function buildFakeVisualSlot(dayOfBook: number, placeId: string, placeLabel: string, observerId: string): PageVisualSlot {
+    const cand = {
+      candidateId: `fake_cand_d${dayOfBook}`,
+      runId: '0123456789abcdef0123456789abcdef',
+      viewToken: `vt_fake_d${dayOfBook}`,
+      width: 480,
+      height: 300,
+      sceneId: `scene.${placeId}.d${dayOfBook}`,
+      sceneRevision: 1,
+      intentGen: 1,
+      placement: (dayOfBook < 16 ? 'historical-late' : 'current-candidate') as 'historical-late' | 'current-candidate',
+      ...(dayOfBook < 16 ? { lateReason: 'event-advanced' as const } : {}),
+      status: fakeCandidateStatus,
+      createdAtMs: 1_760_000_000_000,
+    }
+    return {
+      slotId: `slot:local:main:d${dayOfBook}:${placeId}`,
+      worldId: 'local',
+      branchId: 'main',
+      epoch: 1,
+      dayOfBook,
+      atTick: dayOfBook * 1440,
+      eventId: `ev.d${dayOfBook}`,
+      sceneId: `scene.${placeId}.d${dayOfBook}`,
+      sceneRevision: 1,
+      observerId,
+      perspective: 'first_person',
+      tier0Paper: {
+        backdropKey: `${placeId}:day`,
+        placeId,
+        placeLabel,
+        daypart: 'day',
+        weather: 'breeze',
+        artifacts: [],
+      },
+      tier1Atelier: {
+        status: fakeCandidateStatus === 'adopted' ? 'adopted' : fakeCandidateStatus === 'pending_review' ? 'ready_candidate' : 'idle',
+        adoptedCandidate: fakeCandidateStatus === 'adopted' ? cand : null,
+        pendingCandidates: fakeCandidateStatus === 'pending_review' ? [cand] : [],
+        historicalLateCount: dayOfBook < 16 && fakeCandidateStatus === 'pending_review' ? 1 : 0,
+      },
+      canRequestRender: fakeCandidateStatus !== 'pending_review',
+    }
+  }
+
+  function enrichWithFakeLivingWorld(snap: AppSnapshot): AppSnapshot {
+    const placeId = snap.companion.locationId || 'room'
+    const placeLabel = placeId === 'room' ? '房间' : placeId === 'coast' ? '海堤' : placeId === 'bookstore' ? '旧书店' : placeId === 'cafe' ? '街角咖啡馆' : placeId === 'swing' ? '河湾秋千' : placeId
+    const isHost = fakeSeatActorId === 'taozi'
+    const seatLabel = isHost ? '桃子' : fakeSeatActorId === 'linwan' ? '林湾' : fakeSeatActorId === 'qingxi' ? '晴汐' : '画材店主'
+    const threadKey = `${fakeSeatActorId}:${fakeBorrowId}:${fakeChannelId}`
+    const worldLive: WorldLiveView = {
+      engineMode: 'entelecheia-live',
+      worldNow: {
+        worldId: 'local',
+        branchId: 'main',
+        epoch: 1,
+        dayOfBook: 16,
+        dayKey: '2026-10-17',
+        atTick: 16 * 1440,
+        daypart: snap.companion.daypart,
+        season: '春季',
+        weather: '微风',
+        lightsOutFrozen: snap.companion.lightsOut,
+        online: !snap.companion.lightsOut,
+      },
+      taozi: {
+        placeId,
+        placeLabel,
+        inRoom: placeId === 'room',
+        expectedReturnAtMs: null,
+        occupation: snap.pomodoro.phase === 'focus' && snap.pomodoro.status !== 'idle' ? 'pomodoro_focus' : fakeAttendance === 'co_attending' ? 'co_attending' : 'idle',
+        attendance: fakeAttendance,
+        activitySummary: fakeAttendance === 'co_attending' ? `正和你一起在${placeLabel}` : `在${placeLabel}安静待着`,
+      },
+      terminalSeat: {
+        seatActorId: fakeSeatActorId,
+        seatActorLabel: seatLabel,
+        isHostCompanion: isHost,
+        borrowSessionId: fakeBorrowId,
+        activeChannelId: fakeChannelId,
+        channels: isHost
+          ? [
+              { channelId: 'private', kind: 'private', label: '桌前私聊' },
+              { channelId: 'room_public', kind: 'room_public', label: '房间见闻' },
+              { channelId: 'letter', kind: 'letter', label: '书页笺言' },
+            ]
+          : [{ channelId: `dm.${fakeSeatActorId}`, kind: 'resident_dm', label: `与${seatLabel}的跨墙暂聊`, counterpartActorId: fakeSeatActorId, counterpartLabel: seatLabel }],
+        canUseProjectWorkspace: isHost,
+        addressVersion: fakeAddressVersion,
+        ...(!isHost ? { borrowedNote: `${seatLabel}正借用桌前终端与你通话；此席位隔离了桃子的私聊与项目目录。` } : {}),
+      },
+      chronicle: {
+        interludes: [],
+        residents: [
+          {
+            actorId: 'linwan',
+            currentAppellation: '林湾',
+            firstMetDay: 8,
+            whoFacet: '常在河岸与防波堤边整理木栅的邻居。',
+            familiarPlacesFacet: ['海堤', '缓流回水弯'],
+            recentTraceFacet: '刚路过下游木桥。',
+            sharedHistoryFacet: [{ dayOfBook: 13, summary: '提到西岸春樱正落进回水弯。' }],
+            canBorrowTerminal: true,
+          },
+          {
+            actorId: 'qingxi',
+            currentAppellation: '晴汐',
+            firstMetDay: 13,
+            firstMetAppellation: '翻图鉴的来客',
+            whoFacet: '带着速写本与牛皮纸袋写生的植物爱好者。',
+            familiarPlacesFacet: ['缓流回水弯', '旧书店'],
+            recentTraceFacet: '13:12 在回水弯看见整片花筏，并给桃子发了消息。',
+            sharedHistoryFacet: [{ dayOfBook: 13, summary: '在旧书店递回半描高山栎叶脉纸。' }],
+            canBorrowTerminal: true,
+          },
+        ],
+        specimens: [
+          {
+            entityId: 'spec.oak-leaf',
+            label: '半描的高山栎叶脉纸',
+            placeLabel: '旧书店',
+            acquiredDay: 13,
+            currentRevision: 1,
+            currentVariant: 'oak-leaf-half-penciled',
+            revisions: [{ revision: 1, dayOfBook: 13, variant: 'oak-leaf-half-penciled', label: '半描的高山栎叶脉纸' }],
+          },
+        ],
+      },
+      activeDraft: fakeDraft,
+      bookDayRange: { firstDay: 13, latestDay: 16, totalDays: 4 },
+      availableDays: [
+        { dayOfBook: 13, dayKey: '2026-10-14', hasVisual: fakeCandidateStatus === 'adopted', hasLateCandidate: fakeCandidateStatus === 'pending_review', isInterlude: false },
+        { dayOfBook: 16, dayKey: '2026-10-17', hasVisual: fakeCandidateStatus === 'adopted', hasLateCandidate: false, isInterlude: false },
+      ],
+      residentMessages: !isHost ? (fakeResidentThreads.get(threadKey) ?? []) : [],
+    }
+    return {
+      ...snap,
+      worldLive: snap.worldLive ?? worldLive,
+      liveVisualSlot: snap.liveVisualSlot ?? buildFakeVisualSlot(16, placeId, placeLabel, 'taozi'),
+    }
+  }
+
   function withEpoch(snapshot: AppSnapshot): AppSnapshot {
     generation += 1
-    return withDemoWorld({ ...snapshot, epoch: `fake-${generation}`, revision: 1 })
+    return enrichWithFakeLivingWorld(withDemoWorld({ ...snapshot, epoch: `fake-${generation}`, revision: 1 }))
   }
   function emit(reason: AppEvent['reason']) {
     const event: AppEvent = {
@@ -73,7 +265,10 @@ export function createFakeBridge(initial: ScenarioId = DEFAULT_SCENARIO): FakeBr
   }
   function commit(patch: Partial<AppSnapshot>, reason: AppEvent['reason']) {
     const previous = current.pomodoro
-    current = withDemoWorld({ ...current, ...patch, revision: current.revision + 1 })
+    const merged = withDemoWorld({ ...current, ...patch, revision: current.revision + 1 })
+    delete merged.worldLive
+    delete merged.liveVisualSlot
+    current = enrichWithFakeLivingWorld(merged)
     if (patch.pomodoro) {
       const view = current.pomodoro
       current.pomodoro = { ...view, completedCount: Math.max(0, view.focusIndex - (view.phase === 'focus' ? 1 : 0)) }
@@ -209,7 +404,7 @@ export function createFakeBridge(initial: ScenarioId = DEFAULT_SCENARIO): FakeBr
       } else if (kind === 'return') {
         const outing = life.outings.find((item) => item.status === 'away')
         if (!outing) return
-        const items = [...life.items, ...(outing.item ? [{ id: `item:${outing.id}`, outingId: outing.id, dayKey: life.dayKey, place: outing.place, kind: outing.item, worldId: outing.worldId, authority: outing.authority, source: { ...outing.source }, acquiredAtMs: outing.acquiredAtMs, display: 'desk' as const }] : [])]
+        const items = [...life.items, ...(outing.item ? [{ id: `item.${outing.id}`, outingId: outing.id, dayKey: life.dayKey, place: outing.place, kind: outing.item, worldId: outing.worldId, authority: outing.authority, source: { ...outing.source }, acquiredAtMs: outing.acquiredAtMs, display: 'desk' as const }] : [])]
         commit({
           life: { ...life, locationId: 'room', outings: life.outings.map((item) => item.id === outing.id ? { ...item, status: 'returned', settledAtMs: now } : item), items: items.map((item, i) => ({ ...item, display: i >= items.length - 3 ? 'desk' : 'drawer' })) },
           companion: { ...companion, locationId: 'room', mode: 'rest', pose: 'facing-user', expression: 'smile' },
@@ -330,6 +525,95 @@ export function createFakeBridge(initial: ScenarioId = DEFAULT_SCENARIO): FakeBr
         commit({ question: undefined, messages: text ? [...current.messages, { id: `ans-${command.requestId}`, role: 'user', text, createdAtMs: current.clock.nowMs, status: 'complete' }] : current.messages }, 'message')
         return ack(command)
       }
+      if (command.type === 'world.seat.select') {
+        const clean = normalizeWorldEntityId(command.seatActorId)
+        fakeSeatActorId = clean
+        fakeBorrowId = clean === 'taozi' ? 'host' : `borrow-${++generation}`
+        fakeChannelId = clean === 'taozi' ? (command.channelId ?? 'private') : `dm.${clean}`
+        fakeAddressVersion += 1
+        commit({}, 'mode')
+        return ack(command)
+      }
+      if (command.type === 'world.seat.return_host') {
+        fakeSeatActorId = 'taozi'
+        fakeBorrowId = 'host'
+        fakeChannelId = 'private'
+        fakeAddressVersion += 1
+        commit({}, 'mode')
+        return ack(command)
+      }
+      if (command.type === 'world.channel.select') {
+        fakeChannelId = command.channelId
+        fakeAddressVersion += 1
+        commit({}, 'mode')
+        return ack(command)
+      }
+      if (command.type === 'world.draft.sketch') {
+        fakeDraft = { draftId: 'draft.fake.1', placeId: command.placeId, label: command.label, stage: 'pencil_draft', surfaceTraces: [] }
+        commit({}, 'task')
+        return ack(command)
+      }
+      if (command.type === 'world.draft.erase') {
+        fakeDraft = null
+        commit({}, 'task')
+        return ack(command)
+      }
+      if (command.type === 'world.draft.commit' && fakeDraft) {
+        fakeDraft = { ...fakeDraft, stage: 'committed', committedDay: 16, surfaceTraces: ['footprints'] }
+        commit({}, 'task')
+        return ack(command)
+      }
+      if (command.type === 'world.attendance.invite') {
+        fakeAttendance = 'co_attending'
+        commit({}, 'mode')
+        return ack(command)
+      }
+      if (command.type === 'world.attendance.leave') {
+        fakeAttendance = 'none'
+        commit({}, 'mode')
+        return ack(command)
+      }
+      if (command.type === 'atelier.candidate.decide') {
+        fakeCandidateStatus = command.decision === 'adopt' ? 'adopted' : command.decision === 'stash' ? 'stashed' : 'rejected'
+        commit({}, 'task')
+        return ack(command)
+      }
+      if (command.type === 'atelier.slot.render') {
+        fakeCandidateStatus = 'pending_review'
+        commit({}, 'task')
+        return ack(command)
+      }
+      if (command.type === 'message.send.scoped') {
+        if (fakeSeatActorId !== 'taozi') {
+          const seatLabel = fakeSeatActorId === 'linwan' ? '林湾' : fakeSeatActorId === 'qingxi' ? '晴汐' : '画材店主'
+          const threadKey = `${fakeSeatActorId}:${fakeBorrowId}:${fakeChannelId}`
+          const list = [...(fakeResidentThreads.get(threadKey) ?? [])]
+          list.push({
+            id: `fake-u-${command.requestId}`,
+            seatActorId: fakeSeatActorId,
+            speakerLabel: '你',
+            borrowSessionId: fakeBorrowId,
+            channelId: fakeChannelId,
+            role: 'user',
+            text: command.text,
+            atMs: current.clock.nowMs,
+            ...(command.quotes ? { quotes: command.quotes } : {}),
+          })
+          list.push({
+            id: `fake-r-${command.requestId}`,
+            seatActorId: fakeSeatActorId,
+            speakerLabel: seatLabel,
+            borrowSessionId: fakeBorrowId,
+            channelId: fakeChannelId,
+            role: 'resident',
+            text: `（${seatLabel}在独立借用窗口里回了一句：刚才回水弯那片花筏真好看，等桃子回来我们也告诉她。）`,
+            atMs: current.clock.nowMs + 1000,
+          })
+          fakeResidentThreads.set(threadKey, list)
+          commit({}, 'message')
+          return ack(command)
+        }
+      }
       // 其余命令明确拒绝，不假装执行过
       return ack(command, command.type.startsWith('pomodoro.') ? pomodoroCommand(command) : 'unavailable')
     },
@@ -361,6 +645,59 @@ export function createFakeBridge(initial: ScenarioId = DEFAULT_SCENARIO): FakeBr
       const text = fakeDiary[id]
       if (!entry?.unlocked || !text) throw new Error('DIARY_LOCKED')
       return { id, dayKey: entry.dayKey, text, key: 'A1B2C3D4E5F60718', subjective: true }
+    },
+    async readBookPage(query): Promise<BookPageView> {
+      const day = query?.dayOfBook ?? 13
+      const isDay13 = day <= 13
+      return {
+        moment: {
+          bookId: 'local',
+          branchId: 'main',
+          dayOfBook: day,
+          dayKey: isDay13 ? '2026-10-14' : '2026-10-17',
+          atTick: day * 1440,
+          eventId: `ev.d${day}`,
+          observerId: isDay13 ? 'qingxi' : 'taozi',
+          isLiveHead: day >= 16,
+        },
+        placeId: isDay13 ? 'slow-bend' : 'coast',
+        placeLabel: isDay13 ? '缓流回水弯' : '海堤',
+        daypart: 'day',
+        weather: '微风',
+        actors: isDay13
+          ? [{ actorId: 'qingxi', appellationAtPage: '翻图鉴的来客', roleNote: '在西岸俯身写生花筏', todayMarginalia: { recognizedLabel: '晴汐', recognizedDay: 15 } }]
+          : [],
+        artifacts: isDay13
+          ? [
+              {
+                entityId: 'spec.hanaikada-band',
+                labelAtPage: '河湾花筏带速写',
+                stateRevision: 1,
+                artifactVariant: 'hanaikada-band',
+                descriptionAtPage: '13:12 回水弯聚起的粉白花筏；13:20 渡船驶过后化作下游木桥散花。',
+                citable: true,
+              },
+            ]
+          : [],
+        entries: isDay13
+          ? [
+              { id: 'ev.h01.1312', atTick: 18072, kind: 'scene', placeLabel: '缓流回水弯', summary: '13:12 西岸春樱落瓣在缓流区聚成花筏。', witnessIds: ['qingxi'] },
+              { id: 'ev.h01.1325', atTick: 18085, kind: 'scene', placeLabel: '下游木桥', summary: '13:25 渡船驶过后，桃子在木桥只看见水面散开的花瓣。', witnessIds: ['taozi'] },
+            ]
+          : [],
+        worldDraft: fakeDraft,
+        visualSlot: buildFakeVisualSlot(day, isDay13 ? 'slow-bend' : 'coast', isDay13 ? '缓流回水弯' : '海堤', isDay13 ? 'qingxi' : 'taozi'),
+        previousDay: day > 13 ? 13 : null,
+        nextDay: day < 16 ? 16 : null,
+        availableDays: [
+          { dayOfBook: 13, dayKey: '2026-10-14', hasVisual: fakeCandidateStatus === 'adopted', hasLateCandidate: fakeCandidateStatus === 'pending_review', isInterlude: false },
+          { dayOfBook: 16, dayKey: '2026-10-17', hasVisual: fakeCandidateStatus === 'adopted', hasLateCandidate: false, isInterlude: false },
+        ],
+      }
+    },
+    async readAtelierAsset(viewToken) {
+      const dataUrl = previewIllustrationDataUrl(viewToken.includes('d13') ? '第 13 页 · 缓流回水弯花筏' : '第 16 页 · 书页插画')
+      return dataUrl ? { viewToken, mime: 'image/png', dataUrl, width: 480, height: 300 } : null
     },
   }
 }

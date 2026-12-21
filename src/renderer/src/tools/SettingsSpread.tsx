@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import type { AppBridge, AppSnapshot, AtelierMode } from '../../../shared'
 import { sendCommand, type CommandBody } from '../book/command'
 import { InlineErrorCard } from '../design/InlineErrorCard'
@@ -44,9 +44,12 @@ export function SettingsSpread({
   const [activeKey, setActiveKey] = useState<SettingsNavKey>('models')
   const [errorCode, setErrorCode] = useState<string>('')
   const [atelierCapInput, setAtelierCapInput] = useState<number>(snapshot.atelier?.dailyCap ?? 6)
-  const [modelsLookupUrl, setModelsLookupUrl] = useState('')
-  const [fetchedModels, setFetchedModels] = useState<string[]>([])
-  const [modelsLookupStatus, setModelsLookupStatus] = useState<string>('')
+
+  useEffect(() => {
+    if (snapshot.atelier?.dailyCap !== undefined) {
+      setAtelierCapInput(snapshot.atelier.dailyCap)
+    }
+  }, [snapshot.atelier?.dailyCap])
 
   const dispatchCmd = async (body: CommandBody) => {
     const res = await sendCommand(bridge, snapshot.epoch, body)
@@ -65,28 +68,6 @@ export function SettingsSpread({
     { id: 'rhythm', title: '作息与额度', badge: atelier?.connected ? `画室 ${atelier.mode === 'off' ? '关' : '开'}` : '每日重置' },
     { id: 'storage', title: '书本与存档', badge: `${totalPages} 页` },
   ]
-
-  const fetchAvailableModels = async () => {
-    const trimmed = modelsLookupUrl.trim().replace(/\/+$/, '')
-    if (!trimmed) {
-      setModelsLookupStatus('请先输入兼容 OpenAI 的接口根地址（如 http://127.0.0.1:11434/v1）')
-      return
-    }
-    setModelsLookupStatus('正在拉取模型列表…')
-    try {
-      const res = await fetch(`${trimmed}/models`)
-      if (!res.ok) {
-        setModelsLookupStatus(`拉取未通过（HTTP ${res.status}）`)
-        return
-      }
-      const data = await res.json() as { data?: Array<{ id?: string }> }
-      const ids = (data.data ?? []).map((m) => m.id).filter((id): id is string => typeof id === 'string').slice(0, 40)
-      setFetchedModels(ids)
-      setModelsLookupStatus(ids.length > 0 ? `✓ 获取到 ${ids.length} 个模型` : '接口已连通，但未返回模型列表')
-    } catch {
-      setModelsLookupStatus('⚠ 无法直连该接口拉取 /v1/models（可在下方直接手填模型名）')
-    }
-  }
 
   const atelierStatusBadge = !atelier || atelier.status === 'disconnected'
     ? { label: '○ 未连接', state: 'idle' }
@@ -220,37 +201,8 @@ export function SettingsSpread({
         <div className="settings-pane-stack">
           <header className="pane-title-bar">
             <h3>模型与语音</h3>
-            <span>模型配置保存立即生效</span>
+            <span>模型配置由主进程独占管理，保存立即生效</span>
           </header>
-
-          <section className="clean-setting-card">
-            <div className="setting-card-top">
-              <div>
-                <span className="slot-label">快速拉取 /v1/models 列表</span>
-                <small>适合本机 Ollama 或兼容接口查看可用模型名</small>
-              </div>
-            </div>
-            <div className="compact-inline-row">
-              <input
-                type="url"
-                value={modelsLookupUrl}
-                onChange={(e) => setModelsLookupUrl(e.target.value)}
-                placeholder="例如 http://127.0.0.1:11434/v1"
-                style={{ flex: 1, minWidth: 200 }}
-              />
-              <button type="button" className="btn-paper-ghost" onClick={() => { void fetchAvailableModels() }}>
-                拉取模型列表
-              </button>
-            </div>
-            {modelsLookupStatus && <small className="settings-lookup-status">{modelsLookupStatus}</small>}
-            {fetchedModels.length > 0 && (
-              <div className="fetched-models-chips">
-                {fetchedModels.map((id) => (
-                  <code key={id} className="model-chip-code">{id}</code>
-                ))}
-              </div>
-            )}
-          </section>
 
           <section className="clean-setting-card">
             <ModelControls bridge={bridge} snapshot={snapshot} />
@@ -302,7 +254,7 @@ export function SettingsSpread({
               <div>
                 <span className="slot-label">本机画室连接（LCA-Atelier · lca.scene/1）</span>
                 <strong className="slot-summary">
-                  {atelier?.workspaceLabel ? `已选目录：${atelier.workspaceLabel}` : '尚未选择本机画室目录（默认离线纸面可完整阅读）'}
+                  {atelier?.workspaceLabel ? `已选目录：${atelier.workspaceLabel}` : '未选择本机画室目录（默认离线纸面可完整阅读）'}
                 </strong>
               </div>
               <span className="conn-status-pill" data-state={atelierStatusBadge.state}>
@@ -313,6 +265,13 @@ export function SettingsSpread({
             {atelier?.release && (
               <small>
                 协议版本：{atelier.release}（epoch {atelier.targetEpoch ?? 1} · {atelier.targetMode ?? 'local'}）｜ 今日已冲印 {atelier.usedToday} / {atelier.dailyCap} 张
+              </small>
+            )}
+            {atelier && (atelier.connected || atelier.inFlightCount > 0 || atelier.pendingReviewCount > 0 || (atelier.recoveredOrderCount ?? 0) > 0 || (atelier.unreconciledOrderCount ?? 0) > 0) && (
+              <small data-atelier-queue-summary>
+                队列与恢复：⏳ 在途 {atelier.inFlightCount} 张 ｜ 🎨 待审候选 {atelier.pendingReviewCount} 张
+                {(atelier.recoveredOrderCount ?? 0) > 0 ? ` ｜ ✓ 重启已找回 ${atelier.recoveredOrderCount} 单` : ''}
+                {(atelier.unreconciledOrderCount ?? 0) > 0 ? ` ｜ ◇ 待对账 ${atelier.unreconciledOrderCount} 单` : ''}
               </small>
             )}
 

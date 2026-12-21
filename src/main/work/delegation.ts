@@ -261,10 +261,28 @@ export function createWorkDelegationService(options: {
     }
   }
 
-  const dispatch = (command: { type: 'work.delegation.confirm' | 'work.delegation.chat_only'; promptId: string }): PublicErrorCode | undefined => {
+  const revoke = (grantId?: string): PublicErrorCode | undefined => {
+    pruneExpired()
+    if (!activeGrant) return 'invalid-command'
+    if (grantId && activeGrant.grantId !== grantId) return 'invalid-command'
+    if (!activeGrant.revoked) {
+      activeGrant.revoked = true
+      options.changed?.()
+    }
+    return undefined
+  }
+
+  const dispatch = (
+    command:
+      | { type: 'work.delegation.confirm' | 'work.delegation.chat_only'; promptId: string }
+      | { type: 'work.delegation.revoke'; grantId?: string },
+  ): PublicErrorCode | undefined => {
     if (command.type === 'work.delegation.confirm') {
       const result = confirm(command.promptId)
       return result.ok ? undefined : result.error
+    }
+    if (command.type === 'work.delegation.revoke') {
+      return revoke(command.grantId)
     }
     return chatOnly(command.promptId)
   }
@@ -273,6 +291,7 @@ export function createWorkDelegationService(options: {
     propose,
     confirm,
     chatOnly,
+    revoke,
     consumeGrant,
     invalidateAll,
     pendingView,

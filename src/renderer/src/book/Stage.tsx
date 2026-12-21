@@ -201,6 +201,7 @@ export function Stage({
         onClearQuote={() => setQuote(null)}
         onRestoreQuote={setQuote}
         onFilePassed={triggerFilePass}
+        onOpenProofSlip={setProofSlip}
       />
       {tab === 'chat' && old.view && (
         <OldPage
@@ -288,6 +289,7 @@ export function Stage({
       historyPhoto={onboarding ? null : historyPhoto}
       viewingBookPage={onboarding ? null : viewingBookPage}
       onReturnToLivePage={() => setViewingBookPage(null)}
+      onJumpToWorldDay={(day) => { void jumpToWorldDay(day) }}
       onOpenLightbox={setLightbox}
       onCiteArtifact={(refItem) => {
         setPendingCitation(refItem)
@@ -316,7 +318,11 @@ export function Stage({
         <div className="folded-notebook-shell">
           <header className="folded-cameo-bar">
             <div className="folded-cameo-status">
-              <strong>{snapshot.onboarding?.characterName ?? '桃子'} · {livePlaceLabel}</strong>
+              <strong>
+                {snapshot.worldLive && !snapshot.worldLive.terminalSeat.isHostCompanion
+                  ? `❖ ${snapshot.worldLive.terminalSeat.seatActorLabel}（借用终端）`
+                  : `${snapshot.onboarding?.characterName ?? '桃子'} · ${livePlaceLabel}`}
+              </strong>
               <span>{liveSummary}</span>
             </div>
             <div className="folded-cameo-actions">

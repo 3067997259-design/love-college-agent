@@ -435,7 +435,7 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
     if ((command.type.startsWith('life.work.') || command.type === 'developer.life.seed') && surface !== 'book') return reject(command.requestId, 'permission-denied')
     if (command.type.startsWith('world.reading.') && surface !== 'book') return reject(command.requestId, 'permission-denied')
     if (command.type.startsWith('world.scenes.') && surface !== 'book') return reject(command.requestId, 'permission-denied')
-    if ((command.type.startsWith('world.draft.') || command.type.startsWith('world.seat.') || command.type.startsWith('world.channel.') || command.type.startsWith('world.break_slip.') || command.type.startsWith('world.attendance.') || command.type === 'message.send.scoped') && surface !== 'book') return reject(command.requestId, 'permission-denied')
+    if ((command.type.startsWith('world.draft.') || command.type.startsWith('world.seat.') || command.type.startsWith('world.channel.') || command.type.startsWith('world.break_slip.') || command.type.startsWith('world.attendance.') || command.type.startsWith('work.delegation.') || command.type === 'message.send.scoped') && surface !== 'book') return reject(command.requestId, 'permission-denied')
     if (command.type.startsWith('atelier.') && surface !== 'book') return reject(command.requestId, 'permission-denied')
     if (command.type.startsWith('content.pack.') && surface !== 'book') return reject(command.requestId, 'permission-denied')
     if (command.type === 'onboarding.reset' && options.booth) return reject(command.requestId, 'permission-denied')
@@ -643,7 +643,7 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
     } else if (collaboration && /^(agent\.|team\.)/.test(command.type)) {
       try { const error = collaboration.dispatch(command); ack = error ? reject(command.requestId, error) : { protocolVersion: PROTOCOL_VERSION, requestId: command.requestId, epoch: snapshot.epoch, status: 'accepted' }; publish('task', command.requestId) }
       catch { ack = reject(command.requestId, 'internal') }
-    } else if (delegation && (command.type === 'work.delegation.confirm' || command.type === 'work.delegation.chat_only')) {
+    } else if (delegation && (command.type === 'work.delegation.confirm' || command.type === 'work.delegation.chat_only' || command.type === 'work.delegation.revoke')) {
       const error = delegation.dispatch(command)
       ack = error ? reject(command.requestId, error) : { protocolVersion: PROTOCOL_VERSION, requestId: command.requestId, epoch: snapshot.epoch, status: 'accepted' }
       publish('task', command.requestId)
