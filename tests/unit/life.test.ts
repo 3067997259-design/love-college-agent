@@ -44,10 +44,11 @@ it('settles once with provenance; work and lights override fiction', () => {
   expect(f.life.view().decisions?.at(-1)).toMatchObject({ outcome: 'rescheduled', reason: 'working', plan: null })
   f.store.append({ type: 'companion/lights', lightsOut: true, requestId: 'off', commandHash: 'x' }); const count = f.life.view().items.length; f.clock.advanceBy(10 * 86400000); f.life.reconcile(); expect(f.life.view().items).toHaveLength(count)
 })
-it('bounds offline fiction, does not replay it, and skips the restored archive gap', () => {
+it('advances offline gaps cleanly without fabricating legacy story outings and skips the restored archive gap', () => {
   const f = fixture(true); f.clock.advanceBy(15 * 86400000)
   const offline = createLife(f.options); f.scheduler.cancel('life.settle'); const view = offline.view()
-  expect(view.outings.filter((outing) => outing.offline).length).toBeLessThanOrEqual(3); expect(view.outings.length).toBeGreaterThan(0)
+  expect(view.outings).toEqual([])
+  expect(view.settledUntilMs).toBe(f.clock.nowMs())
   expect(createLife(f.options).view().items).toEqual(view.items); f.scheduler.cancel('life.settle')
   f.clock.advanceBy(100 * 86400000); const restored = createLife({ ...f.options, restored: true }); f.scheduler.cancel('life.settle')
   expect(restored.view().items).toEqual(view.items); expect(restored.view().settledUntilMs).toBe(f.clock.nowMs()); expect(restored.view().locationId).toBe('room')
@@ -88,22 +89,22 @@ it('uses a single departure guard and repairs legacy overlapping outings on rest
   expect(restarted.view().locationId).toBe('room'); expect(restarted.view().items).toHaveLength(0)
 })
 it.each(['2026-10-17T17:00:00+08:00', '2026-10-17T23:50:00+08:00'])(
-  'settles the first eligible calendar window after closing at %s', (closedAt) => {
+  'keeps quiet across multi-day offline close boundaries at %s without hardcoded story outings', (closedAt) => {
     const f = fixture(true); f.clock.advanceBy(f.clock.parse(closedAt) - f.clock.nowMs()); f.life.close()
     f.clock.advanceBy(f.clock.parse('2026-10-19T16:00:00+08:00') - f.clock.nowMs())
     const restarted = createLife(f.options); f.scheduler.cancel('life.settle')
-    expect(restarted.view().outings).toMatchObject([{ offline: true, status: 'returned', startsAtMs: f.clock.parse('2026-10-19T14:30:00+08:00') }])
+    expect(restarted.view().outings).toEqual([])
     expect(restarted.view().items).toHaveLength(0); expect(restarted.view().locationId).toBe('room')
     expect(createLife(f.options).view()).toEqual(restarted.view()); f.scheduler.cancel('life.settle')
   },
 )
-it('does not redraw an opportunity across midnight or force a souvenir from an incomplete story pack', () => {
+it('keeps midnight crossings deterministic without fabricating offline story outings', () => {
   const f = fixture(true); f.clock.advanceBy(f.clock.parse('2026-10-17T23:50:00+08:00') - f.clock.nowMs()); f.life.close()
   f.clock.advanceBy(20 * 60000)
   const midnight = createLife(f.options); f.scheduler.cancel('life.settle'); expect(midnight.view().outings).toHaveLength(0)
   f.clock.advanceBy(f.clock.parse('2026-10-20T16:00:00+08:00') - f.clock.nowMs())
   const restarted = createLife(f.options); f.scheduler.cancel('life.settle')
-  expect(restarted.view().outings).toMatchObject([{ offline: true, startsAtMs: f.clock.parse('2026-10-19T14:30:00+08:00') }])
+  expect(restarted.view().outings).toEqual([])
   const older = fixture(true); older.life.close(); older.clock.advanceBy(3 * 86400000 + 6 * 3600000)
   const continuousGap = createLife(older.options); older.scheduler.cancel('life.settle')
   expect(continuousGap.view().outings).toEqual(restarted.view().outings)

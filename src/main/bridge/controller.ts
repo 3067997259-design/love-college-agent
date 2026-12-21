@@ -33,6 +33,8 @@ import type { ProjectsService } from '../dsh/projects'
 import type { ContinuousWorkService } from '../work/service'
 import type { WorkDelegationService } from '../work/delegation'
 import type { ErrorDetailStore } from '../errors/detail-store'
+import type { WorldRuntimeService } from '../world/runtime-service'
+import type { AtelierAssetRead, AtelierSettingsView, BookPageQuery, WorldAtelierCommand, WorldRuntimeCommand } from '../../shared'
 import type { ContinuousWorkCommand } from '../../shared/continuity'
 import { workCommandSchemas } from '../work/commands'
 import type { WorldScenesService } from '../world/scenes'
@@ -227,6 +229,12 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
   let continuousWork: ContinuousWorkService | undefined
   let delegation: WorkDelegationService | undefined
   let errorDetails: ErrorDetailStore | undefined
+  let worldRuntime: WorldRuntimeService | undefined
+  let atelierService: {
+    view(): AtelierSettingsView
+    dispatch(command: WorldAtelierCommand): PublicErrorCode | undefined
+    readAsset(viewToken: string): AtelierAssetRead | null
+  } | undefined
   let windows: CompanionWindows | undefined
   let gifts: GiftService | undefined
   let legacyFlows: LegacyFlowRecords | undefined
@@ -336,7 +344,7 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
     if (quill) snapshot.quill = quill.read()
     if (gifts) { snapshot.gifts = gifts.view(); snapshot.capabilities = snapshot.capabilities.map((item) => item.id === 'rodin' ? { ...item, status: snapshot.gifts!.configured ? 'ready' : 'unconfigured', source: snapshot.gifts!.items.at(-1)?.source ?? 'none' } : item) }
     if (legacyFlows) { const sessions = legacyFlows.sessions(); if (sessions.length) snapshot.legacyFlows = sessions }
-    if (life) { snapshot.life = { ...life.view(), story: life.story?.(), ...(worldReading ? { readings: worldReading.view() } : {}) }; snapshot.world = life.world.view(); snapshot.companion.locationId = snapshot.life.locationId }
+    if (life) { snapshot.life = { ...life.view(), ...(worldReading ? { readings: worldReading.view() } : {}) }; snapshot.world = life.world.view(); snapshot.companion.locationId = snapshot.life.locationId }
     if (contentPacks) snapshot.contentPacks = contentPacks.view(snapshot.life)
     if (diary) snapshot.diary = diary.view()
     if (notifications) snapshot.notifications = notifications.view()
@@ -360,6 +368,16 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
     if (collaboration) snapshot.collaboration = collaboration.view(); else delete snapshot.collaboration
     if (projects) snapshot.work = projects.view(); else delete snapshot.work
     if (continuousWork) snapshot.continuousWorks = continuousWork.view(); else delete snapshot.continuousWorks
+    if (worldRuntime) {
+      snapshot.worldLive = worldRuntime.view()
+      const liveSlot = worldRuntime.liveVisualSlot()
+      if (liveSlot) snapshot.liveVisualSlot = liveSlot
+      else delete snapshot.liveVisualSlot
+    } else {
+      delete snapshot.worldLive
+      delete snapshot.liveVisualSlot
+    }
+    if (atelierService) snapshot.atelier = atelierService.view(); else delete snapshot.atelier
     if (delegation && snapshot.worldLive) {
       snapshot.worldLive = {
         ...snapshot.worldLive,
@@ -417,6 +435,8 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
     if ((command.type.startsWith('life.work.') || command.type === 'developer.life.seed') && surface !== 'book') return reject(command.requestId, 'permission-denied')
     if (command.type.startsWith('world.reading.') && surface !== 'book') return reject(command.requestId, 'permission-denied')
     if (command.type.startsWith('world.scenes.') && surface !== 'book') return reject(command.requestId, 'permission-denied')
+    if ((command.type.startsWith('world.draft.') || command.type.startsWith('world.seat.') || command.type.startsWith('world.channel.') || command.type.startsWith('world.break_slip.') || command.type.startsWith('world.attendance.') || command.type === 'message.send.scoped') && surface !== 'book') return reject(command.requestId, 'permission-denied')
+    if (command.type.startsWith('atelier.') && surface !== 'book') return reject(command.requestId, 'permission-denied')
     if (command.type.startsWith('content.pack.') && surface !== 'book') return reject(command.requestId, 'permission-denied')
     if (command.type === 'onboarding.reset' && options.booth) return reject(command.requestId, 'permission-denied')
     const signature = commandHash(command)
@@ -445,10 +465,7 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
       const error = command.type === 'minecraft.start' && !minecraftChat?.ready() ? 'not-configured' : minecraft.dispatch(command)
       ack = error ? reject(command.requestId, error) : { protocolVersion: PROTOCOL_VERSION, requestId: command.requestId, epoch: snapshot.epoch, status: 'accepted' }; publish('task', command.requestId)
     } else if (command.type === 'developer.book.mention') {
-      if (surface !== 'book' || runtime?.view().developer.mode !== 'developer' || !life?.mentionBook) return reject(command.requestId, 'permission-denied')
-      if (!life.mentionBook()) return reject(command.requestId, 'unavailable')
-      ack = { protocolVersion: PROTOCOL_VERSION, requestId: command.requestId, epoch: snapshot.epoch, status: 'accepted' }
-      publish('mode', command.requestId)
+      return reject(command.requestId, 'unavailable')
     } else if (command.type === 'developer.minecraft') {
       if (!gameScenario) return reject(command.requestId, 'permission-denied'); gameScenario(command.scenario); minecraft?.stateChanged()
       ack = { protocolVersion: PROTOCOL_VERSION, requestId: command.requestId, epoch: snapshot.epoch, status: 'accepted' }; publish('task', command.requestId)
@@ -493,6 +510,7 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
       optical?.foreground()
       lifeWork?.foreground()
       if (command.lightsOut) { worldReading?.retireConversation(); delegation?.invalidateAll() } else worldReading?.foreground()
+      worldRuntime?.setLightsOut(command.lightsOut)
       life?.reconcile()
       gifts?.stateChanged()
       diary?.foreground()
@@ -581,6 +599,18 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
       } catch {
         ack = reject(command.requestId, 'internal')
       }
+    } else if (worldRuntime && (command.type.startsWith('world.draft.') || command.type.startsWith('world.seat.') || command.type.startsWith('world.channel.') || command.type.startsWith('world.break_slip.') || command.type.startsWith('world.attendance.') || command.type === 'message.send.scoped')) {
+      try {
+        const error = worldRuntime.dispatch(command as WorldRuntimeCommand, { requestId: command.requestId, commandHash: signature })
+        ack = error ? reject(command.requestId, error) : { protocolVersion: PROTOCOL_VERSION, requestId: command.requestId, epoch: snapshot.epoch, status: 'accepted' }
+        publish(command.type === 'message.send.scoped' ? 'message' : 'mode', command.requestId)
+      } catch { ack = reject(command.requestId, 'internal') }
+    } else if (atelierService && command.type.startsWith('atelier.')) {
+      try {
+        const error = atelierService.dispatch(command as WorldAtelierCommand)
+        ack = error ? reject(command.requestId, error) : { protocolVersion: PROTOCOL_VERSION, requestId: command.requestId, epoch: snapshot.epoch, status: 'accepted' }
+        publish('connection', command.requestId)
+      } catch { ack = reject(command.requestId, 'internal') }
     } else if (life && command.type.startsWith('life.')) {
       lifeWork?.foreground(); worldReading?.foreground()
       const error = life.dispatch(command); if (!error) worldScenes?.reconcile(); ack = error ? reject(command.requestId, error) : { protocolVersion: PROTOCOL_VERSION, requestId: command.requestId, epoch: snapshot.epoch, status: 'accepted' }; publish('mode', command.requestId)
@@ -651,7 +681,7 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
       try {
         const error = timerReady?.() ? pomodoro.dispatch(command) : 'unavailable'
         ack = error ? reject(command.requestId, error) : { protocolVersion: PROTOCOL_VERSION, requestId: command.requestId, epoch: snapshot.epoch, status: 'accepted' }
-        readProjection(); publish('timer', command.requestId)
+        readProjection(); worldRuntime?.syncPomodoro(snapshot.pomodoro); publish('timer', command.requestId)
       } catch { ack = reject(command.requestId, 'internal') }
     } else if (runtime && (command.type.startsWith('plugin.') || command.type.startsWith('developer.') || command.type === 'app.restart')) {
       try {
@@ -735,6 +765,25 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
     attachContinuousWork: (port: ContinuousWorkService) => { continuousWork = port; publish('task') },
     attachDelegation: (port: WorkDelegationService) => { delegation = port; publish('task') },
     attachErrorDetails: (storePort: ErrorDetailStore) => { errorDetails = storePort },
+    attachWorldRuntime: (port: WorldRuntimeService) => { worldRuntime = port; publish('mode') },
+    attachAtelier: (port: NonNullable<typeof atelierService>) => { atelierService = port; publish('connection') },
+    readBookPage: (query: unknown) => {
+      if (!worldRuntime || backup?.isBusy()) return null
+      const parsed = z.strictObject({
+        dayOfBook: z.number().int().positive().optional(),
+        dayKey: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+        atTick: z.number().int().nonnegative().optional(),
+        eventId: z.string().min(1).max(160).optional(),
+        branchId: z.string().min(1).max(160).optional(),
+        observerId: z.string().min(1).max(160).optional(),
+      }).safeParse(query ?? {})
+      if (!parsed.success) throw new Error('BOOK_PAGE_INVALID_QUERY')
+      return worldRuntime.readBookPage(parsed.data as BookPageQuery)
+    },
+    readAtelierAsset: (viewToken: unknown) => {
+      if (!atelierService || typeof viewToken !== 'string' || !viewToken || backup?.isBusy()) return null
+      return atelierService.readAsset(viewToken)
+    },
     readErrorDetail: (detailsId: unknown) => errorDetails?.read(detailsId) ?? null,
     attachWindows: (port: CompanionWindows) => { windows = port; publish('mode') },
     attachDiagnostics: (read: () => DiagnosticsView) => { diagnostics = read },

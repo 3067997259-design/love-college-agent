@@ -24,6 +24,7 @@ import { historyExportBudget, inspectExtensionHistory, validExtensionHistoryPath
 import { inspectWorldReadingHistory, validReadingHistoryPath } from '../world/reading-history'
 import { inspectWorldScenesHistory, validScenesHistoryPath } from '../world/scenes-history'
 import { inspectContentPackHistory, validContentPackHistoryPath } from '../world/content-pack-history'
+import { inspectWorldSqliteArchive, validWorldBackupPath } from '../world/storage/world-backup'
 
 export const sha256 = (value: Uint8Array | string) => createHash('sha256').update(value).digest('hex')
 const ownerKey = (owner: SaveManifest['owner']) => sha256(JSON.stringify([owner.userId, owner.characterId]))
@@ -105,7 +106,7 @@ function inspectZip(bytes: Buffer) {
   if (offset !== end || !names.has('manifest.json')) throw new BackupFailure('backup-invalid')
   return names
 }
-export type SaveOptions = { root: string; store: SessionStore; clock: Clock; source: 'real' | 'fake'; fileFilteringEnabled: boolean; credentials?: readonly string[]; onboarding?: OnboardingView; continuity?(remainingBytes?: number): Promise<ContinuityArchive>; extensionHistory?(remainingBytes?: number): Map<string, Buffer>; readingHistory?(remainingBytes?: number): Map<string, Buffer>; scenesHistory?(remainingBytes?: number): Map<string, Buffer>; contentPackHistory?(remainingBytes?: number): Map<string, Buffer> }
+export type SaveOptions = { root: string; store: SessionStore; clock: Clock; source: 'real' | 'fake'; fileFilteringEnabled: boolean; credentials?: readonly string[]; onboarding?: OnboardingView; continuity?(remainingBytes?: number): Promise<ContinuityArchive>; extensionHistory?(remainingBytes?: number): Map<string, Buffer>; readingHistory?(remainingBytes?: number): Map<string, Buffer>; scenesHistory?(remainingBytes?: number): Map<string, Buffer>; contentPackHistory?(remainingBytes?: number): Map<string, Buffer>; worldSnapshot?(remainingBytes?: number): Map<string, Buffer> }
 async function collectSave(options: SaveOptions, streaming: boolean) {
   const { root, store, clock } = options; const archiveId = randomUUID()
   const owner = { userId: store.scope.userId, characterId: store.scope.characterId }; const key = ownerKey(owner)
@@ -190,6 +191,11 @@ async function collectSave(options: SaveOptions, streaming: boolean) {
     addFile(path, bytes)
   }
   inspectContentPackHistory(files, owner)
+  for (const [path, bytes] of historyFiles(options.worldSnapshot)) {
+    if (!validWorldBackupPath(path, owner) || files.has(path)) throw new BackupFailure('export-failed')
+    addFile(path, bytes)
+  }
+  inspectWorldSqliteArchive(files, owner)
   const header: BookHeader = { formatVersion: 3, continuity: continuity?.metadata, kind: 'lca-private-save', archiveId, savedAtMs: clock.nowMs(), owner, source: options.source,
     activeDayKey, activeSessionId: store.scope.sessionId,
     pomodoro: (() => { const view = store.projection().pomodoro; if (view.status === 'running' && view.endsAtMs !== null) view.remainingMs = Math.max(0, view.endsAtMs - clock.nowMs()); return view })(),
@@ -227,7 +233,7 @@ function checkPaths(manifest: SaveManifest | BookHeader, owner: SaveManifest['ow
   const key = ownerKey(owner), paths = new Set<string>()
   for (const { path } of manifest.files) {
     if (paths.has(path) || !(validPath(path, key) || manifest.continuity && validContinuityPath(path) || validExtensionHistoryPath(path, owner) ||
-      validReadingHistoryPath(path, owner) || validScenesHistoryPath(path, owner) || validContentPackHistoryPath(path, owner))) throw new BackupFailure('backup-invalid')
+      validReadingHistoryPath(path, owner) || validScenesHistoryPath(path, owner) || validContentPackHistoryPath(path, owner) || validWorldBackupPath(path, owner))) throw new BackupFailure('backup-invalid')
     paths.add(path)
   }
   if (DATABASES.some(name => !paths.has(name)) || !paths.has('journals/' + key + '/' + manifest.activeDayKey + '.jsonl')) throw new BackupFailure('backup-invalid')
@@ -257,12 +263,13 @@ function openZip(bytes: Buffer, owner: SaveManifest['owner'], source: SaveManife
 
 // Both containers pass through the same semantic checks. Page bodies are read
 // one at a time. The life ledger checks the chain across page boundaries.
-function verifyContents(manifest: SaveManifest, files: Map<string, Buffer>, pageBytes: (path: string) => Buffer) {
+function verifyContents(manifest: SaveManifest, files: Map<string, Buffer>, pageBytes: (path: string) => Buffer, stagedPayloadRoot?: string) {
   const { owner } = manifest
   const extensionHistory = inspectExtensionHistory(files, owner)
   inspectWorldReadingHistory(files, owner)
   inspectWorldScenesHistory(files, owner)
   inspectContentPackHistory(files, owner)
+  inspectWorldSqliteArchive(files, owner, stagedPayloadRoot)
   if (manifest.continuity) inspectContinuity({ metadata: manifest.continuity, files: new Map([...files].filter(([path]) => path.startsWith('continuity/'))) }, owner)
   const pages = manifest.files.filter(file => file.path.startsWith('journals/')).sort((a, b) => a.path.localeCompare(b.path))
   const ledger = createLifeLedger(owner)
@@ -325,7 +332,7 @@ async function stage(root: string, manifest: SaveManifest, unpack: (payload: str
     }
     const files = new Map<string, Buffer>()
     for (const file of manifest.files) if (!file.path.startsWith('journals/') && !DATABASES.some(name => name === file.path)) files.set(file.path, read(file.path))
-    verifyContents(manifest, files, read)
+    verifyContents(manifest, files, read, payload)
     for (const name of DATABASES) checkDatabase(join(payload, name), name, manifest.owner)
     writeFileSync(join(stage, 'manifest.json'), json, { flag: 'wx', mode: 0o600, flush: true })
     return result
@@ -344,6 +351,11 @@ export function discardStagedSave(root: string, candidate: { restoreId: string; 
   const paths = candidate.manifest.files.map(file => join(stage, 'payload', file.path))
   // A read-only SQLite check may create sidecars for the staged WAL-mode copy.
   for (const name of DATABASES) for (const suffix of ['-wal', '-shm']) paths.push(join(stage, 'payload', name + suffix))
+  for (const file of candidate.manifest.files) {
+    if (file.path.endsWith('.sqlite') && !DATABASES.includes(file.path as typeof DATABASES[number])) {
+      for (const suffix of ['-wal', '-shm']) paths.push(join(stage, 'payload', file.path + suffix))
+    }
+  }
   paths.push(join(stage, 'manifest.json'))
   for (const path of paths) {
     try {

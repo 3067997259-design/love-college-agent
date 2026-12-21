@@ -5,7 +5,6 @@ import type { Clock } from '../clock'
 import { INBOX_EVENT_TEXT_LIMIT } from '../journal/limits'
 import { createBuiltinWorldRegistry } from '../world/builtin'
 import type { WorldRegistry } from '../world/registry'
-import type { openChronicle } from './chronicle'
 
 const statusMeaning: Record<WorldOutingInput['status'], string> = {
   proposed: '尚未出发的计划', away: '已经出发，尚未返回', returned: '已经返回',
@@ -100,7 +99,7 @@ export function returnNotice(outing: WorldOutingInput, items: readonly WorldItem
 
 type LifeReferenceInput = Omit<WorldLifeView, 'outings' | 'items'> & {
   outings: readonly WorldOutingInput[]; items: readonly WorldItemInput[]
-  closedAppointment?: ReturnType<ReturnType<typeof openChronicle>['closedAppointment']>
+  closedAppointment?: { agreedDay: string; agreement: string | undefined; outcome: string; day?: string; observation?: string }
 }
 export function lifeReference(world: LifeReferenceInput, clock: Clock, registry: WorldRegistry = createBuiltinWorldRegistry()) {
   const latest = world.story?.latest

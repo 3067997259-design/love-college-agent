@@ -5,6 +5,8 @@ import { createLife } from '../life/service'
 import type { AppCommand } from '../../shared'
 import { join } from 'node:path'
 import { createAcquiringWorld } from './world-fixture'
+import { BetterSqliteWorldAdapter } from '../world/storage/world-sqlite'
+import { createWorldRuntimeService } from '../world/runtime-service'
 export function probeLife(root: string) {
   const clock = createManualClock(0); clock.advanceBy(clock.parse('2026-10-17T10:00:00+08:00')); const owner = { userId: 'life-probe', characterId: 'life-character' }
   let store = openSessionStore(root, owner, clock); let scheduler = createScheduler(clock)
@@ -43,25 +45,25 @@ function probeProposalBoundary(root: string) {
 }
 
 function probeArrivalDay(root: string) {
-  const clock = createManualClock(0); clock.advanceBy(clock.parse('2026-10-17T17:00:00+08:00')); const owner = { userId: 'life-arrival', characterId: 'character' }
-  let store = openSessionStore(root, owner, clock); let scheduler = createScheduler(clock)
-  const open = () => { const result = createLife({ store, clock, scheduler, working: () => false, changed: () => {}, emit: () => {} }); scheduler.cancel('life.settle'); return result }
-  let life = open()
+  const clock = createManualClock(0); clock.advanceBy(clock.parse('2026-10-17T17:00:00+08:00'))
+  const dbPath = join(root, 'world.sqlite')
+  let sqlite = BetterSqliteWorldAdapter.open(dbPath, { worldId: 'local', initialWallMs: clock.nowMs() })
+  let runtime = createWorldRuntimeService({ sqlite, clock, changed: () => {} })
   try {
-    // This identity gets Sunday's 14:30 road encounter and a 36-minute walk.
-    // The return settles at its scheduled end, before the 16:00 reopen.
-    life.close(); scheduler.dispose(); store.close(); clock.advanceBy(23 * 3600000)
-    store = openSessionStore(root, owner, clock); scheduler = createScheduler(clock); life = open()
-    const view = life.view()
-    const [outing] = view.outings
-    if (view.outings.length !== 1 || !outing?.offline || outing.startsAtMs !== clock.parse('2026-10-18T14:30:00+08:00') ||
-      outing.returnsAtMs !== clock.parse('2026-10-18T15:06:00+08:00') || outing.settledAtMs !== outing.returnsAtMs ||
-      outing.status !== 'returned' || outing.visit?.story?.kind !== 'road' || !outing.visit.events.length ||
-      view.items.length !== (outing.item ? 1 : 0) || view.locationId !== 'room' || view.settledUntilMs !== clock.nowMs()) {
+    runtime.close()
+    clock.advanceBy(23 * 3600000)
+    sqlite = BetterSqliteWorldAdapter.open(dbPath, { worldId: 'local', initialWallMs: clock.nowMs() })
+    runtime = createWorldRuntimeService({ sqlite, clock, changed: () => {} })
+    const firstChronicle = JSON.stringify(runtime.view().chronicle)
+    const firstSeq = sqlite.getLatestSeq()
+    if (runtime.view().chronicle.interludes.length !== 1 || sqlite.getSettledWallMs() !== clock.nowMs()) {
       throw new Error('LIFE_ARRIVAL_DAY_FAILED')
     }
-    const items = JSON.stringify(life.view().items); const outings = JSON.stringify(life.view().outings); life.close(); scheduler.dispose(); store.close()
-    store = openSessionStore(root, owner, clock); scheduler = createScheduler(clock); life = open()
-    if (JSON.stringify(life.view().items) !== items || JSON.stringify(life.view().outings) !== outings) throw new Error('LIFE_OFFLINE_REPLAYED')
-  } finally { life.close(); scheduler.dispose(); store.close() }
+    runtime.close()
+    sqlite = BetterSqliteWorldAdapter.open(dbPath, { worldId: 'local', initialWallMs: clock.nowMs() })
+    runtime = createWorldRuntimeService({ sqlite, clock, changed: () => {} })
+    if (JSON.stringify(runtime.view().chronicle) !== firstChronicle || sqlite.getLatestSeq() !== firstSeq) {
+      throw new Error('LIFE_OFFLINE_REPLAYED')
+    }
+  } finally { runtime.close() }
 }

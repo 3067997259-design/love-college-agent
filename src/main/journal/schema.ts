@@ -40,8 +40,11 @@ export type ContextMessage = {
 
 export const inputSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('conversation/recontinued'), operationId: id, parentRevision: id, targetMessageId: id, mode: z.enum(['manual', 'retry']).optional(),
-    fromSeq: z.number().int().positive(), throughSeq: z.number().int().positive(), sourceRootId: id, nextRootId: id, cwd: z.string().min(1).max(4096) }),
+    fromSeq: z.number().int().positive(), throughSeq: z.number().int().positive(), sourceRootId: id, nextRootId: id, cwd: z.string().min(1).max(4096),
+    parentWorldBranchId: id.optional(), worldBranchId: id.optional(), worldForkSeq: z.number().int().nonnegative().optional() }),
   z.strictObject({ type: z.literal('conversation/recontinue-undone'), operationId: id }),
+  z.strictObject({ type: z.literal('world/anchor'), worldId: id, branchId: id, epoch: z.number().int().positive(), worldSeq: z.number().int().nonnegative(), atTick: z.number().int().nonnegative() }),
+  z.strictObject({ type: z.literal('world/delivery'), deliveryId: id, kind: z.enum(['break_slip', 'resident_dm', 'interlude', 'atelier_candidate']), branchId: id, atTick: z.number().int().nonnegative() }),
   z.strictObject({ type: z.literal('optical/enabled'), enabled: z.boolean() }),
   z.strictObject({ type: z.literal('optical/frame'), frame: opticalFrame }),
   z.strictObject({ type: z.literal('optical/impression'), impression: opticalImpression }),
@@ -154,7 +157,8 @@ export const inputSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('pomodoro/state'), view: viewSchema, pauseReason: z.enum(['manual', 'lights']).nullable(),
     cause: z.enum(['plan', 'confirmed', 'discarded', 'started', 'paused', 'resumed', 'stopped', 'elapsed', 'interrupted', 'restored']),
     mode: z.enum(['work', 'quiet', 'rest']).optional(), event: z.strictObject({ id, text: z.string().max(2000) }).optional() }),
-  z.strictObject({ type: z.literal('user/message'), id, text: z.string().min(1).max(20_000), requestId: id, commandHash: id }),
+  z.strictObject({ type: z.literal('user/message'), id, text: z.string().min(1).max(20_000), requestId: id, commandHash: id,
+    worldBranchId: id.optional(), worldSeq: z.number().int().nonnegative().optional() }),
   z.strictObject({ type: z.literal('inbox/event'), id, source: z.enum(['pomodoro', 'mail', 'document', 'autonomous', 'work']), text: z.string().max(200_000) }).refine(row => row.source === 'work' || row.text.length <= INBOX_EVENT_TEXT_LIMIT),
   z.strictObject({ type: z.literal('work/seen'), workId: z.string().uuid(), generation: z.number().int().positive(), eventId: id, source: z.enum(['real', 'fake']),
     originals: z.array(z.strictObject({ id, text, sessionId: id, atMs: z.number().int().nonnegative() })).max(64) }),

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import type {
-  AppCommand, BookReadingView, PublicErrorCode, WorldActivityIntent, WorldChoice, WorldDecisionReason,
+  AppCommand, BookReadingView, PublicErrorCode, WorldActivityIntent, WorldDecisionReason,
   WorldItemRecord, WorldLifeActionContext, WorldOutingRecord, WorldPlaceId, WorldScenePreview, WorldVisitDecision,
 } from '../../shared'
 import { WORLD_VISIT_RULE_VERSION } from '../../shared'
@@ -17,10 +17,6 @@ import type { LifeWorkService } from './work/service'
 import { createVisit, observeVisit } from './visits'
 import { openChronicle } from './chronicle'
 import { digest, type LifeCalendar } from './ledger'
-import { coast, shop, storyPlace, storyWindow } from './story'
-import { openBookLab } from './book-lab'
-import { exploresBook, nextBookWindow } from './interlude'
-import { choicePlace, swing } from './choices'
 import { endPresence, joinTrip, together, travelRef } from './attendance'
 import { bookmarkPaper } from '../../shared/world-scene-facts'
 const DAY = 86_400_000
@@ -40,21 +36,16 @@ export interface LifeReadingPort {
   ensureDailyRead(dayKey: string): boolean
 }
 export const calendarDay = (clock: Clock, at = clock.nowMs()) => clock.iso(at + 8 * 3600000).slice(0, 10)
-export function createLife(options: { store: SessionStore; clock: Clock; scheduler: Scheduler; working(caller?: WorldLifeActionContext): boolean; changed(): void; emit(id: string, facts: string): void; restored?: boolean; work?: LifeWorkService; reading?: LifeReadingPort; world?: WorldRegistry; bookLab?: boolean | 'interludes'; retainedSouvenirMedia?(items: readonly WorldItemRecord[]): Readonly<Record<string, string>> | undefined }) {
+export function createLife(options: { store: SessionStore; clock: Clock; scheduler: Scheduler; working(caller?: WorldLifeActionContext): boolean; changed(): void; emit(id: string, facts: string): void; restored?: boolean; work?: LifeWorkService; reading?: LifeReadingPort; world?: WorldRegistry; retainedSouvenirMedia?(items: readonly WorldItemRecord[]): Readonly<Record<string, string>> | undefined }) {
   const { clock, store } = options; const rows = () => store.history?.() ?? store.records()
   const world = options.world ?? createBuiltinWorldRegistry()
   let readingPort = options.reading
-  const interludes = options.bookLab === 'interludes'
-  const lab = options.bookLab ? openBookLab(store, clock, interludes) : undefined
-  const book = lab ? undefined : openChronicle(store, clock)
-  const previous = lab?.initial ?? book?.initial
+  const book = openChronicle(store, clock)
+  const previous = book.initial
   let state = previous ?? worldLifeStateSchema.parse({ dayKey: calendarDay(clock), userSchedule: 'auto', locationId: 'room', settledUntilMs: clock.nowMs(), agenda: [], outings: [], items: [] })
   const pendingFacts = new Map<string, string>()
   let departureCaller: WorldLifeActionContext | undefined
-  const sources = () => digest(JSON.stringify([coast, shop, swing].map(id => world.getPlace(id, 'local'))))
-  // Staged observations are local to a single synchronous settlement. Only
-  // the complete journal row (including its watermark) is made visible.
-  let staged: WorldOutingRecord[] | undefined
+  const sources = () => digest(JSON.stringify(world.walkPlaces().map(p => p.id).sort().map(id => world.getPlace(id, 'local'))))
   let preview: WorldScenePreview | undefined
   let previewCounter = 0
   let interrupted = false
@@ -63,7 +54,7 @@ export function createLife(options: { store: SessionStore; clock: Clock; schedul
     const visible = new Set(state.items.filter(item => !!world.getSouvenir(item.kind, item.worldId) || !!item.tombstone).slice(-3).map(item => item.id))
     for (const item of state.items) item.display = visible.has(item.id) ? 'desk' : 'drawer'
   }
-  const save = (turnId?: string, interludeFromMs?: number, span?: LifeCalendar, at = clock.nowMs()) => {
+  const save = (turnId?: string, span?: LifeCalendar, at = clock.nowMs()) => {
     // Every saved mutation is an observed watermark, including a delayed explicit departure.
     state.settledUntilMs = Math.max(state.settledUntilMs, at)
     state.outings = state.outings.slice(-500); state.items = state.items.slice(-500)
@@ -76,8 +67,7 @@ export function createLife(options: { store: SessionStore; clock: Clock; schedul
     }
     arrangeSill(); boundLifeProjection(state)
     state = worldLifeStateSchema.parse(state)
-    if (lab) lab.persist(state, interludeFromMs)
-    else book!.persist(state, turnId, span)
+    book.persist(state, turnId, span)
     options.changed()
     for (const [id, facts] of pendingFacts) options.emit(id, facts)
     pendingFacts.clear()
@@ -87,9 +77,6 @@ export function createLife(options: { store: SessionStore; clock: Clock; schedul
   const needsRoom = () => store.projection().sleeping || store.projection().mode === 'work' ||
     store.projection().pomodoro.phase === 'focus' || (state.dayKey === calendarDay(clock) && state.userSchedule === 'work')
   const working = (caller = departureCaller) => options.working(caller) || needsRoom() || store.projection().mode !== 'rest'
-  // Weekdays included. Only a day the user marked as a work day keeps her in.
-  const freeDay = (at: number) => state.userSchedule === 'rest' && state.dayKey === calendarDay(clock, at)
-  const walkDay = (day: string) => !(state.dayKey === day && state.userSchedule === 'work')
   const digestFor = (day: string) => createHash('sha256').update(JSON.stringify([store.scope.userId, store.scope.characterId, day])).digest('hex')
   /** Her walk varies a little: she is not a 60-minute metronome. Explicit trips keep the fixed hour. */
   const walkDuration = (day: string) => 30 * 60000 + parseInt(digestFor(day).slice(2, 4), 16) % 25 * 60000
@@ -125,53 +112,34 @@ export function createLife(options: { store: SessionStore; clock: Clock; schedul
     if (!state.decisions.some((old) => old.id === id)) state.decisions.push(decision)
     return decision
   }
-  const beginVisit = (outing: WorldOutingRecord, choice?: WorldChoice, storyAllowed = true) => {
+  const beginVisit = (outing: WorldOutingRecord) => {
     const decision = decisionFor(outing), destination = world.getPlace(outing.place, outing.worldId)
     // A pre-0B proposal can still depart, but acquires no invented rich story.
     if (!decision || !destination || outing.visit) return
     outing.source = { ...destination.source }
-    const plan = storyAllowed && !choice && outing.worldId === 'local' ? book?.encounter(outing.place, !!decision.invitation, outing.acquiredAtMs, staged) : undefined
-    const selected = plan && storyPlace(destination, plan.kind)
-    const direct = plan?.kind === 'meeting' && !plan.causeId
-    const place = direct ? destination : selected ?? lab?.place(state, destination, !!decision.invitation, outing.startsAtMs, calendarDay(clock, outing.startsAtMs)) ?? destination
-    const authored = !decision.invitation && (selected || choice)
-    const relevant = authored ? (other: WorldOutingRecord) =>
-      !!(other.visit?.story || other.visit?.choice || other.visit?.events.some(e => e.contacts) || decisionFor(other)?.invitation) : undefined
-    outing.visit = createVisit(outing, place, state.outings, store.scope, calendarDay(clock, outing.startsAtMs), deriveDaypart(outing.startsAtMs), decision.id, relevant)
-    if (choice) {
-      outing.visit.choice = choice
-      decision.explanation = choice.reason
-    }
-    if (selected && outing.visit.plannedEvent) {
-      outing.visit.story = plan
-      if (direct) outing.visit.plannedEvent.text = '店主和她约好，这几天再来看看刚到的那箱旧书。' + outing.visit.plannedEvent.text
-    }
+    outing.visit = createVisit(outing, destination, state.outings, store.scope, calendarDay(clock, outing.startsAtMs), deriveDaypart(outing.startsAtMs), decision.id)
     outing.item = outing.visit.plannedEvent?.souvenir?.templateId ?? null
   }
   const expireProposals = (now: number) => {
     let changed = false
-    for (const outing of state.outings) if (outing.status === 'proposed' && (book?.withdrawn(decisionFor(outing)?.id ?? '') || calendarDay(clock, outing.startsAtMs) !== calendarDay(clock, now) || now >= (decisionFor(outing)?.plan.expiresAtMs ?? Infinity))) {
+    for (const outing of state.outings) if (outing.status === 'proposed' && (book.withdrawn(decisionFor(outing)?.id ?? '') || calendarDay(clock, outing.startsAtMs) !== calendarDay(clock, now) || now >= (decisionFor(outing)?.plan.expiresAtMs ?? Infinity))) {
       outing.status = 'cancelled'; outing.settledAtMs = now; changed = true
     }
     return changed
   }
-  const depart = (outing: WorldOutingRecord, now: number, caller?: WorldLifeActionContext, choice?: WorldChoice, storyAllowed = true) => {
+  const depart = (outing: WorldOutingRecord, now: number, caller?: WorldLifeActionContext) => {
     if (!world.getPlace(outing.place, outing.worldId) || outing.authority !== 'local-rule' || outing.status !== 'proposed' || working(caller) || store.projection().pomodoro.status === 'running' || store.projection().lightsOut || state.outings.some((other) => other.status === 'away')) return false
     const delay = Math.max(0, now - outing.startsAtMs); outing.startsAtMs += delay; outing.returnsAtMs += delay; outing.acquiredAtMs += delay
     preview = undefined
-    outing.status = 'away'; departureCaller = caller; beginVisit(outing, choice, storyAllowed); state.locationId = outing.place; return true
+    outing.status = 'away'; departureCaller = caller; beginVisit(outing); state.locationId = outing.place; return true
   }
   const observe = (outing: WorldOutingRecord, at: number) => {
     if (!observeVisit(outing, at)) return false
     const present = together(outing), event = outing.visit!.events.at(-1)!
     if (present && event.atMs >= present.joinedAtMs) present.witnessedIds.push(event.id)
-    // A routine stop at the shop is not an additional encounter draw.
-    if (outing.visit?.story || outing.visit?.choice || decisionFor(outing)?.invitation || freeDay(outing.startsAtMs)) {
-      book?.observe(outing, staged)
-    }
     return true
   }
-  const settle = (outing: WorldOutingRecord, at: number, cutShort: boolean, evidence: 'observe' | 'recorded-only' = 'observe', chosen = false) => {
+  const settle = (outing: WorldOutingRecord, at: number, cutShort: boolean, evidence: 'observe' | 'recorded-only' = 'observe', chosen = false, silent = false) => {
     if (outing.status !== 'away' && !outing.offline) return
     // A close or suspend can advance the watermark without a scheduler tick.
     // Restoring a plan must not turn that timestamp into a new encounter.
@@ -194,17 +162,10 @@ export function createLife(options: { store: SessionStore; clock: Clock; schedul
         ...(tombstone ? { tombstone } : {}) })
       arrangeSill()
     }
-    if (!interludes && !staged && !outing.offline && !chosen) pendingFacts.set(outing.id + ':return', returnNotice(outing, state.items, clock, world))
+    if (!outing.offline && !chosen && !silent) pendingFacts.set(outing.id + ':return', returnNotice(outing, state.items, clock, world))
   }
   // Opening the app counts as being here: she does not walk out the moment you arrive.
   let startedAtMs = clock.nowMs()
-  const nextWindow = (after: number) => nextBookWindow(after, at => digestFor(calendarDay(clock, at)))
-  const interestAt = (at: number) => {
-    const choice = book?.opportunity(at, staged)
-    if (!choice || choice === 'later') return choice
-    const place = choicePlace(choice), destination = world.getPlace(place, 'local')
-    if (destination?.source.packId === place && destination.content?.events.some(e => !e.detailIds.length && !e.dayparts.length)) return choice
-  }
   // The walk waits for a free afternoon moment instead of one fixed check, so a busy minute no
   // longer cancels the day. She stays in while a pomodoro runs: breaks are for talking with you.
   const walk = (item: (typeof state)['agenda'][number], today: string, now: number) => {
@@ -216,71 +177,11 @@ export function createLife(options: { store: SessionStore; clock: Clock; schedul
     const present = Math.max(startedAtMs, rows().findLast((row) => row.type === 'user/message')?.atMs ?? 0)
     if (now - present < WALK_IDLE_MS) return false
     const durationMs = walkDuration(today)
-    const route = lab?.walk(state, durationMs)
-    if (lab && !route) { item.state = 'skipped'; return true }
-    // A day explicitly kept free is an interaction. With no user input the
-    // same sparse calendar governs both a running book and a sleeping one.
-    const window = nextWindow(clock.parse(today + 'T00:00:00+08:00'))
-    const eligible = calendarDay(clock, window) === today
-    const free = freeDay(now)
-    const candidate = !free && book && eligible ? routeAt(today, window) : undefined
-    const opportunity = candidate === 'later' ? undefined : candidate
-    // A 14:00 tick must not start the 14:30 encounter early. Its observation
-    // time starts the next 72-hour deadline, including across a restart.
-    if (opportunity && now < window) return false
-    const continuation = free && book?.story()?.pending && world.getPlace(shop) ? shop : undefined
-    const possible = free && !continuation && book && eligible && interestAt(now)
-    const choice = opportunity?.choice ?? (possible && possible !== 'later' ? possible : undefined)
-    const outing = makeOuting(today, now, false, route?.place ?? opportunity?.place ?? continuation ?? (choice && choicePlace(choice)), route?.durationMs ?? durationMs)
+    const outing = makeOuting(today, now, false, undefined, durationMs)
     if (!outing || state.outings.some((old) => old.id === outing.id)) return false
     decide(outing, now, false)
-    if (!depart(outing, now, undefined, choice, free || !!opportunity)) return false
+    if (!depart(outing, now)) return false
     state.outings.push(outing); item.state = 'settled'; return true
-  }
-  // Only consequential windows are reconstructed. Once this lead goes quiet
-  // there is no daily loop, even if the clock advanced by years.
-  const routeAt = (day: string, at: number): { place: string; durationMs: number; choice?: WorldChoice } | 'later' | undefined => {
-    const durationMs = walkDuration(day)
-    if (lab) return lab.walk(state, durationMs, at, day)
-    if (!book?.calendar) return
-    const { road, meeting, pending, active } = book.thread(at, staged)
-    if (!pending || (active && at + Math.round(durationMs * 0.6) >= active.atMs + storyWindow)) {
-      const choice = interestAt(at)
-      if (choice === 'later') return choice
-      if (choice) return { place: choicePlace(choice), durationMs, choice }
-      if (active) return
-    }
-    const place = pending ? shop : !road && !meeting && exploresBook(store.scope, book.calendar.opening) ? coast : undefined
-    const destination = place && world.getPlace(place, 'local')
-    if (destination && storyPlace(destination, pending === 'revisit' ? 'revisit' : pending === 'meet' ? 'meeting' : 'road')) {
-      return { place: destination.id, durationMs }
-    }
-  }
-  const advanceBook = (from: number, until: number, offline: boolean) => {
-    if (until <= from) return false
-    const projection = store.projection()
-    if (projection.lightsOut || projection.sleeping || projection.mode !== 'rest' || options.working() ||
-      projection.pomodoro.status === 'running' || projection.pomodoro.phase === 'focus') return false
-    let changed = false
-    // Skip unchosen windows only while a bounded reason to return survives.
-    for (let at = nextWindow(from); at <= until; at = nextWindow(at)) {
-      const day = calendarDay(clock, at)
-      if (!walkDay(day) || state.outings.some(o => calendarDay(clock, o.startsAtMs) === day)) continue
-      const route = routeAt(day, at)
-      if (route === 'later') continue
-      if (!route) break
-      const outing = makeOuting(day, at, offline, route.place, route.durationMs)
-      if (!outing) break
-      decide(outing, at, false)
-      if (!depart(outing, at, undefined, route.choice)) break
-      state.outings.push(outing)
-      changed = true
-      if (until < outing.returnsAtMs) { observe(outing, until); break }
-      settle(outing, outing.returnsAtMs, false)
-      if (!outing.visit?.events.length) break
-      staged?.push(outing)
-    }
-    return changed
   }
   const reconcile = (boundary: 'start' | 'resume' | 'tick' = 'tick') => {
     if (interrupted) throw new Error('LIFE_REOPEN_REQUIRED')
@@ -288,17 +189,16 @@ export function createLife(options: { store: SessionStore; clock: Clock; schedul
     const startup = boundary !== 'tick'
     const now = clock.nowMs(), from = state.settledUntilMs
     if (now < from) { arrangeSill(); return }
-    const restoring = (boundary === 'start' && options.restored) || book?.restoring
-    const sourceHash = startup && book ? sources() : undefined
-    const anchor = !!book && startup && (!book.calendar || sourceHash !== book.calendar.sources)
+    const restoring = (boundary === 'start' && options.restored) || book.restoring
+    const sourceHash = startup ? sources() : undefined
+    const anchor = startup && (!book.calendar || sourceHash !== book.calendar.sources)
     const wasLightsOut = store.projection().lightsOut; let changed = expireProposals(now)
     const overlapping = state.outings.filter((outing) => outing.status === 'away')
     // A crash or a suspended system cannot witness new events on the user's behalf.
     if (startup) for (const outing of overlapping) {
       if (endPresence(outing, from, 'disconnect')) changed = true
     }
-    // Never infer the unobserved part of an old or restored trip. An observed
-    // departure from a trusted book is resolved before considering new windows.
+    // Never infer the unobserved part of an old or restored trip.
     if (overlapping.length > 1 || restoring || (anchor && now > from)) {
       for (const outing of overlapping) {
         settle(outing, Math.max(outing.startsAtMs, from), true, 'recorded-only')
@@ -309,36 +209,15 @@ export function createLife(options: { store: SessionStore; clock: Clock; schedul
     const away = state.outings.findLast((outing) => outing.status === 'away')
     if (wasLightsOut) preview = undefined
     if (away) {
-      if (wasLightsOut || needsRoom()) { settle(away, startup ? from : now, true); changed = true }
-      else if (now >= away.returnsAtMs) { settle(away, away.returnsAtMs, false); changed = true }
+      if (wasLightsOut || needsRoom()) { settle(away, startup ? from : now, true, 'observe', false, startup); changed = true }
+      else if (now >= away.returnsAtMs) { settle(away, away.returnsAtMs, false, 'observe', false, startup); changed = true }
       else if (observe(away, now)) changed = true
-      if (away.visit?.events.length) staged?.push(away)
-    }
-    if (startup && book && !anchor && !restoring && (!away || away.status !== 'away')) {
-      advanceBook(Math.max(from, away?.settledAtMs ?? from), now, true)
-    }
-    const chapter = interludes && !restoring && !wasLightsOut && now - from >= DAY
-    if (interludes && !restoring && (!away || away.status !== 'away')) {
-      if (advanceBook(Math.max(from, away?.settledAtMs ?? from), now, startup || chapter)) changed = true
     }
     const today = calendarDay(clock)
     if (today !== state.dayKey || !state.agenda.length) {
       state.dayKey = today; state.userSchedule = 'auto'; state.agenda = ([['read', '09:00'], ['write', '11:00'], ['walk', WALK_WINDOW.start]] as const).map(([kind, time]) => ({ kind, atMs: clock.parse(today + 'T' + time + ':00+08:00'), state: 'planned' })); changed = true
     }
-    if (interludes) {
-      for (const item of state.agenda) {
-        if (item.state !== 'planned') continue
-        if (item.kind === 'walk' && state.outings.some(o => calendarDay(clock, o.startsAtMs) === today && o.visit)) {
-          item.state = 'settled'; changed = true
-        } else if (now >= item.atMs + (item.kind === 'walk' ? 4 * 3600000 : 0)) {
-          item.state = 'skipped'; changed = true
-        }
-      }
-      if (changed || startup || chapter) save(undefined, chapter ? from : undefined)
-      else if (now - from >= 60000) { store.append({ type: 'life/checkpoint' }); state.settledUntilMs = now }
-      return
-    }
-    if (book && startup) {
+    if (startup) {
       // The online scheduler can still start today's work on its next tick.
       // A missed time alone is never evidence of reading or writing.
       for (const item of state.agenda) if (item.state === 'planned' && item.atMs <= now) {
@@ -349,7 +228,7 @@ export function createLife(options: { store: SessionStore; clock: Clock; schedul
       const kind = restoring ? 'restore' : anchor ? 'anchor' : 'gap'
       const span: LifeCalendar | undefined = kind === 'gap' && now === from ? undefined :
         { version: 1, kind, fromMs: kind === 'gap' ? from : now, sources: sourceHash! }
-      save(undefined, undefined, span, now)
+      save(undefined, span, now)
       return
     }
     for (const item of state.agenda) if (item.kind !== 'walk' && (options.work?.completed(item.kind, today) || (item.kind === 'read' && readingPort?.completedToday(today))) && item.state !== 'settled') { item.state = 'settled'; changed = true }
@@ -370,15 +249,13 @@ export function createLife(options: { store: SessionStore; clock: Clock; schedul
       // Missing materials/model are skipped, never passed off as a completed work.
       item.state = 'skipped'; changed = true
     }
-    if (changed || startup) save()
+    if (changed) save()
     else if (now - state.settledUntilMs >= 60000) {
-      if (book) state.settledUntilMs = book.checkpoint()
-      else { store.append({ type: 'life/checkpoint' }); state.settledUntilMs = now }
+      state.settledUntilMs = book.checkpoint()
     }
   }
   const crossBoundary = (boundary: 'start' | 'resume') => {
     const before = boundary === 'resume' ? structuredClone(state) : undefined
-    if (book) staged = []
     startedAtMs = clock.nowMs()
     try { reconcile(boundary) } catch (error) {
       // Append may already have committed. Do not issue a second write from
@@ -386,9 +263,9 @@ export function createLife(options: { store: SessionStore; clock: Clock; schedul
       interrupted = true
       options.scheduler.cancel('life.settle')
       if (before) state = before
-      else book?.close()
+      else book.close()
       throw error
-    } finally { staged = undefined }
+    }
   }
   // A live user message must still be the most recent authored input. Neither
   // an autonomous turn, a quoted page nor an old tool result grants participation.
@@ -418,10 +295,8 @@ export function createLife(options: { store: SessionStore; clock: Clock; schedul
   options.scheduler.schedule('life.settle', clock.nowMs() + 60000, () => reconcile(), { everyMs: 60000 })
   return {
     world,
-    endedWhileAway: book?.endedWhileAway,
-    story: () => book?.story(),
-    closedAppointment: () => book?.closedAppointment(),
-    recall: book?.lookup,
+    endedWhileAway: book.endedWhileAway,
+    recall: book.lookup,
     showScene(request: { place?: string; outingId?: string } | null, caller: WorldLifeActionContext) {
       if (!authored(caller) || suspended || interrupted || store.projection().lightsOut) return false
       if (!request) { preview = undefined; options.changed(); return true }
@@ -445,7 +320,7 @@ export function createLife(options: { store: SessionStore; clock: Clock; schedul
     recordBookmarkCrease(itemId: string) {
       const atMs = clock.nowMs()
       const item = state.items.find(row => row.id === itemId)
-      if (interrupted || suspended || !book || !item || item.crease || !bookmarkPaper(item) || item.place !== shop ||
+      if (interrupted || suspended || !item || item.crease || !bookmarkPaper(item) || item.place !== 'lca.place.bookstore' ||
         atMs < state.settledUntilMs || atMs <= item.acquiredAtMs || state.locationId !== 'room' ||
         store.projection().lightsOut || working()) return false
       const trip = state.outings.find(row => row.id === item.outingId)
@@ -456,21 +331,14 @@ export function createLife(options: { store: SessionStore; clock: Clock; schedul
       save()
       return true
     },
-    mentionBook: lab ? () => {
-      if (store.projection().lightsOut || state.outings.some(row => row.status === 'away' || row.status === 'proposed')) return false
-      lab.mention(calendarDay(clock))
-      return true
-    } : undefined,
     attachReading: (port: LifeReadingPort) => { readingPort = port },
     facts: () => ({ outings: structuredClone(state.outings), items: structuredClone(state.items) }),
     view: () => {
       const retained = options.retainedSouvenirMedia?.(state.items)
-      const interludes = book?.interludes()
-      const people = book?.people()
-      const choices = book?.choices()
+      const interludes = book.interludes()
       const view = structuredClone(state)
       const now = clock.nowMs()
-      if (book && now < state.settledUntilMs) {
+      if (now < state.settledUntilMs) {
         // The immutable journal still includes later visits. Keep their
         // motives, findings and encounters out of earlier projections.
         const later = new Set<string>()
@@ -498,7 +366,7 @@ export function createLife(options: { store: SessionStore; clock: Clock; schedul
         view.locationId = active?.place ?? 'room'
         view.items = view.items.filter(item => !later.has(item.outingId) && item.outingId !== active?.id)
       }
-      if (view.decisions && book) {
+      if (view.decisions) {
         const revoked = new Set<string>()
         view.decisions = view.decisions.filter(d => {
           if (!book.withdrawn(d.id)) return true
@@ -510,10 +378,7 @@ export function createLife(options: { store: SessionStore; clock: Clock; schedul
       return {
         ...view,
         ...(preview && !store.projection().lightsOut && now >= state.settledUntilMs ? { preview: structuredClone(preview) } : {}),
-        ...(interludes?.length ? { interludes } : {}),
-        ...(people?.length ? { people } : {}),
-        ...(choices?.length ? { choices } : {}),
-        ...(lab ? { bookLab: lab.view(state) } : {}),
+        ...(interludes.length ? { interludes } : {}),
         ...(options.work ? { work: options.work.view() } : {}),
         ...(readingPort ? { readings: readingPort.view() } : {}),
         ...(retained && Object.keys(retained).length > 0 ? { retainedSouvenirMedia: retained } : {}),
@@ -583,7 +448,7 @@ export function createLife(options: { store: SessionStore; clock: Clock; schedul
         preview = undefined
         if (join) joinTrip(trip, at, 'join')
         else endPresence(trip, at, 'leave')
-        save(caller?.turnId, undefined, undefined, at); return
+        save(caller?.turnId, undefined, at); return
       }
       if (command.type === 'life.schedule') {
         const away = state.outings.findLast(t => t.status === 'away')
@@ -627,13 +492,13 @@ export function createLife(options: { store: SessionStore; clock: Clock; schedul
         const at = clock.nowMs()
         if (!depart(outing, at, caller)) return 'unavailable'
         if (accompanying && !joinTrip(outing, at, 'departure')) throw Error('LIFE_INVALID_DEPARTURE')
-        save(caller?.turnId, undefined, undefined, at); return
+        save(caller?.turnId, undefined, at); return
       }
       if (command.type === 'life.return') return returnEarly(caller)
       return 'invalid-command'
     },
     close: () => {
-      try { if (!interrupted && !suspended) { disconnect(); save() } } finally { options.scheduler.cancel('life.settle'); book?.close() }
+      try { if (!interrupted && !suspended) { disconnect(); save() } } finally { options.scheduler.cancel('life.settle'); book.close() }
     },
   }
 }

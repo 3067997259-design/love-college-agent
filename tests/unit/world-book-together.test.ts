@@ -349,19 +349,18 @@ it('lets independent plans and conversations run without making the user a parti
   expect(f.seen()).toEqual([])
 })
 
-it('preserves a jointly witnessed meeting without granting personal discoveries, identities or a delivered retelling', async () => {
+it('preserves a jointly witnessed visit event without granting personal discoveries, identities or a delivered retelling', async () => {
   const f = book()
   await f.go('together', 'lca.place.bookstore')
   f.advance(61 * minute)
-  const meeting = f.life.recall!({ mode: 'first', observer: 'together', kind: 'meeting' })
-  expect(meeting).toHaveLength(1)
-  expect(meeting[0].id).toBe(f.last().visit!.events[0].id)
-  expect(f.life.recall!({ mode: 'first', observer: 'shopkeeper', kind: 'meeting' })[0].id).toBe(meeting[0].id)
+  const witnessed = f.life.recall!({ mode: 'first', observer: 'together', kind: 'event' })
+  expect(witnessed).toHaveLength(1)
+  expect(witnessed[0].id).toBe(f.last().visit!.events[0].id)
   expect(f.life.recall!({ mode: 'recent', observer: 'together', kind: 'contact' })).toEqual([])
   expect(f.life.recall!({ mode: 'recent', observer: 'shared' })).toEqual([])
   expect(f.life.recall!({ mode: 'recent', observer: 'together', kind: 'finding' })).toEqual([])
   f.restart(100 * 24 * 60 * minute)
-  expect(f.life.recall!({ mode: 'first', observer: 'together', kind: 'meeting' })).toEqual(meeting)
+  expect(f.life.recall!({ mode: 'first', observer: 'together', kind: 'event' })).toEqual(witnessed)
   expect(f.life.recall!({ mode: 'recent', observer: 'together', inInterlude: true })).toEqual([])
 })
 

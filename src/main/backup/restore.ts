@@ -12,6 +12,7 @@ import { extensionPortsRuntimePath, managedArtifactsRuntimePath, retiredLegacyRu
 import { worldReadingRuntimePath, readingHistoryPath, validReadingHistoryPath } from '../world/reading-history'
 import { worldScenesRuntimePath, scenesHistoryPath, validScenesHistoryPath } from '../world/scenes-history'
 import { contentPackHistoryPath, contentPacksRuntimePath, validContentPackHistoryPath } from '../world/content-pack-history'
+import { readWorldSqliteEpoch, recordRestoredWorldMinEpoch, worldRuntimeSqlitePath, worldRuntimeWalPaths } from '../world/storage/world-backup'
 
 const pendingSchema = z.strictObject({ restoreId: z.string().uuid(), manifestHash: z.string().regex(/^[a-f0-9]{64}$/), safetyBackupId: z.string().uuid() })
 const transactionSchema = z.strictObject({ phase: z.enum(['applying', 'committed', 'rolled-back']), targets: z.array(z.string().max(240)).max(MAX_BOOK_FILES + 100), previous: z.array(z.string().max(240)).max(MAX_BOOK_FILES + 100) })
@@ -79,13 +80,15 @@ async function applyPendingRestoreUnchecked(root: string, owner: SaveManifest['o
   const oldTargets = [...sessionTargets, ...continuity]
   const legacySharedContentPacksTargets = [...oldTargets, ...preContentPacksRuntimeTargets, 'content-packs']
   const legacyScopedContentPacksTargets = [...oldTargets, ...preContentPacksRuntimeTargets, contentPacksRuntimePath(owner)]
-  const targets = [...oldTargets, ...runtimeTargets]
+  const preWorldTargets = [...oldTargets, ...runtimeTargets]
+  const worldSqliteTargets = [...worldRuntimeWalPaths(owner)]
+  const targets = [...preWorldTargets, ...worldSqliteTargets]
   const targetSet = new Set(targets)
   const ledgerPath = join(stage, 'transaction.json')
   let transaction: z.infer<typeof transactionSchema> | undefined
   if (existsSync(ledgerPath)) {
     transaction = transactionSchema.parse(JSON.parse(readFileSync(regular(root, ledgerPath, MAX_INDEX_BYTES), 'utf8')))
-    const bases = [targets, legacyScopedContentPacksTargets, legacySharedContentPacksTargets, oldTargets, sessionTargets,
+    const bases = [targets, preWorldTargets, legacyScopedContentPacksTargets, legacySharedContentPacksTargets, oldTargets, sessionTargets,
       preContentPacksTargets, preContentPacksOldTargets, preContentPacksSessionTargets, preScenesTargets, preScenesOldTargets,
       preScenesSessionTargets, preReadingTargets, preReadingOldTargets, preReadingSessionTargets, legacyTargets, oldSessionTargets,
       [...oldSessionTargets, ...continuity]]
@@ -134,6 +137,9 @@ async function applyPendingRestoreUnchecked(root: string, owner: SaveManifest['o
     }
     writeJson(ledgerPath, { ...transaction, phase: 'rolled-back' }); transaction.phase = 'rolled-back'
   }
+  const worldSqliteRelative = worldRuntimeSqlitePath(owner)
+  const liveWorldEpochBeforeRestore = readWorldSqliteEpoch(join(root, worldSqliteRelative))
+  const stagedWorldEpoch = manifestPaths.has(worldSqliteRelative) ? readWorldSqliteEpoch(join(payload, worldSqliteRelative)) : 0
   let success = transaction?.phase === 'committed'
   try {
     if (transaction?.phase === 'applying') { recover(); throw new BackupFailure('restore-failed') }
@@ -182,7 +188,12 @@ async function applyPendingRestoreUnchecked(root: string, owner: SaveManifest['o
   // old members to the restored book; the pending receipt allows a later retry without repeating the restore.
   const sessions = join(root, 'dsh-sessions.json')
   if (success && existsSync(sessions)) { regular(root, sessions, 1024 * 1024); move(sessions, join(rollback, 'dsh-sessions.json')) }
-  if (success) directory(root, join(root, retiredLegacyRuntimePath(owner)))
+  if (success) {
+    directory(root, join(root, retiredLegacyRuntimePath(owner)))
+    if (liveWorldEpochBeforeRestore > 0 || stagedWorldEpoch > 0) {
+      recordRestoredWorldMinEpoch(root, owner, Math.max(liveWorldEpochBeforeRestore, stagedWorldEpoch) + 1)
+    }
+  }
   const receipt: RestoreReceipt = { status: success ? 'restored' : 'failed', restoreId: pending.restoreId, safetyBackupId: pending.safetyBackupId, restoredAtMs: clock.nowMs(), manifest }
   writeJson(join(root, '.restore-receipt.json'), receipt); regular(root, pendingPath, 2048); unlinkSync(pendingPath)
   return receipt

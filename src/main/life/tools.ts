@@ -1,5 +1,4 @@
 import { together, travelRef } from './attendance'
-import { retelling } from './sharing'
 import { recallSchema } from './chronicle'
 import { z } from 'zod'
 import type { HarnessTool } from '../harness/tools'
@@ -150,8 +149,6 @@ export function lifeTools(life: LifeService): HarnessTool[] {
           if (query.observer === 'person') hidden.push('sourceEventId', 'recordedAtMs')
           const fact = Object.fromEntries(Object.entries(row).filter(([key]) => !hidden.includes(key)))
           if (row.precision === 'day') fact.dayKey = context.clock.iso(row.atMs + 8 * 3600000).slice(0, 10)
-          const account = own && retelling(row)
-          if (account) fact.retelling = account
           return fact
         })
         const visible: Visible = { ok: true, known: facts.length > 0, facts: JSON.stringify(facts) }
