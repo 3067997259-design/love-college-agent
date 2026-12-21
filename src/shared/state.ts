@@ -30,6 +30,33 @@ export interface PublicError {
   detailsId?: string
 }
 
+/**
+ * Scrubbed, user-inspectable diagnostic detail fetched on demand via `readErrorDetail(detailsId)`.
+ * Implements the Cherry Studio inline error contract: concise human summary + expandable raw status/code/requestId.
+ * Never carries API keys, Bearer tokens, cookies, local user secrets, or full unredacted file paths.
+ */
+export interface DiagnosticErrorDetail {
+  detailsId: string
+  recordedAtMs: number
+  code: PublicErrorCode
+  /** Concise human-readable reason (1–2 sentences, no customer-service boilerplate). */
+  summary: string
+  /** True when the user's draft text / local files remain intact and untouched. */
+  draftPreserved: boolean
+  /** Optional explicit safety note (e.g., "你的草稿仍保留在输入框中"). */
+  safetyNote?: string
+  httpStatus?: number
+  /** Upstream provider error code, DSH failure code, or transport code (e.g., ECONNREFUSED, ETIMEDOUT). */
+  providerCode?: string
+  requestId?: string
+  /** Masked host or route identifier only (never secret query strings or full credentials). */
+  endpointHost?: string
+  model?: string
+  /** Bounded, scrubbed excerpt of upstream/runtime diagnostic output (max ~800 chars, secrets redacted). */
+  rawExcerpt?: string
+  retryable: boolean
+}
+
 export interface Scope { userId: string; characterId: string; sessionId: string }
 export interface ClockView { nowMs: number; timeZone: string; rate: number; frozen: boolean }
 /** D3 attention: the single place that decides what she currently has in hand. */

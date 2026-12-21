@@ -19,6 +19,7 @@ const bridge: AppBridge = {
   readMemberSteps: (address) => ipcRenderer.invoke(IPC_CHANNELS.memberSteps, address),
   readBookPage: (query) => ipcRenderer.invoke(IPC_CHANNELS.bookPage, query),
   readAtelierAsset: (viewToken) => ipcRenderer.invoke(IPC_CHANNELS.atelierAsset, viewToken),
+  readErrorDetail: (detailsId) => ipcRenderer.invoke(IPC_CHANNELS.errorDetail, detailsId),
   importFiles: async (files, epoch) => {
     try {
       if (files.length < 1 || files.length > 5) throw new Error('FILE_COUNT_INVALID')
