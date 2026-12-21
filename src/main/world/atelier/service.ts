@@ -634,7 +634,8 @@ export function createAtelierService(options: AtelierServiceOptions) {
       return { ok: false, status: compiled.status, refusalReason: compiled.refusalReason }
     }
 
-    // Write-before-send order journal for idempotency & crash safety
+    const orderClient = client
+    // Do not submit an order without the local audit record.
     const orderId = `ord_${randomUUID().slice(0, 12)}`
     const idempotencyKey = `lca_${createHash('sha256').update(`${slotId}:${nextGen}:${compiled.sha256}`).digest('hex').slice(0, 24)}`
     try {
@@ -648,7 +649,10 @@ export function createAtelierService(options: AtelierServiceOptions) {
         createdAtMs: clock.nowMs(),
       })
     } catch {
-      // Proceed even if auxiliary order audit file fails
+      const error = recordError('无法记录画室订单，未提交冲印请求。', 'unavailable', { providerCode: 'order_journal_write_failed' })
+      slotState.set(slotId, { status: 'failed', intentGen: nextGen, error })
+      options.changed()
+      return { ok: false, status: 'failed', error }
     }
 
     const abort = new AbortController()
@@ -667,8 +671,19 @@ export function createAtelierService(options: AtelierServiceOptions) {
     slotState.set(slotId, { status: 'queued', intentGen: nextGen })
     options.changed()
 
-    const submitRes = await client.submit(idempotencyKey, compiled.canonicalBody, abort.signal)
-    if (closed) return { ok: false, status: 'failed' }
+    let submitRes = await orderClient.submit(idempotencyKey, compiled.canonicalBody, abort.signal)
+    if (closed || abort.signal.aborted || client !== orderClient) return { ok: false, status: 'failed' }
+    if (!submitRes.ok && !submitRes.definiteNotSent) {
+      const recovered = await orderClient.lookup(order.idempotencyKey, compiled.canonicalBody, abort.signal)
+      if (closed || abort.signal.aborted || client !== orderClient) return { ok: false, status: 'failed' }
+      if (recovered.ok) {
+        const target = recovered.value.job.target
+        if (target.workspace_id === order.target.workspace_id && target.release === order.target.release
+          && target.epoch === order.target.epoch && target.mode === order.target.mode) {
+          submitRes = { ...recovered, value: { http: 200, job: recovered.value.job } }
+        }
+      }
+    }
     if (!submitRes.ok) {
       activeOrders.delete(orderId)
       const err = recordError('提交画室冲印请求失败，已保留离线纸面。', 'unavailable', {
