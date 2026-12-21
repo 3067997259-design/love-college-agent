@@ -1,0 +1,13 @@
+{
+  "synthetic": true,
+  "days": 100,
+  "intervalRows": 1,
+  "intervalBytes": 3138,
+  "offlineVisits": 1,
+  "meeting": "event:a5287b39025f73d09bb9a93d655d60997a4f1ed3a91a219a6663130b41bdb599",
+  "revisit": "event:ce80e860db6c60ae0a167a7ecd1617ce57c83671a80b0de97b02379caec09163",
+  "cacheRebuilt": true,
+  "restores": 2,
+  "startsPerRestore": 2,
+  "simulatedResumeMatches": true
+}

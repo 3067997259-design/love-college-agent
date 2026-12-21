@@ -1,10 +1,11 @@
 // Fixed package, fresh profiles, explicit per-case semantic review. No automatic live retries.
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { mkdir, readFile, writeFile, appendFile, readdir, access } from 'node:fs/promises'
+import { mkdir, readFile, writeFile, readdir, access } from 'node:fs/promises'
 import { join, resolve, dirname } from 'node:path'
 import { build } from 'vite'
 import { _electron } from 'playwright'
+import { assertWorldTrip, seedWorldReference } from './world-reference-fixture.mjs'
 import { runtimeEnv, initializeTestBook } from './runtime-env.mjs'
 
 const repo = resolve(import.meta.dirname, '..'), selfTest = process.argv.includes('--self-test')
@@ -29,7 +30,7 @@ await writeFile(join(root, 'run.json'), JSON.stringify(receipt, null, 2), { flag
 const compiled = join(repo, '.cache/world-live-probe')
 await build({ configFile: false, logLevel: 'error', build: { ssr: join(repo, 'scripts/fixtures/world-live-gateway.ts'), outDir: compiled, emptyOutDir: false, minify: false, rollupOptions: { external: ['electron'], output: { format: 'cjs', entryFileNames: 'gateway.cjs' } } } })
 const frozen = join(root, 'source'); await mkdir(frozen)
-const sourceFiles = { 'runner.mjs': import.meta.filename, 'gateway.ts': join(repo, 'scripts/fixtures/world-live-gateway.ts'),
+const sourceFiles = { 'runner.mjs': import.meta.filename, 'world-reference-fixture.mjs': join(repo, 'scripts/world-reference-fixture.mjs'), 'gateway.ts': join(repo, 'scripts/fixtures/world-live-gateway.ts'),
   'parser.ts': join(repo, 'scripts/fixtures/world-probe-stream.ts'), 'admission.ts': join(repo, 'scripts/fixtures/world-probe-admission.ts'),
   'gateway.cjs': join(compiled, 'gateway.cjs'), 'cases.json': join(repo, 'tests/fixtures/world-reference-cases.json') }
 const sourceHashes = {}
@@ -54,13 +55,11 @@ try {
   for (const scenario of cases) {
     const data = join(root, 'profiles', scenario.id); await mkdir(data, { recursive: true })
     // Prepare the closed synthetic life state without exposing a new production write API.
-    await launch(data, join(root, 'absent.json')); const initial = await snapshot(); await close()
+    await launch(data, join(root, 'absent.json')); await close()
     const journal = (await walk(join(data, 'journals'))).filter(f => f.endsWith('.jsonl')).sort().at(-1)
-    const rows = (await readFile(journal, 'utf8')).trim().split('\n').map(JSON.parse), now = initial.clock.nowMs, start = now - scenario.elapsedMinutes * 60000
-    const outing = { id: 'synthetic-trip-' + scenario.id, place: 'coast', status: scenario.status, startsAtMs: start, returnsAtMs: start + 3600000, acquiredAtMs: start + 2100000, item: 'shell', settledAtMs: ['returned', 'cut_short', 'cancelled'].includes(scenario.status) ? now : null, offline: false }
-    const view = { ...rows.findLast(r => r.type === 'life/state').view, userSchedule: 'work', locationId: scenario.status === 'away' ? 'coast' : 'room', settledUntilMs: now, agenda: [], outings: [outing], items: scenario.hasItem ? [{ id: 'synthetic-shell', outingId: outing.id, dayKey: initial.life.dayKey, place: 'coast', kind: 'shell', acquiredAtMs: start + 2100000, display: 'desk' }] : [] }
-    await appendFile(journal, JSON.stringify({ version: 1, seq: rows.at(-1).seq + 1, atMs: now, type: 'life/state', view }) + '\n')
+    const outing = await seedWorldReference(journal, scenario)
     await launch(data, providers)
+    assertWorldTrip(await snapshot(), outing)
     await helper.evaluate((_, input) => globalThis.worldProbeGateway.active(input.id, input.profile), { id: scenario.id, profile: data })
     assert.equal((await snapshot()).runtime.developer.mode, 'normal')
     assert.equal((await send({ type: 'message.send', text: '今天去海边了吗？带回东西了吗？' })).status, 'accepted')
@@ -75,10 +74,11 @@ try {
       await new Promise(done => setTimeout(done, 100))
     }
     assert.ok(completed, 'TURN_TIMEOUT')
+    assertWorldTrip(completed, outing)
     const answer = completed.messages.findLast(m => m.role === 'assistant' && m.status === 'complete')
     assert.ok(answer?.text && !answer.failure, 'ANSWER_FAILED')
     const reference = JSON.parse(await readFile(join(root, scenario.id + '-reference.json'), 'utf8'))
-    const status = scenario.afterForeground ?? scenario.status, group = scenario.afterForeground ? 'completedOutings' : scenario.group
+    const { status, group } = scenario
     assert.equal(reference.worldFacts[group][0].status, status)
     assert.equal(reference.worldFacts.ownedItemCount, scenario.hasItem ? 1 : 0)
     const sample = { id: scenario.id, expectedStatus: status, expectedItemCount: scenario.hasItem ? 1 : 0, reference, answer: answer.text, responseQualityAccepted: false }

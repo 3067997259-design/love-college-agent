@@ -5,7 +5,7 @@ import { formatClock } from '../format'
 import { fill } from './text'
 import { locationLabel } from '../labels'
 import { awayArtUrl, resolveAwayArt } from './awayArt'
-import { currentAway, placeView } from './world'
+import { companionCaption, currentAway, placeView, userPresent } from './world'
 import './away.css'
 
 /**
@@ -29,7 +29,7 @@ export function AwayScene({ snapshot, moved, occluded = false }: { snapshot: App
   const place = companion.locationId
   const outing = currentAway(snapshot.life?.outings, place)
   const name = locationLabel(place, snapshot.world, outing?.worldId)
-  const went = placeView(snapshot.world, place, outing?.worldId)?.note ?? fill(copy.note.wentOther, { place: name })
+  const went = companionCaption(outing, name) ?? placeView(snapshot.world, place, outing?.worldId)?.note ?? fill(copy.note.wentOther, { place: name })
   const back = outing ? fill(copy.note.back, { time: formatClock(outing.returnsAtMs) }) : null
   const label = fill(back ? copy.note.titleBack : copy.note.title, {
     place: name, time: outing ? formatClock(outing.returnsAtMs) : '',
@@ -51,7 +51,7 @@ export function AwayScene({ snapshot, moved, occluded = false }: { snapshot: App
         className="away-animation"
       />
       <div className="away-vignette" aria-hidden />
-      <p className="away-caption" title={label}>
+      <p className="away-caption" data-together={userPresent(outing) || undefined} title={userPresent(outing) ? went : label}>
         <span className="away-caption-line">{went}</span>
         {back && <span className="away-caption-time">{back}</span>}
       </p>

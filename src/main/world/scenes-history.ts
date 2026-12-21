@@ -75,6 +75,20 @@ const checked = (bytes: Buffer, owner: ScenesHistoryOwner): WorldScenesHistory =
   if (!sameOwner(value.owner, owner) || value.artifacts.some(row => !sameOwner(row.descriptor.scope.owner, owner))) {
     throw new Error('WORLD_SCENES_HISTORY_SCOPE')
   }
+  const byId = new Map(value.artifacts.map(({ descriptor }) => [descriptor.ref.id, descriptor]))
+  for (const { descriptor } of value.artifacts) {
+    const origin = descriptor.origin
+    if (origin.kind === 'provider' && origin.sceneReceipt && (origin.sceneReceipt.imageHash !== descriptor.ref.sha256 ||
+      origin.sceneReceipt.requestHash !== origin.requestHash)) throw new Error('WORLD_SCENES_RECEIPT_MISMATCH')
+  }
+  for (const row of value.vignettes) {
+    if (!row.artifact) continue
+    const descriptor = byId.get(row.artifact.id)
+    if (descriptor && (descriptor.scope.worldId !== row.worldId || descriptor.ref.sha256 !== row.artifact.sha256 ||
+      (descriptor.origin.kind === 'provider' && descriptor.origin.sceneReceipt && descriptor.origin.sceneReceipt.visitId !== row.visitId))) {
+      throw new Error('WORLD_SCENES_VISIT_MISMATCH')
+    }
+  }
   return value
 }
 
@@ -112,6 +126,8 @@ export function exportWorldScenesHistory(
   for (const item of artifacts) {
     if (!sameOwner(item.descriptor.scope.owner, owner)) continue
     if (item.descriptor.mime !== 'image/png' || item.descriptor.usage !== 'illustration' || item.descriptor.scope.worldId === null) continue
+    const origin = item.descriptor.origin
+    if (origin.kind !== 'provider' || !origin.sceneReceipt) continue
     const scoped = join(root, managedArtifactsRuntimePath(owner), 'blobs', item.descriptor.ref.sha256 + '.blob')
     const liveBlob = existsSync(scoped) ? scoped : join(root, 'managed-artifacts', 'blobs', item.descriptor.ref.sha256 + '.blob')
     const archivedBlob = join(root, scenesHistoryBlobPath(item.descriptor.ref.sha256))

@@ -41,3 +41,17 @@ WB09 定义 `src/shared/world-scenes.ts` 和纯函数 `world-scene-facts.ts`。�
 - **接口与开关（IM03-I1 / D5）**：[world-scenes.ts](../src/shared/world-scenes.ts) 提供 `WorldSceneLimitConfig`（`count` / `cost` / `unlimited`）、`WorldSceneImageTarget`、`WorldSceneSettingsView`、`WorldSceneVignetteView`、`WorldScenesView` 与 `WorldSceneCommand`（`world.scenes.configure` / `world.scenes.regenerate`）；`ModelSettingsView` 提供可选 `services.image` 与脱敏 `imageService`；`DiaryRead` 提供可选 `sceneVisitIds`。运行时场景小图默认关闭（`enabled: false`）；启用须同时选定已配置生图模型/供应者与每日上限（`SceneVignetteControls` 在模型设置修订未变时保留表单未保存修改，并要求可用目标就绪后才允许保存）。
 - **SceneBrief 编译与生图适配（IM03）**：主进程从世界外出事实编译空景 `SceneBrief`（强制 `zero people`、`depictsCharacter: false`），不读取聊天原文、日记正文、私有文件、邮件或本机凭据；宿主通过 OpenAI / Flare 兼容 `/images/generations` 适配生成 PNG，剥离 PNG 元数据块，并由 `ensureExtensionCatalogIds` 持久化 `profileId` / `dataRootId` 以保证跨重启归属一致。
 - **书页展示、日记联动与 `.lca-save` 恢复（IM04）**：日程页与只读日记页通过 `VisitSceneVignette` 消费主进程投影的场景小图，支持单次 `artifact.hide` / `artifact.show` 与活跃条目的 `world.scenes.regenerate`。`.lca-save` 将当前归属下的合格场景小图记录与 PNG 字节归档至 `world-scenes-history/`，并在恢复时通过只读历史视图标记 `historical: true` 与 `canRegenerate: false`（缺失字节时安全回退为静态已采用场景底图）；私有聊天原文、日记私文、服务密钥与上游元信息均不随该历史包外泄或回灌模型。
+
+## 书签特写与展示限制
+
+[第 05 批](research/world-book-05.md)收紧了上面 IM03 和 IM04 的运行时规则。书店桌上的环境细节继续跟随地点板。桃子实际带回的书签另用物品实例、获得事件和外观版本定位。生图默认关闭，日程和日记可在静态底图旁显示本地书签示意。
+
+打开生图后，当前应用仅为可核验的书签请求桌面纹理。主进程提取逐行亮度，在保护区外合成，重新解码核对纸型、时段和每个像素后才入库。没有独立观察器的其他场景沿用静态底图。未经核验的旧小图不会自动恢复展示或随新存档导出。个人书页通过核验不会改变公共素材的采用记录。
+
+[Atelier 画室的接入调研](research/lca-atelier-20261214.md)用同一枚书签说明如何保存结构稿、候选和历史版本。现有纹理入口不会保留画室的整幅构图，完整插画的预览和复核仍待接入。
+
+## 从礼物架翻回旧页
+
+[第 06 批](research/world-book-06.md)在礼物页为有来源画面的书签提供「看拿到那天」。上方按当前时段展示这件物品，下方展开当时的只读小图。旧画面继续引用原有外观版本和出行时段。折角只影响发生之后的当前视图，日程和日记保留取得时的样子。缺少可信外观、来源页或已隐藏的小图时，不补画旧页。
+
+书页一次最多接收 64 次出行的小图。主进程先保留最近一次和有折痕的书签，再按已有书签来源和最近的其他出行补足。超出显示范围的条目留在日志中。

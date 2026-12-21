@@ -1,0 +1,149 @@
+{
+  "date": "2026-12-14",
+  "scope": "Offline replay of existing Atelier images. Synthetic LCA profiles. No live Atelier integration, generation, installation or adoption.",
+  "sourceRevision": "610e9427c33f376b2a9830a61633b822a04a11a5",
+  "unpackedWindows": {
+    "appVersion": "1.2.0-worldbook.8",
+    "sourceRevision": "281f5294476143c5c747224b0760a2e6a94fa4b3",
+    "asarSha256": "8fbd14ecc5d8d6a535aa562833f6aed3a0c8c879bc667d7f3e73ace90519fb10"
+  },
+  "atelier": {
+    "paint": {
+      "run": "20261214T065953Z-02-paint-38b2ab8add",
+      "manifestSha256": "48fcc2e8a4bbc7c51f30d00bb7f38929bfdfa92de999e0f69601a874a60994d8"
+    },
+    "review": {
+      "run": "20261214T081148Z-02-review-a76a7e9090",
+      "manifestSha256": "6f68fb4043c95be0067cf0af764ca068043563b33a7dd6cacab16639da50fba4"
+    },
+    "samplesPerGroup": 3,
+    "existingRatings": {
+      "A": {
+        "basic": 2,
+        "inFrame": 0,
+        "all": 0
+      },
+      "B": {
+        "basic": 0,
+        "inFrame": 0,
+        "all": 0
+      },
+      "C": {
+        "basic": 2,
+        "inFrame": 0,
+        "all": 0
+      },
+      "D": {
+        "basic": 2,
+        "inFrame": 0,
+        "all": 0
+      },
+      "E": {
+        "basic": 3,
+        "inFrame": 3,
+        "all": 3
+      },
+      "R": {
+        "basic": 3,
+        "inFrame": 3,
+        "all": 3
+      }
+    }
+  },
+  "template": {
+    "paper": "grey-punched",
+    "daypart": "day",
+    "n": 18,
+    "rawMatch": 0,
+    "templateMatch": 18,
+    "protectedPixels": 38127,
+    "protectedChanges": 0,
+    "minChange": 53174,
+    "maxChange": 54404,
+    "unique": 18,
+    "fixture": {
+      "tag": "E_1729",
+      "source": "349b2511acd204bc8de2083b9b47f49dbd3fc92a3de38044d28926cec307508f",
+      "derived": "ef7d77b604182bd7e14bb6a5a6529627e7f2e6f9a5498f073b38f82cec876ab0",
+      "changed": 54360,
+      "protectedChanges": 0
+    }
+  },
+  "replay": {
+    "seed": "2026-03-09",
+    "synthetic": true,
+    "paidCalls": 0,
+    "realProvider": false,
+    "installedPackage": false,
+    "fixture": "E_1729 repeated for normal responses, first 33 bytes for fault responses",
+    "modes": [
+      {
+        "mode": "off",
+        "days": 100,
+        "calls": 0,
+        "approved": 0,
+        "fallback": 0
+      },
+      {
+        "mode": "normal",
+        "days": 100,
+        "calls": 3,
+        "approved": 3,
+        "fallback": 0
+      },
+      {
+        "mode": "fault",
+        "days": 100,
+        "calls": 3,
+        "approved": 0,
+        "fallback": 3
+      }
+    ],
+    "sameDailyHistory": true,
+    "sameOwnership": true,
+    "stateHash": "d1d8dafae269cc2fab8f8310dfcc795a1fa0928722c8c1e76f6ad1b99b06e898",
+    "ownershipHash": "27b0bc4b83455247ba0b3ca45c4dffa29546df15a4614bee6470561c6546a242",
+    "originalImageUnchanged": true,
+    "checkpoints": [
+      {
+        "day": 13,
+        "status": "ready",
+        "corner": null
+      },
+      {
+        "day": 64,
+        "status": "ready",
+        "corner": "bottom-right"
+      },
+      {
+        "day": 100,
+        "status": "ready",
+        "corner": "bottom-right"
+      }
+    ],
+    "packagedCardChecks": 5
+  },
+  "illustratedRestore": {
+    "pages": 100,
+    "archiveBytes": 277721,
+    "restored": true,
+    "safetyBackup": true,
+    "secondRestart": true,
+    "oldPageHash": "ef7d77b604182bd7e14bb6a5a6529627e7f2e6f9a5498f073b38f82cec876ab0",
+    "identicalCardCapture": false,
+    "verifiedBlobBytes": 70259,
+    "cardSizePx": [
+      629,
+      405
+    ],
+    "restoredCardShiftYPx": -1,
+    "overlappingRows": 404,
+    "differentPixelsAfterAlignment": 0
+  },
+  "separateAnnualReplayWithoutImages": {
+    "days": 365,
+    "identicalClosedPages": 364,
+    "activePrefixPreserved": true,
+    "secondRestart": true
+  }
+}

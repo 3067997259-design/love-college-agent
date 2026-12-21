@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { closeSync, existsSync, fsyncSync, linkSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, unlinkSync, writeFileSync } from 'node:fs'
+import { closeSync, existsSync, fsyncSync, linkSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { artifactSchema, type CampusArtifact } from '../campus/schema'
 
@@ -41,7 +41,18 @@ export function createArtifactStore(dataDir: string, owner: { userId: string; ch
       try {
         checkRoot(); fd = openSync(temporary, 'wx', 0o600); writeFileSync(fd, spec.content, 'utf8'); fsyncSync(fd); closeSync(fd); fd = undefined
         // Hard-link creation is atomic and refuses an existing destination; never overwrite a conflicting file.
-        checkRoot(); linkSync(temporary, file)
+        checkRoot()
+        try {
+          linkSync(temporary, file)
+        } catch (linkError) {
+          const code = (linkError as NodeJS.ErrnoException | undefined)?.code
+          if ((code === 'EPERM' || code === 'EXDEV') && !existsSync(file)) {
+            checkRoot()
+            renameSync(temporary, file)
+          } else {
+            throw linkError
+          }
+        }
       } catch {
         if (existsSync(file)) { /* Verify an identical previous attempt after removing our temporary link. */ }
         else throw new Error('ARTIFACT_WRITE_FAILED')

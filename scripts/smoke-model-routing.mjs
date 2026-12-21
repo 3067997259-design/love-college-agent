@@ -6,7 +6,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { _electron } from 'playwright'
 import electronPath from 'electron'
-import Database from 'better-sqlite3'
+import { createServer as createViteServer } from 'vite'
 import { runtimeEnv, testDataRoot, initializeTestBook, electronLaunchTarget, openSettings } from './runtime-env.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -21,7 +21,36 @@ const dshContext = (message) => /^(?:<system-reminder>|Current runtime context)/
 // a message's text blocks into one string).
 const wordsOf = (content) => { const text = textOf(content); return /^(?:\{|\[LCA references)/.test(text) && text.includes('\n\n') ? text.slice(text.indexOf('\n\n') + 2) : text }
 const referenceOf = (content) => { const text = textOf(content); return text.startsWith('{') ? text.slice(0, text.includes('\n\n') ? text.indexOf('\n\n') : undefined) : '' }
-const hub = join(data, 'hub'); const dbPath = join(hub, 'var', 'student_hub.sqlite3')
+// Ordinary mail still supports review. A v1 campus record must stay historical
+// even with a valid evidence reference. The v2 service has its own facade gate.
+async function seedMail() {
+  const vite = await createViteServer({ configFile: false, appType: 'custom', logLevel: 'error',
+    server: { middlewareMode: true, watch: null, hmr: false, ws: false }, optimizeDeps: { noDiscovery: true, include: [] } })
+  try {
+    const { systemClock } = await vite.ssrLoadModule('/src/main/clock/index.ts')
+    const { openJournal } = await vite.ssrLoadModule('/src/main/journal/file.ts')
+    const { digest, mailContentHash, openEvidenceVault } = await vite.ssrLoadModule('/src/main/mail/evidence-vault.ts')
+    const owner = { userId: 'local-user', characterId: 'default-character' }
+    const journal = openJournal(data, owner, systemClock)
+    const vault = openEvidenceVault(data, owner)
+    try {
+      const at = systemClock.nowMs()
+      for (let i = 0; i < 5; i++) {
+        const legacy = i === 4, title = legacy ? '旧校园记录' : i === 3 ? '活动报名' : '待忽略邮件' + i
+        const id = (legacy ? 'sh:' : 'c:') + digest(title), sourceKey = digest('source-' + i)
+        const mail = { uidValidity: '1', uid: i + 1, senderName: '合成来源', senderAddress: 'fixture@example.invalid',
+          subject: title, body: legacy ? 'UNIFIED_SOURCE_ONLY' : i === 3 ? 'CONFIRM_SOURCE_ONLY' : 'IGNORED_MAIL_SOURCE_' + i,
+          sentAtMs: at, receivedAtMs: at }
+        const evidenceRef = vault.put(sourceKey, mail, [])
+        journal.append({ type: 'campus/proposed', calendarUid: randomUUID(), candidate: {
+          id, revision: 1, source: 'fake', createdAtMs: at, kind: 'deadline', title, status: 'candidate', evidenceRef,
+          deadlineIso: '2030-01-05T23:00:00+08:00', plannedCompletionIso: null, sourceLabel: '测试课程' } })
+        journal.append({ type: 'mail/processed', candidateId: id, sharedWithMain: i !== 3, sourceKey,
+          contentHash: mailContentHash(mail), evidenceRef, result: 'candidate' })
+      }
+    } finally { vault.close(); journal.close() }
+  } finally { await vite.close() }
+}
 const server = createServer((request, response) => { void (async () => {
   let text = ''; for await (const chunk of request) text += chunk
   const body = JSON.parse(text); calls.push(body)
@@ -38,7 +67,6 @@ const server = createServer((request, response) => { void (async () => {
     return file ? { name: toolName('read_uploaded_file'), arguments: JSON.stringify({ documentId: file.documentId }) } : undefined
   }
   let nextTool
-  if (body.tools?.length && !hasTool && latestText.startsWith('校园助手测试：')) nextTool = { name: toolName('campus_assistant'), arguments: JSON.stringify({ action: latestText.split('：')[1], ...(!['health', 'scan', 'import'].includes(latestText.split('：')[1]) ? { jobId: 'scan_fixture' } : {}) }) }
   if (body.tools?.length && !hasTool && /切换后|重启后|请按刚导入/.test(latestText)) nextTool = readNewest()
   if (nextTool) { response.writeHead(200, { 'Content-Type': 'text/event-stream' }).end('data: ' + JSON.stringify({ choices: [{ index: 0, delta: { tool_calls: [{ index: 0, id: 'call-' + randomUUID(), type: 'function', function: nextTool }] }, finish_reason: 'tool_calls' }] }) + '\n\ndata: [DONE]\n\n'); return }
   if (holdOrganization && prompt.includes('Organize the provided document')) await new Promise((resolve) => { releaseOrganization = resolve })
@@ -50,13 +78,12 @@ const server = createServer((request, response) => { void (async () => {
   // Then the file itself, while it is still being organized.
   const immediateRead = body.tools?.length && readIndex >= 0 && readTools === 1 ? readNewest() : undefined
   if (immediateRead) { response.writeHead(200, { 'Content-Type': 'text/event-stream' }).end('data: ' + JSON.stringify({ choices: [{ index: 0, delta: { tool_calls: [{ index: 0, id: 'immediate-file-read', type: 'function', function: immediateRead }] }, finish_reason: 'tool_calls' }] }) + '\n\ndata: [DONE]\n\n'); return }
-  const output = prompt.includes('Return only JSON. If no concrete user action') ? JSON.stringify({ kind: 'deadline', task: '活动报名', titleQuote: '校园助手活动报名', sourceRole: 'other', deadline: { iso: '2026-11-03T23:00:00+08:00', quote: '2026-11-03 23:00' } })
-    : prompt.includes('Organize the provided document') ? JSON.stringify({ markdown: '# 已整理\n\n合成资料产物。', deadline: null })
+  const output = prompt.includes('Organize the provided document') ? JSON.stringify({ markdown: '# 已整理\n\n合成资料产物。', deadline: null })
     : prompt.includes('sourceId,quote,kind') ? JSON.stringify({ items: [] }) : '合成回复已收到。'
   response.writeHead(200, { 'Content-Type': 'text/event-stream' }).end('data: ' + JSON.stringify({ choices: [{ index: 0, delta: { content: output }, finish_reason: 'stop' }] }) + '\n\ndata: [DONE]\n\n')
 })().catch(() => { response.writeHead(500).end() }) })
 await new Promise((done) => server.listen(0, '127.0.0.1', done))
-const env = { ...runtimeEnv(root), LCA_DATA_DIR: data, LCA_PROVIDERS_FILE: join(data, 'absent.json'), LCA_STUDENT_HUB_ROOT: hub, LCA_STUDENT_HUB_DB: dbPath }
+const env = { ...runtimeEnv(root), LCA_DATA_DIR: data, LCA_PROVIDERS_FILE: join(data, 'absent.json'), LCA_MCP_CONFIG: join(data, 'absent-mcp.json'), LCA_MCP_PORT: '0', LCA_CDP_PORT: '0' }
 let instance; let page
 const snapshot = () => page.evaluate(() => window.lca.getSnapshot())
 const send = (body) => page.evaluate(async (body) => { const s = await window.lca.getSnapshot(); return window.lca.dispatch({ ...body, epoch: s.epoch, protocolVersion: 1, requestId: crypto.randomUUID() }) }, body)
@@ -85,6 +112,7 @@ async function chat(text) {
     }
     return s.task?.id !== previous && s.task?.status === 'completed'
   }, 'CHAT_FAILED')
+  if (text === '立即读这份刚上传的文件。') assert.ok(approvedRead, 'READ_AFTER_MAIL_NOT_APPROVED')
   return calls.filter((call) => call.tools?.length).at(-1)
 }
 async function file(name, content, status = 'ready') {
@@ -93,61 +121,38 @@ async function file(name, content, status = 'ready') {
   await waitFor((s) => s.documents.jobs.at(-1)?.status === status, 'DOCUMENT_' + status.toUpperCase())
 }
 try {
-  await mkdir(join(hub, 'var'), { recursive: true }); await mkdir(join(hub, 'config'), { recursive: true })
-  await writeFile(join(hub, 'config', 'sources.toml'), '[database]\npath = "var/student_hub.sqlite3"\n')
-  await mkdir(join(hub, 'src', 'student_hub'), { recursive: true })
-  await writeFile(join(hub, 'src', 'student_hub', '__init__.py'), '')
-  await writeFile(join(hub, 'src', 'student_hub', 'assistant.py'), `class Store:
- def list_items_for_artifact(self, artifact_id): return []
- def list_unreviewed_artifacts(self, limit):
-  return [{"id": 91, "version": 1, "source_id": "synthetic", "subject": "校园助手活动报名", "payload": {"text":"校园助手活动报名截止：2026-11-03 23:00 UNIFIED_SOURCE_ONLY"}, "occurred_at":"2026-10-18T00:00:00+08:00"}]
-class StudentHubAssistant:
- def __init__(self, *args, **kwargs): self.store=Store()
- def scan_school_updates(self, **kwargs): return {"id":"scan_fixture","status":"running"}
- def get_school_update_scan(self, job_id): return {"id":job_id,"status":"succeeded"}
- def cancel_school_update_scan(self, job_id): return {"id":job_id,"status":"cancelled"}
-`)
-  const db = new Database(dbPath)
-  db.exec(`CREATE TABLE items (id TEXT PRIMARY KEY, item_type TEXT NOT NULL, title TEXT NOT NULL, course TEXT, status TEXT NOT NULL, deadline_at TEXT, event_start TEXT, event_end TEXT, calendar_role TEXT, source_summary TEXT, created_at TEXT NOT NULL);
-    CREATE TABLE item_evidence (item_id TEXT NOT NULL, artifact_id INTEGER NOT NULL); CREATE TABLE raw_artifacts (id INTEGER PRIMARY KEY, subject TEXT, payload_json TEXT NOT NULL);`)
-  for (let i = 0; i < 3; i++) db.prepare('INSERT INTO items VALUES (?,?,?,?,?,?,?,?,?,?,?)').run('ignored-' + i, 'deadline', '待忽略邮件' + i, '测试课程', 'confirmed', '2027-01-05T23:00:00+08:00', null, null, null, 'IGNORED_MAIL_SOURCE_' + i, '2026-10-18T00:00:00+08:00')
-  db.close(); await launch()
+  await mkdir(data, { recursive: true })
+  await seedMail()
+  await launch()
   assert.deepEqual((await snapshot()).modelSettings.routing, { background: 'follow-main', privacy: 'follow-main', work: 'follow-main' })
   await configure('chat'); assert.equal((await snapshot()).modelSettings.restartRequired, false)
   await send({ type: 'mode.set', mode: 'quiet' })
   await chat('第一次配置后立即聊天。')
-  await page.locator('.bookmarks').getByRole('button', { name: '插件', exact: true }).click()
-  const center = page.getByRole('region', { name: '插件', exact: true })
-  await center.getByRole('button', { name: '+ 添加插件', exact: true }).click()
-  await center.getByRole('menuitem', { name: '安装本地插件', exact: true }).click()
-  const dialog = center.getByRole('dialog', { name: '添加插件', exact: true })
-  await dialog.getByLabel('安装本地插件', { exact: true }).fill(join(root, 'plugin-packages', 'campus-assistant'))
-  await dialog.getByRole('button', { name: '安装', exact: true }).click()
-  const row = center.locator('.plugin-row[data-plugin-id="campus-assistant"]')
-  await row.getByRole('switch').click()
-  await row.getByRole('alertdialog', { name: '确认并启用', exact: true }).getByRole('button', { name: '确认并启用', exact: true }).click()
-  await waitFor((s) => s.candidates.length === 3, 'THREE_CANDIDATES_MISSING')
-  for (const candidate of (await snapshot()).candidates) assert.equal((await send({ type: 'candidate.ignore', candidateId: candidate.id, expectedRevision: candidate.revision })).status, 'accepted')
-  await page.locator('.bookmarks').getByRole('button', { name: /^对话/ }).click()
-  for (const action of ['health', 'scan', 'status', 'collect']) {
-    const request = await chat('校园助手测试：' + action)
-    assert.ok(!JSON.stringify(request).includes('UNIFIED_SOURCE_ONLY'), 'PLUGIN_EVIDENCE_LEAKED_TO_TOOL_CONTEXT')
-    const names = request.tools.map((tool) => tool.function?.name ?? tool.name)
-    assert.equal(new Set(names).size, names.length, 'DUPLICATE_TOOL_NAMES')
-    assert.equal(names.filter((name) => /^(?:lca_)?campus_assistant$/.test(name)).length, 1, 'CAMPUS_ENTRY_NOT_UNIQUE')
-    assert.ok(!names.some((name) => name.includes('import_student_hub_candidates') || name.includes('mcp_student-hub_')), 'LEGACY_CAMPUS_TOOL_DUPLICATED')
+  const { candidates } = await snapshot()
+  assert.equal(candidates.length, 5)
+  const legacy = candidates.find(c => c.title === '旧校园记录')
+  assert.equal(legacy.readOnly, true)
+  for (const type of ['candidate.ignore', 'candidate.confirm']) {
+    assert.equal((await send({ type, candidateId: legacy.id, expectedRevision: legacy.revision })).error?.code, 'unavailable')
   }
-  await waitFor((s) => s.candidates.some((candidate) => candidate.status === 'candidate'), 'SCANNED_EVIDENCE_NOT_TRIAGED')
-  const proposed = (await snapshot()).candidates.find((candidate) => candidate.status === 'candidate')
+  const ignored = candidates.filter(c => c.title.startsWith('待忽略邮件'))
+  assert.equal(ignored.length, 3)
+  for (const candidate of ignored) assert.equal((await send({ type: 'candidate.ignore', candidateId: candidate.id, expectedRevision: candidate.revision })).status, 'accepted')
+  const proposed = candidates.find(c => c.title === '活动报名')
   assert.equal((await send({ type: 'candidate.confirm', candidateId: proposed.id, expectedRevision: proposed.revision })).status, 'accepted')
   assert.equal((await send({ type: 'campus.export' })).status, 'accepted')
-  await waitFor((s) => s.deliveries.some((delivery) => delivery.status === 'ready'), 'UNIFIED_LOCAL_DELIVERY_MISSING')
+  await waitFor(s => s.deliveries.filter(d => d.status === 'ready').length === 2, 'MAIL_DELIVERY_MISSING')
+  assert.equal((await snapshot()).candidates.filter(c => c.status === 'ignored').length, 3)
   holdOrganization = true
   await file('immediate', 'IMMEDIATE_UPLOAD_SOURCE 这份文件介绍图书馆志愿活动。', 'processing')
   await page.locator('.file-notice').filter({ hasText: '正在整理' }).waitFor()
   const immediate = await chat('立即读这份刚上传的文件。')
   assert.ok(JSON.stringify(immediate).includes('IMMEDIATE_UPLOAD_SOURCE'), 'UPLOAD_NOT_READABLE_DURING_ORGANIZATION')
   assert.ok(!JSON.stringify(immediate).includes('IGNORED_MAIL_SOURCE'), 'IGNORED_MAIL_RETURNED')
+  for (const marker of ['UNIFIED_SOURCE_ONLY', '旧校园记录', 'CONFIRM_SOURCE_ONLY']) assert.ok(!JSON.stringify(immediate).includes(marker), 'PRIVATE_MAIL_RETURNED')
+  const names = immediate.tools.map(tool => tool.function?.name ?? tool.name)
+  assert.equal(new Set(names).size, names.length, 'DUPLICATE_TOOL_NAMES')
+  assert.ok(!names.some(name => /^(?:lca_)?(?:campus_assistant|import_student_hub_candidates)$/.test(name)))
   const activeItems = JSON.parse(textOf(immediate.messages.find((message) => message.role === 'tool' && message.tool_call_id === 'ignored-mail-read').content)).items
   assert.equal(activeItems.length, 1); assert.equal(activeItems[0].status, 'confirmed'); assert.ok(!JSON.stringify(activeItems).includes('待忽略邮件'))
   assert.equal((await snapshot()).documents.jobs.at(-1).status, 'processing')
@@ -177,14 +182,18 @@ class StudentHubAssistant:
   request = await chat('切换后再读之前公开的文件。')
   assert.ok(JSON.stringify(request).includes('FOLLOW_MAIN_SOURCE')); assert.ok(!JSON.stringify(request).includes('ISOLATED_SOURCE')); assert.ok(!JSON.stringify(request).includes('FAILED_PRIVATE_SOURCE'))
   await instance.close(); await launch(); await send({ type: 'mode.set', mode: 'quiet' })
+  const reopened = await snapshot()
+  assert.equal(reopened.candidates.find(c => c.id === legacy.id)?.readOnly, true)
+  assert.equal(reopened.candidates.filter(c => c.status === 'ignored').length, 3)
+  assert.equal(reopened.deliveries.filter(d => d.status === 'ready' && d.displayName.includes('活动报名')).length, 2)
   request = await chat('重启后继续读取公开资料。')
   assert.ok(JSON.stringify(request).includes('FOLLOW_MAIN_SOURCE')); assert.ok(!JSON.stringify(request).includes('ISOLATED_SOURCE'))
   assert.equal((await snapshot()).privacy.mode, 'follow-main')
   for (const folder of await readdir(join(data, 'journals'))) for (const name of await readdir(join(data, 'journals', folder))) if (name.endsWith('.jsonl')) {
     const journal = await readFile(join(data, 'journals', folder, name), 'utf8')
-    for (const marker of ['UNIFIED_SOURCE_ONLY', 'IMMEDIATE_UPLOAD_SOURCE', 'IGNORED_MAIL_SOURCE', 'FOLLOW_MAIN_SOURCE', 'ISOLATED_SOURCE', 'FAILED_PRIVATE_SOURCE', 'synthetic-routing-secret']) assert.ok(!journal.includes(marker), 'RAW_SOURCE_IN_JOURNAL')
+    for (const marker of ['UNIFIED_SOURCE_ONLY', 'CONFIRM_SOURCE_ONLY', 'IMMEDIATE_UPLOAD_SOURCE', 'IGNORED_MAIL_SOURCE', 'FOLLOW_MAIN_SOURCE', 'ISOLATED_SOURCE', 'FAILED_PRIVATE_SOURCE', 'synthetic-routing-secret']) assert.ok(!journal.includes(marker), 'RAW_SOURCE_IN_JOURNAL')
   }
-  console.log(JSON.stringify({ ok: true, probe: 'model-routing', unifiedCampusPlugin: true, scanToCandidateAndLocalDelivery: true, ignoredMailThenImmediateUpload: true, processingSourceReadable: true, progressVisible: true, hotChat: true, followsMainRaw: true, isolatedNoRaw: true, failedClosed: true, historicalIsolation: true, restart: true, noRawSourceJournal: true, syntheticOnly: true }))
+  console.log(JSON.stringify({ ok: true, probe: 'model-routing', legacyCampusReadOnly: true, mailReviewAndLocalDelivery: true, ignoredMailThenImmediateUpload: true, processingSourceReadable: true, progressVisible: true, hotChat: true, followsMainRaw: true, isolatedNoRaw: true, failedClosed: true, historicalIsolation: true, restart: true, noRawSourceJournal: true, syntheticOnly: true }))
 } catch (error) {
   const state = page && !page.isClosed() ? await snapshot().catch(() => null) : null
   const evidence = join(root, 'test-results', 'model-routing-' + randomUUID())

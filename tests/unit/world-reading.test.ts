@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { bookReadingViewSchema, readingBindingSchema, readingChunkSchema, readingGrantSchema, readingMaterialSchema, readingProgressReceiptSchema, summarizeReadingProgress, validateReadingAccess, validateReadingBinding, validateReadingChunk, validateReadingProgress, worldReadingCommandSchema, type ReadingAccessContext, type ReadingBinding, type ReadingGrant, type ReadingMaterial, type ReadingProgressReceipt } from '../../src/shared/world-reading'
-import type { SceneFactContext } from '../../src/shared/world-scene-facts'
+import type { SceneFactContext } from '../../src/shared/world-reading'
 import { worldPlaceDefinitionSchema } from '../../src/shared/world-schema'
 import { materialSchema } from '../../src/main/life/work/schema'
 import bookstore from '../../packs/builtin/lca.place.bookstore/place.json'

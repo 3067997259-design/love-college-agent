@@ -5,6 +5,8 @@ import { createLife } from '../life/service'
 import type { AppCommand } from '../../shared'
 import { join } from 'node:path'
 import { createAcquiringWorld } from './world-fixture'
+import { BetterSqliteWorldAdapter } from '../world/storage/world-sqlite'
+import { createWorldRuntimeService } from '../world/runtime-service'
 export function probeLife(root: string) {
   const clock = createManualClock(0); clock.advanceBy(clock.parse('2026-10-17T10:00:00+08:00')); const owner = { userId: 'life-probe', characterId: 'life-character' }
   let store = openSessionStore(root, owner, clock); let scheduler = createScheduler(clock)
@@ -38,23 +40,30 @@ function probeProposalBoundary(root: string) {
     const proposed = life.view().outings.find((outing) => outing.status === 'proposed')
     if (!proposed) throw new Error('LIFE_PROPOSAL_EXPIRY_FAILED')
     if (send({ type: 'life.depart', outingId: proposed.id }) || send({ type: 'life.depart', outingId: oldId }) !== 'unavailable' || life.view().outings.filter((outing) => outing.status === 'away').length !== 1) throw new Error('LIFE_SINGLE_DEPARTURE_FAILED')
-    life.foreground(); if (life.view().outings.some((outing) => outing.status === 'away') || life.view().locationId !== 'room' || life.view().items.length) throw new Error('LIFE_RETURN_CONSISTENCY_FAILED')
+    life.returnEarly(); if (life.view().outings.some((outing) => outing.status === 'away') || life.view().locationId !== 'room' || life.view().items.length) throw new Error('LIFE_RETURN_CONSISTENCY_FAILED')
   } finally { life.close(); scheduler.dispose(); store.close() }
 }
 
 function probeArrivalDay(root: string) {
-  const clock = createManualClock(0); clock.advanceBy(clock.parse('2026-10-17T17:00:00+08:00')); const owner = { userId: 'life-arrival', characterId: 'character' }
-  let store = openSessionStore(root, owner, clock); let scheduler = createScheduler(clock)
-  const open = () => { const result = createLife({ store, clock, scheduler, working: () => false, changed: () => {}, emit: () => {} }); scheduler.cancel('life.settle'); return result }
-  let life = open()
+  const clock = createManualClock(0); clock.advanceBy(clock.parse('2026-10-17T17:00:00+08:00'))
+  const dbPath = join(root, 'world.sqlite')
+  let sqlite = BetterSqliteWorldAdapter.open(dbPath, { worldId: 'local', initialWallMs: clock.nowMs() })
+  let runtime = createWorldRuntimeService({ sqlite, clock, changed: () => {} })
   try {
-    // Opening at 17:00 counts as being present, so Saturday has no online walk; Sunday's trip is offline.
-    life.close(); scheduler.dispose(); store.close(); clock.advanceBy(23 * 3600000)
-    store = openSessionStore(root, owner, clock); scheduler = createScheduler(clock); life = open()
-    const outing = life.view().outings.find((entry) => entry.offline)
-    if (!outing || outing.startsAtMs !== clock.parse('2026-10-18T15:00:00+08:00') || outing.returnsAtMs !== clock.nowMs() || outing.status !== 'returned' || life.view().items.length !== (outing.item ? 1 : 0) || !outing.visit?.events.length || life.view().locationId !== 'room') throw new Error('LIFE_ARRIVAL_DAY_FAILED')
-    const items = JSON.stringify(life.view().items); const outings = JSON.stringify(life.view().outings); life.close(); scheduler.dispose(); store.close()
-    store = openSessionStore(root, owner, clock); scheduler = createScheduler(clock); life = open()
-    if (JSON.stringify(life.view().items) !== items || JSON.stringify(life.view().outings) !== outings) throw new Error('LIFE_OFFLINE_REPLAYED')
-  } finally { life.close(); scheduler.dispose(); store.close() }
+    runtime.close()
+    clock.advanceBy(23 * 3600000)
+    sqlite = BetterSqliteWorldAdapter.open(dbPath, { worldId: 'local', initialWallMs: clock.nowMs() })
+    runtime = createWorldRuntimeService({ sqlite, clock, changed: () => {} })
+    const firstChronicle = JSON.stringify(runtime.view().chronicle)
+    const firstSeq = sqlite.getLatestSeq()
+    if (runtime.view().chronicle.interludes.length !== 1 || sqlite.getSettledWallMs() !== clock.nowMs()) {
+      throw new Error('LIFE_ARRIVAL_DAY_FAILED')
+    }
+    runtime.close()
+    sqlite = BetterSqliteWorldAdapter.open(dbPath, { worldId: 'local', initialWallMs: clock.nowMs() })
+    runtime = createWorldRuntimeService({ sqlite, clock, changed: () => {} })
+    if (JSON.stringify(runtime.view().chronicle) !== firstChronicle || sqlite.getLatestSeq() !== firstSeq) {
+      throw new Error('LIFE_OFFLINE_REPLAYED')
+    }
+  } finally { runtime.close() }
 }

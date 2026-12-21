@@ -6,6 +6,7 @@ import { createRequire } from 'node:module'
 import { dirname, join, relative, resolve, isAbsolute } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { _electron } from 'playwright'
+import { checkOfflineStart } from './package-offline.mjs'
 import { runtimeEnv, testDataRoot, initializeTestBook } from './runtime-env.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -44,7 +45,10 @@ function run(exe, args) {
     const child = spawn(exe, args, { env, cwd: root, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
     let output = ''; let errors = ''; child.stdout?.on('data', (chunk) => { output = (output + chunk.toString()).slice(-16_384) }); child.stderr?.on('data', (chunk) => { errors = (errors + chunk.toString()).slice(-16_384) })
     const installerProcess = /(?:-Setup|Uninstall LoveCollegeAgent)\.exe$/i.test(exe)
-    const deadline = setTimeout(() => { child.kill(); reject(new Error('PACKAGE_CHECK_TIMEOUT')) }, installerProcess ? 900_000 : 300_000)
+    // Extension approval, cold restarts, pnpm builds and reconciliation run serially.
+    // Their aggregate exceeded five minutes on a clean Windows standard account.
+    const extensions = args.some(arg => /[\\/]smoke-extensions\.mjs$/.test(arg))
+    const deadline = setTimeout(() => { child.kill(); reject(new Error('PACKAGE_CHECK_TIMEOUT')) }, installerProcess || extensions ? 900_000 : 300_000)
     child.on('error', () => { clearTimeout(deadline); reject(new Error('PACKAGE_CHECK_LAUNCH_FAILED')) })
     child.on('exit', (code) => { clearTimeout(deadline); if (code === 0) resolve(output); else reject(new Error('PACKAGE_CHECK_FAILED: ' + (args.find((arg) => arg.endsWith('.mjs'))?.split(/[\\/]/).at(-1) ?? args.find((arg) => arg.startsWith('--lca-probe=')) ?? (exe.endsWith('powershell.exe') ? 'registry' : 'installer-or-uninstaller')) + ':' + code + ' OUT=' + output.slice(-3000) + ' ERR=' + errors.slice(-3000))) })
   })
@@ -59,7 +63,47 @@ async function probe(exe, name) {
 }
 let instance
 let installed = false
+let uninstalling = false
 let stage = 'preflight'; const completedScenarios = []
+const installedChecks = []
+async function registry() {
+  const result = await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
+    "[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); $r = @('HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall','HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall','HKLM:\\Software\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall') | ForEach-Object { Get-ChildItem -LiteralPath $_ -ErrorAction SilentlyContinue | Get-ItemProperty | Where-Object { $_.DisplayName -like 'Love College Agent*' } | Select-Object DisplayIcon,DisplayVersion,UninstallString }; ConvertTo-Json -InputObject @($r) -Compress"])
+  return JSON.parse(result.trim())
+}
+async function installFresh(exe) {
+  assert.deepEqual(await registry(), [])
+  assert.equal((await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', "if (Get-Process -Name LoveCollegeAgent -ErrorAction SilentlyContinue) { 'busy' } else { 'free' }"])).trim(), 'free')
+  assert.equal(digest(await readFile(installer)), buildReceipt.installerSha256)
+  await run(installer, ['/S', '/currentuser', `/D=${installDir}`])
+  installed = true
+  const entries = await registry()
+  assert.equal(entries.length, 1)
+  assert.equal(entries[0].DisplayVersion, appVersion)
+  assert.equal(entries[0].DisplayIcon, exe + ',0')
+  assert.equal(digest(await readFile(join(installDir, 'resources/app.asar'))), buildReceipt.asarSha256)
+  const bridge = 'resources/lca-bridge/runtime-tools.js'
+  assert.equal(digest(await readFile(join(installDir, bridge))), digest(await readFile(join(release, 'win-unpacked', bridge))))
+  assert.equal(digest(await readFile(exe)), digest(await readFile(join(release, 'win-unpacked/LoveCollegeAgent.exe'))))
+}
+async function uninstallOwned() {
+  const entries = await registry()
+  const path = join(installDir, 'Uninstall LoveCollegeAgent.exe')
+  assert.equal(entries.length, 1)
+  assert.equal(entries[0].DisplayIcon, join(installDir, 'LoveCollegeAgent.exe') + ',0')
+  assert.ok(entries[0].UninstallString.includes(path))
+  assert.equal(await realpath(path), path)
+  uninstalling = true
+  await run(path, ['/S', '/currentuser'])
+  // NSIS can return while the detached uninstaller is still removing resources.
+  const deadline = performance.now() + 180_000
+  while (performance.now() < deadline) {
+    const files = await readdir(installDir).catch(error => { if (error.code !== 'ENOENT') throw error; return [] })
+    if (!files.some(file => /\.exe$/i.test(file)) && !(await registry()).length) { installed = false; uninstalling = false; return }
+    await new Promise(done => setTimeout(done, 250))
+  }
+  throw new Error('UNINSTALL_INCOMPLETE')
+}
 try {
   if (process.platform === 'win32' && !unpackedOnly) {
     const occupied = await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', "$found = @('HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall','HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall','HKLM:\\Software\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall') | ForEach-Object { Get-ChildItem -LiteralPath $_ -ErrorAction SilentlyContinue | Get-ItemProperty | Where-Object { $_.DisplayName -like 'Love College Agent*' } }; if ($found -or (Get-Process -Name LoveCollegeAgent -ErrorAction SilentlyContinue)) { 'occupied' } else { 'free' }"], { capture: true })
@@ -70,14 +114,21 @@ try {
   const exe = unpackedOnly ? unpacked : join(installDir, 'LoveCollegeAgent.exe')
   if (!unpackedOnly) {
     stage = 'install'
-    await run(installer, ['/S', '/currentuser', `/D=${installDir}`]); installed = true
-    assert.ok((await stat(exe)).isFile())
+    await installFresh(exe)
+    installedChecks.push('registry-version-and-installed-binary-and-bridge-hashes')
     for (const name of ['sqlite', 'journal', 'pomodoro', 'backup', 'memory', 'life', 'documents', 'questions', 'dsh-spike']) { stage = 'installed-probe:' + name; await probe(exe, name) }
   }
   stage = unpackedOnly ? 'unpacked-ui-restart' : 'installed-ui-restart'
   env.LCA_DATA_DIR = join(dataRoot, `installed-ui-${randomUUID()}`)
   env.LCA_PROVIDERS_FILE = join(env.LCA_DATA_DIR, 'absent-test-providers.json')
   const launch = () => _electron.launch({ executablePath: exe, args: [], env, timeout: 30_000 })
+  if (installed) {
+    stage = 'installed-offline-window'
+    process.env.LCA_TEST_EXECUTABLE = exe
+    await checkOfflineStart(exe, env, appVersion)
+    installedChecks.push('chromium-dns-failure-start-offline-window-and-loopback-control')
+    stage = 'installed-ui-restart'
+  }
   instance = await launch(); let page = await instance.firstWindow(); await initializeTestBook(page)
   await page.locator('[data-mode][data-pose][data-location]').waitFor()
   const original = await page.evaluate(() => window.lca.getSnapshot())
@@ -88,31 +139,53 @@ try {
   assert.equal((await page.evaluate(() => window.lca.getSnapshot())).scope.sessionId, original.scope.sessionId)
   await mkdir(join(root, 'test-results'), { recursive: true }); await page.screenshot({ path: join(root, 'test-results/installed.png') })
   await instance.close(); instance = undefined
+  if (installed) {
+    stage = 'installed-reinstall'
+    await uninstallOwned()
+    await installFresh(exe)
+    instance = await launch(); page = await instance.firstWindow()
+    await page.waitForFunction(() => !!window.lca)
+    await page.locator('[data-mode="quiet"][data-pose]').waitFor()
+    assert.equal((await page.evaluate(() => window.lca.getSnapshot())).scope.sessionId, original.scope.sessionId)
+    await instance.close(); instance = undefined
+    delete process.env.LCA_TEST_EXECUTABLE
+    installedChecks.push('uninstall-reinstall-same-session-and-quiet-mode')
+  }
   env.LCA_HISTORY_EXECUTABLE = exe
   stage = 'history'
   await run(process.execPath, [join(root, 'scripts/smoke-history.mjs')])
   delete env.LCA_HISTORY_EXECUTABLE
   const thirdCircleScenarios = [...new Set(['model-routing', 'model-slots', 'documents', 'campus', 'memory', 'harness', 'gifts', 'onboarding', 'life-work', 'sleep', 'optical', 'minecraft', 'minecraft-images', 'minecraft-stdio', 'minecraft-mining', 'voice', 'booth', 'mini', 'showcase', 'life-port', 'resources', 'questions', 'settings', 'failure-narrator', 'privacy-probe', 'providers', 'plugins', 'student-hub-package', 'student-hub-candidates', 'pomodoro', 'room', 'extensions', 'collaboration', 'v12-recovery'])]
   env.LCA_TEST_EXECUTABLE = exe
+  if (installed) {
+    for (const name of ['state-routing', 'model-capabilities', 'world-book-calendar', 'world-book-upgrade']) {
+      stage = 'installed:' + name
+      await run(process.execPath, [join(root, 'scripts/smoke-' + name + '.mjs')])
+      installedChecks.push(name)
+      console.log('Installed check passed: ' + name)
+    }
+  }
   for (const name of thirdCircleScenarios) { stage = 'scenario:' + name; await run(process.execPath, [join(root, 'scripts/smoke-' + name + '.mjs'), ...(name === 'extensions' ? ['--verify-node-build'] : [])]); completedScenarios.push(name); console.log(`${unpackedOnly ? 'Unpacked' : 'Installed'} Electron scenario passed: ${name}`); await new Promise((done) => setTimeout(done, 1500)) }
   delete env.LCA_TEST_EXECUTABLE
+  if (installed) {
+    stage = 'uninstall'
+    await uninstallOwned()
+    installedChecks.push('uninstalled-and-registry-cleared')
+  }
   const bytes = await readFile(installer)
   const report = { ok: true, status: 'passed', atIso: new Date().toISOString(), installer, bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex'),
     executionTarget: unpackedOnly ? 'unpacked' : 'installed', appVersion,
     unsigned: true, secretsExcluded: true, nativeUnpacked: true, unpackedProbes: true, installedProbes: !unpackedOnly, privateSaveProbe: true, installedUiRestart: !unpackedOnly, unpackedUiRestart: unpackedOnly, historyQuoteAndPhoto: true, secondCircleProbes: ['memory', 'life'], buildReceipt, thirdCircleScenarios,
+    installedChecks, nonAsciiInstall: !unpackedOnly && /\P{ASCII}/u.test(installDir),
     syntheticServices: true, realProviderQualityAccepted: false }
   await writeFile(reportPath, JSON.stringify(report, null, 2))
   console.log(JSON.stringify(report))
 } catch (error) {
-  await writeFile(reportPath, JSON.stringify({ ok: false, status: 'failed', executionTarget: unpackedOnly ? 'unpacked' : 'installed', appVersion, atIso: new Date().toISOString(), installer, buildReceipt, stage, completedScenarios }, null, 2))
+  await writeFile(reportPath, JSON.stringify({ ok: false, status: 'failed', executionTarget: unpackedOnly ? 'unpacked' : 'installed', appVersion, atIso: new Date().toISOString(), installer, buildReceipt, stage, installedChecks, completedScenarios }, null, 2))
   throw error
 } finally {
   await instance?.close()
-  if (installed) {
-    const name = (await readdir(installDir)).find((file) => /^Uninstall .+\.exe$/i.test(file))
-    // Invoke only the uninstaller from this freshly created, checked test directory.
-    if (name) await run(join(installDir, name), ['/S', '/currentuser'])
-  }
+  if (installed && !uninstalling) await uninstallOwned()
 }
 
 

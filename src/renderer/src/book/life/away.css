@@ -25,6 +25,25 @@
   mask-image: radial-gradient(ellipse 66% 68% at 50% 52%, black 58%, transparent 100%), linear-gradient(to bottom, transparent, black 5%, black 93%, transparent);
   mask-composite: intersect;
 }
+.travel-postcard {
+  position: absolute;
+  z-index: 5;
+  top: 14%;
+  inset-inline: 12%;
+  padding: 10px 16px 18px;
+  background: var(--paper);
+  color: var(--ink-her);
+  box-shadow: 0 8px 26px #55351829, 0 1px 4px #5535181f;
+  border: 1px solid var(--pencil);
+  transform: rotate(-1.2deg);
+  font-size: var(--fs-sm);
+}
+.travel-postcard header { display: flex; justify-content: space-between; align-items: center; font-size: var(--fs-xs); color: var(--graphite); }
+.travel-postcard button { color: var(--ink-her); border: 0; padding: 7px; background: transparent; cursor: pointer; font: inherit; }
+.travel-postcard button:hover { text-decoration: underline; }
+.travel-postcard img { display: block; width: 100%; aspect-ratio: 1.32; object-fit: cover; }
+.travel-postcard h3 { font: 24px / 1.45 var(--font-hand); margin: 10px 0 0; overflow-wrap: anywhere; }
+.travel-postcard p { margin: 0; line-height: 1.65; overflow-wrap: anywhere; max-height: 5em; overflow: auto; }
 .away-vignette {
   position: absolute;
   inset: 0;

@@ -1,0 +1,27 @@
+.book-lab {
+  display: grid;
+  gap: 14px;
+  padding: 0 0 18px;
+  border-bottom: 1px dashed var(--pencil);
+}
+.book-lab p { margin: 0; line-height: 1.6; }
+.book-lab-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px; }
+.book-lab-heading span, .book-lab li span { color: var(--graphite); font-size: var(--fs-sm); }
+.book-lab-thought { font: 20px var(--font-hand); }
+.book-interlude { display: grid; gap: 10px; border-block: 1px dashed var(--pencil); padding: 12px 0; }
+.book-interlude .chapter-period { font-size: var(--fs-sm); color: var(--graphite); }
+.book-interlude b { color: var(--ink-her); margin-right: 10px; }
+.book-lab fieldset { display: flex; flex-wrap: wrap; gap: 8px; padding: 0; border: 0; margin: 0; min-width: 0; }
+.book-lab ol { margin: 0 0 0 5px; padding: 0 0 0 20px; list-style: none; border-left: 1px solid var(--pencil); }
+.book-lab li { position: relative; }
+.book-lab li + li { margin-top: 12px; }
+.book-lab li::before {
+  content: '';
+  position: absolute;
+  left: -24px;
+  top: 7px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ink-her);
+}

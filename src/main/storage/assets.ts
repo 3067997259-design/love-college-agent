@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { closeSync, existsSync, fsyncSync, linkSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, unlinkSync, writeFileSync } from 'node:fs'
+import { closeSync, existsSync, fsyncSync, linkSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { z } from 'zod'
 import type { SessionStore } from '../store/session'
@@ -25,7 +25,25 @@ export function createBinaryAssets(root: string, store: SessionStore) {
       const file = join(root, assetPath(asset)); if (existsSync(file)) { read(asset); return asset }
       const temporary = join(folder, '.' + randomUUID() + '.tmp'); const fd = openSync(temporary, 'wx', 0o600)
       try { writeFileSync(fd, bytes); fsyncSync(fd) } finally { closeSync(fd) }
-      try { check(); linkSync(temporary, file) } finally { unlinkSync(temporary) }
+      let moved = false
+      try {
+        check()
+        try {
+          linkSync(temporary, file)
+        } catch (error) {
+          const code = (error as NodeJS.ErrnoException | null)?.code
+          if (code === 'EEXIST') {
+            // Another writer already created this content-addressed asset.
+          } else if ((code === 'EPERM' || code === 'EXDEV') && !existsSync(file)) {
+            renameSync(temporary, file)
+            moved = true
+          } else {
+            throw error
+          }
+        }
+      } finally {
+        if (!moved) { try { unlinkSync(temporary) } catch { /* ignore temp cleanup failure */ } }
+      }
       read(asset); return asset
     },
   }

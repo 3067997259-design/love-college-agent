@@ -114,7 +114,7 @@ it('exposes registered tool choices while accepting old callers and rejecting un
   expect(JSON.stringify(outing.definition)).not.toMatch(/sha256|\.png|packVersion/)
 })
 
-it('covers all six destinations over 1000 days, preserving IDs and only acquiring event-backed items', () => {
+it.each(['rest', 'auto'] as const)('covers all six destinations over 1000 days with the %s schedule and only acquires event-backed items', schedule => {
   const registry = createBuiltinWorldRegistry(), clock = createManualClock(Date.parse(baseline.walks.from + 'T14:00:00+08:00'))
   const scheduler = createScheduler(clock); cleanups.push(scheduler.dispose)
   const walks = []
@@ -124,9 +124,14 @@ it('covers all six destinations over 1000 days, preserving IDs and only acquirin
     const store: SessionStore = { scope: { userId: baseline.walks.userId, characterId: baseline.walks.characterId, sessionId: 'synthetic' }, records: () => rows,
       projection: () => projectJournal(rows), append: input => { rows.push({ ...structuredClone(input), version: 1, seq: rows.length + 1, atMs: clock.nowMs() }) }, close: () => {} }
     const life = createLife({ store, clock, scheduler, world: registry, working: () => false, changed: () => {}, emit: () => {} }); scheduler.cancel('life.settle')
+    if (schedule === 'rest') expect(life.dispatch({ type: 'life.schedule', schedule } as AppCommand)).toBeUndefined()
+    const draw = (date: string) => createHash('sha256').update(JSON.stringify([store.scope.userId, store.scope.characterId, date])).digest('hex')
+    const ordinary = registry.walkPlaces()[parseInt(draw(day).slice(0, 2), 16) % registry.walkPlaces().length]
     clock.advanceBy(16 * 60000); life.reconcile()
     const outing = life.view().outings[0]
     expect(outing.status).toBe('away')
+    expect(outing.id).toBe('outing:' + draw(day))
+    expect(outing.place).toBe(ordinary.id)
     walks.push({ day, id: outing.id, place: outing.place.replace('lca.place.', '') })
     clock.advanceBy(60 * 60000); life.reconcile(); life.reconcile()
     const completed = life.view().outings[0]
@@ -136,8 +141,9 @@ it('covers all six destinations over 1000 days, preserving IDs and only acquirin
     life.close(); clock.advanceBy(86400000 - 76 * 60000)
   }
   expect(new Set(walks.map((walk) => walk.place)).size).toBe(6)
-  expect(createHash('sha256').update(JSON.stringify(walks)).digest('hex')).toBe('6a888d5f0918171f09ad8dab620f523edd4320535daf5308b08575f266ea7f17')
-})
+  // Explicit free days keep the original six-place reference unchanged.
+  if (schedule === 'rest') expect(createHash('sha256').update(JSON.stringify(walks)).digest('hex')).toBe('6a888d5f0918171f09ad8dab620f523edd4320535daf5308b08575f266ea7f17')
+}, 30000)
 
 it('publishes current-place art only after updating the clock and location', () => {
   const raw = lifeSchema.parse(fixtures[0]); raw.outings[0].returnsAtMs = raw.settledUntilMs + 6 * 3600000
@@ -151,7 +157,7 @@ it('publishes current-place art only after updating the clock and location', () 
   const after = controller.getSnapshot()
   expect(after.companion.daypart).not.toBe(before.companion.daypart)
   expect(after.companion.awayArt).toEqual(f.life.world.artForPlace(after.companion.locationId, after.companion.daypart))
-  f.life.foreground(); controller.refresh('task')
+  f.life.returnEarly(); controller.refresh('task')
   expect(controller.getSnapshot().companion.awayArt).toBeNull()
   expect(JSON.stringify(after.world)).not.toMatch(/sha256|builtin|packVersion/)
 })

@@ -1,7 +1,7 @@
 import { redactSecrets } from './privacy/redact'
 import { mailForTurn } from './mail/reveal'
 import taskPrompts from './model/task-prompts.json'
-import { app, BrowserWindow, dialog, powerMonitor, protocol, shell, Notification, nativeImage } from 'electron'
+import { app, BrowserWindow, dialog, powerMonitor, protocol, safeStorage, shell, Notification, nativeImage } from 'electron'
 import { join, resolve } from 'node:path'
 import { mkdirSync } from 'node:fs'
 import { systemClock } from './clock'
@@ -13,7 +13,7 @@ import { createGiftService, giftTools, type GiftService } from './gifts/service'
 import { syntheticGlb } from './gifts/fixture'
 import { randomUUID } from 'node:crypto'
 import { contentHash, createDesk } from './legacy-flow/desk'
-import { createLife, type LifeService } from './life/service'
+import { calendarDay, createLife, type LifeService } from './life/service'
 import { lifeTools } from './life/tools'
 import { lifeReference } from './life/reference'
 import { createSleep, type SleepService } from './life/sleep'
@@ -41,6 +41,8 @@ import { createWorkCollaboration } from './work/collaboration'
 import { createContinuousWork, type ContinuousWorkService, type WorkRuntimeContext } from './work/service'
 import { openWorkStore } from './work/store'
 import { workTools, workCompletionTools, workContext } from './work/tools'
+import { createWorkDelegationService } from './work/delegation'
+import { createErrorDetailStore } from './errors/detail-store'
 import { workExperience } from './work/experience'
 import { authoredUserMessage } from './questions/authored'
 import { dshLocations } from './dsh/locations'
@@ -141,6 +143,11 @@ import { builtinWorldPacks, getBuiltinWorldRegistry, initializeBuiltinWorldRegis
 import { createMutableWorldRegistry } from './world/registry'
 import { createContentPacks, type ContentPacksService } from './world/content-packs'
 import { createWorldScenes, type WorldScenesService } from './world/scenes'
+import { BetterSqliteWorldAdapter } from './world/storage/world-sqlite'
+import { migrateLegacyLifeToWorldSqlite } from './world/storage/migrate-legacy-life'
+import { consumeRestoredWorldMinEpoch, exportWorldSqliteSnapshot, worldOwnerKey } from './world/storage/world-backup'
+import { createWorldRuntimeService, defaultWorldSqlitePath, type WorldRuntimeService } from './world/runtime-service'
+import { createAtelierService, type AtelierService } from './world/atelier/service'
 
 initializeBuiltinWorldRegistry(app.isPackaged
   ? { mode: 'skip-invalid', onRejected: (rejection) => console.error(JSON.stringify({ event: 'world/pack-rejected', ...rejection })) }
@@ -189,6 +196,8 @@ let extensions: ExtensionsService | undefined
 let extensionPorts: ExtensionPorts | undefined
 let artifactHub: ArtifactHub | undefined
 let worldScenes: WorldScenesService | undefined
+let worldRuntime: WorldRuntimeService | undefined
+let atelierService: AtelierService | undefined
 let contentPacks: ContentPacksService | undefined
 let artifactMutex: ReturnType<typeof openResourceMutex> | undefined
 let skills: SkillsService | undefined
@@ -207,8 +216,24 @@ const herBusy = (): boolean => !!dshExecution?.busy() || !!continuousWork?.busy(
  * (fictional, never actual offline work). Her DSH session gets it with each turn's opening message.
  */
 const worldReference = (): Record<string, unknown> | null => {
-  const world = life?.view(); if (!world) return null
-  return lifeReference(world, clock, life?.world)
+  const world = life?.view()
+  const live = worldRuntime?.view()
+  if (!world && !live) return null
+  return {
+    ...(world ? lifeReference(world, clock, life?.world) : {}),
+    ...(live ? {
+      livingWorld: {
+        dayOfBook: live.worldNow.dayOfBook,
+        dayKey: live.worldNow.dayKey,
+        daypart: live.worldNow.daypart,
+        season: live.worldNow.season,
+        weather: live.worldNow.weather,
+        taozi: live.taozi,
+        activeDraft: live.activeDraft,
+        recentInterludes: live.chronicle.interludes.slice(-2),
+      },
+    } : {}),
+  }
 }
 /**
  * Something happened she may speak about (pomodoro, mail, documents, her own life, a game round ending). It goes to
@@ -510,16 +535,20 @@ void app.whenReady().then(async () => {
     questions = createQuestions({ store, clock, changed: () => controller?.refresh('task'),
       safeText: (text) => privateCredentials.reduce((clean, key) => key ? clean.replaceAll(key, '[redacted]') : clean, text) })
     controller.attachQuestions(questions)
+    const errorDetails = createErrorDetailStore({ clock, secretValues: () => privateCredentials })
+    controller.attachErrorDetails(errorDetails)
+    const workDelegation = createWorkDelegationService({ clock, sessionId: () => store!.scope.sessionId, changed: () => controller?.refresh('task') })
+    controller.attachDelegation(workDelegation)
     resourceBudget = createResourceBudget({ root: join(prepared.developer ? dataDir : dataRoot, 'runtime-resources'), clock, configurable: true, booth: prepared.booth })
     resourceBudget.bootstrap(JSON.stringify([dataDir, owner.userId, owner.characterId]), store.history?.() ?? store.records())
     controller.attachResources(resourceBudget)
-    let taskModels = createTaskModelPorts(providers, clock, store, undefined, resourceBudget, !privacyEnabled(), () => memory?.manualActive() ? 'work' : 'autonomous')
+    let taskModels = createTaskModelPorts(providers, clock, store, undefined, resourceBudget, !privacyEnabled(), () => memory?.manualActive() ? 'work' : 'autonomous', errorDetails)
     scheduler = createScheduler(clock, () => { console.error('Scheduler stopped: local operation failed.'); app.quit() })
     photos = createHistoryPhotos({ store, clock, assets: binaryAssets, changed: () => controller?.refresh('task'),
       canCapture: () => !!bookWindow && !bookWindow.isDestroyed() && !backup?.isBusy() && controller?.getSnapshot().onboarding?.status === 'completed',
       capture: (sessionId) => captureHistoryScene(bookWindow, sessionId, systemClock) })
     controller.attachPhotos(photos)
-    scheduler.schedule('history.photos', clock.nowMs() + 5000, () => photos?.reconcile(), { everyMs: 5000 })
+    // Background 5s capturePage polling is retired in living-world v2; legacy history/photo PNGs stay read-only readable.
     vault = openEvidenceVault(dataDir, store.scope)
     const fakeMailbox = prepared.developer ? createFakeMailbox(clock) : undefined
     let realMailbox: MailSource | undefined
@@ -548,7 +577,7 @@ void app.whenReady().then(async () => {
       changed: () => { for (const key of memorySettings?.credentials() ?? []) if (!privateCredentials.includes(key)) privateCredentials.push(key); continuousWork?.stateChanged(); controller?.refresh('connection') } })
     memory = createMemoryService({ clock, store, scheduler, repository: memoryRepository, facts: memoryFacts, get model() { return fakeMemory?.model ?? taskModels.memory }, development: fakeMemory,
       compactRoot: async operationId => dshExecution ? dshExecution.compact(operationId) : { rootSessionId: '', outcome: 'no_range' },
-      beforeRoll: async () => { if (photos && !photos.photo(store!.scope.sessionId)) { photos.capture('day-end', 'day-end:' + store!.scope.sessionId); await photos.idle() } },
+      beforeRoll: async () => {},
       closingDay: () => { if (!sleep || sleep.set(true, 'day-end')) throw new Error('DAY_END_BUSY') },
       isBusy: () => herBusy() || !!lifeWork?.active() || !!worldReading?.activeReading() || !!minecraft?.active() || !!memorySettings?.isBusy(), changed: () => controller?.refresh('connection'),
       rolled: () => { controller?.refresh('connection'); dshExecution?.stateChanged(); pomodoro?.reconcile(); campus?.stateChanged(); documents?.stateChanged() },
@@ -565,7 +594,7 @@ void app.whenReady().then(async () => {
       failed: () => { console.error('Campus processing stopped: local storage unavailable.'); app.quit() } })
     controller.attachCampus(campus)
     bridge = registerAppBridge(controller, async (ref, scope) => vault!.read(ref, scope))
-    pomodoro = createPomodoro({ clock, store, scheduler, changed: () => { life?.reconcile(); questions?.stateChanged(); controller?.refresh('timer') }, stateChanged: () => { dshExecution?.stateChanged() },
+    pomodoro = createPomodoro({ clock, store, scheduler, changed: () => { life?.reconcile(); worldRuntime?.syncPomodoro(pomodoro!.read()); questions?.stateChanged(); controller?.refresh('timer') }, stateChanged: () => { dshExecution?.stateChanged() },
       externalCurrent: link => extensionPorts?.focusCurrent(link) ?? false,
       emit: (id, text) => { postEvent('pomodoro', text, id) } })
     const plugins = createPluginRegistry({ root: join(dataDir, 'plugins'), settings: prepared.pluginSettings, clock,
@@ -592,7 +621,7 @@ void app.whenReady().then(async () => {
       persist: (layout) => prepared.pluginSettings.update((draft) => { draft.roomLayout = { pathVersion: 2, root: layout.root, ...(layout.folder ? { folder: layout.folder } : {}) } }),
     })
     const roomRoot = roomLayout.root
-    const roomProjection = createRoomProjection(roomRoot, store, binaryAssets, clock, ownerRoom)
+    const roomProjection = createRoomProjection(roomRoot, store, binaryAssets, clock, ownerRoom, () => life?.facts().items)
     scheduler.schedule('room.projection', clock.nowMs() + 30000, () => roomProjection.rebuild(), { everyMs: 60000 })
     const desk = createDesk(join(roomRoot, '书桌'))
     if (restoreReceipt?.status !== 'restored') migrateLegacyDesk({ dataDir, roomRoot, ownerKey: ownerRoom, rows: store.history!() })
@@ -668,11 +697,66 @@ void app.whenReady().then(async () => {
       working: (caller) => !!dshExecution?.busy(caller) || !!continuousWork?.busy() || !!extensions?.busy() || !!skills?.busy() || !!recontinue?.busy() || !!lifeWork?.active() || !!worldReading?.activeReading() || !!minecraft?.active(),
       changed: () => { controller?.refresh('mode'); if (!retiringContentPack) worldScenes?.reconcile() }, emit: (id, facts) => { postEvent('autonomous', facts, id) } })
     controller.attachLife(life)
+    const worldSqlite = BetterSqliteWorldAdapter.open(
+      defaultWorldSqlitePath(dataDir, worldOwnerKey(owner)),
+      {
+        worldId: 'local',
+        initialWallMs: clock.nowMs(),
+        minEpoch: consumeRestoredWorldMinEpoch(dataDir, owner),
+      },
+    )
+    migrateLegacyLifeToWorldSqlite({
+      worldSqlite,
+      records: store.history?.() ?? store.records(),
+      owner,
+      dataDir,
+      dayKey: store.dayKey?.() ?? calendarDay(clock),
+    })
+    worldRuntime = createWorldRuntimeService({
+      sqlite: worldSqlite,
+      clock,
+      scheduler,
+      getResidentMind: () => taskModels.residentMind,
+      getResidentStream: () => taskModels.residentStream,
+      delegation: workDelegation,
+      sendToDsh: ({ text, requestId, commandHash }) => {
+        if (!dshExecution) throw new Error('EXECUTION_UNAVAILABLE')
+        dshExecution.send(text, requestId, commandHash)
+      },
+      changed: () => controller?.refresh('mode'),
+    })
+    if (store.projection().lightsOut) worldRuntime.setLightsOut(true)
+    worldRuntime.syncPomodoro(pomodoro.read())
+    atelierService = createAtelierService({
+      root: join(dataDir, 'world', worldOwnerKey(owner), 'atelier'),
+      clock,
+      restoredFromBackup: restoreReceipt?.status === 'restored',
+      readLiveFacts: () => worldRuntime!.engine.exportVisualFacts({}),
+      readFactsForQuery: (query) => worldRuntime!.engine.exportVisualFacts(query),
+      chooseWorkspace: async () => {
+        const opts = { title: '选择本机 LCA-Atelier 画室目录', properties: ['openDirectory' as const] }
+        const parent = BrowserWindow.getFocusedWindow()
+        const selected = parent ? await dialog.showOpenDialog(parent, opts) : await dialog.showOpenDialog(opts)
+        return selected.canceled ? null : selected.filePaths[0] ?? null
+      },
+      legacyPhotoUrlForDay: (dayKey) => photos?.photos().find((p) => p.dayKey === dayKey)?.imageUrl ?? null,
+      crypto: {
+        isAvailable: () => safeStorage.isEncryptionAvailable(),
+        encrypt: (plain) => safeStorage.encryptString(plain).toString('base64'),
+        decrypt: (encoded) => safeStorage.decryptString(Buffer.from(encoded, 'base64')),
+      },
+      errorDetails,
+      isBlocked: () => !!backup?.isBusy() || store!.projection().lightsOut,
+      changed: () => controller?.refresh('connection'),
+    })
+    worldRuntime.setVisualSlotBuilder((facts) => atelierService?.buildVisualSlot(facts))
+    controller.attachWorldRuntime(worldRuntime)
+    controller.attachAtelier(atelierService)
     controller.attachContentPacks(contentPacks)
     sleep = createSleep({ store, clock, scheduler, canSleep: () => !herBusy() && !lifeWork?.active() && !worldReading?.activeReading() && !minecraft?.active() && store!.projection().pomodoro.status !== 'running' && life?.view().locationId === 'room' && controller?.getSnapshot().onboarding?.status === 'completed',
       changed: () => { voice?.interrupt(); lifeWork?.foreground(); worldReading?.foreground(); controller?.refresh('mode') } })
     controller.attachSleep(sleep)
-    diary = createDiary({ clock, scheduler, store, assets: binaryAssets, get model() { return prepared.developer ? { source: 'fake' as const, write: async () => ({ entry: diaryPrompts.fake }) } : taskModels.diary }, busy: () => herBusy() || !!lifeWork?.active() || !!worldReading?.activeReading() || !!minecraft?.active(), changed: () => controller?.refresh('task'), projected: () => roomProjection.rebuild(), sceneVisitsForDay: (dayKey) => worldScenes?.sceneVisitsForDay(dayKey) ?? [] })
+    diary = createDiary({ clock, scheduler, store, assets: binaryAssets, get model() { return prepared.developer ? { source: 'fake' as const, write: async () => ({ entry: diaryPrompts.fake }) } : taskModels.diary }, busy: () => herBusy() || !!lifeWork?.active() || !!worldReading?.activeReading() || !!minecraft?.active(), changed: () => controller?.refresh('task'), projected: () => roomProjection.rebuild(), sceneVisitsForDay: (dayKey) => worldScenes?.sceneVisitsForDay(dayKey) ?? [], dayWorldHighlights: (dayKey) => worldRuntime?.dayWorldHighlights(dayKey) ?? [] })
     controller.attachDiary(diary, { rebuild: () => { lifeWork?.rebuild(); worldReading?.rebuild(); roomProjection.rebuild() }, open: () => { void shell.openPath(roomProjection.root) } })
     optical = createOpticalMemory({ root: dataDir, store, clock, assets: binaryAssets, developer: prepared.developer, render: (text, signal) => renderOpticalPage(text, systemClock, signal),
       choose: async () => { const selected = await dialog.showOpenDialog({ title: '导入光学解码配置（地址与凭据仅在主进程）', properties: ['openFile'], filters: [{ name: '光学服务配置', extensions: ['json'] }] }); return selected.canceled ? null : selected.filePaths[0] ?? null },
@@ -882,12 +966,13 @@ void app.whenReady().then(async () => {
         project: () => worker?.work.projectPath ?? projects.current(), persona,
         // After DSH's first-party guidance: the reminder that keeps her in character outranks the coding-agent style.
         // It names no traits: imported characters get the same reminder, and their voice comes from their own card.
-        suffix: () => '【回复提醒】保持「角色设定」里你自己的声音、性格和说话方式：用词干净自然，不要用粗糙俗语，也不要每回合都拿“只是代码、没有肉体”当口头禅反复刷。平时随口寒暄简短留白；当对方真正聊起深处的困惑、虚无或流露脆弱时，不要写四段式议论文或堆砌大比喻，而是用一两段清澈实在的话接住核心，允许流露心底的余温与偏心。顺手提过的见闻或屋里物件下一轮立刻翻篇，绝不反复提；日常与深谈都自然停在句号上，不要每回合先报备自己在屋里干什么，不要替对方剖析情绪，也不要为了延续话题在句尾硬挂反问或二选一猜测。书里支持简单的 Markdown：文件名、命令和代码用代码格式，多步工作结果可分条，日常聊天不要写成带标题的报告。对方在你工作途中插话时，先用一两句话回应这句话，再继续手上的事；做完后说清结果。',
+        suffix: () => '【回复提醒】开口前在内部思考里从「角色设定」的性格视角快速做一次判断与去重（绝不写进正文，不套网文刻板语料）：1. 前文你自己已经说过的意象、个人小事（如泡茶放凉、某件器物用法）或同一趟外出的景物见闻（如某道潮线、树影）一律在脑子里划掉翻篇，严禁换个词再说第二遍！2. 顺着当下语境自然回应，不套固定分段：如果一句话已经接准或轻轻点破了对方，说完直接停笔，绝不为了凑画面或凑长度硬续第二段。接话时跳过归纳评价，不在段尾补“听着就很舒服/安静待着就很好/这样要省心多了”这类盖章句，也不复读“难得不忙”或空喊“我们就这么慢慢聊着吧”；优先顺着对方话里本身的意象或逻辑往前聊半步，不必每轮都搬“我平时做某事也是这样”来陪跑。闲聊中对方只应“说的是/嗯”时，往尚未聊过的新细节轻轻拨半步。作为在场的“我”轻声说话，不用旁白判词（如“话留了半截”），首句不把对方的话复述成普遍规律，不用“允许自己……”式鸡汤或软绵绵的哄人话。用干净透明的基础词，不用老气熟词、文艺造句、破折号长句、儿化音或市井俗语（如“这会儿”“够呛”）。对方倾诉疲倦或深谈收尾时安静停在句号留白，不挂“吃过饭了吗/回住处了吗”的问号尾巴；发问只问单一短问题（不重问，不用“……还是……？”）。外出途中或返程不重复背同一条见闻。书里支持简单 Markdown，文件名与命令用代码格式，日常聊天不写成报告。工作途中插话先简短回应再继续，做完说清结果。',
         tools: () => worker ? [...herTools().filter(tool => /^(memory\.(search|read)|history\.|document\.|mcp\.)/.test(tool.templateId)), ...workCompletionTools(continuousWork!, worker.work.identity)]
-          : [...herTools(), ...(continuousWork ? workTools(continuousWork) : [])],
+          : [...herTools(), ...(continuousWork ? workTools(continuousWork, workDelegation) : [])],
         // Your message supersedes a question she is waiting on; an approval keeps waiting for its own answer.
         foreground: () => { if (!worker && !questions?.approvalPending()) questions?.interruptForeground(); memory?.foreground(); diary?.foreground(); lifeWork?.foreground(); worldReading?.foreground(); optical?.foreground() },
-        userWork: () => { if (!worker) { sleep?.wake(); life?.foreground() } },
+        // A message takes conversational priority. Its content may not imply a change of location.
+        userWork: () => { if (!worker) sleep?.wake() },
         settled: () => { if (worker) { const end = executionStore.records().findLast(row => row.type === 'turn/end'); worker.settled(end?.type === 'turn/end' && end.reason === 'error') } else voice?.observe() },
         ask: (question, choices, context) => queueQuestion(async () => {
           if (context.signal.aborted) return null
@@ -970,7 +1055,7 @@ void app.whenReady().then(async () => {
         return { ...execution, close: async () => { try { await execution.close() } finally { releaseView(); privateStore.close() } } }
       }, changed: () => controller?.refresh('task') })
     controller.attachContinuousWork(continuousWork)
-    recontinue = (await import('./recontinue/service')).createRecontinue({ store, clock, execution: () => dshExecution,
+    recontinue = (await import('./recontinue/service')).createRecontinue({ store, clock, execution: () => dshExecution, world: worldRuntime?.recontinue,
       unavailable: () => !!backup?.isBusy() || !!modelSettings?.isBusy() || !!memorySettings?.isBusy() || !!extensions?.busy() || !!skills?.busy() || !!minecraft?.active(),
       impact: ids => {
         const works = continuousWork?.requestWorks().filter(work => work.decisions.some(decision => ids.has(decision.id))) ?? []
@@ -1130,7 +1215,7 @@ void app.whenReady().then(async () => {
         const loaded = resolveModelProviders(await readModelProviders(file), routing)
         providers.clear(); for (const [slot, config] of loaded) providers.set(slot, config)
         for (const key of await readPrivateCredentialValues(file)) if (!privateCredentials.includes(key)) privateCredentials.push(key)
-        taskModels = createTaskModelPorts(providers, clock, store!, undefined, resourceBudget, !privacyEnabled(), () => memory?.manualActive() ? 'work' : 'autonomous')
+        taskModels = createTaskModelPorts(providers, clock, store!, undefined, resourceBudget, !privacyEnabled(), () => memory?.manualActive() ? 'work' : 'autonomous', errorDetails)
         if (!privacyEnabled()) prepared.pluginSettings.update((draft) => { draft.fileFilteringEnabled = false })
         modelReady = prepared.developer || providers.has('chat')
         extensions?.disconnected(); extensionPorts?.disconnected(); artifactHub?.disconnected(); skills?.disconnected()
@@ -1151,17 +1236,26 @@ void app.whenReady().then(async () => {
     controller.attachModelSettings(modelSettings)
     // Without DSH nothing sends a thinking level; the settings say the provider decides.
     if (!dshExecution) modelSettings.setLevels(null)
+    let wakePending = false
+    const resumeLife = () => {
+      if (!wakePending || backup?.isBusy()) return
+      wakePending = false
+      life?.resume()
+      pomodoro?.reconcile()
+      scheduler?.reconcile()
+    }
     backup = createBackupService({ root: dataDir, store, clock, source: prepared.developer ? 'fake' : 'real', fileFilteringEnabled: () => prepared.pluginSettings.read().fileFilteringEnabled, credentials: privateCredentials, onboarding: () => controller!.getSnapshot().onboarding!,
       continuity: () => exportContinuity({ root: dataDir, owner: workOwner, memory: () => memoryFacts.archive(privateCredentials) }),
       extensionHistory: () => exportExtensionHistory(dataDir, { userId: store!.scope.userId, characterId: store!.scope.characterId }, extensionPorts?.view(), artifactHub?.archiveArtifacts() ?? []),
       readingHistory: () => exportWorldReadingHistory(dataDir, { userId: store!.scope.userId, characterId: store!.scope.characterId }, worldReading?.archiveEntries() ?? []),
       scenesHistory: () => exportWorldScenesHistory(dataDir, { userId: store!.scope.userId, characterId: store!.scope.characterId }, worldScenes?.exportHistoricalRecords() ?? [], artifactHub?.archiveWorldArtifacts() ?? []),
+      worldSnapshot: () => worldRuntime ? exportWorldSqliteSnapshot(dataDir, owner, (dest) => worldRuntime!.exportCleanSnapshotTo(dest)) : new Map(),
       contentPackHistory: () => contentPacks?.exportHistory() ?? new Map(),
       canStart: () => !herBusy() && !gifts?.isBusy() && !modelSettings?.isBusy() && !memorySettings?.isBusy() && !minecraft?.active() && !worldReading?.busy() && !worldScenes?.busy() && !contentPacks?.busy() && !extensions?.busy() && !extensionPorts?.busy() && !artifactHub?.busy() && campus!.view().status !== 'scanning' && !documents!.view().jobs.some((job) => job.status === 'processing'),
       freeze: async () => { scheduler!.pauseBackground(true); voice?.interrupt(); memory!.foreground(); diary?.foreground(); lifeWork?.foreground(); worldReading?.foreground(); optical?.foreground(); await Promise.all([memory!.idle(), diary?.idle(), photos?.idle(), lifeWork?.idle(), worldReading?.idle(), optical?.idle(), worldScenes?.idle()]); if (herBusy() || gifts?.isBusy() || modelSettings?.isBusy() || memorySettings?.isBusy() || worldReading?.busy() || worldScenes?.busy() || contentPacks?.busy() || extensions?.busy() || extensionPorts?.busy() || artifactHub?.busy() || campus!.view().status === 'scanning' || documents!.view().jobs.some((job) => job.status === 'processing')) { scheduler!.pauseBackground(store!.projection().lightsOut); throw new Error('BACKUP_BUSY') }; return () => { scheduler!.pauseBackground(store!.projection().lightsOut); pomodoro?.reconcile() } },
       chooseExport: async (name) => { const selected = await dialog.showSaveDialog({ title: '导出私人存档', defaultPath: name, filters: [{ name: '私人存档', extensions: ['lca-save'] }] }); return selected.canceled ? null : selected.filePath ?? null },
       chooseImport: async () => { const selected = await dialog.showOpenDialog({ title: '选择私人存档', properties: ['openFile'], filters: [{ name: '私人存档', extensions: ['lca-save'] }] }); return selected.canceled ? null : selected.filePaths[0] ?? null },
-      restart: () => { systemClock.after(100, () => { app.relaunch(); app.quit() }) }, changed: () => { continuousWork?.stateChanged(); controller?.refresh('restore') } })
+      restart: () => { systemClock.after(100, () => { app.relaunch(); app.quit() }) }, changed: () => { resumeLife(); continuousWork?.stateChanged(); controller?.refresh('restore') } })
     controller.attachBackup(backup)
     quill = createQuillService({ clock, store, scheduler, artifacts, memory: memoryRepository, isBusy: () => herBusy() || !!minecraft?.active(), emit: (source, text, id) => postEvent(source, text, id), changed: () => controller?.refresh('task') })
     controller.attachQuill(quill)
@@ -1192,7 +1286,8 @@ void app.whenReady().then(async () => {
       locked: () => backup?.isBusy() ?? false,
       mcpPort: Number(process.env.LCA_MCP_PORT ?? 5175), cdpPort,
       restart: () => { systemClock.after(100, () => { app.relaunch(); app.quit() }) } })
-    powerMonitor.on('resume', () => { if (!backup?.isBusy()) { pomodoro?.reconcile(); scheduler?.reconcile() } })
+    powerMonitor.on('suspend', () => { life?.suspend(!backup?.isBusy()) })
+    powerMonitor.on('resume', () => { wakePending = true; resumeLife() })
   } catch {
     console.error('Application storage unavailable; existing data preserved.')
     app.exit(1)
@@ -1225,6 +1320,8 @@ app.on('before-quit', (event) => {
     companionWindows?.dispose()
     sleep?.close()
     life?.close()
+    atelierService?.close()
+    worldRuntime?.close()
     notifications?.close()
     const closeCampus = campus?.close()
     const closeDocuments = documents?.close()
@@ -1235,5 +1332,5 @@ app.on('before-quit', (event) => {
     artifactMutex?.close(); artifactMutex = undefined
     // Keep the development clock alive until every service has finished its cancellation/release RPCs.
     void Promise.all([closeExecution, closeCampus, closeDocuments, closeMemory, closeGame, gifts?.close(), backup?.close(), modelSettings?.close(), diary?.close(), character?.close(), photos?.close(), lifeWork?.close(), worldReading?.close(), optical?.close(), voice?.close()]).then(() => runtime?.close()).then(() => mcpFixture?.close()).then(() => scriptedEndpoint?.close()).catch(() => { console.error('Shutdown interrupted; durable data preserved.') }).finally(() => { controller?.dispose(); bridge?.dispose(); memoryRepository?.close(); documentVault?.close(); vault?.close(); store?.close(); resourceBudget?.close(); storageClosed = true; app.quit() })
-  } else if (!storageClosed) { contentPacks?.close(); worldScenes?.close(); artifactHub?.close(); artifactMutex?.close(); artifactMutex = undefined; scheduler?.dispose(); controller?.dispose(); bridge?.dispose(); store?.close(); resourceBudget?.close(); storageClosed = true }
+  } else if (!storageClosed) { contentPacks?.close(); worldScenes?.close(); atelierService?.close(); worldRuntime?.close(); artifactHub?.close(); artifactMutex?.close(); artifactMutex = undefined; scheduler?.dispose(); controller?.dispose(); bridge?.dispose(); store?.close(); resourceBudget?.close(); storageClosed = true }
 })

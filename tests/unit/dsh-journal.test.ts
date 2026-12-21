@@ -32,6 +32,8 @@ const mailTool: HarnessTool = { definition: { name: 'read_mail', description: 's
 const fileTool: HarnessTool = { definition: { name: 'read_uploaded_file', description: 'synthetic', parameters: { type: 'object', properties: {} } }, templateId: 'document.read',
   validate: () => true, run: async () => ({ ok: true, raw: { documentId: 'doc-1', sourceRead: true }, visible: { documentId: 'doc-1', sourceRead: true }, original: 'UPLOADED_ORIGINAL' }) }
 
+const recallTool: HarnessTool = { definition: { name: 'life_recall', description: 'synthetic', parameters: { type: 'object', properties: {} } }, templateId: 'life.recall',
+  validate: () => true, run: async () => ({ ok: true, raw: {}, visible: { known: true }, lifeFactIds: ['fact-1'] }) }
 const opticalTool: HarnessTool = { definition: { name: 'recall_optical', description: 'synthetic', parameters: { type: 'object', properties: {} } }, templateId: 'memory.optical',
   validate: () => true, run: async () => ({ ok: true, raw: {}, visible: { impression: 'synthetic', trust: 'unreviewed-impression' } }) }
 
@@ -47,7 +49,7 @@ function setup(dataDir?: string, admit?: (input: { bucket: 'work' | 'autonomous'
   let answer: (choices: string[]) => string | null | Promise<string | null> = (choices) => choices[0]
   const host = {
     destinations: [] as string[], released: [] as string[], onRelease: undefined as ((id: string) => void) | undefined,
-    rejectUntrust: '', revoked: [] as { id: string; messagesSent: number }[], states: [] as DshConversationState[], options: undefined as DshHostOptions | undefined, opening: undefined as Promise<void> | undefined, onOpen: undefined as (() => void) | undefined, opened: [] as unknown[][], sent: [] as string[], references: [] as (string | null)[], modes: [] as string[], origins: [] as string[], degrades: [] as string[][], trusted: [] as string[], current: 'dsh-1' }
+    rejectUntrust: '', revoked: [] as { id: string; messagesSent: number }[], states: [] as DshConversationState[], options: undefined as DshHostOptions | undefined, opening: undefined as Promise<void> | undefined, onOpen: undefined as (() => void) | undefined, opened: [] as unknown[][], sent: [] as string[], references: [] as (string | null)[], liveContexts: [] as (string | null)[], modes: [] as string[], origins: [] as string[], degrades: [] as string[][], trusted: [] as string[], current: 'dsh-1' }
   let runtimeRestarts = 0
   const referenceAsks: boolean[] = []
   const startedTurns: { turnId: string; requestId: string }[] = []
@@ -58,13 +60,13 @@ function setup(dataDir?: string, admit?: (input: { bucket: 'work' | 'autonomous'
     return { started: Promise.resolve(), open: async (...args: unknown[]) => { host.opened.push(args); host.onOpen?.(); if (host.opening) await host.opening; const id = typeof args[1] === 'string' ? args[1] : `dsh-${host.opened.length}`; host.current = id; return id }, trust: (id: string) => { host.trusted.push(id) },
       collaboration: async () => ({ view: { status: 'ready', runtimeId: 'test-runtime', projectId: 'test-project', members: [], tasks: [] } }),
       state: (id: string, state: DshConversationState) => { if (!id) throw new Error('DSH_ROOT_UNAVAILABLE'); host.states.push(state) },
-      tools: () => {}, send: (id: string, text: string, mode = 'followup', reference: string | null = null, origin = 'user', degrade: string[] = []) => { host.destinations.push(id); host.sent.push(text); host.references.push(reference); host.modes.push(mode); host.origins.push(origin); host.degrades.push(degrade); return true }, cancel: (id: string) => { if (!id) throw new Error('DSH_ROOT_UNAVAILABLE') }, release: async (id: string) => { host.released.push(id); host.onRelease?.(id) },
+      tools: () => {}, liveContext: () => {}, send: (id: string, text: string, mode = 'followup', reference: string | null = null, origin = 'user', degrade: string[] = [], _attachments?: unknown, _trigger?: unknown, _effort?: unknown, _forceRole?: unknown, liveContext: string | null = null) => { host.destinations.push(id); host.sent.push(text); host.references.push(reference); host.liveContexts.push(liveContext); host.modes.push(mode); host.origins.push(origin); host.degrades.push(degrade); return true }, cancel: (id: string) => { if (!id) throw new Error('DSH_ROOT_UNAVAILABLE') }, release: async (id: string) => { host.released.push(id); host.onRelease?.(id) },
       untrust: (id: string) => { host.revoked.push({ id, messagesSent: host.sent.length }); return id !== host.rejectUntrust }, close: async () => null }
   }) as unknown as typeof startDshHost
   // Her questions go to the book's question card (questions/service.ts), as in index.ts.
   const questions = createQuestions({ store, clock, changed: () => {}, safeText: (text) => text })
   const execution = createDshExecution({ store, clock, dataDir: root, dshRoot: 'unused', bridge: 'unused', routes: { env: {}, chat: { provider: 'deepseek-official', model: 'deepseek-flash' }, work: { provider: 'deepseek-official', model: 'deepseek-flash' } }, guardedRoots: [],
-    project: () => project, persona: () => personaText, suffix: () => suffixText, tools: () => [mailTool, fileTool, opticalTool], restartHost: async () => { runtimeRestarts++ },
+    project: () => project, persona: () => personaText, suffix: () => suffixText, tools: () => [mailTool, fileTool, opticalTool, recallTool], restartHost: async () => { runtimeRestarts++ },
     ask: async (question, choices) => { asked.push({ question, choices }); return answer(choices) }, changed: () => {}, launch, admit, revealed, started: (input) => { startedTurns.push(input) }, answered: (input) => { answeredCalls.push(input); questions.commit(input.turnId, [input.callId]) },
     question: (items, context) => questions.ask(items, { clock, store, ...context }).then((result) => result.raw as { status?: unknown; answers?: unknown; answerMessageId?: unknown }),
     foreground: () => { hooks.push('foreground') }, userWork: () => { hooks.push('userWork') }, settled: () => { hooks.push('settled') },
@@ -77,6 +79,32 @@ function setup(dataDir?: string, admit?: (input: { bucket: 'work' | 'autonomous'
   const command = (body: Record<string, unknown>) => ({ protocolVersion: 1, epoch: 'test', requestId: 'answer-' + body.type, ...body }) as AppCommand
   return { root, clock, journal, store, execution, host, emit, approval, asked, opened, questions, question, command, referenceAsks, startedTurns, answeredCalls, hooks, get runtimeRestarts() { return runtimeRestarts }, setProject: (next: string) => { project = next }, setPersona: (next: string, suffix = '') => { personaText = next; suffixText = suffix }, nextDay: () => { currentScope = { ...currentScope, sessionId: 'next-day' } }, setAnswer: (next: typeof answer) => { answer = next } }
 }
+
+it.each(['next-turn', 'same-turn', 'cancelled', 'disconnected'])('keeps backup out of the gap before queued user input is consumed: %s', async outcome => {
+  const f = setup()
+  try {
+    f.execution.postEvent('autonomous', 'synthetic event', 'event-before-save')
+    await f.opened()
+    f.emit({ t: 'turn-start' })
+    f.execution.send('message before save', 'queued-user', 'hash')
+    await f.opened()
+    expect(f.host.modes).toEqual(['followup', 'steer'])
+    if (outcome === 'same-turn') f.emit({ t: 'user-message' })
+    f.emit({ t: 'turn-end', reason: { kind: outcome === 'cancelled' ? 'cancelled' : 'completed' } })
+    if (outcome === 'next-turn' || outcome === 'disconnected') {
+      expect(f.execution.busy()).toBe(true)
+      expect(f.execution.turnBusy()).toBe(true)
+      if (outcome === 'disconnected') f.emit({ t: 'host-unavailable' })
+      else {
+        f.emit({ t: 'turn-start' })
+        f.emit({ t: 'user-message' })
+        f.emit({ t: 'turn-end', reason: { kind: 'completed' } })
+      }
+    }
+    expect(f.execution.busy()).toBe(false)
+    expect(f.execution.turnBusy()).toBe(false)
+  } finally { await f.execution.close(); f.store.close() }
+})
 
 it.each(['cancelled', 'error', 'completed'])('admits a user after an extension ends before its first reply: %s', async (kind) => {
   const f = setup(); let valid = true
@@ -157,8 +185,9 @@ it('recovers the committed root over stale caches and retires another project\'s
     g.setProject(projectB); g.execution.stateChanged(); g.execution.send('NEW_B', 'b-new', 'h'); await g.opened()
     expect(g.host.opened.at(-1)?.[1]).toBeUndefined()
     expect(g.host.opened.at(-1)?.[1]).not.toBe(oldB)
-    expect(g.host.references.at(-1)).toContain('SAFE_PREFIX')
-    expect(g.host.references.at(-1)).not.toMatch(/WITHDRAWN_POISON|PROJECT_B_SUFFIX/)
+    expect(g.host.liveContexts.at(-1)).toContain('SAFE_PREFIX')
+    expect(g.host.liveContexts.at(-1)).not.toMatch(/WITHDRAWN_POISON|PROJECT_B_SUFFIX/)
+    expect(g.host.references.at(-1)).toBeNull()
   } finally { g.journal.close() }
 })
 
@@ -314,8 +343,9 @@ describe('DSH work in the LCA journal', () => {
     f.emit({ t: 'turn-end', turn: 1, reason: { kind: 'completed' } })
     f.setProject(join(f.root, 'other')); f.execution.send('new task', 'r-2', 'h-2')
     for (let i = 0; i < 20; i++) await Promise.resolve()
-    expect(f.host.references[1]).toContain('USER_OWN_WORDS')
-    expect(f.host.references[1]).not.toContain('SOURCE_DERIVED_MARKER')
+    expect(f.host.liveContexts[1]).toContain('USER_OWN_WORDS')
+    expect(f.host.liveContexts[1]).not.toContain('SOURCE_DERIVED_MARKER')
+    expect(f.host.references[1]).toBeNull()
     expect(JSON.stringify(seenFragments(f.store.records(), true))).not.toContain('SOURCE_DERIVED_MARKER')
     expect(f.store.records().some((row) => row.type === 'assistant/message' && row.text === 'SOURCE_DERIVED_MARKER')).toBe(true)
     f.journal.close()
@@ -449,7 +479,8 @@ describe('DSH work in the LCA journal', () => {
     f.clock.advanceBy(nowMs - f.clock.nowMs())
     f.execution.send('早安。', 'clock-1', 'clock-hash-1', { currentTime: { local: '23:00' } })
     await f.opened()
-    const initial = JSON.parse(f.host.references[0]!).currentTime
+    const initial = JSON.parse(f.host.liveContexts[0]!).currentTime
+    expect(f.host.references[0]).toBeNull()
     expect(initial).toMatchObject({ nowMs, iso: '2026-10-26T02:59:00.000Z', timeZone: 'Asia/Shanghai' })
     expect(initial.local).toContain('10:59')
     const tool = builtinTools().find((tool) => tool.templateId === 'clock.read')!
@@ -461,7 +492,8 @@ describe('DSH work in the LCA journal', () => {
     f.clock.advanceBy(120_000)
     f.execution.send('现在呢？', 'clock-2', 'clock-hash-2')
     for (let i = 0; i < 20 && f.host.sent.length < 2; i++) await Promise.resolve()
-    const next = JSON.parse(f.host.references[1]!).currentTime
+    const next = JSON.parse(f.host.liveContexts[1]!).currentTime
+    expect(f.host.references[1]).toBeNull()
     expect(next.nowMs).toBe(nowMs + 120_000)
     expect(next.local).toContain('11:01')
     expect(f.host.opened).toHaveLength(1)
@@ -475,8 +507,10 @@ describe('DSH work in the LCA journal', () => {
     f.execution.send('再加个测试', 'r-2', 'h-2')
     for (let i = 0; i < 20 && f.host.sent.length < 2; i++) await Promise.resolve()
     expect(f.referenceAsks).toEqual([true, false])
-    expect(JSON.parse(f.host.references[0]!)).toHaveProperty('previousDaysReference')
-    expect(JSON.parse(f.host.references[1]!)).not.toHaveProperty('previousDaysReference')
+    expect(JSON.parse(f.host.liveContexts[0]!)).toHaveProperty('previousDaysReference')
+    expect(JSON.parse(f.host.liveContexts[1]!)).not.toHaveProperty('previousDaysReference')
+    expect(f.host.references[0]).toBeNull()
+    expect(f.host.references[1]).toBeNull()
     expect(f.host.sent).toEqual(['帮我跑一下 count.js', '再加个测试'])
     // The references are not your words: the journal and what she saw keep only your lines.
     expect(JSON.stringify(f.store.records())).not.toContain('memoryReference')
@@ -536,7 +570,7 @@ describe('DSH work in the LCA journal', () => {
     f.execution.send('换个项目，看看这个网站', 'r-2', 'h-2')
     await settle(2)
     expect(f.host.opened.map((args) => [args[0], args[1]])).toEqual([[join(f.root, 'project'), undefined], [join(f.root, 'course-site'), undefined]])
-    const earlier = JSON.parse(f.host.references[1]!).earlierToday
+    const earlier = JSON.parse(f.host.liveContexts[1]!).earlierToday
     expect(earlier).toEqual([{ who: 'user', text: '帮我跑一下 count.js' }, { who: 'her', text: '我先跑一下看看。' }, { who: 'her', text: '跑出来了，一共 1229 个。' }])
     f.emit({ t: 'turn-start', turn: 1, preset: 'workspace-write' })
     f.emit({ t: 'message', text: '这是一个课程网站。', toolCalls: [] })
@@ -546,7 +580,7 @@ describe('DSH work in the LCA journal', () => {
     f.execution.send('回到刚才那个', 'r-3', 'h-3')
     await settle(3)
     expect(f.host.opened.at(-1)?.slice(0, 2)).toEqual([join(f.root, 'project'), 'dsh-1'])
-    expect(JSON.parse(f.host.references[2]!).earlierToday).toEqual([{ who: 'user', text: '换个项目，看看这个网站' }, { who: 'her', text: '这是一个课程网站。' }])
+    expect(JSON.parse(f.host.liveContexts[2]!).earlierToday).toEqual([{ who: 'user', text: '换个项目，看看这个网站' }, { who: 'her', text: '这是一个课程网站。' }])
     const saved = JSON.parse(readFileSync(join(f.root, 'dsh-sessions.json'), 'utf8'))
     expect(Object.values(saved)[0]).toHaveLength(2)
     f.journal.close()
@@ -606,7 +640,8 @@ describe('DSH work in the LCA journal', () => {
     const f = setup()
     f.execution.send('那天说的桥在哪？', 'r-1', 'h-1', { recalledSeenReference: { quote: '周五桥在窗边' } })
     await f.opened()
-    expect(JSON.parse(f.host.references[0]!)).toMatchObject({ recalledSeenReference: { quote: '周五桥在窗边' }, memoryReference: [{ text: '你喜欢用 TypeScript' }] })
+    expect(JSON.parse(f.host.references[0]!)).toMatchObject({ recalledSeenReference: { quote: '周五桥在窗边' } })
+    expect(JSON.parse(f.host.liveContexts[0]!)).toMatchObject({ memoryReference: [{ text: '你喜欢用 TypeScript' }] })
     f.journal.close()
   })
 
@@ -664,6 +699,30 @@ describe('DSH work in the LCA journal', () => {
     expect(f.hooks).toEqual(['foreground', 'userWork', 'foreground'])
     f.emit({ t: 'turn-end', turn: 1, reason: { kind: 'completed' } })
     expect(f.hooks.at(-1)).toBe('settled')
+    f.journal.close()
+  })
+
+  it('binds recall evidence only to successful matching DSH results and separates tool step speech', async () => {
+    const f = setup()
+    f.execution.send('那箱书呢？', 'req', 'hash')
+    await f.opened()
+    f.emit({ t: 'turn-start', turn: 1, preset: 'workspace-write' })
+    f.emit({ t: 'message', text: '我想想。', toolCalls: [{ id: 'good', name: 'lca_life_recall' }] })
+    for (const callId of ['good', 'error', 'unseen']) {
+      f.emit({ t: 'tool-call', callId, name: 'lca_life_recall', args: '{}' })
+      if (callId !== 'unseen') {
+        const reply = await f.host.options!.onCall('lca_life_recall', {}, 'dsh-1', callId)
+        expect(reply.value).toEqual({ known: true })
+      }
+    }
+    for (const callId of ['unseen', 'error', 'good']) f.emit({ t: 'tool-result', callId, isError: callId === 'error' })
+    f.emit({ t: 'message', text: '后来又去过一次。', toolCalls: [] })
+    f.emit({ t: 'turn-end', turn: 1, reason: { kind: 'completed' } })
+    const rows = f.store.records()
+    expect(rows.filter(r => r.type === 'work/activity' && r.lifeFactIds)).toMatchObject([
+      { callId: 'good', status: 'completed', lifeFactIds: ['fact-1'] },
+    ])
+    expect(rows.flatMap(r => r.type === 'assistant/message' ? [!!r.intermediate] : [])).toEqual([true, false])
     f.journal.close()
   })
 
@@ -977,7 +1036,7 @@ describe('DSH work in the LCA journal', () => {
     await f.opened()
     expect(f.host.opened).toHaveLength(2)
     expect(f.host.opened[1]?.[1]).toBeUndefined()
-    const reference = JSON.parse(f.host.references.at(-1)!)
+    const reference = JSON.parse(f.host.liveContexts.at(-1)!)
     expect(reference.earlierToday).toEqual([{ who: 'user', text: '第一句' }, { who: 'her', text: '第一句的回复' }])
     expect(JSON.parse(readFileSync(join(f.root, 'dsh-sessions.json'), 'utf8'))[f.store.scope.sessionId][0].persona).toMatch(/^[a-f0-9]{64}$/)
     f.journal.close()

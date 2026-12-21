@@ -1,0 +1,185 @@
+{
+  "synthetic": true,
+  "paidCalls": 0,
+  "realProvider": false,
+  "installedPackage": false,
+  "seed": "2026-03-09",
+  "runs": [
+    {
+      "mode": "off",
+      "days": 100,
+      "deltas": 401,
+      "deltaBytes": 847711,
+      "checkpoints": 101,
+      "checkpointBytes": 6868,
+      "lifeBytes": 854579,
+      "calls": 0,
+      "approved": 0,
+      "fallback": 0,
+      "pngBytes": 0,
+      "moments": [
+        {
+          "day": 13,
+          "current": "984d0bdd4ab8fe2bc7fb7bf11ce422d21f2f3a1348beb572fda2f3082cc4c3a6",
+          "original": "984d0bdd4ab8fe2bc7fb7bf11ce422d21f2f3a1348beb572fda2f3082cc4c3a6",
+          "status": "static-fallback",
+          "originalImage": null,
+          "corner": null
+        },
+        {
+          "day": 64,
+          "current": "0773e20f365fa357ff2077b825e89e9c9e8e97845f01ac3c4289ca1fa2de0880",
+          "original": "984d0bdd4ab8fe2bc7fb7bf11ce422d21f2f3a1348beb572fda2f3082cc4c3a6",
+          "status": "static-fallback",
+          "originalImage": null,
+          "corner": "bottom-right"
+        },
+        {
+          "day": 100,
+          "current": "0773e20f365fa357ff2077b825e89e9c9e8e97845f01ac3c4289ca1fa2de0880",
+          "original": "984d0bdd4ab8fe2bc7fb7bf11ce422d21f2f3a1348beb572fda2f3082cc4c3a6",
+          "status": "static-fallback",
+          "originalImage": null,
+          "corner": "bottom-right"
+        }
+      ],
+      "items": 31,
+      "stateHash": "8d3ba4fab2790e940a908346796a8abd1520c9abc4710eed022134b0f5612fe5",
+      "ownershipHash": "327d57931d2576486358530404e38db1e6f31ab7842223868f064f3e24409adf",
+      "itemId": "item:outing:934327a574757d9d4e8bc4e6c84c089b3eed764e7d111b1503b44fe63d8b6280"
+    },
+    {
+      "mode": "normal",
+      "days": 100,
+      "deltas": 401,
+      "deltaBytes": 847711,
+      "checkpoints": 101,
+      "checkpointBytes": 6868,
+      "lifeBytes": 854579,
+      "calls": 2,
+      "approved": 2,
+      "fallback": 0,
+      "pngBytes": 141116,
+      "moments": [
+        {
+          "day": 13,
+          "current": "984d0bdd4ab8fe2bc7fb7bf11ce422d21f2f3a1348beb572fda2f3082cc4c3a6",
+          "original": "984d0bdd4ab8fe2bc7fb7bf11ce422d21f2f3a1348beb572fda2f3082cc4c3a6",
+          "status": "ready",
+          "originalImage": "02ee9b5664894bcc53288938f8075ffebb490b43758159c641f21aa59d998367",
+          "corner": null
+        },
+        {
+          "day": 64,
+          "current": "0773e20f365fa357ff2077b825e89e9c9e8e97845f01ac3c4289ca1fa2de0880",
+          "original": "984d0bdd4ab8fe2bc7fb7bf11ce422d21f2f3a1348beb572fda2f3082cc4c3a6",
+          "status": "ready",
+          "originalImage": "02ee9b5664894bcc53288938f8075ffebb490b43758159c641f21aa59d998367",
+          "corner": "bottom-right"
+        },
+        {
+          "day": 100,
+          "current": "0773e20f365fa357ff2077b825e89e9c9e8e97845f01ac3c4289ca1fa2de0880",
+          "original": "984d0bdd4ab8fe2bc7fb7bf11ce422d21f2f3a1348beb572fda2f3082cc4c3a6",
+          "status": "ready",
+          "originalImage": "02ee9b5664894bcc53288938f8075ffebb490b43758159c641f21aa59d998367",
+          "corner": "bottom-right"
+        }
+      ],
+      "items": 31,
+      "stateHash": "8d3ba4fab2790e940a908346796a8abd1520c9abc4710eed022134b0f5612fe5",
+      "ownershipHash": "327d57931d2576486358530404e38db1e6f31ab7842223868f064f3e24409adf",
+      "itemId": "item:outing:934327a574757d9d4e8bc4e6c84c089b3eed764e7d111b1503b44fe63d8b6280"
+    },
+    {
+      "mode": "fault",
+      "days": 100,
+      "deltas": 401,
+      "deltaBytes": 847711,
+      "checkpoints": 101,
+      "checkpointBytes": 6868,
+      "lifeBytes": 854579,
+      "calls": 2,
+      "approved": 0,
+      "fallback": 2,
+      "pngBytes": 0,
+      "moments": [
+        {
+          "day": 13,
+          "current": "984d0bdd4ab8fe2bc7fb7bf11ce422d21f2f3a1348beb572fda2f3082cc4c3a6",
+          "original": "984d0bdd4ab8fe2bc7fb7bf11ce422d21f2f3a1348beb572fda2f3082cc4c3a6",
+          "status": "static-fallback",
+          "originalImage": null,
+          "corner": null
+        },
+        {
+          "day": 64,
+          "current": "0773e20f365fa357ff2077b825e89e9c9e8e97845f01ac3c4289ca1fa2de0880",
+          "original": "984d0bdd4ab8fe2bc7fb7bf11ce422d21f2f3a1348beb572fda2f3082cc4c3a6",
+          "status": "static-fallback",
+          "originalImage": null,
+          "corner": "bottom-right"
+        },
+        {
+          "day": 100,
+          "current": "0773e20f365fa357ff2077b825e89e9c9e8e97845f01ac3c4289ca1fa2de0880",
+          "original": "984d0bdd4ab8fe2bc7fb7bf11ce422d21f2f3a1348beb572fda2f3082cc4c3a6",
+          "status": "static-fallback",
+          "originalImage": null,
+          "corner": "bottom-right"
+        }
+      ],
+      "items": 31,
+      "stateHash": "8d3ba4fab2790e940a908346796a8abd1520c9abc4710eed022134b0f5612fe5",
+      "ownershipHash": "327d57931d2576486358530404e38db1e6f31ab7842223868f064f3e24409adf",
+      "itemId": "item:outing:934327a574757d9d4e8bc4e6c84c089b3eed764e7d111b1503b44fe63d8b6280"
+    }
+  ],
+  "screens": [
+    "off-day-100.png",
+    "normal-day-13.png",
+    "normal-day-64.png",
+    "normal-day-100.png",
+    "fault-day-100.png"
+  ],
+  "annual": {
+    "days": 365,
+    "deltas": 2191,
+    "deltaBytes": 3494493,
+    "checkpoints": 173010,
+    "checkpointBytes": 12073105,
+    "lifeBytes": 15567598,
+    "freshIndexStartupMs": 7867.848,
+    "retainedOutings": 365,
+    "retainedItems": 96,
+    "query": {
+      "openMs": 708.959,
+      "rawRows": 175567,
+      "projectedRows": 5215,
+      "queries": 400,
+      "p50Ms": 0.203,
+      "p95Ms": 0.335,
+      "maxMs": 0.478
+    },
+    "indexBytes": 1531904,
+    "pageBytes": 15631108,
+    "existingIndexStartupMs": 7958.481,
+    "exportMs": 5240.075,
+    "archiveBytes": 1773404,
+    "formatVersion": 2,
+    "stageMs": 2528.046,
+    "restoreAndRestartMs": 9712.95,
+    "identicalClosedPages": 364,
+    "activePrefixPreserved": true,
+    "restoredQuery": {
+      "openMs": 843.299,
+      "rawRows": 175571,
+      "projectedRows": 5219,
+      "queries": 400,
+      "p50Ms": 0.231,
+      "p95Ms": 0.473,
+      "maxMs": 0.72
+    },
+    "secondRestart": true
+  }
+}

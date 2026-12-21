@@ -48,7 +48,7 @@ describe('original-input capture receipts', () => {
       await facts.refresh()
       await facts.capture(facts.pendingSources(), { extract }, new AbortController().signal)
       expect(facts.factViews().map(fact => fact.content).sort()).toEqual(['I prefer quiet mornings.', 'I prefer tea.'])
-      expect(facts.factViews().every(fact => fact.reviewStatus === 'pending')).toBe(true)
+      expect(facts.factViews().every(fact => fact.reviewStatus === 'approved')).toBe(true)
       expect(facts.pendingSources()).toEqual([])
       expect(extract).toHaveBeenCalledTimes(point === 'before-commit' ? 2 : 1)
     } finally { await facts.close() }

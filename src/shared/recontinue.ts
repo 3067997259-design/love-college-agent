@@ -34,7 +34,7 @@ export interface RecontinueVersionView {
 export interface RecontinueView {
   revision: string
   phase: 'idle' | 'previewing' | 'ready' | 'committing' | 'complete' | 'failed'
-  preview?: { id: string; messageId: string; text: string; messages: number; memories: number; works: number; effects: number }
+  preview?: { id: string; messageId: string; text: string; messages: number; memories: number; works: number; effects: number; worldEvents?: number }
   completed?: { operationId: string; draft: string }
   error?: string
   /** Current-projection user messages that may start a recontinue. */

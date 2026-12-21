@@ -4,6 +4,7 @@ import { activityKind, activityText } from '../voice/activity-text'
 import book from '../voice/book.zh.json'
 import { daysInMonth, formatDateTime, formatIso, weekdayIndex } from './format'
 import { momentSrc } from './Character'
+import type { ProofSlipData, ProofSlipDiffLine } from './ProofSlipDrawer'
 import { GiftModel } from './life/GiftModel'
 import { ObjectSketch } from './life/objects'
 import { fill, giftName } from './life/text'
@@ -295,7 +296,82 @@ const STEP_MARK: Record<PlanStep['status'], string> = { pending: '', active: '�
 const LIVE_ACTIVITIES = 3
 const LIVE = new Set<TaskView['status']>(['queued', 'running', 'waiting-user', 'cancelling'])
 
-export function TaskCard({ task, activities }: { task: TaskView; activities: readonly ActivityView[] }) {
+export function activityToProofSlip(a: ActivityView): ProofSlipData | null {
+  const entries = Object.entries(a.fields ?? {})
+  if (entries.length === 0 && !a.error) return null
+  const title = activityText(a)
+  const statusTag = a.status === 'completed'
+    ? '✓ 已完成'
+    : a.status === 'failed'
+      ? '⚠ 未通过'
+      : a.status === 'running'
+        ? '… 执行中'
+        : `○ ${a.status}`
+  const isShell =
+    typeof a.fields.command === 'string'
+    || /cmd|shell|pwsh|bash|exec|run/i.test(a.templateId)
+
+  if (isShell) {
+    const exitCode = typeof a.fields.exitCode === 'number'
+      ? a.fields.exitCode
+      : (a.status === 'failed' ? 1 : 0)
+    const lines = entries
+      .filter(([k]) => k !== 'command')
+      .map(([k, v]) => `${k}: ${String(v)}`)
+    if (a.error) {
+      lines.push(`errorCode: ${a.error.code}${a.error.detailsId ? ` (${a.error.detailsId})` : ''}`)
+    }
+    return {
+      id: a.id,
+      kind: 'shell',
+      title,
+      statsList: [statusTag, `工具 ${a.templateId}`],
+      command: typeof a.fields.command === 'string' ? a.fields.command : a.templateId,
+      exitCode,
+      stdoutTail: lines.join('\n') || '（受限活动摘要，不含原始终端隐私输出）',
+    }
+  }
+
+  const filePath = typeof a.fields.path === 'string'
+    ? a.fields.path
+    : typeof a.fields.file === 'string'
+      ? a.fields.file
+      : a.templateId
+  const diffLines: ProofSlipDiffLine[] = entries.map(([k, v], idx) => ({
+    kind: k === 'removed' || k === 'deleted' ? 'del' : k === 'added' || k === 'written' ? 'add' : 'context',
+    newLine: idx + 1,
+    code: `${k}: ${String(v)}`,
+  }))
+  if (a.error) {
+    diffLines.push({
+      kind: 'del',
+      oldLine: diffLines.length + 1,
+      code: `error: ${a.error.code}${a.error.detailsId ? ` [${a.error.detailsId}]` : ''}`,
+    })
+  }
+  return {
+    id: a.id,
+    kind: 'diff',
+    title,
+    filePath,
+    statsList: [
+      statusTag,
+      ...(typeof a.fields.added === 'number' ? [`+${a.fields.added}`] : []),
+      ...(typeof a.fields.removed === 'number' ? [`−${a.fields.removed}`] : []),
+    ],
+    diffLines,
+  }
+}
+
+export function TaskCard({
+  task,
+  activities,
+  onOpenProofSlip,
+}: {
+  task: TaskView
+  activities: readonly ActivityView[]
+  onOpenProofSlip?: (slip: ProofSlipData) => void
+}) {
   const mine = activities.filter((a) => a.taskId === task.id)
   if (!task.steps.length && !mine.length) return null
   const live = LIVE.has(task.status)
@@ -311,22 +387,41 @@ export function TaskCard({ task, activities }: { task: TaskView; activities: rea
       )}
       {mine.length > 0 && (live
         ? <>
-          {earlier.length > 0 && <ActivityFold activities={earlier} label={fill(book.activityFold.earlier, { count: earlier.length })} />}
-          <ActivityList activities={mine.slice(earlier.length)} />
+          {earlier.length > 0 && <ActivityFold activities={earlier} label={fill(book.activityFold.earlier, { count: earlier.length })} onOpenProofSlip={onOpenProofSlip} />}
+          <ActivityList activities={mine.slice(earlier.length)} onOpenProofSlip={onOpenProofSlip} />
         </>
-        : <ActivityFold activities={mine} />)}
+        : <ActivityFold activities={mine} onOpenProofSlip={onOpenProofSlip} />)}
     </section>
   )
 }
 
-function ActivityList({ activities }: { activities: readonly ActivityView[] }) {
+function ActivityList({
+  activities,
+  onOpenProofSlip,
+}: {
+  activities: readonly ActivityView[]
+  onOpenProofSlip?: (slip: ProofSlipData) => void
+}) {
   return (
     <ul className="activities">
-      {activities.map((a) => (
-        <li key={a.id} className="activity" data-status={a.status}>
-          {activityText(a)}{a.error && <span className="notice-mark" title={a.error.detailsId ? `诊断编号 ${a.error.detailsId}` : undefined}>！</span>}
-        </li>
-      ))}
+      {activities.map((a) => {
+        const slip = onOpenProofSlip ? activityToProofSlip(a) : null
+        return (
+          <li key={a.id} className="activity" data-status={a.status}>
+            <span>{activityText(a)}</span>
+            {a.error && <span className="notice-mark" title={a.error.detailsId ? `诊断编号 ${a.error.detailsId}` : undefined}>！</span>}
+            {slip && onOpenProofSlip && (
+              <button
+                type="button"
+                className="link-dot-btn activity-proof-btn"
+                onClick={() => onOpenProofSlip(slip)}
+              >
+                校样 ›
+              </button>
+            )}
+          </li>
+        )
+      })}
     </ul>
   )
 }
@@ -340,11 +435,19 @@ export function foldLabel(activities: readonly ActivityView[]): string {
     + (failed ? fill(book.activityFold.failed, { count: failed }) : '')
 }
 
-export function ActivityFold({ activities, label }: { activities: readonly ActivityView[]; label?: string }) {
+export function ActivityFold({
+  activities,
+  label,
+  onOpenProofSlip,
+}: {
+  activities: readonly ActivityView[]
+  label?: string
+  onOpenProofSlip?: (slip: ProofSlipData) => void
+}) {
   return (
     <details className="activity-fold">
       <summary>{label ?? foldLabel(activities)}</summary>
-      <ActivityList activities={activities} />
+      <ActivityList activities={activities} onOpenProofSlip={onOpenProofSlip} />
     </details>
   )
 }

@@ -1,10 +1,11 @@
+import type { SceneGate } from './scene-gate'
 import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, mkdtempSync, readFileSync, renameSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import type { z } from 'zod'
 import { directory, regular } from '../backup/paths'
 import { managedArtifactsRuntimePath, retiredLegacyRuntimePath, sameHistoryOwner, readExtensionHistory, readHistoryArtifact, type HistoryOwner } from '../extensions/history'
-import { ARTIFACT_CHUNK_BYTES, artifactDescriptorSchema, artifactHostReplySchema, artifactHostRequestSchema, artifactOfferSchema, artifactPortRequestSchema, artifactProviderCommandSchema, artifactProviderInputSchema, artifactProvidersViewSchema, artifactTaskRequestSchema, artifactTaskStateSchema, artifactUserReadRequestSchema,
+import { ARTIFACT_CHUNK_BYTES, sceneReceiptSchema, artifactDescriptorSchema, artifactHostReplySchema, artifactHostRequestSchema, artifactOfferSchema, artifactPortRequestSchema, artifactProviderCommandSchema, artifactProviderInputSchema, artifactProvidersViewSchema, artifactTaskRequestSchema, artifactTaskStateSchema, artifactUserReadRequestSchema,
   type ArtifactCacheKey, type ArtifactDescriptor, type ArtifactFallback, type ArtifactHostRequest, type ArtifactHostReply, type ArtifactOffer, type ArtifactPortReply, type ArtifactPortRequest, type ArtifactProviderBinding, type ArtifactProviderCommand, type ArtifactProviderDeclaration, type ArtifactProviderInput, type ArtifactProviderSelection, type ArtifactProvidersView, type ArtifactReservation, type ArtifactTaskRequest, type ArtifactTaskState, type ArtifactUserRead } from '../../shared/artifact-providers'
 import type { ExtensionConversation, ExtensionError, ExtensionLifecycle, ExtensionScope, ExtensionSource } from '../../shared/extension-contract'
 import type { Clock } from '../clock'
@@ -24,7 +25,7 @@ const terminal = (state: ArtifactTaskState) => ['ready', 'failed', 'cancelled'].
 const errorCode = (error: unknown): ExtensionError => error instanceof ArtifactFailure ? error.code : 'unavailable'
 type Provider = { scope: ExtensionScope; declaration: ArtifactProviderDeclaration; binding: ArtifactProviderBinding; withdrawn: boolean }
 export type ArtifactHostExecutor = (input: { taskId: string; request: ArtifactTaskRequest; input: ArtifactProviderInput; deadlineAtMs: number }) => Promise<
-  | { kind: 'ready'; mime: ArtifactOffer['mime']; title?: string; bytes: Buffer }
+  | { kind: 'ready' | 'candidate'; mime: ArtifactOffer['mime']; title?: string; bytes: Buffer }
   | { kind: 'failed'; error: ExtensionError; effect?: 'none' | 'possible' }
 >
 type HostProvider = { declaration: ArtifactProviderDeclaration; binding: ArtifactProviderBinding; execute: ArtifactHostExecutor; withdrawn: boolean }
@@ -106,6 +107,7 @@ export function createArtifactHub(options: {
   const importFailures = new Map<string, ExtensionError>()
   const tokens = new Map<string, { client: string; id: string; scope: ExtensionScope; expires: number; hidden: boolean }>()
   const permits = new WeakMap<ArtifactInputPermit, Permit>(), running = new Set<string>(), timers = new Map<string, () => void>()
+  const sceneGates = new Map<string, SceneGate>()
   const validity = new Map<string, () => boolean>()
   const readSnapshots = new Map<string, { bytes: Buffer; nextOffset: number }>()
   let closed = !ledger || !store, revision = 0, imports = 0
@@ -125,7 +127,14 @@ export function createArtifactHub(options: {
   }
   const belongs = (entry: Stored) => entry.historical ? entry.descriptor.scope.owner.userId === options.historyOwner?.().userId
     && entry.descriptor.scope.owner.characterId === options.historyOwner?.().characterId : scoped(entry.descriptor.scope)
-  const readable = (entry: Stored) => belongs(entry) && (!!entry.historical || sourcesAllowed(entry.descriptor.scope, entry.descriptor.sources, 'stored-read'))
+  const isScene = (scope: ExtensionScope, usage: ArtifactOffer['usage'], mime: ArtifactOffer['mime']) =>
+    scope.worldId !== null && usage === 'illustration' && mime === 'image/png'
+  const verified = ({ scope, usage, mime, origin, ref }: ArtifactDescriptor) => {
+    if (!isScene(scope, usage, mime)) return true
+    return origin.kind === 'provider' && origin.sceneReceipt?.imageHash === ref.sha256 &&
+      origin.sceneReceipt.requestHash === origin.requestHash
+  }
+  const readable = (entry: Stored) => verified(entry.descriptor) && belongs(entry) && (!!entry.historical || sourcesAllowed(entry.descriptor.scope, entry.descriptor.sources, 'stored-read'))
   const sourcesAllowed = (scope: ExtensionScope, sources: ExtensionSource[], purpose: 'new-use' | 'stored-read' = 'new-use') => sources.every(source => options.sourceAllowed(scope, source, purpose))
   const publicationKey = (scope: ExtensionScope, request: Pick<ArtifactPortRequest, 'bindingId' | 'operationId'>) => extensionDigest([scope, request.bindingId, request.operationId])
   const apply = (row: ArtifactFact) => {
@@ -152,7 +161,7 @@ export function createArtifactHub(options: {
   }
   const failClosed = () => {
     if (!closed) revision++
-    closed = true; tokens.clear(); readSnapshots.clear(); for (const stop of timers.values()) stop(); timers.clear(); validity.clear()
+    closed = true; tokens.clear(); readSnapshots.clear(); for (const stop of timers.values()) stop(); timers.clear(); validity.clear(); sceneGates.clear()
   }
   const append = (row: ArtifactFact) => { try { if (closed || !ledger) throw new ArtifactFailure('unavailable'); ledger.append(row); apply(row) } catch (error) { failClosed(); throw error } }
   try { for (const row of ledger?.records() ?? []) apply(row) } catch { failClosed() }
@@ -173,7 +182,10 @@ export function createArtifactHub(options: {
   const selectionFor = (scope: ExtensionScope, kind: ArtifactProviderSelection['kind']) => selections.get(selectedKey(scope, kind))
   const updateTask = (entry: Task, patch: Partial<ArtifactTaskState>, locator = entry.locator) => {
     const state = artifactTaskStateSchema.parse({ ...entry.state, ...patch, revision: entry.state.revision + 1, updatedAtMs: Math.max(entry.state.updatedAtMs, clock.nowMs()) })
-    const next: Task = { ...entry, state, locator }; append(next); return next
+    const next: Task = { ...entry, state, locator }
+    append(next)
+    if (terminal(state) || state.status === 'outcome_unknown') sceneGates.delete(state.id)
+    return next
   }
   const endWait = (entry: Task, reason: ArtifactTaskState['waitEnded']) => {
     if (terminal(entry.state) || entry.state.status === 'outcome_unknown') return entry
@@ -262,7 +274,18 @@ export function createArtifactHub(options: {
       buffer.copy(bytes, offset); offset += buffer.length
     }
     if (!current()) throw new ArtifactFailure('lease-revoked')
-    store!.write(offer, bytes)
+    if (hash(bytes) !== offer.sha256) throw new ArtifactFailure('integrity-mismatch')
+    return bytes
+  }
+  const inspectScene = async (bytes: Buffer, request: ArtifactTaskRequest) => {
+    if (!isScene(request.scope, request.usage, request.output.mime)) return { bytes, sceneReceipt: undefined }
+    const approved = await sceneGates.get(request.id)?.(bytes, request)
+    if (!approved || request.cache?.namespace !== 'world-scene') return
+    const receipt = sceneReceiptSchema.parse(approved.receipt)
+    if (receipt.requestHash !== request.requestHash || receipt.imageHash !== hash(approved.bytes)
+      || receipt.visitId !== request.cache.visitId || receipt.briefHash !== request.cache.parametersHash
+      || approved.bytes.length > request.output.maximumBytes || clock.nowMs() >= request.deadlineAtMs) return
+    return { bytes: approved.bytes, sceneReceipt: receipt }
   }
   const persistArtifact = (offer: ArtifactOffer, scope: ExtensionScope, origin: ArtifactDescriptor['origin']) => {
     const descriptor = artifactDescriptorSchema.parse({ ref: { id: randomUUID(), sha256: offer.sha256 }, title: offer.title, mime: offer.mime, bytes: offer.bytes, scope, sources: offer.sources, usage: offer.usage, worldEffect: 'none', createdAtMs: clock.nowMs(), origin })
@@ -322,7 +345,10 @@ export function createArtifactHub(options: {
         imports++
         try {
           const current = () => !closed && !options.blocked() && auth.current() && scoped(scope) && sourcesAllowed(scope, input.payload.sources) && same(offers.get(id), input.payload)
-          await fetchOffer(input.payload, auth, current)
+          if (isScene(scope, input.payload.usage, input.payload.mime)) throw new ArtifactFailure('permission-denied')
+          const bytes = await fetchOffer(input.payload, auth, current)
+          if (!current()) throw new ArtifactFailure('lease-revoked')
+          store!.write(input.payload, bytes)
           if (!current()) throw new ArtifactFailure('lease-revoked')
           persistArtifact(input.payload, scope, { kind: 'import', bindingId: input.bindingId, instance: input.instance, operationId: input.operationId })
         } catch (error) { append({ kind: 'import-failure', scope, bindingId: input.bindingId, operationId: input.operationId, error: errorCode(error), atMs: clock.nowMs() }); return { ok: false, error: errorCode(error) } } finally { importing.delete(pubKey); imports--; options.changed() }
@@ -347,11 +373,21 @@ export function createArtifactHub(options: {
     } else {
       const offer = result.offer
       if (offer.mime !== entry.request.output.mime || offer.bytes > entry.request.output.maximumBytes || offer.usage !== entry.request.usage || !same(offer.sources, entry.request.sources) || options.safeText(JSON.stringify(offer)) !== JSON.stringify(offer)) throw new ArtifactFailure('integrity-mismatch')
-      await fetchOffer(offer, auth, current)
+      const candidate = await fetchOffer(offer, auth, current)
+      if (!current()) return
+      const approved = await inspectScene(candidate, entry.request)
       if (!current()) return
       entry = tasks.get(id)!
-      const descriptor = persistArtifact(offer, entry.request.scope, { kind: 'provider', provider: entry.state.provider, taskId: id, generationId: entry.request.generationId, requestHash: entry.request.requestHash })
-      updateTask(entry, { status: 'ready', reservation: budget.charge(entry.state.reservation.id), output: descriptor.ref, error: null }, locator)
+      if (!approved) {
+        updateTask(entry, { status: 'failed', error: 'invalid', reservation: budget.charge(entry.state.reservation.id) }, locator)
+      } else {
+        const checked = { ...offer, sha256: hash(approved.bytes), bytes: approved.bytes.length }
+        store!.write(checked, approved.bytes)
+        const descriptor = persistArtifact(checked, entry.request.scope, { kind: 'provider', provider: entry.state.provider,
+          taskId: id, generationId: entry.request.generationId, requestHash: entry.request.requestHash,
+          ...(approved.sceneReceipt ? { sceneReceipt: approved.sceneReceipt } : {}) })
+        updateTask(entry, { status: 'ready', reservation: budget.charge(entry.state.reservation.id), output: descriptor.ref, error: null }, locator)
+      }
     }
     timers.get(id)?.(); timers.delete(id); validity.delete(id)
   }
@@ -365,11 +401,12 @@ export function createArtifactHub(options: {
       const permit = Object.freeze({ id: randomUUID() }), value = artifactProviderInputSchema.parse({ kind: 'text', text: input.text, references: [], inputGrantId: permit.id })
       permits.set(permit, { ...input, input: value, expires: clock.nowMs() + 60000 }); return permit
     },
-    async start(permit: ArtifactInputPermit, settings: { kind: ArtifactProviderSelection['kind']; mime: ArtifactOffer['mime']; maximumBytes: number; maximumCost?: ArtifactReservation['maximum']; timeoutMs: number; cache: Omit<ArtifactCacheKey, 'scope' | 'provider' | 'inputHash'> | null; fallback: ArtifactFallback; bypassCache?: boolean; providerOverride?: ArtifactProviderBinding }): Promise<{ taskId: string | null; artifact: ArtifactDescriptor | null; cached: boolean }> {
+    async start(permit: ArtifactInputPermit, settings: { kind: ArtifactProviderSelection['kind']; mime: ArtifactOffer['mime']; maximumBytes: number; maximumCost?: ArtifactReservation['maximum']; timeoutMs: number; cache: Omit<ArtifactCacheKey, 'scope' | 'provider' | 'inputHash'> | null; fallback: ArtifactFallback; bypassCache?: boolean; providerOverride?: ArtifactProviderBinding; sceneGate?: SceneGate }): Promise<{ taskId: string | null; artifact: ArtifactDescriptor | null; cached: boolean }> {
       invalidate(); const input = permits.get(permit); permits.delete(permit)
       if (!input || closed || options.blocked() || !input.valid() || !scoped(input.scope) || input.expires <= clock.nowMs() || input.conversation && !same(input.conversation, options.conversation()) || !sourcesAllowed(input.scope, input.sources)) throw new ArtifactFailure('permission-denied')
       if (options.quiet()) throw new ArtifactFailure('rhythm-deferred')
       if ([...tasks.values()].filter(entry => ['reserved', 'submitting', 'pending'].includes(entry.state.status)).length + imports >= 2 || running.size + imports >= 2 || tasks.size >= 4096) throw new ArtifactFailure('busy')
+      if (isScene(input.scope, input.usage, settings.mime) && (!settings.sceneGate || settings.cache?.namespace !== 'world-scene')) throw new ArtifactFailure('permission-denied')
       const override = settings.providerOverride ?? null
       const selection = override ? { kind: settings.kind, revision: 1, provider: override } : selectionFor(input.scope, settings.kind)
       const binding = selection?.provider ?? null
@@ -388,7 +425,7 @@ export function createArtifactHub(options: {
       const inputHash = extensionDigest(semanticInput), cache = settings.cache ? { ...settings.cache, scope: input.scope, provider: stable(binding), inputHash } : null
       if (cache && !settings.bypassCache) for (const entry of [...tasks.values()].reverse()) {
         const stored = entry.state.output && artifacts.get(entry.state.output.id)
-        if (entry.state.status === 'ready' && same(entry.request.cache, cache) && stored && !stored.hidden && entry.request.usage === input.usage && same(entry.request.sources, input.sources) && entry.request.output.mime === settings.mime && stored.descriptor.bytes <= settings.maximumBytes && sourcesAllowed(input.scope, stored.descriptor.sources)) {
+        if (entry.state.status === 'ready' && same(entry.request.cache, cache) && stored && readable(stored) && !stored.hidden && entry.request.usage === input.usage && same(entry.request.sources, input.sources) && entry.request.output.mime === settings.mime && stored.descriptor.bytes <= settings.maximumBytes && sourcesAllowed(input.scope, stored.descriptor.sources)) {
           try { store!.read(stored.descriptor.ref.sha256); return { taskId: null, artifact: stored.descriptor, cached: true } } catch { /* Corrupt/missing bytes are never a cache hit. */ }
         }
       }
@@ -417,6 +454,7 @@ export function createArtifactHub(options: {
         if (override && !host) overriddenTasks.add(id)
         const pending: Task = { kind: 'task', request, locator, state: artifactTaskStateSchema.parse({ id, generationId: request.generationId, revision: 1, provider: binding, status: 'reserved', attemptedAtMs: null, createdAtMs: now, updatedAtMs: now, reservation, output: null, waitEnded: 'none', error: null, fallback: settings.fallback }) }
         append(pending); entry = pending; unlinkSync(reserveIntent); validity.set(id, input.valid)
+        if (settings.sceneGate) sceneGates.set(id, settings.sceneGate)
         if (taskReason(entry)) { endWait(entry, taskReason(entry)!); return { taskId: id, artifact: null, cached: false } }
         const charged = budget.charge(reservation.id)
         entry = updateTask(entry, { status: 'submitting', attemptedAtMs: clock.nowMs(), reservation: charged })
@@ -436,10 +474,19 @@ export function createArtifactHub(options: {
               if (outcome.effect === 'possible') endWait(latest, 'timeout')
               else updateTask(latest, { status: 'failed', error: outcome.error, reservation: budget.charge(latest.state.reservation.id) }, latest.locator)
             } else {
-              const bytes = outcome.bytes
-              if (outcome.mime !== request.output.mime || bytes.byteLength === 0 || bytes.byteLength > request.output.maximumBytes) {
+              const approved = outcome.mime === request.output.mime && outcome.bytes.length > 0 &&
+                outcome.bytes.length <= request.output.maximumBytes &&
+                (outcome.kind !== 'candidate' || isScene(request.scope, request.usage, request.output.mime))
+                ? await inspectScene(outcome.bytes, request).catch(() => undefined) : undefined
+              invalidate()
+              if (closed || tasks.get(id) !== latest || taskReason(latest)) return { taskId: id, artifact: null, cached: false }
+              if (!approved && isScene(request.scope, request.usage, request.output.mime)) {
+                timers.get(id)?.(); timers.delete(id); validity.delete(id)
+                updateTask(latest, { status: 'failed', error: 'invalid', reservation: budget.charge(latest.state.reservation.id) })
+              } else if (!approved) {
                 endWait(latest, 'disabled')
               } else {
+                const bytes = approved.bytes
                 const nowMs = clock.nowMs()
                 const offer = artifactOfferSchema.parse({
                   id: randomUUID(),
@@ -456,7 +503,8 @@ export function createArtifactHub(options: {
                 })
                 try {
                   store!.write(offer, bytes)
-                  const descriptor = persistArtifact(offer, request.scope, { kind: 'provider', provider: binding, taskId: id, generationId: request.generationId, requestHash })
+                  const descriptor = persistArtifact(offer, request.scope, { kind: 'provider', provider: binding, taskId: id, generationId: request.generationId, requestHash,
+                    ...(approved.sceneReceipt ? { sceneReceipt: approved.sceneReceipt } : {}) })
                   timers.get(id)?.(); timers.delete(id); validity.delete(id)
                   updateTask(latest, { status: 'ready', reservation: budget.charge(latest.state.reservation.id), output: descriptor.ref, error: null }, latest.locator)
                 } catch (writeError) {

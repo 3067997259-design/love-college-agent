@@ -48,6 +48,23 @@ function fixture() {
   return { projection, session, events, user, read, state: () => state, start: () => session.append('turn/start', {}), visible: () => JSON.stringify(nodes.map((seq) => events[seq].data)) }
 }
 
+it('marks an old request as history when the reply retires, including after replay', () => {
+  const f = fixture(); f.start()
+  const original = { role: 'user', content: [...text('OLD_REFERENCE'), ...text('SORT_NUMBERS')],
+    source: { kind: 'user', lcaReferences: true, lcaProvenance: { authorizationId: 'grant-1', sources: [] } } }
+  const seq = f.session.append('user/message', original)
+  f.session.append('assistant/message', { message: { role: 'assistant', content: text('OLD_ANSWER') } })
+  f.start()
+  f.user('grant-2')
+  expect(retireSources(f.session, f.state(), 'grant-2')).toBe(2)
+  expect(f.visible()).toMatch(/历史用户消息，仅供理解上下文.*SORT_NUMBERS.*历史用户消息结束.*USER_WORDS/)
+  expect(f.visible()).not.toMatch(/OLD_REFERENCE|OLD_ANSWER/)
+  expect(f.events[seq].data.content).toEqual([...text('OLD_REFERENCE'), ...text('SORT_NUMBERS')])
+  const replay = f.events.reduce((state, event) => f.projection.apply(state, event), f.projection.init())
+  expect(retireSources(f.session, replay, 'grant-3')).toBe(0)
+  expect(f.visible().match(/历史用户消息结束/g)).toHaveLength(1)
+})
+
 it('retires source-derived assistant arguments, relays and paired results while keeping originals', () => {
   const f = fixture(); f.start(); f.user(); f.read()
   f.session.append('assistant/message', { message: { role: 'assistant', content: [...text('DERIVED_MARKER'), { type: 'tool-call', id: 'write', name: 'write', arguments: '{"text":"RAW_MARKER"}' }] }, stream: ['RAW_MARKER'] })

@@ -146,10 +146,22 @@ export const worldProvenanceSchema = z.strictObject({
 const atMs = z.number().int().nonnegative()
 const occurrenceId = z.string().min(1).max(200)
 const reason = z.enum(WORLD_DECISION_REASONS)
+const actorId = z.union([z.literal('user'), z.literal('taozi'), z.templateLiteral(['person:', z.string().regex(/^[a-f0-9]{64}$/)])])
+const intent = z.strictObject({
+  schemaVersion: z.literal(1), actorId, participantIds: z.array(actorId).min(1).max(16),
+  purpose: z.enum(['walk', 'explore', 'visit']), causeId: occurrenceId.optional(),
+}).refine(i => i.participantIds.includes('taozi') && new Set(i.participantIds).size === i.participantIds.length)
+const attendance = z.strictObject({
+  actorId, arrival: z.enum(['departure', 'join']), joinedAtMs: atMs, leftAtMs: atMs.nullable(),
+  end: z.enum(['leave', 'return', 'disconnect', 'interrupted']).nullable(),
+  witnessedIds: z.array(occurrenceId).max(96),
+}).refine(row => row.actorId !== 'taozi' && (row.leftAtMs === null) === (row.end === null)
+  && (row.leftAtMs === null || row.joinedAtMs <= row.leftAtMs) && new Set(row.witnessedIds).size === row.witnessedIds.length)
 const decisionBase = {
   ...worldProvenanceSchema.shape, schemaVersion: z.literal(1), id: occurrenceId, ruleVersion: worldVersionSchema,
   dayKey: z.iso.date(), decidedAtMs: atMs, reason, explanation: short,
   invitation: z.strictObject({ id: occurrenceId, requestedAtMs: atMs, requestedPlaceId: canonicalPlaceSchema.nullable() }).nullable(),
+  intent: intent.optional(),
 }
 export const worldVisitDecisionSchema = z.discriminatedUnion('outcome', [
   z.strictObject({ ...decisionBase, outcome: z.literal('accepted'), plan: z.strictObject({ outingId: occurrenceId, placeId: canonicalPlaceSchema, notBeforeMs: atMs, expiresAtMs: atMs }), suggestedAtMs: z.null() }),
@@ -160,9 +172,24 @@ export const worldVisitDecisionSchema = z.discriminatedUnion('outcome', [
   && (decision.outcome !== 'rescheduled' || decision.suggestedAtMs > decision.decidedAtMs), 'invalid-decision-time')
 const fact = { id: occurrenceId, templateId, atMs, text: note.shape.zh }
 const factIds = z.array(occurrenceId).max(32).refine((ids) => new Set(ids).size === ids.length)
+const contact = z.strictObject({
+  schemaVersion: z.literal(1), role: z.enum(['keeper', 'visitor']),
+  exchange: z.enum(['invitation', 'guidance', 'friendship']).optional(),
+  firstEventId: occurrenceId, previousEventId: occurrenceId.nullable(), label: short, text: short,
+}).refine(c => !c.exchange || (c.role === 'visitor' && !!c.previousEventId))
+const choice = z.strictObject({
+  schemaVersion: z.literal(1), kind: z.enum(['exhibit', 'leaves', 'compare', 'buds']),
+  causeEventId: occurrenceId, reason: short,
+})
+const finding = z.strictObject({
+  kind: z.enum(['guided', 'solo', 'curious', 'rest', 'friends', 'apart', 'buds']), text: short,
+})
+const contacts = z.array(contact).min(1).max(2).refine(rows => new Set(rows.map(row => row.role)).size === rows.length)
 const selectedSouvenir = z.strictObject({ templateId: canonicalSouvenirSchema, name: short, appearance: note.shape.zh })
 export const worldVisitRecordSchema = z.strictObject({
   schemaVersion: z.literal(1), decisionId: occurrenceId.nullable(), departedAtMs: atMs,
+  choice: choice.optional(),
+  story: z.strictObject({ kind: z.enum(['road', 'meeting', 'revisit']), causeId: occurrenceId.nullable() }).optional(),
   selection: z.strictObject({
     ruleVersion: worldVersionSchema, seed: z.string().regex(/^[a-f0-9]{64}$/), visitIndex: z.number().int().positive(), daypart,
     recent: z.array(z.strictObject({ visitIndex: z.number().int().positive(), detailIds: distinctIds, eventIds: distinctIds })).max(30),
@@ -170,10 +197,21 @@ export const worldVisitRecordSchema = z.strictObject({
   }),
   plannedEvent: z.strictObject({ templateId, text: note.shape.zh, atMs, detailFactIds: factIds, souvenir: selectedSouvenir.nullable() }).nullable(),
   details: z.array(z.strictObject(fact)).max(32).refine(unique),
-  events: z.array(z.strictObject({ ...fact, detailFactIds: factIds })).max(64).refine(unique),
+  events: z.array(z.strictObject({ ...fact, detailFactIds: factIds, contacts: contacts.optional(), finding: finding.optional() })).max(64).refine(unique),
 }).superRefine((visit, ctx) => {
   const detailIds = new Set(visit.details.map((entry) => entry.id))
   const facts = [...visit.details, ...visit.events]
+  if (visit.choice && (visit.story || !visit.decisionId || !visit.plannedEvent || visit.events.length > 1)) {
+    ctx.addIssue({ code: 'custom', message: 'invalid-choice' })
+  }
+  for (const event of visit.events) if (event.contacts || event.finding || visit.choice) {
+    const plan = visit.plannedEvent
+    if (!plan || event.templateId !== plan.templateId || event.atMs !== plan.atMs || event.text !== plan.text ||
+      !!visit.choice !== !!event.finding ||
+      event.contacts?.some(c => (c.previousEventId === null) !== (c.firstEventId === event.id) || c.previousEventId === event.id)) {
+      ctx.addIssue({ code: 'custom', message: 'invalid-contact-source' })
+    }
+  }
   if (facts.some((entry) => entry.id === entry.templateId || entry.atMs < visit.departedAtMs) || new Set(facts.map((entry) => entry.id)).size !== facts.length) ctx.addIssue({ code: 'custom', message: 'invalid-fact-identity-or-time' })
   if ([...visit.events, ...(visit.plannedEvent ? [visit.plannedEvent] : [])].some((entry) => entry.detailFactIds.some((id) => !detailIds.has(id)))) ctx.addIssue({ code: 'custom', message: 'missing-detail-fact' })
   if (visit.plannedEvent && visit.plannedEvent.atMs < visit.departedAtMs) ctx.addIssue({ code: 'custom', message: 'event-before-departure' })
@@ -191,18 +229,47 @@ const outingFields = {
   id: z.string().max(100), startsAtMs: atMs, returnsAtMs: atMs, acquiredAtMs: atMs,
   status: z.enum(['proposed', 'away', 'returned', 'cut_short', 'cancelled']), settledAtMs: atMs.nullable(), offline: z.boolean(),
   visit: worldVisitRecordSchema.optional(),
+  attendance: z.array(attendance).min(1).max(32).optional(),
 }
 const itemFields = {
   id: z.string().max(128), outingId: z.string().max(100), dayKey: z.iso.date(), acquiredAtMs: atMs, display: z.enum(['desk', 'drawer']),
   instance: worldSouvenirInstanceSchema.optional(),
+  crease: z.strictObject({ atMs, corner: z.literal('bottom-right') }).optional(),
   tombstone: worldItemTombstoneSchema.optional(),
   externalItemId: occurrenceId.optional(),
 }
-const validVisit = (outing: { status: string; startsAtMs: number; settledAtMs: number | null; visit?: z.infer<typeof worldVisitRecordSchema> }) => !outing.visit
-  || (['away', 'returned', 'cut_short'].includes(outing.status) && outing.visit.departedAtMs === outing.startsAtMs
-    && (outing.settledAtMs === null || [...outing.visit.details, ...outing.visit.events].every((fact) => fact.atMs <= outing.settledAtMs!)))
-const validInstance = (item: { outingId: string; kind: string; instance?: z.infer<typeof worldSouvenirInstanceSchema> }) => !item.instance
-  || (item.instance.visitId === item.outingId && item.instance.templateId === canonicalSouvenirId(item.kind))
+function validVisit(outing: { status: string; startsAtMs: number; returnsAtMs: number; settledAtMs: number | null; offline: boolean
+  visit?: z.infer<typeof worldVisitRecordSchema>; attendance?: z.infer<typeof attendance>[] }) {
+  const { visit } = outing
+  if (visit && (!['away', 'returned', 'cut_short'].includes(outing.status) || visit.departedAtMs !== outing.startsAtMs ||
+    (outing.settledAtMs !== null && [...visit.details, ...visit.events].some(fact => fact.atMs > outing.settledAtMs!)))) return false
+  if (!outing.attendance) return true
+  if (!visit || (outing.status === 'away') !== (outing.settledAtMs === null)) return false
+  const seen = new Map([...visit.details, ...visit.events].map(f => [f.id, f.atMs]))
+  const ends = new Map<string, number>()
+  const witnessed = new Set<string>()
+  for (const row of outing.attendance) {
+    const last = ends.get(row.actorId)
+    if (row.joinedAtMs < (last ?? outing.startsAtMs) || row.joinedAtMs >= outing.returnsAtMs ||
+      (row.arrival === 'departure' && (outing.offline || last !== undefined || row.joinedAtMs !== outing.startsAtMs)) ||
+      (row.leftAtMs !== null && row.leftAtMs > (outing.settledAtMs ?? outing.returnsAtMs)) ||
+      (row.end === 'return' && row.leftAtMs !== outing.settledAtMs) ||
+      (row.end === null && outing.status !== 'away')) return false
+    for (const id of row.witnessedIds) {
+      const at = seen.get(id), key = row.actorId + ':' + id
+      if (at === undefined || at < row.joinedAtMs || at > (row.leftAtMs ?? Infinity) || witnessed.has(key)) return false
+      witnessed.add(key)
+    }
+    ends.set(row.actorId, row.leftAtMs ?? Infinity)
+  }
+  return true
+}
+const validInstance = (item: { outingId: string; kind: string; acquiredAtMs: number; instance?: z.infer<typeof worldSouvenirInstanceSchema>
+  crease?: { atMs: number }; worldId?: string; authority?: string; place: string; source?: { packId: string } }) =>
+  (!item.instance || (item.instance.visitId === item.outingId && item.instance.templateId === canonicalSouvenirId(item.kind))) &&
+  (!item.crease || (!!item.instance && item.crease.atMs > item.acquiredAtMs && item.worldId === 'local' &&
+    item.authority === 'local-rule' && item.kind === 'lca.place.bookstore.bookmark' &&
+    item.place === 'lca.place.bookstore' && item.source?.packId === item.place))
 export const worldOutingRecordSchema = z.strictObject({
   ...outingFields, ...worldProvenanceSchema.shape, place: canonicalPlaceSchema, item: canonicalSouvenirSchema.nullable(),
 }).refine(validVisit, 'visit-requires-departure')

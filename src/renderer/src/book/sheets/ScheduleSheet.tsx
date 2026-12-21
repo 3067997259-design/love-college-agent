@@ -3,9 +3,9 @@ import type { AppBridge, AppSnapshot, CandidateView, LifeWorkItem, LifeWorkView 
 import type { ExtensionScheduleItem } from '../../../../shared/extension-ports'
 import copy from '../../voice/book.zh.json'
 import { sendCommand, type CommandBody } from '../command'
-import { civilFromDays, formatClock, formatIso } from '../format'
+import { civilFromDays, formatClock, formatDateTime, formatIso } from '../format'
 import { dateLabel, dayKeyLabel, fill } from '../life/text'
-import { currentAway, visitFacts } from '../life/world'
+import { currentAway, userPresent, visitFacts } from '../life/world'
 import { locationLabel } from '../labels'
 import { SettingsIssue } from '../../tools/SettingsIssue'
 import { visibleWorks } from './schedule'
@@ -13,6 +13,48 @@ import { ExtensionUpdates } from './ExtensionUpdates'
 import { ExtensionInteractions, formatExtensionScheduleTime } from './ExtensionInteractions'
 import { ExtensionRecords } from './ExtensionRecords'
 import { VisitSceneVignette } from './VisitSceneVignette'
+import { BookLab } from './BookLab'
+
+const encounterDate = (day: string) => day.slice(0, 4) + '年' + dayKeyLabel(day)
+
+const storyDate = (event: { atMs: number; dayOnly?: boolean }) =>
+  event.dayOnly ? encounterDate(dayKeyOf(event.atMs)) : formatDateTime(event.atMs)
+
+function Interludes({ snapshot, bridge }: { snapshot: AppSnapshot; bridge: AppBridge }) {
+  const pages = snapshot.life?.interludes
+  const [opened, setOpened] = useState(false)
+  const [offset, setOffset] = useState(0)
+  const [scene, setScene] = useState<string>()
+  if (!pages?.length) return null
+  const index = Math.min(offset, pages.length - 1)
+  const page = pages[index]
+  const move = (delta: number) => { setScene(undefined); setOffset(index + delta) }
+  return <details className="book-people book-interludes" onToggle={e => setOpened(e.currentTarget.open)}>
+    <summary>间章 · 那些没一起度过的日子</summary>
+    {opened && <>
+      <nav aria-label="翻看间章">
+        <button type="button" disabled={index === pages.length - 1} onClick={() => move(1)}>前一篇</button>
+        <span>{encounterDate(page.fromDay)}{page.fromDay !== page.untilDay && ' 至 ' + encounterDate(page.untilDay)}</span>
+        <button type="button" disabled={!index} onClick={() => move(-1)}>后一篇</button>
+      </nav>
+      {!page.entries.length && <p>这段时间没有记下新的见闻。</p>}
+      {page.entries.map(entry => {
+        const place = locationLabel(entry.place, snapshot.world, 'local')
+        const picture = snapshot.worldScenes?.items.find(v => v.visitId === entry.visitId && v.placeId === entry.place &&
+          v.worldId === 'local' && !v.hidden && (v.status === 'ready' || v.status === 'static-fallback'))
+        return <section key={entry.visitId}>
+          <h3>{place}</h3>
+          <p><time dateTime={entry.dayKey}>{encounterDate(entry.dayKey)}</time>{entry.text}</p>
+          {picture && <button type="button" aria-expanded={scene === entry.visitId}
+            onClick={() => setScene(scene === entry.visitId ? undefined : entry.visitId)}>
+            {scene === entry.visitId ? '收起画面' : picture.status === 'ready' ? '看当时的画面' : '看地点插图'}
+          </button>}
+          {picture && scene === entry.visitId && <VisitSceneVignette vignette={picture} placeLabel={place} snapshot={snapshot} bridge={bridge} compact readOnly />}
+        </section>
+      })}
+    </>}
+  </details>
+}
 
 type TimelineRow =
   | { key: string; sortMs: number; tag: string; title: string; timeText: string; focusToken: null }
@@ -86,6 +128,7 @@ export function ScheduleSheet({ snapshot, bridge }: { snapshot: AppSnapshot; bri
     }),
   ].sort((a, b) => a.sortMs - b.sortMs)
 
+  const joinedTrips = (life?.outings ?? []).filter(o => o.attendance?.length).slice(-8).reverse()
   const herNow = away ? fill(copy.schedule.outing.away, { place: locationLabel(away.place, snapshot.world, away.worldId), time: formatClock(away.returnsAtMs) })
     : proposed ? fill(copy.schedule.outing.proposed, { place: locationLabel(proposed.place, snapshot.world, proposed.worldId) })
     : copy.schedule.herInRoom
@@ -103,6 +146,34 @@ export function ScheduleSheet({ snapshot, bridge }: { snapshot: AppSnapshot; bri
         <span className="sheet-lead">{routine ? `${today} · ${routine}` : today}</span>
       </header>
       <div className="sheet-body">
+        <Interludes snapshot={snapshot} bridge={bridge} />
+        {life?.story && <details className="book-story">
+          <summary>{life.story.pending === 'meet' ? '木牌指向的旧书店' : life.story.pending === 'revisit' ? '和店主的约定' : '旧书店的经历'}</summary>
+          {life.story.firstMeeting && <p>初遇店主 · {storyDate(life.story.firstMeeting)}<br />{life.story.firstMeeting.text}</p>}
+          {life.story.latest && life.story.latest.id !== life.story.firstMeeting?.id && <p>{storyDate(life.story.latest)}<br />{life.story.latest.text}</p>}
+        </details>}
+        {!!life?.people?.length && <details className="book-people">
+          <summary>在旧书店遇见的人</summary>
+          {life.people.map(person => <section key={person.id}>
+            <h3>{person.latest.label}</h3>
+            <p><time dateTime={person.first.dayKey}>初遇 · {encounterDate(person.first.dayKey)}
+              {person.latest.label !== person.first.label && ' · ' + person.first.label}</time>{person.first.text}</p>
+            {person.latest.eventId !== person.first.eventId && <p>
+              <time dateTime={person.latest.dayKey}>再遇 · {encounterDate(person.latest.dayKey)}</time>{person.latest.text}
+            </p>}
+          </section>)}
+        </details>}
+        {!!life?.choices?.length && <details className="book-people book-choices">
+          <summary>后来，她为什么去了那里</summary>
+          {life.choices.map(step => <section key={step.dayKey}>
+            <h3>{locationLabel(step.place, snapshot.world, 'local')}</h3>
+            <p><time dateTime={step.dayKey}>{encounterDate(step.dayKey)} · 想起了{encounterDate(step.causeDayKey)}的事</time>
+              {step.reason}</p>
+            {step.finding && <p>{step.finding}</p>}
+            {step.interrupted && <p>这趟提前回来了。</p>}
+          </section>)}
+        </details>}
+        {life?.bookLab && <BookLab snapshot={snapshot} bridge={bridge} story={life.bookLab} />}
         <h2 className="sheet-section">{copy.schedule.focus}</h2>
         {plan ? (
           <div className="schedule-plan">
@@ -116,14 +187,30 @@ export function ScheduleSheet({ snapshot, bridge }: { snapshot: AppSnapshot; bri
 
         <h2 className="sheet-section">{copy.schedule.her}</h2>
         <ul className="schedule-her">
-          <li>{herNow}</li>
+          <li>{userPresent(away) && '你们一起'}{herNow}</li>
           {herWas.map((text, index) => <li key={index} data-state="settled">{text}</li>)}
           {showDecision && <li className="visit-decision" data-outcome={decision.outcome}>{decision.explanation}
             {decision.outcome === 'rescheduled' && <small>{fill(copy.visit.discussLater, { date: dateLabel(decision.suggestedAtMs), time: formatClock(decision.suggestedAtMs) })}</small>}
           </li>}
         </ul>
+        {joinedTrips.length > 0 && <details className="book-people travel-together">
+          <summary>一起走过的路</summary>
+          {joinedTrips.map(outing => {
+            const sessions = outing.attendance!.filter(a => a.actorId === 'user')
+            const seen = new Set(sessions.flatMap(a => a.witnessedIds))
+            return <section key={outing.id}>
+              <h3>{locationLabel(outing.place, snapshot.world, outing.worldId)}</h3>
+              {sessions.map((a, index) => <p key={index}>
+                <time>{storyDate({ atMs: a.joinedAtMs })} · {a.arrival === 'join' ? '中途会合' : '一起出发'}</time>
+                {a.end === 'leave' ? '你先离开了' : a.end === 'return' ? '一起回来' : a.end === 'disconnect' ? '同行记录到这里' : a.end === 'interrupted' ? '提前结束' : '正在同行'}
+                {a.leftAtMs !== null && ' · ' + formatClock(a.leftAtMs)}
+              </p>)}
+              {visitFacts(outing).filter(fact => seen.has(fact.id)).map(fact => <p key={fact.id}>{fact.text}</p>)}
+            </section>
+          })}
+        </details>}
         {observed.map((outing) => {
-          const facts = visitFacts(outing)
+          const facts = visitFacts(outing).filter(fact => !life?.bookLab?.entries.some(entry => entry.id === fact.id))
           const placeName = locationLabel(outing.place, snapshot.world, outing.worldId)
           const vignette = snapshot.worldScenes?.items.find((item) => item.visitId === outing.id)
           return (facts.length > 0 || vignette) && <div className="visit-observations" key={outing.id} data-visit-id={outing.id}>

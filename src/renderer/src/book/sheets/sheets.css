@@ -109,6 +109,13 @@
   border-bottom: 1px dashed color-mix(in oklab, var(--pencil) 55%, transparent);
 }
 .brought-sketch, .brought-placeholder { width: 46px; height: 39px; object-fit: contain; }
+.brought-item > .visit-paper svg { width: 100%; height: auto; }
+.brought-item:has(> .brought-detail > button[aria-expanded="true"]) {
+  grid-template-columns: min(20%, 120px) auto 1fr auto;
+}
+.brought-detail:has(> button[aria-expanded="true"]) { grid-column: 1 / -1; }
+.brought-item > .visit-paper:is([data-daypart="evening"], [data-daypart="night"]) svg { filter: sepia(.32) brightness(.95); }
+.brought-detail > button { margin-inline-start: .5em; }
 .brought-name { font: 19px var(--font-hand); color: var(--ink-her); }
 .brought-note { font-size: var(--fs-sm); color: var(--graphite); }
 .brought-where { font-size: var(--fs-xs); color: var(--graphite); }
@@ -123,6 +130,15 @@
 .visit-observations { margin-top: 12px; padding-left: 12px; border-left: 1px solid var(--pencil); font-size: var(--fs-sm); color: var(--ink-her); }
 .visit-observations p { margin: 0 0 4px; }
 .visit-observations ul { margin: 0; padding-left: 16px; line-height: 1.8; }
+
+.book-people summary { cursor: pointer; }
+.book-interludes nav { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 12px; font-size: var(--fs-xs); text-align: center; }
+.book-interludes button { flex-shrink: 0; background: transparent; border: 0; color: var(--ink-her); padding: 5px; font-size: var(--fs-sm); cursor: pointer; }
+.book-interludes button:disabled { color: var(--graphite); opacity: .55; cursor: default; }
+.book-people section { margin: 12px 0 0 5px; padding-left: 14px; border-left: 1px solid var(--pencil); color: var(--ink-her); }
+.book-people h3 { margin: 0; font: normal 21px var(--font-hand); }
+.book-people p { margin: 6px 0 0; font-size: var(--fs-sm); line-height: 1.65; overflow-wrap: anywhere; }
+.book-people time { display: block; font-size: var(--fs-xs); color: var(--graphite); }
 
 /* 对话里送出的礼物：左边是它本身（有 3D 就能拖着转），右边是它来自哪段经历 */
 .card-gift-made { display: grid; grid-template-columns: 150px 1fr; gap: 16px; align-items: center; }
@@ -480,11 +496,19 @@ svg[data-drawing='true'] .sketch-motif { animation: sketch-fill 700ms 1600ms var
 .visit-scene-vignette[data-compact="true"] {
   margin: 12px 0 6px;
 }
+.visit-paper {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: .88em;
+  color: var(--pencil);
+}
 .visit-vignette-img {
   display: block;
-  width: 100%;
+  margin-inline: auto;
+  max-width: 100%;
   max-height: 220px;
-  object-fit: cover;
+  object-fit: contain;
   border-radius: 6px;
   border: 1px solid color-mix(in oklab, var(--pencil) 45%, transparent);
 }

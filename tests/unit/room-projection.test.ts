@@ -22,7 +22,7 @@ function harness(rows: JournalRecord[], ownerKey = 'a'.repeat(64)) {
   const root = room('lca-room-projection-')
   const assets = { read: (asset: { sha256: string }) => Buffer.from('ASSET_' + asset.sha256.slice(0, 4)), owned: (sha: string) => ({ sha256: sha, format: 'zip', bytes: 8 }) } as unknown as BinaryAssets
   const history = [...rows]
-  const store = { history: () => history, records: () => history } as unknown as SessionStore
+  const store = { scope: { userId: ownerKey, characterId: 'taozi', sessionId: 'day' }, history: () => history, records: () => history } as unknown as SessionStore
   const clock = createManualClock(1000)
   clock.advanceBy(clock.parse('2026-10-17T12:00:00+08:00') - clock.nowMs())
   const projection = createRoomProjection(root, store, assets, clock, ownerKey)
@@ -119,7 +119,7 @@ describe('room projection ownership is recorded, not guessed (issue #10)', () =>
     // 同一个房间目录被另一个 owner 使用（例如切换角色后落到同一路径，或房间被复制）：
     // 台账里的 owner 不匹配，本轮不删任何东西，也不会把别人的投影当成自己的。
     const rows = [diaryRow('2026-10-16')]
-    const projection = createRoomProjection(first.root, { history: () => rows, records: () => rows } as unknown as SessionStore, first.assets, first.clock, 'b'.repeat(64))
+    const projection = createRoomProjection(first.root, { scope: { ...first.store.scope, userId: 'b'.repeat(64) }, history: () => rows, records: () => rows } as unknown as SessionStore, first.assets, first.clock, 'b'.repeat(64))
     projection.rebuild()
     expect(first.present(join('日记', '2026-10-17.zip'))).toBe(true)
     expect(first.present(join('日记', '2026-10-16.zip'))).toBe(true)

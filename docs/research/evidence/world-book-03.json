@@ -1,0 +1,16 @@
+{
+  "synthetic": true,
+  "capacity": {
+    "formatVersion": 3,
+    "fileCount": 2020,
+    "archiveBytes": 144842720,
+    "unpackedBytes": 615253921,
+    "blockCount": 199
+  },
+  "readOnlyInspection": true,
+  "safetyBackup": true,
+  "preimagePreserved": true,
+  "historicalPagesChecked": 2001,
+  "activePrefixPreserved": true,
+  "secondStartup": true
+}

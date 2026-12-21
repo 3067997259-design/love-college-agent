@@ -130,7 +130,7 @@ describe('production task model ports without runtime model calls', () => {
     scheduler.cancel('memory.maintenance')
     try {
       for (let index = 0; index < 3; index++) { memory.dispatch({ protocolVersion: 1, epoch: 'test', requestId: 'long-' + index, type: 'memory.extract' } as AppCommand); await memory.idle() }
-      expect(requests).toHaveLength(6); expect(repository.view().keys).toHaveLength(0); expect(memory.view().facts).toMatchObject([{ content: '后续短经历', reviewStatus: 'pending' }])
+      expect(requests).toHaveLength(6); expect(repository.view().keys).toHaveLength(0); expect(memory.view().facts).toMatchObject([{ content: '后续短经历', reviewStatus: 'approved' }])
       const starts = f.rows.filter((row) => row.type === 'memory/operation' && row.status === 'started')
       expect(starts).toHaveLength(6)
       expect(starts.every(row => row.type === 'memory/operation' && row.reservedChars > 0 && row.reservedChars <= 28000)).toBe(true)

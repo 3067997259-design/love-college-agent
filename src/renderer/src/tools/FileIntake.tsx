@@ -2,7 +2,15 @@ import { useEffect, useRef, useState } from 'react'
 import type { AppBridge, AppSnapshot } from '../../../shared'
 import './documents.css'
 
-export function FileIntake({ bridge, snapshot }: { bridge: AppBridge; snapshot: AppSnapshot }) {
+export function FileIntake({
+  bridge,
+  snapshot,
+  onFilePassed,
+}: {
+  bridge: AppBridge
+  snapshot: AppSnapshot
+  onFilePassed?: (fileName: string) => void
+}) {
   const input = useRef<HTMLInputElement>(null)
   const [notice, setNotice] = useState('')
   const [error, setError] = useState(false)
@@ -14,11 +22,16 @@ export function FileIntake({ bridge, snapshot }: { bridge: AppBridge; snapshot: 
       const files = Array.from(event.dataTransfer?.files ?? [])
       if (!files.length) return
       event.preventDefault(); event.stopPropagation()
-      void bridge.importFiles!(files, snapshot.epoch).then((ack) => { setAcceptedIds(ack.acceptedIds); setError(!!ack.error); setNotice(ack.error ? `文件未全部接收：${ack.error.code}` : '') }, () => { setAcceptedIds([]); setError(true); setNotice('文件接收失败') })
+      void bridge.importFiles!(files, snapshot.epoch).then((ack) => {
+        setAcceptedIds(ack.acceptedIds)
+        setError(!!ack.error)
+        setNotice(ack.error ? `文件未全部接收：${ack.error.code}` : '')
+        if (ack.acceptedIds.length > 0 && files[0]?.name) onFilePassed?.(files[0].name)
+      }, () => { setAcceptedIds([]); setError(true); setNotice('文件接收失败') })
     }
     window.addEventListener('dragover', dragover); window.addEventListener('drop', drop)
     return () => { window.removeEventListener('dragover', dragover); window.removeEventListener('drop', drop) }
-  }, [bridge, snapshot.epoch])
+  }, [bridge, snapshot.epoch, onFilePassed])
   if (!bridge.importFiles || !snapshot.documents) return null
   const jobs = snapshot.documents.jobs.filter((job) => acceptedIds.includes(job.id))
   const failed = jobs.find((job) => job.status === 'failed')
@@ -33,7 +46,12 @@ export function FileIntake({ bridge, snapshot }: { bridge: AppBridge; snapshot: 
     </button>
     <input ref={input} className="visually-hidden" type="file" multiple accept=".pdf,.txt,.md" aria-label="选择资料文件" onChange={(event) => {
       const files = Array.from(event.currentTarget.files ?? []); event.currentTarget.value = ''
-      if (files.length) void bridge.importFiles!(files, snapshot.epoch).then((ack) => { setAcceptedIds(ack.acceptedIds); setError(!!ack.error); setNotice(ack.error ? `文件未全部接收：${ack.error.code}` : '') }, () => { setAcceptedIds([]); setError(true); setNotice('文件接收失败') })
+      if (files.length) void bridge.importFiles!(files, snapshot.epoch).then((ack) => {
+        setAcceptedIds(ack.acceptedIds)
+        setError(!!ack.error)
+        setNotice(ack.error ? `文件未全部接收：${ack.error.code}` : '')
+        if (ack.acceptedIds.length > 0 && files[0]?.name) onFilePassed?.(files[0].name)
+      }, () => { setAcceptedIds([]); setError(true); setNotice('文件接收失败') })
     }} />
     <span className="file-hint">可拖入 PDF／文本 · {snapshot.privacy.fileFilteringEnabled ? '独立隐私隔离' : snapshot.runtime?.developer.mode === 'developer' ? '暂存，等待开启 /privacy' : snapshot.modelSettings?.configuredSlots.includes('chat') ? '主模型直接整理' : '暂存，等待模型连接'}</span>
     {(notice || progress) && <span role={error || failed ? 'alert' : 'status'} className="file-notice">{[notice, progress].filter(Boolean).join('；')}</span>}

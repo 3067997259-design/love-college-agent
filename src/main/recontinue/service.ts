@@ -22,6 +22,11 @@ export function createRecontinue(options: {
   unavailable(): boolean
   impact(ids: ReadonlySet<string>): { memories: number; works: number; effects: number; version: string }
   quiesce(ids: ReadonlySet<string>): Promise<void>
+  world?: {
+    anchorNow(): { branchId: string; seq: number }
+    forkForRecontinue(nextBranchId: string, fromSeq: number): { parentBranchId: string; branchId: string; forkSeq: number }
+    switchBranch(branchId: string): void
+  }
   changed(): void
 }) {
   const { store, clock } = options
@@ -131,7 +136,12 @@ export function createRecontinue(options: {
         }
         state = { ...state, revision: revision(), phase: 'committing', error: undefined, preview: undefined }; options.changed()
         void (async () => {
-          await options.execution()!.undoRecontinue(commit, () => store.append({ type: 'conversation/recontinue-undone', operationId: commit.operationId }))
+          await options.execution()!.undoRecontinue(commit, () => {
+            if (commit.parentWorldBranchId && options.world) {
+              options.world.switchBranch(commit.parentWorldBranchId)
+            }
+            store.append({ type: 'conversation/recontinue-undone', operationId: commit.operationId })
+          })
           preview = undefined
           state = { ...state, ...empty(), revision: revision(), phase: 'idle', completed: undefined, preview: undefined, error: undefined }
           options.changed()
@@ -167,9 +177,16 @@ export function createRecontinue(options: {
             // Cancellation may append a partial assistant line inside the suffix
             // being withdrawn; only newly added user speech invalidates the cut.
             if (current.users !== before.users || current.target.text !== before.target.text) throw new Error('RECONTINUE_STALE')
+            const worldFork = options.world
+              ? options.world.forkForRecontinue(
+                  `branch-${chosen.id}`,
+                  current.target.worldSeq ?? options.world.anchorNow().seq,
+                )
+              : undefined
             store.append({ type: 'conversation/recontinued', operationId: chosen.id, parentRevision: continuationPolicy(store.records()).revision, targetMessageId: chosen.messageId, mode: 'manual',
               fromSeq: current.target.seq, throughSeq: store.records().at(-1)!.seq, sourceRootId: chosen.fork.sourceId,
-              nextRootId: `recontinue-${chosen.id}`, cwd: chosen.fork.cwd })
+              nextRootId: `recontinue-${chosen.id}`, cwd: chosen.fork.cwd,
+              ...(worldFork ? { parentWorldBranchId: worldFork.parentBranchId, worldBranchId: worldFork.branchId, worldForkSeq: worldFork.forkSeq } : {}) })
           })
           state = { ...state, ...empty(), revision: revision(), phase: 'complete', completed: { operationId: chosen.id, draft: before.target.text } }; preview = undefined
           options.changed()

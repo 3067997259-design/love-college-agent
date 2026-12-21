@@ -20,7 +20,7 @@ export const PUBLIC_ERROR_CODES = ['invalid-command', 'stale-epoch', 'unavailabl
   'configuration-failed', 'upstream-busy', 'quota-exhausted', 'stream-interrupted', 'invalid-model-output', 'step-limit', 'repeat-limit', 'budget-exceeded',
   'privacy-invalid-output', 'evidence-unavailable', 'stale-candidate', 'export-failed', 'source-blocked',
   'unsupported-file', 'file-too-large', 'file-unreadable', 'document-parse-failed', 'document-interrupted', 'memory-invalid-output', 'context-too-large',
-  'mcp-invalid-result', 'operation-cancelled', 'backup-invalid', 'backup-scope-mismatch', 'restore-failed', 'command-encoding-unsupported', 'content-filtered'] as const
+  'mcp-invalid-result', 'operation-cancelled', 'backup-invalid', 'backup-scope-mismatch', 'backup-no-space', 'restore-failed', 'command-encoding-unsupported', 'content-filtered'] as const
 export type PublicErrorCode = typeof PUBLIC_ERROR_CODES[number]
 
 export interface PublicError {
@@ -28,6 +28,33 @@ export interface PublicError {
   retryable: boolean
   /** Opaque local diagnostic reference, never an exception message or remote response. */
   detailsId?: string
+}
+
+/**
+ * Scrubbed, user-inspectable diagnostic detail fetched on demand via `readErrorDetail(detailsId)`.
+ * Implements the Cherry Studio inline error contract: concise human summary + expandable raw status/code/requestId.
+ * Never carries API keys, Bearer tokens, cookies, local user secrets, or full unredacted file paths.
+ */
+export interface DiagnosticErrorDetail {
+  detailsId: string
+  recordedAtMs: number
+  code: PublicErrorCode
+  /** Concise human-readable reason (1–2 sentences, no customer-service boilerplate). */
+  summary: string
+  /** True when the user's draft text / local files remain intact and untouched. */
+  draftPreserved: boolean
+  /** Optional explicit safety note (e.g., "你的草稿仍保留在输入框中"). */
+  safetyNote?: string
+  httpStatus?: number
+  /** Upstream provider error code, DSH failure code, or transport code (e.g., ECONNREFUSED, ETIMEDOUT). */
+  providerCode?: string
+  requestId?: string
+  /** Masked host or route identifier only (never secret query strings or full credentials). */
+  endpointHost?: string
+  model?: string
+  /** Bounded, scrubbed excerpt of upstream/runtime diagnostic output (max ~800 chars, secrets redacted). */
+  rawExcerpt?: string
+  retryable: boolean
 }
 
 export interface Scope { userId: string; characterId: string; sessionId: string }
@@ -364,7 +391,15 @@ export interface McpServerView {
 }
 export interface McpView { servers: readonly McpServerView[]; error?: PublicError }
 export interface SaveSummary { savedAtMs: number; source: 'real' | 'fake'; pageCount: number; messageCount: number; memoryCount: number; deliveryCount: number }
+export interface SaveCapacity {
+  formatVersion: 1 | 2 | 3
+  archiveBytes: number
+  unpackedBytes: number
+  fileCount: number
+  blockCount: number
+}
 export interface BackupView {
+  capacity?: SaveCapacity
   status: 'idle' | 'exporting' | 'exported' | 'validating' | 'awaiting-confirmation' | 'restoring' | 'restored' | 'failed'
   operationId?: string
   archiveId?: string
@@ -571,6 +606,12 @@ export interface AppSnapshot {
   artifactProviders?: import('./artifact-providers').ArtifactProvidersView
   /** Optional until IM03: safe scene vignette projections and D5 runtime settings. */
   worldScenes?: import('./world-scenes').WorldScenesView
+  /** Always-on living world runtime projection (worldNow, Taozi occupation, terminal seat, chronicle). */
+  worldLive?: import('./world-runtime').WorldLiveView
+  /** Unified current-moment visual slot (Tier 0 paper + Tier 1 Atelier state). */
+  liveVisualSlot?: import('./world-atelier').PageVisualSlot
+  /** Product-level local Atelier connection and render budget projection. */
+  atelier?: import('./world-atelier').AtelierSettingsView
 }
 export interface CharacterPackView {
   activeId: string
@@ -658,7 +699,9 @@ export interface VoiceView {
 }
 /** Why a paid model call happened. Only spontaneous background work is charged to the
  * autonomous budget; a user's own message or an explicit retry is not. */
-export type ResourcePurpose = 'memory' | 'diary' | 'mail' | 'desk' | 'other'
+export type CoreResourcePurpose = 'memory' | 'diary' | 'mail' | 'desk' | 'other'
+export type ResourcePurpose = CoreResourcePurpose | 'world'
+export type ResourcePurposeBreakdown = Record<CoreResourcePurpose, number> & { world?: number }
 export interface ResourceBudgetView {
   status: 'ready' | 'unavailable'
   /** Conservative reservations before dispatch; never actual billing or fabricated currency cost. */
@@ -674,9 +717,9 @@ export interface ResourceBudgetView {
     attemptCount: number | null
     legacyReservedUnits: number | null
     /** Autonomous spend split by the kind of background work. */
-    autonomousBreakdown: Record<ResourcePurpose, number>
+    autonomousBreakdown: ResourcePurposeBreakdown
     /** Effective per-purpose ceilings derived from the autonomous cap. */
-    autonomousPurposeLimits: Record<ResourcePurpose, number>
+    autonomousPurposeLimits: ResourcePurposeBreakdown
   }
   speech: {
     dayKey: string

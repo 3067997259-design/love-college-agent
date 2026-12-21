@@ -1,0 +1,1087 @@
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
+import { basename, join } from 'node:path'
+import {
+  RC1_SCHEMA,
+  type Rc1Capabilities,
+  type Rc1Job,
+  type Rc1Target,
+  type VisualLateReason,
+} from '../../../shared/atelier-rc1'
+import type { PublicError, PublicErrorCode } from '../../../shared/state'
+import type {
+  AtelierAssetRead,
+  AtelierConnectionStatus,
+  AtelierMode,
+  AtelierSettingsView,
+  PageVisualSlot,
+  Tier1AtelierState,
+  Tier1AtelierStatus,
+  Tier1CandidateView,
+  WorldAtelierCommand,
+} from '../../../shared/world-atelier'
+import type { Clock } from '../../clock'
+import type { ErrorDetailStore } from '../../errors/detail-store'
+import type { VisualMomentFacts } from '../engine/entelecheia-bridge'
+import {
+  buildPageVisualSlot,
+  buildSlotId,
+  classifyDeliveryPlacement,
+  compileVisualToRc1,
+} from '../visual/compiler'
+import type { AtelierClient } from './rc1-client'
+import { verifyRc1Png } from './rc1-wire'
+import { createRenderCliClient, verifyAtelierInstallRoot, type VerifiedInstallRoot } from './render-cli'
+
+export interface AtelierCryptoPort {
+  isAvailable(): boolean
+  encrypt(plain: string): string
+  decrypt(encoded: string): string
+}
+
+export interface AtelierServiceOptions {
+  root: string
+  clock: Clock
+  /** Resolve live facts (for late-delivery attribution & slot rendering). */
+  readLiveFacts: () => VisualMomentFacts
+  /** Resolve historical or specific page facts by day/tick. */
+  readFactsForQuery: (query: { dayOfBook?: number; atTick?: number }) => VisualMomentFacts
+  /** Native directory picker invoked on `atelier.workspace.pick`. */
+  chooseWorkspace?: () => Promise<string | null>
+  /** Optional legacy history photo lookup by dayKey (read-only backward compatibility). */
+  legacyPhotoUrlForDay?: (dayKey: string) => string | null
+  /** Optional DPAPI / safeStorage wrapper for workspace path protection. */
+  crypto?: AtelierCryptoPort
+  /** Optional Cherry Studio scrubbed error detail store. */
+  errorDetails?: ErrorDetailStore
+  /** Optional test hook to inject deterministic AtelierClient without spawning Python. */
+  createClient?: (workspacePath: string) => { ok: true; client: AtelierClient; label: string } | { ok: false; message: string; cause: string }
+  /** Optional explicit ATELIER_V2_HOME override (used by isolated tri-party debug runs). */
+  atelierHomePath?: string
+  /** True when starting after a `.lca-save` backup restore; pre-restore orders are fenced off. */
+  restoredFromBackup?: boolean
+  /** Optional lights-out / busy guard. */
+  isBlocked?: () => boolean
+  /** Poll interval for async jobs (default 1500ms). */
+  pollIntervalMs?: number
+  /** Max poll attempts before pausing (default 60). */
+  maxPollAttempts?: number
+  changed: () => void
+}
+
+interface PersistedConfig {
+  version: 1
+  mode: AtelierMode
+  dailyCap: number
+  usedDayKey: string
+  usedToday: number
+  workspaceLabel: string | null
+  workspacePathEnc?: string
+  workspacePathPlain?: string
+  externalConfirmedWorkspaceId?: string | null
+  lastTarget?: Rc1Target | null
+}
+
+interface StoredCandidate {
+  candidateId: string
+  slotId: string
+  worldId: string
+  branchId: string
+  epoch: number
+  eventId: string | null
+  sceneId: string
+  sceneRevision: number
+  intentGen: number
+  runId: string
+  viewToken: string
+  fileName: string
+  width: number
+  height: number
+  sha256: string
+  placement: 'current-candidate' | 'historical-late'
+  lateReason?: VisualLateReason
+  status: 'pending_review' | 'adopted' | 'stashed' | 'rejected'
+  createdAtMs: number
+}
+
+interface SlotTransientState {
+  status: Tier1AtelierStatus
+  activeRunId?: string | null
+  refusalReason?: string
+  error?: PublicError
+  intentGen: number
+}
+
+interface PersistedOrderRecord {
+  orderId: string
+  slotId: string
+  idempotencyKey: string
+  bodySha256: string
+  canonicalBody?: string
+  target: Rc1Target
+  facts: VisualMomentFacts
+  intentGen: number
+  runId: string | null
+  state: 'pending_send' | 'queued' | 'running' | 'delivered' | 'failed' | 'rejected' | 'unknown' | 'rejected_scope'
+  createdAtMs: number
+}
+
+interface ActiveOrder {
+  orderId: string
+  slotId: string
+  idempotencyKey: string
+  bodySha256: string
+  canonicalBody?: string
+  target: Rc1Target
+  facts: VisualMomentFacts
+  intentGen: number
+  runId: string | null
+  recoveredAcrossRestart?: boolean
+  abort: AbortController
+  cancelPoll?: () => void
+}
+
+const DEFAULT_DAILY_CAP = 6
+const dayKeyOf = (clock: Clock, ms = clock.nowMs()) => clock.iso(ms + 8 * 3_600_000).slice(0, 10)
+
+function writeJsonAtomic(filePath: string, value: unknown): void {
+  const tmp = `${filePath}.${randomBytes(4).toString('hex')}.tmp`
+  writeFileSync(tmp, JSON.stringify(value, null, 2), 'utf8')
+  renameSync(tmp, filePath)
+}
+
+function readJsonSafe<T>(filePath: string): T | null {
+  if (!existsSync(filePath)) return null
+  try {
+    return JSON.parse(readFileSync(filePath, 'utf8')) as T
+  } catch {
+    return null
+  }
+}
+
+export function createAtelierService(options: AtelierServiceOptions) {
+  const { root, clock } = options
+  const candidatesDir = join(root, 'candidates')
+  const tmpDir = join(root, 'tmp')
+  const ordersDir = join(root, 'orders')
+  const configPath = join(root, 'atelier-config.json')
+  const candidatesPath = join(root, 'atelier-candidates.json')
+  mkdirSync(candidatesDir, { recursive: true })
+  mkdirSync(tmpDir, { recursive: true })
+  mkdirSync(ordersDir, { recursive: true })
+
+  let closed = false
+  let mode: AtelierMode = 'off'
+  let dailyCap = DEFAULT_DAILY_CAP
+  let usedDayKey = dayKeyOf(clock)
+  let usedToday = 0
+  let workspacePath: string | null = null
+  let workspaceLabel: string | null = null
+  let connectionStatus: AtelierConnectionStatus = 'disconnected'
+  let activeTarget: Rc1Target | null = null
+  let externalConfirmedWorkspaceId: string | null = null
+  let lastError: PublicError | undefined
+  let client: AtelierClient | null = null
+  let verifiedRoot: VerifiedInstallRoot | null = null
+
+  const candidates = new Map<string, StoredCandidate>()
+  const byViewToken = new Map<string, string>()
+  const slotState = new Map<string, SlotTransientState>()
+  const activeOrders = new Map<string, ActiveOrder>()
+  const pendingRecoveryOrders = new Map<string, PersistedOrderRecord>()
+  let recoveredOrderCount = 0
+  let unreconciledOrderCount = 0
+
+  const persistOrder = (rec: PersistedOrderRecord) => {
+    try {
+      writeJsonAtomic(join(ordersDir, `${rec.orderId}.json`), rec)
+    } catch {
+      // Auxiliary order audit failure must not crash host
+    }
+  }
+
+  const settlePersistedOrder = (order: ActiveOrder, state: PersistedOrderRecord['state']) => {
+    pendingRecoveryOrders.delete(order.orderId)
+    persistOrder({
+      orderId: order.orderId,
+      slotId: order.slotId,
+      idempotencyKey: order.idempotencyKey,
+      bodySha256: order.bodySha256,
+      ...(order.canonicalBody !== undefined ? { canonicalBody: order.canonicalBody } : {}),
+      target: order.target,
+      facts: order.facts,
+      intentGen: order.intentGen,
+      runId: order.runId,
+      state,
+      createdAtMs: clock.nowMs(),
+    })
+  }
+
+  const recordError = (summary: string, code: PublicErrorCode, detail?: { httpStatus?: number; providerCode?: string; rawExcerpt?: string }): PublicError => {
+    const retryable = code !== 'permission-denied' && code !== 'invalid-command'
+    const detailsId = options.errorDetails?.record({
+      code,
+      retryable,
+      summary,
+      ...(detail?.httpStatus !== undefined ? { httpStatus: detail.httpStatus } : {}),
+      ...(detail?.providerCode ? { providerCode: detail.providerCode } : {}),
+      ...(detail?.rawExcerpt ? { rawExcerpt: detail.rawExcerpt } : {}),
+      draftPreserved: true,
+    })
+    return {
+      code,
+      retryable,
+      ...(detailsId ? { detailsId } : {}),
+    }
+  }
+
+  const refreshDailyCounter = () => {
+    const today = dayKeyOf(clock)
+    if (usedDayKey !== today) {
+      usedDayKey = today
+      usedToday = 0
+    }
+  }
+
+  const persistConfig = () => {
+    refreshDailyCounter()
+    const payload: PersistedConfig = {
+      version: 1,
+      mode,
+      dailyCap,
+      usedDayKey,
+      usedToday,
+      workspaceLabel,
+      externalConfirmedWorkspaceId,
+      lastTarget: activeTarget,
+    }
+    if (workspacePath) {
+      if (options.crypto?.isAvailable()) {
+        payload.workspacePathEnc = options.crypto.encrypt(workspacePath)
+      } else {
+        payload.workspacePathPlain = workspacePath
+      }
+    }
+    try {
+      writeJsonAtomic(configPath, payload)
+    } catch {
+      // Never crash host on transient config write failure
+    }
+  }
+
+  const persistCandidates = () => {
+    try {
+      writeJsonAtomic(candidatesPath, [...candidates.values()])
+    } catch {
+      // Ignore transient persistence failure
+    }
+  }
+
+  const loadPersisted = () => {
+    const saved = readJsonSafe<PersistedConfig>(configPath)
+    if (saved && saved.version === 1) {
+      mode = saved.mode
+      dailyCap = Math.max(1, Math.min(100, saved.dailyCap || DEFAULT_DAILY_CAP))
+      usedDayKey = saved.usedDayKey || dayKeyOf(clock)
+      usedToday = Math.max(0, saved.usedToday || 0)
+      workspaceLabel = saved.workspaceLabel ?? null
+      externalConfirmedWorkspaceId = saved.externalConfirmedWorkspaceId ?? null
+      activeTarget = saved.lastTarget ?? null
+      if (saved.workspacePathEnc && options.crypto?.isAvailable()) {
+        try { workspacePath = options.crypto.decrypt(saved.workspacePathEnc) } catch { workspacePath = null }
+      } else if (saved.workspacePathPlain) {
+        workspacePath = saved.workspacePathPlain
+      }
+      refreshDailyCounter()
+    }
+    const savedCandidates = readJsonSafe<StoredCandidate[]>(candidatesPath)
+    if (Array.isArray(savedCandidates)) {
+      for (const c of savedCandidates) {
+        if (!c || typeof c.candidateId !== 'string' || typeof c.viewToken !== 'string') continue
+        if (!existsSync(join(candidatesDir, c.fileName))) continue
+        candidates.set(c.candidateId, c)
+        byViewToken.set(c.viewToken, c.candidateId)
+      }
+    }
+    try {
+      for (const file of readdirSync(ordersDir)) {
+        if (!file.endsWith('.json')) continue
+        const rec = readJsonSafe<PersistedOrderRecord>(join(ordersDir, file))
+        if (!rec || typeof rec.orderId !== 'string' || typeof rec.idempotencyKey !== 'string' || !rec.facts) continue
+        if (rec.state === 'pending_send' || rec.state === 'queued' || rec.state === 'running') {
+          if (options.restoredFromBackup) {
+            persistOrder({ ...rec, state: 'rejected_scope' })
+            continue
+          }
+          pendingRecoveryOrders.set(rec.orderId, rec)
+          unreconciledOrderCount += 1
+          slotState.set(rec.slotId, {
+            status: rec.state === 'running' ? 'rendering' : 'queued',
+            ...(rec.runId ? { activeRunId: rec.runId } : {}),
+            intentGen: rec.intentGen,
+          })
+        }
+      }
+    } catch {
+      // Ignore unreadable orders dir during fresh startup
+    }
+  }
+
+  loadPersisted()
+
+  const toCandidateView = (c: StoredCandidate): Tier1CandidateView => ({
+    candidateId: c.candidateId,
+    runId: c.runId,
+    viewToken: c.viewToken,
+    width: c.width,
+    height: c.height,
+    sceneId: c.sceneId,
+    sceneRevision: c.sceneRevision,
+    intentGen: c.intentGen,
+    placement: c.placement,
+    ...(c.lateReason ? { lateReason: c.lateReason } : {}),
+    status: c.status,
+    createdAtMs: c.createdAtMs,
+  })
+
+  const applyCapabilities = (caps: Rc1Capabilities, priorMode: 'local' | 'external' | null): AtelierConnectionStatus => {
+    if (!caps.schemas.includes(RC1_SCHEMA)) {
+      connectionStatus = 'error'
+      lastError = recordError('本机画室未声明支持 lca.scene/1 场景协议。', 'unavailable', { providerCode: 'unsupported_schema' })
+      return connectionStatus
+    }
+    const nextTarget = caps.target
+    const escalatedToExternal = nextTarget.mode === 'external'
+      && (priorMode === 'local' || externalConfirmedWorkspaceId !== nextTarget.workspace_id)
+    activeTarget = nextTarget
+    lastError = undefined
+    if (escalatedToExternal) {
+      connectionStatus = 'paused_external_escalation'
+    } else if (nextTarget.mode === 'external') {
+      connectionStatus = 'ready_external'
+    } else {
+      connectionStatus = 'ready_local'
+    }
+    return connectionStatus
+  }
+
+  const connectWorkspace = async (dirPath: string): Promise<{ ok: boolean; error?: PublicError }> => {
+    if (closed) return { ok: false, error: { code: 'unavailable', retryable: false } }
+    const priorTargetMode = activeTarget?.mode ?? null
+    connectionStatus = 'connecting'
+    lastError = undefined
+    options.changed()
+
+    let builtClient: AtelierClient
+    let displayLabel: string
+    if (options.createClient) {
+      const built = options.createClient(dirPath)
+      if (!built.ok) {
+        connectionStatus = 'error'
+        lastError = recordError(built.message, 'invalid-command', { providerCode: built.cause })
+        options.changed()
+        return { ok: false, error: lastError }
+      }
+      builtClient = built.client
+      displayLabel = built.label
+    } else {
+      const verified = verifyAtelierInstallRoot(dirPath)
+      if (!verified.ok) {
+        connectionStatus = 'error'
+        lastError = recordError(verified.message, 'invalid-command', { providerCode: verified.cause })
+        options.changed()
+        return { ok: false, error: lastError }
+      }
+      verifiedRoot = verified.root
+      builtClient = createRenderCliClient({
+        root: verified.root,
+        clock,
+        ...(options.atelierHomePath ? { workspacePath: options.atelierHomePath } : {}),
+      })
+      displayLabel = basename(verified.root.rootPath) || 'Atelier'
+    }
+
+    const abort = new AbortController()
+    const capsRes = await builtClient.capabilities(abort.signal)
+    if (closed) return { ok: false }
+    if (!capsRes.ok) {
+      connectionStatus = 'error'
+      lastError = recordError(
+        '无法连接到本机画室服务，请确认画室已启动后再重试。',
+        'unavailable',
+        { httpStatus: capsRes.http, providerCode: capsRes.cause ?? capsRes.category },
+      )
+      options.changed()
+      return { ok: false, error: lastError }
+    }
+
+    client = builtClient
+    workspacePath = dirPath
+    workspaceLabel = displayLabel
+    const nextStatus = applyCapabilities(capsRes.value, priorTargetMode)
+    persistConfig()
+    options.changed()
+    if (pendingRecoveryOrders.size > 0 && (nextStatus === 'ready_local' || nextStatus === 'ready_external')) {
+      await reconcilePersistedOrders()
+    }
+    return { ok: nextStatus === 'ready_local' || nextStatus === 'ready_external' || nextStatus === 'paused_external_escalation' }
+  }
+
+  const disconnectWorkspace = () => {
+    for (const order of activeOrders.values()) {
+      order.abort.abort()
+      order.cancelPoll?.()
+    }
+    activeOrders.clear()
+    client = null
+    verifiedRoot = null
+    workspacePath = null
+    workspaceLabel = null
+    activeTarget = null
+    externalConfirmedWorkspaceId = null
+    connectionStatus = 'disconnected'
+    mode = 'off'
+    lastError = undefined
+    persistConfig()
+    options.changed()
+  }
+
+  const refreshCapabilitiesIfConnected = async (): Promise<boolean> => {
+    if (!client) {
+      if (!workspacePath) return false
+      const res = await connectWorkspace(workspacePath)
+      return res.ok
+    }
+    const priorMode = activeTarget?.mode ?? null
+    const abort = new AbortController()
+    const capsRes = await client.capabilities(abort.signal)
+    if (!capsRes.ok) {
+      connectionStatus = 'error'
+      lastError = recordError('刷新画室能力失败，本机画室可能已离线。', 'unavailable', {
+        httpStatus: capsRes.http,
+        providerCode: capsRes.cause ?? capsRes.category,
+      })
+      options.changed()
+      return false
+    }
+    applyCapabilities(capsRes.value, priorMode)
+    persistConfig()
+    options.changed()
+    return connectionStatus === 'ready_local' || connectionStatus === 'ready_external'
+  }
+
+  const finalizeDeliveredJob = async (order: ActiveOrder, job: Rc1Job): Promise<void> => {
+    if (closed || !client) return
+    if (!job.width || !job.height || !job.bytes || !job.sha256) {
+      slotState.set(order.slotId, {
+        status: 'failed',
+        intentGen: order.intentGen,
+        error: recordError('画室回执缺少图片校验元数据，已保留离线纸面。', 'unavailable', { providerCode: 'missing_image_meta' }),
+      })
+      activeOrders.delete(order.orderId)
+      options.changed()
+      return
+    }
+
+    const tempOut = join(tmpDir, `${randomUUID()}.png`)
+    const imgRes = await client.image(job.id, job, tempOut, order.abort.signal)
+    const cleanupTmp = () => { try { if (existsSync(tempOut)) unlinkSync(tempOut) } catch { /* ignore */ } }
+
+    if (closed || !imgRes.ok) {
+      cleanupTmp()
+      slotState.set(order.slotId, {
+        status: 'failed',
+        intentGen: order.intentGen,
+        error: recordError('拉取画室成图失败，已保留离线纸面与原页面。', 'unavailable', {
+          httpStatus: imgRes.ok ? undefined : imgRes.http,
+          providerCode: imgRes.ok ? 'closed' : (imgRes.cause ?? imgRes.category),
+        }),
+      })
+      activeOrders.delete(order.orderId)
+      options.changed()
+      return
+    }
+
+    const rawBytes = readFileSync(tempOut)
+    const pngCheck = verifyRc1Png(rawBytes, {
+      width: job.width,
+      height: job.height,
+      bytes: job.bytes,
+      sha256: job.sha256,
+    })
+    if (!pngCheck.ok) {
+      cleanupTmp()
+      slotState.set(order.slotId, {
+        status: 'failed',
+        intentGen: order.intentGen,
+        error: recordError(`成图 PNG 完整性校验未通过（${pngCheck.reason}），已拒绝落盘。`, 'unavailable', { providerCode: pngCheck.reason }),
+      })
+      activeOrders.delete(order.orderId)
+      options.changed()
+      return
+    }
+
+    // Authoritative late-delivery & branch/epoch guard.
+    // Normal restarts bump world.sqlite's monotonic epoch without restoring a backup;
+    // orders reclaimed via lookup() against the same Atelier workspace_id are still valid.
+    const live = options.readLiveFacts()
+    const currentGen = slotState.get(order.slotId)?.intentGen ?? order.intentGen
+    const effectiveDeliveryEpoch =
+      order.recoveredAcrossRestart && order.facts.epoch < live.epoch
+        ? live.epoch
+        : order.facts.epoch
+    const placement = classifyDeliveryPlacement({
+      worldId: order.facts.worldId,
+      branchId: order.facts.branchId,
+      epoch: effectiveDeliveryEpoch,
+      eventId: order.facts.eventId,
+      sceneId: order.facts.sceneId,
+      sceneRevision: order.facts.sceneRevision,
+      intentGen: order.intentGen,
+    }, {
+      worldId: live.worldId,
+      branchId: live.branchId,
+      epoch: live.epoch,
+      eventId: live.eventId,
+      sceneId: live.sceneId,
+      sceneRevision: live.sceneRevision,
+      intentGen: currentGen,
+    })
+
+    if (placement.outcome === 'rejected-scope') {
+      cleanupTmp()
+      settlePersistedOrder(order, 'rejected_scope')
+      const prior = slotState.get(order.slotId)
+      if (prior && (prior.status === 'queued' || prior.status === 'rendering')) {
+        slotState.delete(order.slotId)
+      }
+      activeOrders.delete(order.orderId)
+      options.changed()
+      return
+    }
+
+    const candidateId = `cand_${randomUUID().slice(0, 12)}`
+    const viewToken = `vt_${randomBytes(16).toString('hex')}`
+    const fileName = `${candidateId}.png`
+    const finalPath = join(candidatesDir, fileName)
+    renameSync(tempOut, finalPath)
+
+    const stored: StoredCandidate = {
+      candidateId,
+      slotId: order.slotId,
+      worldId: order.facts.worldId,
+      branchId: order.facts.branchId,
+      epoch: order.facts.epoch,
+      eventId: order.facts.eventId,
+      sceneId: order.facts.sceneId,
+      sceneRevision: order.facts.sceneRevision,
+      intentGen: order.intentGen,
+      runId: job.id,
+      viewToken,
+      fileName,
+      width: pngCheck.width,
+      height: pngCheck.height,
+      sha256: pngCheck.sha256,
+      placement: placement.outcome,
+      ...(placement.outcome === 'historical-late' ? { lateReason: placement.lateReason } : {}),
+      status: 'pending_review',
+      createdAtMs: clock.nowMs(),
+    }
+
+    candidates.set(candidateId, stored)
+    byViewToken.set(viewToken, candidateId)
+    persistCandidates()
+
+    // Never overwrite live page status when this delivery belongs to a historical/late slot!
+    if (placement.outcome === 'current-candidate') {
+      slotState.set(order.slotId, {
+        status: 'ready_candidate',
+        intentGen: currentGen,
+      })
+    } else {
+      const prior = slotState.get(order.slotId)
+      if (!prior || prior.status === 'queued' || prior.status === 'rendering') {
+        slotState.set(order.slotId, {
+          status: 'ready_candidate',
+          intentGen: currentGen,
+        })
+      }
+    }
+
+    settlePersistedOrder(order, 'delivered')
+    activeOrders.delete(order.orderId)
+    options.changed()
+  }
+
+  const reconcilePersistedOrders = async (): Promise<void> => {
+    if (closed || !client) return
+    const pending = [...pendingRecoveryOrders.values()]
+    for (const rec of pending) {
+      if (closed || !client) break
+      if (!activeTarget || rec.target.workspace_id !== activeTarget.workspace_id) {
+        pendingRecoveryOrders.delete(rec.orderId)
+        unreconciledOrderCount = Math.max(0, unreconciledOrderCount - 1)
+        persistOrder({ ...rec, state: 'rejected_scope' })
+        const prior = slotState.get(rec.slotId)
+        if (prior && (prior.status === 'queued' || prior.status === 'rendering')) {
+          slotState.delete(rec.slotId)
+        }
+        continue
+      }
+      const abort = new AbortController()
+      const res = await client.lookup(rec.idempotencyKey, rec.canonicalBody ?? rec.bodySha256, abort.signal)
+      if (closed) break
+      if (!res.ok) {
+        if (res.definiteNotSent) {
+          pendingRecoveryOrders.delete(rec.orderId)
+          unreconciledOrderCount = Math.max(0, unreconciledOrderCount - 1)
+          persistOrder({ ...rec, state: 'failed' })
+          const prior = slotState.get(rec.slotId)
+          if (prior && (prior.status === 'queued' || prior.status === 'rendering')) {
+            slotState.delete(rec.slotId)
+          }
+        }
+        continue
+      }
+      const job = res.value.job
+      const order: ActiveOrder = {
+        orderId: rec.orderId,
+        slotId: rec.slotId,
+        idempotencyKey: rec.idempotencyKey,
+        bodySha256: rec.bodySha256,
+        ...(rec.canonicalBody !== undefined ? { canonicalBody: rec.canonicalBody } : {}),
+        target: rec.target,
+        facts: rec.facts,
+        intentGen: rec.intentGen,
+        runId: job.id,
+        recoveredAcrossRestart: true,
+        abort,
+      }
+      activeOrders.set(order.orderId, order)
+      pendingRecoveryOrders.delete(rec.orderId)
+      unreconciledOrderCount = Math.max(0, unreconciledOrderCount - 1)
+      recoveredOrderCount += 1
+      if (job.state === 'delivered') {
+        await finalizeDeliveredJob(order, job)
+      } else if (job.state === 'failed' || job.state === 'rejected' || job.state === 'unknown') {
+        settlePersistedOrder(order, job.state)
+        activeOrders.delete(order.orderId)
+        slotState.set(order.slotId, {
+          status: 'failed',
+          intentGen: rec.intentGen,
+          error: recordError(`重启核对发现原单未完成（${job.state}）。`, 'unavailable', {
+            providerCode: job.code ?? job.state,
+            rawExcerpt: job.error,
+          }),
+        })
+      } else {
+        persistOrder({ ...rec, runId: job.id, state: job.state === 'running' ? 'running' : 'queued' })
+        slotState.set(order.slotId, {
+          status: job.state === 'running' ? 'rendering' : 'queued',
+          activeRunId: job.id,
+          intentGen: rec.intentGen,
+        })
+        order.cancelPoll = clock.after(options.pollIntervalMs ?? 1500, () => {
+          void pollOrder(order, 0)
+        })
+      }
+    }
+    options.changed()
+  }
+
+  const pollOrder = async (order: ActiveOrder, attempt = 0): Promise<void> => {
+    if (closed || !client || !order.runId || order.abort.signal.aborted) return
+    const maxAttempts = options.maxPollAttempts ?? 60
+    if (attempt >= maxAttempts) {
+      settlePersistedOrder(order, 'unknown')
+      slotState.set(order.slotId, {
+        status: 'failed',
+        intentGen: order.intentGen,
+        error: recordError('画室出图等待超时，稍后可手动重新冲印。', 'unavailable', { providerCode: 'poll_timeout' }),
+      })
+      activeOrders.delete(order.orderId)
+      options.changed()
+      return
+    }
+    const statusRes = await client.status(order.runId, order.target, order.abort.signal)
+    if (closed || order.abort.signal.aborted) return
+    if (!statusRes.ok) {
+      slotState.set(order.slotId, {
+        status: 'failed',
+        intentGen: order.intentGen,
+        error: recordError('查询画室任务状态失败，已保留离线纸面。', 'unavailable', {
+          httpStatus: statusRes.http,
+          providerCode: statusRes.cause ?? statusRes.category,
+        }),
+      })
+      activeOrders.delete(order.orderId)
+      options.changed()
+      return
+    }
+    const job = statusRes.value.job
+    if (job.state === 'delivered') {
+      await finalizeDeliveredJob(order, job)
+      return
+    }
+    if (job.state === 'failed' || job.state === 'rejected' || job.state === 'unknown') {
+      settlePersistedOrder(order, job.state)
+      slotState.set(order.slotId, {
+        status: 'failed',
+        intentGen: order.intentGen,
+        error: recordError(`画室任务未能完成（${job.state}），已保留离线纸面。`, 'unavailable', {
+          providerCode: job.code ?? job.state,
+          rawExcerpt: job.error,
+        }),
+      })
+      activeOrders.delete(order.orderId)
+      options.changed()
+      return
+    }
+    slotState.set(order.slotId, {
+      status: job.state === 'running' ? 'rendering' : 'queued',
+      activeRunId: job.id,
+      intentGen: order.intentGen,
+    })
+    options.changed()
+    order.cancelPoll = clock.after(options.pollIntervalMs ?? 1500, () => {
+      void pollOrder(order, attempt + 1)
+    })
+  }
+
+  const requestRenderForFacts = async (
+    facts: VisualMomentFacts,
+    opts?: { requiresUnsupportedHardConstraint?: string | null; encounterIndex?: number },
+  ): Promise<{ ok: boolean; status: Tier1AtelierStatus; refusalReason?: string; error?: PublicError }> => {
+    refreshDailyCounter()
+    const slotId = buildSlotId(facts)
+    const nextGen = (slotState.get(slotId)?.intentGen ?? 0) + 1
+
+    if (mode === 'off') {
+      return { ok: false, status: 'off', refusalReason: '画室冲印当前处于关闭状态，仅显示离线纸面。' }
+    }
+    if (options.isBlocked?.()) {
+      return { ok: false, status: 'idle', error: { code: 'unavailable', retryable: true } }
+    }
+    if (usedToday >= dailyCap) {
+      const err = recordError(`今日画室冲印额度已用完（${usedToday}/${dailyCap}），已保留离线纸面。`, 'quota-exhausted')
+      slotState.set(slotId, { status: 'failed', intentGen: nextGen, error: err })
+      options.changed()
+      return { ok: false, status: 'failed', error: err }
+    }
+
+    // Refresh capabilities to catch release/epoch updates or local->external escalation
+    if (client) {
+      await refreshCapabilitiesIfConnected()
+    }
+    if (!client || !activeTarget) {
+      const err = recordError('尚未连接本机画室目录，请先在设置页选择画室目录。', 'not-configured')
+      slotState.set(slotId, { status: 'failed', intentGen: nextGen, error: err })
+      options.changed()
+      return { ok: false, status: 'failed', error: err }
+    }
+    if (connectionStatus === 'paused_external_escalation') {
+      const reason = '画室已切换为外发模式（external），请先在设置页确认外发预算后再冲印。'
+      slotState.set(slotId, { status: 'refused_local_only', intentGen: nextGen, refusalReason: reason })
+      options.changed()
+      return { ok: false, status: 'refused_local_only', refusalReason: reason }
+    }
+
+    const compiled = compileVisualToRc1(facts, activeTarget, {
+      externalAuthorized: activeTarget.mode === 'local' || externalConfirmedWorkspaceId === activeTarget.workspace_id,
+      requiresUnsupportedHardConstraint: opts?.requiresUnsupportedHardConstraint,
+      encounterIndex: opts?.encounterIndex,
+    })
+    if (!compiled.ok) {
+      slotState.set(slotId, {
+        status: compiled.status,
+        intentGen: nextGen,
+        refusalReason: compiled.refusalReason,
+      })
+      options.changed()
+      return { ok: false, status: compiled.status, refusalReason: compiled.refusalReason }
+    }
+
+    // Write-before-send order journal for idempotency & crash safety
+    const orderId = `ord_${randomUUID().slice(0, 12)}`
+    const idempotencyKey = `lca_${createHash('sha256').update(`${slotId}:${nextGen}:${compiled.sha256}`).digest('hex').slice(0, 24)}`
+    persistOrder({
+      orderId,
+      slotId,
+      idempotencyKey,
+      bodySha256: compiled.sha256,
+      canonicalBody: compiled.canonicalBody,
+      target: activeTarget,
+      facts,
+      intentGen: nextGen,
+      runId: null,
+      state: 'pending_send',
+      createdAtMs: clock.nowMs(),
+    })
+
+    const abort = new AbortController()
+    const order: ActiveOrder = {
+      orderId,
+      slotId,
+      idempotencyKey,
+      bodySha256: compiled.sha256,
+      canonicalBody: compiled.canonicalBody,
+      target: activeTarget,
+      facts,
+      intentGen: nextGen,
+      runId: null,
+      abort,
+    }
+    activeOrders.set(orderId, order)
+    slotState.set(slotId, { status: 'queued', intentGen: nextGen })
+    options.changed()
+
+    const submitRes = await client.submit(idempotencyKey, compiled.canonicalBody, abort.signal)
+    if (closed) return { ok: false, status: 'failed' }
+    if (!submitRes.ok) {
+      activeOrders.delete(orderId)
+      const err = recordError('提交画室冲印请求失败，已保留离线纸面。', 'unavailable', {
+        httpStatus: submitRes.http,
+        providerCode: submitRes.cause ?? submitRes.category,
+      })
+      slotState.set(slotId, { status: 'failed', intentGen: nextGen, error: err })
+      options.changed()
+      return { ok: false, status: 'failed', error: err }
+    }
+
+    usedToday++
+    persistConfig()
+
+    const job = submitRes.value.job
+    order.runId = job.id
+    persistOrder({
+      orderId,
+      slotId,
+      idempotencyKey,
+      bodySha256: compiled.sha256,
+      canonicalBody: compiled.canonicalBody,
+      target: activeTarget,
+      facts,
+      intentGen: nextGen,
+      runId: job.id,
+      state: job.state,
+      createdAtMs: clock.nowMs(),
+    })
+    if (job.state === 'delivered') {
+      await finalizeDeliveredJob(order, job)
+      return { ok: true, status: slotState.get(slotId)?.status ?? 'ready_candidate' }
+    }
+    if (job.state === 'failed' || job.state === 'rejected' || job.state === 'unknown') {
+      settlePersistedOrder(order, job.state)
+      activeOrders.delete(orderId)
+      const err = recordError(`画室拒绝或未能完成本次冲印（${job.state}）。`, 'unavailable', {
+        providerCode: job.code ?? job.state,
+        rawExcerpt: job.error,
+      })
+      slotState.set(slotId, { status: 'failed', intentGen: nextGen, error: err })
+      options.changed()
+      return { ok: false, status: 'failed', error: err }
+    }
+
+    slotState.set(slotId, {
+      status: job.state === 'running' ? 'rendering' : 'queued',
+      activeRunId: job.id,
+      intentGen: nextGen,
+    })
+    options.changed()
+    order.cancelPoll = clock.after(options.pollIntervalMs ?? 1500, () => {
+      void pollOrder(order, 0)
+    })
+    return { ok: true, status: job.state === 'running' ? 'rendering' : 'queued' }
+  }
+
+  const buildVisualSlot = (facts: VisualMomentFacts): PageVisualSlot => {
+    const slotId = buildSlotId(facts)
+    const slotCandidates = [...candidates.values()]
+      .filter(c =>
+        c.slotId === slotId
+        && c.worldId === facts.worldId
+        && c.branchId === facts.branchId
+        && c.status !== 'rejected',
+      )
+      .sort((a, b) => b.createdAtMs - a.createdAtMs)
+
+    const adopted = slotCandidates.find(c => c.status === 'adopted') ?? null
+    const pending = slotCandidates.filter(c => c.status === 'pending_review')
+    const historicalLateCount = pending.filter(c => c.placement === 'historical-late').length
+    const transient = slotState.get(slotId)
+
+    let status: Tier1AtelierStatus
+    if (adopted) {
+      status = 'adopted'
+    } else if (transient && (transient.status === 'queued' || transient.status === 'rendering' || transient.status === 'refused_local_only' || transient.status === 'failed')) {
+      status = transient.status
+    } else if (pending.length > 0) {
+      status = 'ready_candidate'
+    } else if (mode === 'off') {
+      status = 'off'
+    } else {
+      status = 'idle'
+    }
+
+    const tier1Atelier: Tier1AtelierState = {
+      status,
+      adoptedCandidate: adopted ? toCandidateView(adopted) : null,
+      pendingCandidates: pending.map(toCandidateView),
+      historicalLateCount,
+      ...(transient?.activeRunId ? { activeRunId: transient.activeRunId } : {}),
+      ...(transient?.refusalReason ? { refusalReason: transient.refusalReason } : {}),
+      ...(transient?.error ? { error: transient.error } : {}),
+    }
+
+    const canRequestRender = mode !== 'off'
+      && (connectionStatus === 'ready_local' || connectionStatus === 'ready_external')
+      && usedToday < dailyCap
+      && status !== 'queued'
+      && status !== 'rendering'
+
+    const legacyPhotoUrl = options.legacyPhotoUrlForDay?.(facts.dayKey) ?? null
+    return buildPageVisualSlot(facts, tier1Atelier, {
+      canRequestRender,
+      legacyHistoryPhotoUrl: legacyPhotoUrl,
+    })
+  }
+
+  const dispatch = (command: WorldAtelierCommand): PublicErrorCode | undefined => {
+    if (closed) return 'unavailable'
+    switch (command.type) {
+      case 'atelier.workspace.pick': {
+        if (!options.chooseWorkspace) return 'unavailable'
+        void options.chooseWorkspace().then(dir => {
+          if (dir) void connectWorkspace(dir)
+        })
+        return undefined
+      }
+      case 'atelier.workspace.disconnect': {
+        disconnectWorkspace()
+        return undefined
+      }
+      case 'atelier.mode.set': {
+        mode = command.mode
+        if (command.dailyCap !== undefined) {
+          if (!Number.isInteger(command.dailyCap) || command.dailyCap < 1 || command.dailyCap > 100) {
+            return 'invalid-command'
+          }
+          dailyCap = command.dailyCap
+        }
+        persistConfig()
+        options.changed()
+        return undefined
+      }
+      case 'atelier.external.confirm': {
+        if (connectionStatus !== 'paused_external_escalation' || !activeTarget) {
+          return 'invalid-command'
+        }
+        if (command.confirm) {
+          externalConfirmedWorkspaceId = activeTarget.workspace_id
+          connectionStatus = 'ready_external'
+          lastError = undefined
+        } else {
+          externalConfirmedWorkspaceId = null
+          mode = 'off'
+        }
+        persistConfig()
+        options.changed()
+        return undefined
+      }
+      case 'atelier.slot.render': {
+        if (mode === 'off') return 'unavailable'
+        const facts = options.readFactsForQuery({
+          ...(command.dayOfBook !== undefined ? { dayOfBook: command.dayOfBook } : {}),
+          ...(command.atTick !== undefined ? { atTick: command.atTick } : {}),
+        })
+        void requestRenderForFacts(facts)
+        return undefined
+      }
+      case 'atelier.candidate.decide': {
+        const target = candidates.get(command.candidateId)
+        if (!target || target.slotId !== command.slotId) return 'invalid-command'
+        if (command.decision === 'adopt') {
+          for (const other of candidates.values()) {
+            if (other.slotId === command.slotId && other.status === 'adopted' && other.candidateId !== target.candidateId) {
+              other.status = 'stashed'
+            }
+          }
+          target.status = 'adopted'
+        } else if (command.decision === 'stash') {
+          target.status = 'stashed'
+        } else {
+          target.status = 'rejected'
+        }
+        persistCandidates()
+        options.changed()
+        return undefined
+      }
+    }
+  }
+
+  const readAsset = (viewToken: string): AtelierAssetRead | null => {
+    const candidateId = byViewToken.get(viewToken)
+    if (!candidateId) return null
+    const stored = candidates.get(candidateId)
+    if (!stored || stored.status === 'rejected') return null
+    const filePath = join(candidatesDir, stored.fileName)
+    if (!existsSync(filePath)) return null
+    try {
+      const bytes = readFileSync(filePath)
+      if (createHash('sha256').update(bytes).digest('hex') !== stored.sha256) return null
+      return {
+        viewToken,
+        mime: 'image/png',
+        dataUrl: `data:image/png;base64,${bytes.toString('base64')}`,
+        width: stored.width,
+        height: stored.height,
+      }
+    } catch {
+      return null
+    }
+  }
+
+  const view = (): AtelierSettingsView => {
+    refreshDailyCounter()
+    const pendingReviewCount = [...candidates.values()].filter(c => c.status === 'pending_review').length
+    return {
+      workspaceLabel,
+      connected: connectionStatus === 'ready_local' || connectionStatus === 'ready_external' || connectionStatus === 'paused_external_escalation',
+      status: connectionStatus,
+      mode,
+      targetMode: activeTarget?.mode ?? null,
+      release: activeTarget?.release ?? null,
+      targetEpoch: activeTarget?.epoch ?? null,
+      dailyCap,
+      usedToday,
+      inFlightCount: activeOrders.size + pendingRecoveryOrders.size,
+      pendingReviewCount,
+      recoveredOrderCount,
+      unreconciledOrderCount,
+      ...(lastError ? { lastError } : {}),
+    }
+  }
+
+  return {
+    view,
+    dispatch,
+    connectWorkspace,
+    disconnectWorkspace,
+    refreshCapabilitiesIfConnected,
+    reconcilePersistedOrders,
+    requestRenderForFacts,
+    buildVisualSlot,
+    readAsset,
+    verifiedRoot: () => verifiedRoot,
+    close: () => {
+      closed = true
+      for (const order of activeOrders.values()) {
+        order.abort.abort()
+        order.cancelPoll?.()
+      }
+      activeOrders.clear()
+    },
+  }
+}
+
+export type AtelierService = ReturnType<typeof createAtelierService>

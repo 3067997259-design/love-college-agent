@@ -10,12 +10,14 @@ import { onboardingSchema } from '../onboarding/schema'
 import { binaryAssetSchema } from '../storage/assets'
 import { giftSchema } from '../gifts/schema'
 import { lifeSchema } from '../life/schema'
+import { worldLifeStateSchema } from '../../shared/world-schema'
 import { materialSchema, workItemSchema, draftSchema, digestSchema } from '../life/work/schema'
 import { diarySchema } from '../diary/schema'
 import { notificationRule } from '../notifications/schema'
 import { definitionSchema } from '../characters/package'
 import { historyPhotoSchema, recallAnchorSchema } from '../history/schema'
 import { opticalFrame, opticalImpression, opticalTier } from '../optical/schema'
+import { INBOX_EVENT_TEXT_LIMIT } from './limits'
 
 const id = z.string().min(1).max(128)
 const text = z.string().max(200_000)
@@ -38,8 +40,11 @@ export type ContextMessage = {
 
 export const inputSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('conversation/recontinued'), operationId: id, parentRevision: id, targetMessageId: id, mode: z.enum(['manual', 'retry']).optional(),
-    fromSeq: z.number().int().positive(), throughSeq: z.number().int().positive(), sourceRootId: id, nextRootId: id, cwd: z.string().min(1).max(4096) }),
+    fromSeq: z.number().int().positive(), throughSeq: z.number().int().positive(), sourceRootId: id, nextRootId: id, cwd: z.string().min(1).max(4096),
+    parentWorldBranchId: id.optional(), worldBranchId: id.optional(), worldForkSeq: z.number().int().nonnegative().optional() }),
   z.strictObject({ type: z.literal('conversation/recontinue-undone'), operationId: id }),
+  z.strictObject({ type: z.literal('world/anchor'), worldId: id, branchId: id, epoch: z.number().int().positive(), worldSeq: z.number().int().nonnegative(), atTick: z.number().int().nonnegative() }),
+  z.strictObject({ type: z.literal('world/delivery'), deliveryId: id, kind: z.enum(['break_slip', 'resident_dm', 'interlude', 'atelier_candidate']), branchId: id, atTick: z.number().int().nonnegative() }),
   z.strictObject({ type: z.literal('optical/enabled'), enabled: z.boolean() }),
   z.strictObject({ type: z.literal('optical/frame'), frame: opticalFrame }),
   z.strictObject({ type: z.literal('optical/impression'), impression: opticalImpression }),
@@ -63,6 +68,20 @@ export const inputSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('diary/attempt'), dayKey: z.iso.date() }),
   z.strictObject({ type: z.literal('diary/written'), diary: diarySchema }),
   z.strictObject({ type: z.literal('life/state'), view: lifeSchema }),
+  z.strictObject({ type: z.literal('life/delta'), schemaVersion: z.literal(1),
+    id: z.string().regex(/^[a-f0-9]{64}$/), base: z.string().regex(/^[a-f0-9]{64}$/).nullable(),
+    turnId: id.optional(), patch: worldLifeStateSchema,
+    // The right boundary is patch.settledUntilMs. Pre-calendar rows omit this
+    // envelope and retain their original hash and interpretation.
+    calendar: z.strictObject({ version: z.literal(1), kind: z.enum(['anchor', 'gap', 'restore']),
+      fromMs: z.number().int().nonnegative(), sources: z.string().regex(/^[a-f0-9]{64}$/) }).optional(),
+    removed: z.strictObject({ outings: z.array(id).max(500), items: z.array(id).max(500), decisions: z.array(id).max(500) }) }),
+  // The lab's envelope holds current scalar fields and only changed rows in its
+  // three collections. Removed IDs leave the bounded view, never the source log.
+  z.strictObject({ type: z.literal('developer/book-delta'), patch: worldLifeStateSchema,
+    interludeFromMs: z.number().int().nonnegative().optional(),
+    removed: z.strictObject({ outings: z.array(id).max(500), items: z.array(id).max(500), decisions: z.array(id).max(500) }) }),
+  z.strictObject({ type: z.literal('developer/book-mention'), dayKey: z.iso.date() }),
   // Presence watermark only. Does not assert an outing, observation or completed work.
   z.strictObject({ type: z.literal('life/checkpoint') }),
   z.strictObject({ type: z.literal('minecraft/round'), roundId: z.string().uuid(), serverId: id, controlSessionId: z.string().uuid(), status: z.enum(['started', 'stopped']), stopVerified: z.boolean() }),
@@ -114,7 +133,7 @@ export const inputSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('session/carry'), sourceSessionId: id, sourceSeq: z.number().int().positive(),
     mode: z.enum(['work', 'quiet', 'rest']), lightsOut: z.boolean(), sleeping: z.boolean().optional(), pomodoro: viewSchema, pomodoroPause: z.enum(['manual', 'lights']).nullable(),
     pomodoroEvents: z.array(z.strictObject({ id, text: z.string().max(2000) })).max(1000),
-    pendingEvents: z.array(z.strictObject({ id, source: z.enum(['pomodoro', 'mail', 'document', 'work']), text: z.string().max(200_000) }).refine(row => row.source === 'work' || row.text.length <= 2000)).max(32).optional(), onboarding: onboardingSchema.optional() }),
+    pendingEvents: z.array(z.strictObject({ id, source: z.enum(['pomodoro', 'mail', 'document', 'work']), text: z.string().max(200_000) }).refine(row => row.source === 'work' || row.text.length <= INBOX_EVENT_TEXT_LIMIT)).max(32).optional(), onboarding: onboardingSchema.optional() }),
   z.strictObject({ type: z.literal('onboarding/state'), view: onboardingSchema, cause: z.enum(['profile', 'completed', 'reset', 'restored']), requestId: id, commandHash: id }),
   z.strictObject({ type: z.literal('companion/mode'), mode: z.enum(['work', 'quiet', 'rest']), requestId: id, commandHash: id }),
   z.strictObject({ type: z.literal('companion/lights'), lightsOut: z.boolean(), requestId: id, commandHash: id }),
@@ -138,8 +157,9 @@ export const inputSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('pomodoro/state'), view: viewSchema, pauseReason: z.enum(['manual', 'lights']).nullable(),
     cause: z.enum(['plan', 'confirmed', 'discarded', 'started', 'paused', 'resumed', 'stopped', 'elapsed', 'interrupted', 'restored']),
     mode: z.enum(['work', 'quiet', 'rest']).optional(), event: z.strictObject({ id, text: z.string().max(2000) }).optional() }),
-  z.strictObject({ type: z.literal('user/message'), id, text: z.string().min(1).max(20_000), requestId: id, commandHash: id }),
-  z.strictObject({ type: z.literal('inbox/event'), id, source: z.enum(['pomodoro', 'mail', 'document', 'autonomous', 'work']), text: z.string().max(200_000) }).refine(row => row.source === 'work' || row.text.length <= 2000),
+  z.strictObject({ type: z.literal('user/message'), id, text: z.string().min(1).max(20_000), requestId: id, commandHash: id,
+    worldBranchId: id.optional(), worldSeq: z.number().int().nonnegative().optional() }),
+  z.strictObject({ type: z.literal('inbox/event'), id, source: z.enum(['pomodoro', 'mail', 'document', 'autonomous', 'work']), text: z.string().max(200_000) }).refine(row => row.source === 'work' || row.text.length <= INBOX_EVENT_TEXT_LIMIT),
   z.strictObject({ type: z.literal('work/seen'), workId: z.string().uuid(), generation: z.number().int().positive(), eventId: id, source: z.enum(['real', 'fake']),
     originals: z.array(z.strictObject({ id, text, sessionId: id, atMs: z.number().int().nonnegative() })).max(64) }),
   z.strictObject({ type: z.literal('work/checkpoint'), id, workId: z.string().uuid(), revision: z.number().int().positive(), outcome: z.enum(['completed', 'partial']), evidenceCount: z.number().int().nonnegative() }),
@@ -156,7 +176,7 @@ export const inputSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('turn/paused'), turnId: id }),
   z.strictObject({ type: z.literal('turn/resumed'), turnId: id }),
   z.strictObject({ type: z.literal('turn/end'), turnId: id, reason: z.enum(['completed', 'aborted', 'max-steps', 'loop', 'budget', 'error']), error: publicError.optional() }),
-  z.strictObject({ type: z.literal('assistant/message'), id, turnId: id, text, status: z.enum(['complete', 'interrupted']), displayOnly: z.boolean().optional(), delivery: z.enum(['immediate', 'rest']).optional(), toolCalls: z.array(toolCall).max(16).optional() }),
+  z.strictObject({ type: z.literal('assistant/message'), id, turnId: id, text, status: z.enum(['complete', 'interrupted']), displayOnly: z.boolean().optional(), delivery: z.enum(['immediate', 'rest']).optional(), toolCalls: z.array(toolCall).max(16).optional(), intermediate: z.literal(true).optional() }),
   z.strictObject({ type: z.literal('reply/feedback'), id, messageId: id, turnId: id, verdict: z.enum(['good', 'bad']) }),
   z.strictObject({ type: z.literal('narrator/failure'), id, turnId: id, text: z.string().min(1).max(1000), failure: failureViewSchema, delivery: z.enum(['immediate', 'rest']).optional() }).refine((row) => row.turnId === row.failure.turnId),
   z.strictObject({ type: z.literal('question/requested'), id: z.string().uuid(), turnId: id, callId: id, flowId: id.optional(), question: z.string().min(1).max(480), choices: z.array(z.string().min(1).max(120)).max(3),
@@ -177,7 +197,8 @@ export const inputSchema = z.discriminatedUnion('type', [
   // the reference, the book's activity rows and LCA's own trust decisions; none of it is model context.
   z.strictObject({ type: z.literal('work/turn'), turnId: id, engine: z.literal('dsh'), sessionId: id, preset: z.string().min(1).max(64).nullable(), sourcePolicy: z.literal(2).optional() }),
   // `handed-off`: the chat model's first hands-on step, not run; the work model decides it again (lca-bridge).
-  z.strictObject({ type: z.literal('work/activity'), turnId: id, callId: id, templateId: id, status: z.enum(['running', 'completed', 'failed', 'cancelled', 'handed-off']) }),
+  z.strictObject({ type: z.literal('work/activity'), turnId: id, callId: id, templateId: id, status: z.enum(['running', 'completed', 'failed', 'cancelled', 'handed-off']),
+    lifeFactIds: z.array(z.string().min(1).max(240)).max(8).optional() }),
   z.strictObject({ type: z.literal('work/trust'), sessionId: id, project: z.string().min(1).max(1024), preset: z.string().min(1).max(64) }),
   z.strictObject({ type: z.literal('context/inject'), source: z.enum(['policy', 'memory', 'scheduler']), text }),
   z.strictObject({ type: z.literal('context/compact'), fromSeq: z.number().int().positive(), toSeq: z.number().int().positive(), summary: text, sources: z.array(memorySourceSchema).max(128).optional() }),
@@ -207,8 +228,10 @@ export const inputSchema = z.discriminatedUnion('type', [
 export type JournalInput = z.infer<typeof inputSchema>
 export type JournalRecord = JournalInput & { version: 1; seq: number; atMs: number }
 
+// Share the parser across all pages, including every minute checkpoint.
+const envelopeSchema = z.object({ version: z.literal(1), seq: z.number().int().positive(), atMs: z.number().int().nonnegative() })
 export function parseRecord(value: unknown): JournalRecord {
-  const envelope = z.object({ version: z.literal(1), seq: z.number().int().positive(), atMs: z.number().int().nonnegative() }).parse(value)
+  const envelope = envelopeSchema.parse(value)
   const { version: _version, seq: _seq, atMs: _atMs, ...input } = value as Record<string, unknown>
   void _version; void _seq; void _atMs
   return { ...inputSchema.parse(input), ...envelope }

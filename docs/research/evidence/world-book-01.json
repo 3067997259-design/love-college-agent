@@ -1,0 +1,116 @@
+{
+  "synthetic": true,
+  "frozenAt": 1767578400000,
+  "runs": [
+    {
+      "version": 2,
+      "files": 19,
+      "archiveBytes": 9562,
+      "payloadBytes": 63642,
+      "journalBytes": 2763,
+      "normalizedHash": "67a07760b8b4a8584145243d299ba7e57e367048e3865b3ea12227e1953cd491",
+      "originalBytesPreserved": true,
+      "safetyArchive": true,
+      "restart": true
+    },
+    {
+      "version": 2,
+      "files": 19,
+      "archiveBytes": 9564,
+      "payloadBytes": 63642,
+      "journalBytes": 2763,
+      "normalizedHash": "67a07760b8b4a8584145243d299ba7e57e367048e3865b3ea12227e1953cd491",
+      "originalBytesPreserved": true,
+      "safetyArchive": true,
+      "restart": true
+    }
+  ],
+  "visual": [
+    {
+      "appearances": 3,
+      "uniquePrompts": 1,
+      "instanceRefs": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "missing": "ready",
+      "uncertain": "ready",
+      "wrongHash": "ready",
+      "forbiddenPerson": "failed",
+      "matched": "ready"
+    }
+  ],
+  "life": [
+    {
+      "day": 1,
+      "states": 6,
+      "stateBytes": 8166,
+      "checkpoints": 474,
+      "checkpointBytes": 33077,
+      "dailyDeflateBytes": 3938,
+      "deltaBytes": 6996,
+      "trips": 1,
+      "dayBytes": 41243
+    },
+    {
+      "day": 30,
+      "states": 180,
+      "stateBytes": 6745653,
+      "checkpoints": 14220,
+      "checkpointBytes": 992310,
+      "dailyDeflateBytes": 1093797,
+      "deltaBytes": 239818,
+      "trips": 30,
+      "dayBytes": 484065
+    },
+    {
+      "day": 100,
+      "states": 600,
+      "stateBytes": 76917435,
+      "checkpoints": 47400,
+      "checkpointBytes": 3307700,
+      "dailyDeflateBytes": 14308246,
+      "deltaBytes": 820044,
+      "trips": 100,
+      "dayBytes": 1577502
+    },
+    {
+      "day": 180,
+      "states": 1080,
+      "stateBytes": 250841360,
+      "checkpoints": 85320,
+      "checkpointBytes": 5953860,
+      "dailyDeflateBytes": 46061558,
+      "deltaBytes": 1488588,
+      "trips": 180,
+      "dayBytes": 2838902
+    },
+    {
+      "day": 261,
+      "states": 1566,
+      "stateBytes": 529237578,
+      "checkpoints": 123714,
+      "checkpointBytes": 8633097,
+      "dailyDeflateBytes": 96204997,
+      "deltaBytes": 2159692,
+      "trips": 261,
+      "dayBytes": 4106364,
+      "firstOver": 261
+    },
+    {
+      "day": 365,
+      "states": 2190,
+      "stateBytes": 1039695440,
+      "checkpoints": 173010,
+      "checkpointBytes": 12073105,
+      "dailyDeflateBytes": 186895975,
+      "deltaBytes": 3026056,
+      "trips": 365,
+      "dayBytes": 5742675,
+      "firstOver": 261
+    }
+  ]
+}

@@ -21,6 +21,8 @@ export type AppCommand = CommandEnvelope & (
   | import('./recontinue').RecontinueCommand
   | import('./world-reading').WorldReadingCommand
   | import('./world-scenes').WorldSceneCommand
+  | import('./world-runtime').WorldRuntimeCommand
+  | import('./world-atelier').WorldAtelierCommand
   | import('./content-packs').ContentPackCommand
   | { type: 'message.send'; text: string }
   | { type: 'message.retry'; messageId: string }
@@ -78,6 +80,7 @@ export type AppCommand = CommandEnvelope & (
   | { type: 'campus.export' }
   | { type: 'artifact.open'; artifactId: string }
   | { type: 'backup.export' }
+  | { type: 'backup.inspect' }
   | { type: 'backup.import' }
   /** Confirm only after native file selection, validation and the incoming summary are shown. */
   | { type: 'backup.restore'; restoreId: string }
@@ -160,6 +163,7 @@ export type AppCommand = CommandEnvelope & (
   | { type: 'life.work.open'; workId: string }
   /** Developer profile only: registers and writes fixed synthetic desk materials, without overwriting user files. */
   | { type: 'developer.life.seed' }
+  | { type: 'developer.book.mention' }
   | { type: 'diary.write' }
   | { type: 'room.open' }
   | { type: 'room.rebuild' }

@@ -1,7 +1,7 @@
 import type { AppCommand, CommandAck } from './commands'
 import type { AppEvent } from './events'
 import type { AgentAddress, MemberStepsRead } from './collaboration'
-import type { AppSnapshot, ConnectionTestRead, DiagnosticsView, EvidenceView, FileImportAck, ModelProviderSlot, SessionPage, DiaryRead, HeartFlowInspection, OpticalMemoryRead, VoiceRead } from './state'
+import type { AppSnapshot, ConnectionTestRead, DiagnosticErrorDetail, DiagnosticsView, EvidenceView, FileImportAck, ModelProviderSlot, SessionPage, DiaryRead, HeartFlowInspection, OpticalMemoryRead, VoiceRead } from './state'
 
 export interface AppBridge {
   getSnapshot(): Promise<AppSnapshot>
@@ -31,6 +31,12 @@ export interface AppBridge {
   readConnectionTest?(slot: ModelProviderSlot): Promise<ConnectionTestRead>
   /** Book-only: a helper's recent steps, read when her card opens. Rejects when the member is gone or stale. */
   readMemberSteps?(address: AgentAddress): Promise<MemberStepsRead>
+  /** Book-only: read a dual-time historical or live book page projection for a given day/tick/observer. */
+  readBookPage?(query: import('./world-runtime').BookPageQuery): Promise<import('./world-runtime').BookPageView | null>
+  /** Book-only: fetch a verified Atelier candidate/adopted raster asset by opaque viewToken. */
+  readAtelierAsset?(viewToken: string): Promise<import('./world-atelier').AtelierAssetRead | null>
+  /** Book-only: fetch scrubbed Cherry Studio diagnostic details for a PublicError.detailsId. */
+  readErrorDetail?(detailsId: string): Promise<DiagnosticErrorDetail | null>
 }
 
 export const IPC_CHANNELS = {
@@ -50,4 +56,7 @@ export const IPC_CHANNELS = {
   voice: 'lca:voice-audio',
   connectionTest: 'lca:user-connection-test',
   memberSteps: 'lca:user-member-steps',
+  bookPage: 'lca:user-book-page',
+  atelierAsset: 'lca:user-atelier-asset',
+  errorDetail: 'lca:user-error-detail',
 } as const

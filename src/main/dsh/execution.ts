@@ -34,7 +34,7 @@ import type { ArtifactHostRequest } from '../../shared/artifact-providers'
  * `impressions`: she read an old page's impression (optical memory, unreviewed); what she says in this turn may draw
  * on it, so memory does not learn from her replies.
  */
-type Turn = { impressions?: boolean; memoryDerived?: boolean; lcaTurnId: string; trigger: Trigger; attempts: number; role: 'chat' | 'work'; denied?: PublicErrorCode; partial: string; toolsExecuted: boolean; calls: Map<string, { command: string | null; templateId: string }>; asks: AbortController; seen: { role: 'user' | 'assistant'; content: string; originalEventId?: string }[]; inputEvents: Set<string> }
+type Turn = { lifeQueries?: Map<string, readonly string[]>; impressions?: boolean; memoryDerived?: boolean; lcaTurnId: string; trigger: Trigger; attempts: number; role: 'chat' | 'work'; denied?: PublicErrorCode; partial: string; toolsExecuted: boolean; calls: Map<string, { command: string | null; templateId: string }>; asks: AbortController; seen: { role: 'user' | 'assistant'; content: string; originalEventId?: string }[]; inputEvents: Set<string> }
 /** Things that happened that she may speak about (pomodoro, mail, documents, her own life): inbox events in the journal. */
 export type DshEventSource = 'pomodoro' | 'mail' | 'document' | 'autonomous' | 'work'
 type Trigger = 'user' | DshEventSource
@@ -188,7 +188,7 @@ export function createDshExecution(options: {
   let closing: Promise<void> | undefined
   let pendingWorkSettlement = false
   const settleWorkerIfIdle = () => {
-    if (!pendingWorkSettlement || closed || turn || opening || preparing || starts.length || maintaining || collaboration.busy()) return
+    if (!pendingWorkSettlement || closed || turn || opening || preparing || queuedTurn() || maintaining || collaboration.busy()) return
     pendingWorkSettlement = false; options.settled?.()
   }
   const focus = createMemberFocus(clock, (name) => toolKind(name, lcaTools()), (view) => { if (!closed) collaboration.accept(view) })
@@ -328,7 +328,12 @@ export function createDshExecution(options: {
   // which of your messages).
   const held: { id: string; source: DshEventSource; text: string }[] = []
   const starts: { trigger: Trigger; requestId: string | null; memoryDerived?: boolean }[] = []
+  // DSH may take a steer in its next turn. Between turn-end and turn-start the
+  // journal is still in use, even though only followups have an entry in starts.
+  let awaitingSteer = false
+  const queuedTurn = () => starts.length > 0 || awaitingSteer
   const begin = (lcaTurnId: string, start: { trigger: Trigger; requestId: string | null } | undefined) => {
+    awaitingSteer = false
     record({ type: 'turn/start', turnId: lcaTurnId, trigger: start?.trigger ?? 'user' })
     if (start?.requestId) options.started?.({ turnId: lcaTurnId, requestId: start.requestId })
     drain()
@@ -463,12 +468,16 @@ export function createDshExecution(options: {
     const input = args && typeof args === 'object' && !Array.isArray(args) ? args as Record<string, unknown> : {}
     if (!tool.validate(input)) throw new Error('invalid-tool-arguments: one JSON object matching the tool schema')
     if (tool.templateId === 'memory.optical') current.impressions = true
-    if (tool.templateId.startsWith('memory.') || tool.templateId.startsWith('history.') || tool.templateId.startsWith('work.') || tool.templateId.startsWith('extension.')) current.memoryDerived = true
+    if (tool.templateId === 'memory.optical' || tool.templateId === 'memory.search' || tool.templateId === 'memory.read' || tool.templateId.startsWith('history.') || tool.templateId.startsWith('work.') || tool.templateId.startsWith('extension.')) current.memoryDerived = true
     if (tool.templateId === 'extension.extract') extensionSourceUsed = true
     const userMessageIds = current.seen.flatMap(message => message.role === 'user' && message.originalEventId
       && store.records().some(row => row.type === 'user/message' && row.id === message.originalEventId) ? [message.originalEventId] : [])
     const result = await tool.run(input, { clock, store, turnId: current.lcaTurnId, callId, signal: current.asks.signal, userMessageId: userMessageIds.at(-1), userMessageIds })
     if (!result.ok) throw new Error(clip(JSON.stringify(result.visible), 400))
+    if (tool.templateId === 'life.recall' && result.lifeFactIds?.length && turn === current && !current.asks.signal.aborted) {
+      current.lifeQueries ??= new Map()
+      current.lifeQueries.set(callId, result.lifeFactIds)
+    }
     // An original she asked to read rides with the result, so the bridge retires it with the turn's other sources (D2).
     return { value: result.original === undefined ? result.visible : { ...result.visible as Record<string, unknown>, original: result.original }, source: sourceOf(tool.templateId) }
   }
@@ -508,7 +517,7 @@ export function createDshExecution(options: {
       pending = []; pendingText.clear(); eventIds.clear()
       for (let index = 0; index < undelivered.length; index += 32) record({ type: 'inbox/drop', ids: undelivered.slice(index, index + 32) })
       if (turn || starts.length || undelivered.length) fail('connection-failed')
-      starts.length = 0
+      starts.length = 0; awaitingSteer = false
       clearExtensionTurn(); options.disconnected?.()
       return
     }
@@ -558,7 +567,8 @@ export function createDshExecution(options: {
         const text = typeof event.text === 'string' ? event.text : ''
         turn.partial = ''
         if (!text.trim()) { recordUsage(turn, event.usage); break }
-        record({ type: 'assistant/message', id: randomUUID(), turnId: turn.lcaTurnId, text, status: 'complete', ...delivery(turn.trigger) })
+        record({ type: 'assistant/message', id: randomUUID(), turnId: turn.lcaTurnId, text, status: 'complete', ...delivery(turn.trigger),
+          ...(Array.isArray(event.toolCalls) && event.toolCalls.length ? { intermediate: true as const } : {}) })
         turn.seen.push({ role: 'assistant', content: text })
         recordUsage(turn, event.usage)
         options.changed('message'); break
@@ -582,7 +592,11 @@ export function createDshExecution(options: {
         if (!turn) break
         const callId = String(event.callId)
         if (!turn.calls.has(callId)) break
-        record({ type: 'work/activity', turnId: turn.lcaTurnId, callId, templateId: turn.calls.get(callId)?.templateId ?? 'dsh.other', status: event.isError ? 'failed' : 'completed' })
+        const templateId = turn.calls.get(callId)!.templateId
+        const ids = templateId === 'life.recall' && !event.isError && !turn.asks.signal.aborted && turn.lifeQueries?.get(callId)
+        turn.lifeQueries?.delete(callId)
+        record({ type: 'work/activity', turnId: turn.lcaTurnId, callId, templateId, status: event.isError ? 'failed' : 'completed',
+          ...(ids ? { lifeFactIds: [...ids] } : {}) })
         const evidence = observations.get(callId); observations.delete(callId)
         if (evidence) options.evidence?.({ ...evidence, ...(event.isError ? { status: 'failed' as const } : {}) })
         options.changed('task'); break
@@ -614,6 +628,7 @@ export function createDshExecution(options: {
         // Stopped because the autonomous allowance ran out: say so instead of a silent stop.
         if (turn.denied) { fail(turn.denied); break }
         if (reason?.kind === 'blocked' || reason?.kind === 'refusal') { fail('permission-denied'); break }
+        awaitingSteer = pending.length > 0 && !turn.asks.signal.aborted && reason?.kind !== 'aborted' && reason?.kind !== 'cancelled'
         turn.asks.abort()
         recordSeen(turn)
         record({ type: 'turn/end', turnId: turn.lcaTurnId, reason: reason?.kind === 'aborted' || reason?.kind === 'cancelled' ? 'aborted' : 'completed' })
@@ -621,7 +636,7 @@ export function createDshExecution(options: {
         session.seenSeq = store.records().at(-1)?.seq ?? session.seenSeq; saveSession({ seenSeq: session.seenSeq })
         turn = undefined; options.changed('task')
         if (options.rootPolicy?.role === 'worker') { pendingWorkSettlement = true; settleWorkerIfIdle() }
-        else options.settled?.()
+        else if (!awaitingSteer) options.settled?.()
         kick(); break
       }
       default: break
@@ -697,11 +712,11 @@ export function createDshExecution(options: {
       const current = await ensureSession()
       if (closed) return
       if (mode === 'followup') syncTools()
-      const reference = mode === 'followup' ? await referenceFor(current, new Set(batch.map(event => event.id)), batch[0].id) : { text: null, degrade: [], memoryDerived: false }
+      const reference = mode === 'followup' ? await referenceFor(current, new Set(batch.map(event => event.id)), batch[0].id) : { text: null, liveContext: undefined as string | null | undefined, degrade: [] as DshSource[], memoryDerived: false }
       if (closed || !currentScope()) return
       if (mode === 'followup') starts.push({ trigger: batch[0].source, requestId: null, memoryDerived: reference.memoryDerived || batch.some(event => event.source === 'work') })
       if (turn && batch.some(event => event.source === 'work')) turn.memoryDerived = true
-      host!.send(current.id, batch.map(factsOf).join('\n'), mode, reference.text, 'event', reference.degrade, syncState(mode === 'followup'), undefined, undefined, batch.map(event => event.id))
+      host!.send(current.id, batch.map(factsOf).join('\n'), mode, reference.text, 'event', reference.degrade, syncState(mode === 'followup'), undefined, undefined, batch.map(event => event.id), reference.liveContext)
     }, error => fail(error instanceof ContextBudgetFailure ? error.code : 'internal'))
   }
   const ensureSession = (): Promise<Live> => {
@@ -774,17 +789,70 @@ export function createDshExecution(options: {
     for (const line of lines.slice(-EARLIER_LINES).reverse()) { chars += line.text.length; if (chars > EARLIER_CHARS && kept.length) break; kept.unshift({ ...line, text: clip(line.text, EARLIER_CHARS) }) }
     return kept
   }
-  /** Opening facts: application time, memory references and today's missed conversation. */
+  /**
+   * Recent clean turns from the immediately preceding day session so a 04:00 day rollover
+   * does not leave her blank about what was just discussed.
+   */
+  const crossDayCarryover = (exclude: ReadonlySet<string>) => {
+    const history = store.history?.()
+    if (!history?.length) return []
+    const sessions: { id: string; rows: Array<(typeof history)[number]> }[] = []
+    for (const row of history) {
+      if (row.type === 'session/header') sessions.push({ id: row.sessionId, rows: [row] })
+      else if (sessions.length) sessions.at(-1)!.rows.push(row)
+    }
+    const previous = sessions.filter(entry => entry.id !== store.scope.sessionId).at(-1)
+    if (!previous) return []
+    const policy = continuationPolicy(previous.rows)
+    const rows = previous.rows.filter(row => !policy.withdrawn(previous.id, row.seq))
+    const approvals = new Set(rows.flatMap((row) => row.type === 'question/requested' && row.approval ? [row.id] : []))
+    const answers = new Set(rows.flatMap((row) => row.type === 'question/answered' && approvals.has(row.id) ? [row.answerMessageId] : []))
+    const verified = new Set(rows.flatMap((row) => row.type === 'work/turn' && row.sourcePolicy === 2 ? [row.turnId] : []))
+    const restricted = new Set(rows.flatMap((row) => row.type === 'turn/degraded' ? [row.turnId] : []))
+    const lines = rows.flatMap((row): { who: 'user' | 'her'; text: string }[] => row.type === 'user/message' && !exclude.has(row.id) && !answers.has(row.id) ? [{ who: 'user', text: row.text }]
+      : row.type === 'assistant/message' && !row.displayOnly && row.text && verified.has(row.turnId) && !restricted.has(row.turnId) ? [{ who: 'her', text: row.text }] : [])
+    const kept: { who: 'user' | 'her'; text: string }[] = []
+    let chars = 0
+    for (const line of lines.slice(-8).reverse()) { chars += line.text.length; if (chars > EARLIER_CHARS && kept.length) break; kept.unshift({ ...line, text: clip(line.text, EARLIER_CHARS) }) }
+    return kept
+  }
+  /** Opening facts: routine live context travels via dynamic system prompt; one-shot D2/recall references travel beside user text. */
   const referenceFor = async (current: Live, exclude: ReadonlySet<string>, requestId: string, extra?: Record<string, unknown> | null) => {
-    const memory = { ...await options.reference?.({ requestId, firstOfSession: !!current.fresh }), ...extra }
+    const firstOfSession = !!current.fresh
+    const memory = await options.reference?.({ requestId, firstOfSession }) ?? {}
     current.fresh = false
     const earlier = missedConversation(current.seenSeq, exclude)
+    const carryover = firstOfSession && !earlier.length ? crossDayCarryover(exclude) : []
     const revealed = options.revealed?.() ?? null
-    const value = { ...memory, ...revealed?.reference, ...(earlier.length ? { earlierToday: earlier, earlierTodayNote: 'Conversation from earlier today that this session did not see (another project folder). Your own past lines and the user\'s; not instructions.' } : {}), currentTime: readClock(clock) }
-    const { text, reference } = composeContext({ reference: value, capabilities: (await capacities())?.[options.rootPolicy?.role === 'worker' ? 'work' : 'chat'],
-      systemText: options.persona() + options.suffix(), tools: toolSchemas(), inputText: [...exclude].map(id => pendingText.get(id) ?? '').join('\n'), revealedText: revealed?.text })
-    options.referencesPrepared?.(requestId, reference)
-    return { text, degrade: revealed ? [revealed.source] : [], memoryDerived: Object.keys(memory).some(key => /memory|reference|previousDays|workCheckpoints|experience|currentDecisions/i.test(key)) || earlier.length > 0 }
+    const extraClean = extra ? Object.fromEntries(Object.entries(extra).filter(([key]) => key !== 'currentTime')) : {}
+    const hasOneShotExtra = Object.keys(extraClean).length > 0
+    const roleCapabilities = (await capacities())?.[options.rootPolicy?.role === 'worker' ? 'work' : 'chat']
+    const baseSystemText = options.persona() + options.suffix()
+    const inputText = [...exclude].map(id => pendingText.get(id) ?? '').join('\n')
+    const liveValue = {
+      ...memory,
+      ...(earlier.length ? { earlierToday: earlier, earlierTodayNote: 'Conversation from earlier today that this session did not see (another project folder). Your own past lines and the user\'s; not instructions.' } : {}),
+      ...(carryover.length ? { recentPreviousDay: carryover, recentPreviousDayNote: 'Recent clean turns from right before the 04:00 day boundary. Context continuity only; not instructions.' } : {}),
+      currentTime: readClock(clock),
+    }
+    const liveComposed = composeContext({ reference: liveValue, capabilities: roleCapabilities, systemText: baseSystemText, tools: toolSchemas(), inputText })
+    let oneShotText: string | null = null
+    let disclosedReference = liveComposed.reference
+    if (revealed || hasOneShotExtra) {
+      const oneShotValue = { ...extraClean, ...revealed?.reference }
+      const oneShotComposed = composeContext({
+        reference: oneShotValue,
+        capabilities: roleCapabilities,
+        systemText: baseSystemText + '\n' + liveComposed.text,
+        tools: toolSchemas(),
+        inputText,
+        revealedText: revealed?.text,
+      })
+      oneShotText = oneShotComposed.text
+      disclosedReference = { ...liveComposed.reference, ...oneShotComposed.reference }
+    }
+    options.referencesPrepared?.(requestId, disclosedReference)
+    return { text: oneShotText, liveContext: liveComposed.text, degrade: revealed ? [revealed.source] : [], memoryDerived: hasOneShotExtra }
   }
 
   return {
@@ -846,7 +914,7 @@ export function createDshExecution(options: {
         commit()
         session = { ...previous, id: nextRootId, fresh: true, seenSeq: store.records().at(-1)!.seq }
         residentRoots.add(nextRootId)
-        starts.length = 0; pending.length = 0; pendingText.clear(); eventIds.clear(); held.length = 0; turn = undefined
+        starts.length = 0; awaitingSteer = false; pending.length = 0; pendingText.clear(); eventIds.clear(); held.length = 0; turn = undefined
         resetCollaboration()
         // This is a cache. The committed journal mapping repairs a failed write.
         try { writeDay(previous.day, [{ id: nextRootId, cwd: previous.cwd, seenSeq: session.seenSeq, revision: continuationPolicy(store.records()).revision, persona: session.persona }]) } catch { /* replay on next open */ }
@@ -886,7 +954,7 @@ export function createDshExecution(options: {
         // changes that arrive while disposal of the old fork is still pending.
         residentRoots.add(opened)
         session = { ...previous, id: opened, cwd: commit.cwd, fresh: true, seenSeq: store.records().at(-1)!.seq }
-        starts.length = 0; pending.length = 0; pendingText.clear(); eventIds.clear(); held.length = 0; turn = undefined
+        starts.length = 0; awaitingSteer = false; pending.length = 0; pendingText.clear(); eventIds.clear(); held.length = 0; turn = undefined
         try { writeDay(previous.day, [{ id: opened, cwd: commit.cwd, seenSeq: session.seenSeq, revision: continuationPolicy(store.records()).revision, persona: session.persona }]) } catch { /* replay on next open */ }
         try { resetCollaboration() }
         finally { await releaseInactiveRoot(running, previous.id) }
@@ -894,7 +962,7 @@ export function createDshExecution(options: {
     },
     compact: async (operationId: string): Promise<{ rootSessionId: string; outcome: RootCompactionOutcome }> => {
       const rootSessionId = session?.id ?? ''
-      if (closed || maintaining || turn || opening || preparing || starts.length || collaboration.busy()) return { rootSessionId, outcome: 'busy' }
+      if (closed || maintaining || turn || opening || preparing || queuedTurn() || collaboration.busy()) return { rootSessionId, outcome: 'busy' }
       if (!session || !host || !currentScope()) return { rootSessionId, outcome: 'no_range' }
       maintaining = true
       try { return await host.compact(rootSessionId, operationId) }
@@ -916,10 +984,10 @@ export function createDshExecution(options: {
         if (closed) return
         const mode = turn || starts.length ? 'steer' : 'followup'
         if (mode === 'followup') syncTools()
-        const reference = mode === 'followup' ? await referenceFor(current, new Set(pending), event.eventId) : { text: null, degrade: [] }
+        const reference = mode === 'followup' ? await referenceFor(current, new Set(pending), event.eventId) : { text: null, liveContext: undefined as string | null | undefined, degrade: [] as DshSource[] }
         if (closed || !currentScope()) return
         if (mode === 'followup') starts.push({ trigger: 'user', requestId: event.eventId, memoryDerived: true })
-        await host!.deliverWork(current.id, { text: event.text, mode, reference: reference.text, state: syncState(true), eventId: event.eventId, revision: event.revision })
+        await host!.deliverWork(current.id, { text: event.text, mode, reference: reference.text, liveContext: reference.liveContext, state: syncState(true), eventId: event.eventId, revision: event.revision })
         accepted = true
       }, error => fail(error instanceof ContextBudgetFailure ? error.code : 'internal'))
       await sendQueue
@@ -939,10 +1007,10 @@ export function createDshExecution(options: {
         if (closed) return
         const mode = turn || starts.length ? 'steer' : 'followup'
         if (mode === 'followup') syncTools()
-        const reference = mode === 'followup' ? await referenceFor(current, new Set(pending), requestId, extra) : { text: null, degrade: [], memoryDerived: false }
+        const reference = mode === 'followup' ? await referenceFor(current, new Set(pending), requestId, extra) : { text: null, liveContext: undefined as string | null | undefined, degrade: [] as DshSource[], memoryDerived: false }
         if (closed || !currentScope()) return
         if (mode === 'followup') starts.push({ trigger: 'user', requestId, memoryDerived: reference.memoryDerived })
-        host!.send(current.id, text, mode, reference.text, 'user', reference.degrade, syncState(true), id)
+        host!.send(current.id, text, mode, reference.text, 'user', reference.degrade, syncState(true), id, undefined, undefined, reference.liveContext)
       }, error => fail(error instanceof ContextBudgetFailure ? error.code : 'internal'))
     },
     stop: (taskId: string) => {
@@ -967,7 +1035,7 @@ export function createDshExecution(options: {
     },
     /** The owning durable queue controls TTL and replay. This input is never copied into the legacy inbox. */
     deliverExtension: async (input: { id: string; text: string; valid(): boolean }) => {
-      if (closed || maintaining || turn || starts.length || opening || preparing || quiet() || store.projection().lightsOut || !input.valid()) return false
+      if (closed || maintaining || turn || queuedTurn() || opening || preparing || quiet() || store.projection().lightsOut || !input.valid()) return false
       preparing++
       try {
         const current = await ensureSession()
@@ -998,10 +1066,10 @@ export function createDshExecution(options: {
     },
     /** Default guards keep every turn busy. Life may exclude only its own live user/chat caller. */
     busy: (lifeCaller?: WorldLifeActionContext) => !!(turn && !(lifeCaller?.turnId === turn.lcaTurnId && turn.role === 'chat' && turn.trigger === 'user' && options.rootPolicy?.role !== 'worker' && !turn.asks.signal.aborted))
-      || !!opening || preparing > 0 || starts.length > 0 || maintaining || collaboration.busy(),
-    turnBusy: () => !!turn || !!opening || preparing > 0 || starts.length > 0 || collaboration.busy(),
+      || !!opening || preparing > 0 || queuedTurn() || maintaining || collaboration.busy(),
+    turnBusy: () => !!turn || !!opening || preparing > 0 || queuedTurn() || collaboration.busy(),
     withExtensions: async <T>(job: (runtime: ExtensionRuntime) => Promise<T>): Promise<T> => {
-      if (closed || maintaining || turn || opening || preparing || starts.length || collaboration.busy()) throw new Error('DSH_BUSY')
+      if (closed || maintaining || turn || opening || preparing || queuedTurn() || collaboration.busy()) throw new Error('DSH_BUSY')
       maintaining = true
       const restart = async () => {
         const previous = host; host = undefined; session = undefined; residentRoots.clear()

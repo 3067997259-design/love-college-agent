@@ -116,10 +116,11 @@ function makeFixture() {
     worldEffect: 'none',
     createdAtMs: offer.createdAtMs,
     origin: {
-      kind: 'import',
-      bindingId: 'lca-host',
-      instance: { pluginId: 'lca.host.image', instanceId: 'host-1', generation: 1 },
-      operationId: 'gen-1',
+      kind: 'provider', taskId: 'task-1', generationId: 'gen-1', requestHash: sha('request'),
+      provider: { id: 'lca.host.image', version: 1, bindingId: 'lca-host',
+        instance: { pluginId: 'lca.host.image', instanceId: 'host-1', generation: 1 } },
+      sceneReceipt: { policy: 'paper-v1', visitId: 'outing-bookstore-1', imageHash: sha256, requestHash: sha('request'),
+        briefHash: sha('brief'), observer: 'fixture', observationId: 'verified-1', observedAtMs: offer.createdAtMs },
     },
   }
   const vignette: WorldScenesHistoricalVignette = {
@@ -259,6 +260,21 @@ describe('world scenes .lca-save history (IM04)', () => {
     const metaPath = scenesHistoryPath(f.owner)
     const parsed = JSON.parse(f.files.get(metaPath)!.toString('utf8'))
 
+    const mismatched = structuredClone(parsed)
+    mismatched.artifacts[0].descriptor.origin.sceneReceipt.imageHash = '0'.repeat(64)
+    expect(() => inspectWorldScenesHistory(new Map(f.files).set(metaPath, Buffer.from(JSON.stringify(mismatched))), f.owner))
+      .toThrow('WORLD_SCENES_RECEIPT_MISMATCH')
+    const otherVisit = structuredClone(parsed)
+    otherVisit.vignettes[0].visitId = 'different-visit'
+    expect(() => inspectWorldScenesHistory(new Map(f.files).set(metaPath, Buffer.from(JSON.stringify(otherVisit))), f.owner))
+      .toThrow('WORLD_SCENES_VISIT_MISMATCH')
+    const old = structuredClone(f.descriptor)
+    if (old.origin.kind === 'provider') delete old.origin.sceneReceipt
+    const unverified = exportWorldScenesHistory(f.root, f.owner, [f.vignette], [{ descriptor: old, hidden: false }])
+    const fallback = inspectWorldScenesHistory(unverified, f.owner)
+    expect(fallback.artifacts).toHaveLength(0)
+    expect(fallback.vignettes[0]).toMatchObject({ status: 'static-fallback', artifact: null })
+
     const wrongOwner = new Map(f.files)
     wrongOwner.set(metaPath, Buffer.from(JSON.stringify({ ...parsed, owner: { ...f.owner, characterId: 'other' } })))
     expect(() => inspectWorldScenesHistory(wrongOwner, f.owner)).toThrow()
@@ -336,7 +352,12 @@ describe('world scenes .lca-save history (IM04)', () => {
 
 it('exports more than 256 visits and descriptors within an exact byte budget', () => {
   const f = makeFixture()
-  const artifacts = Array.from({ length: 257 }, (_, i) => ({ descriptor: { ...f.descriptor, ref: { ...f.descriptor.ref, id: 'id-' + i } }, hidden: false }))
+  const artifacts = Array.from({ length: 257 }, (_, i) => {
+    const descriptor = structuredClone(f.descriptor)
+    descriptor.ref.id = 'id-' + i
+    if (descriptor.origin.kind === 'provider') descriptor.origin.sceneReceipt!.visitId = 'visit-' + descriptor.ref.id
+    return { descriptor, hidden: false }
+  })
   const visits = artifacts.map(({ descriptor }) => ({ ...f.vignette, visitId: 'visit-' + descriptor.ref.id, artifact: descriptor.ref }))
   const save = (limit?: number) => exportWorldScenesHistory(f.root, f.owner, visits, artifacts, limit)
   const files = save()

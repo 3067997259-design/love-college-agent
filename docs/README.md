@@ -5,6 +5,8 @@
 | 你想了解 | 入口 |
 | --- | --- |
 | 产品定位与当前能力 | [项目首页](../README.md) |
+| 相处、世界泡、对话、工作和记忆如何连接 | [系统关系图与源码入口](architecture.md) |
+| 双页书七幕晋升、三方花筏联调与本机画室订单接入 | [UI Next 交接稿](research/ui-next-entelecheia-handoff.md)、[V04-A 联调任务书](research/world-visual-04a-plan.md) |
 | 安装、配置模型、完成第一次工作 | [开始使用](getting-started.md) |
 | 原文发给谁、数据保存与恢复 | [隐私与数据](privacy-and-data.md) |
 | 校园助手、MCP 与本地插件 | [插件与校园助手](plugins.md) |

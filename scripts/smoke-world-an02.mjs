@@ -2,7 +2,7 @@
 // Runs in isolated profile with LCA_DEV_ANIMATION_FIXTURE=1 and absent providers file (realProvider: false, paidCalls: 0).
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { _electron } from 'playwright'
 import electronPath from 'electron'
@@ -30,7 +30,9 @@ let book
 let mini
 let client
 
-await rm(outputDir, { recursive: true, force: true })
+// Packaged builds deliberately reject this procedural test fixture. Real
+// character layers can draw there, so production art must use AN04 instead.
+assert.ok(!process.env.LCA_TEST_EXECUTABLE, 'AN02_REQUIRES_SOURCE_ELECTRON_USE_AN04_FOR_PACKAGED_ART')
 await mkdir(outputDir, { recursive: true })
 await mkdir(join(data, 'developer', sceneId), { recursive: true })
 await writeFile(join(data, 'settings.json'), JSON.stringify({ version: 1, developer: true, booth: false, plugins: {}, sceneId }))

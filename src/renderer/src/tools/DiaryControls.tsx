@@ -19,7 +19,7 @@ export function DiaryControls({ bridge, snapshot }: { bridge: AppBridge; snapsho
       <button disabled={diary.status === 'writing' || diary.status === 'unconfigured'} onClick={() => void send({ type: 'diary.write' })}>补写还没写的日记</button>
     </div>
     {diary.entries.length > 0 && <ul>{diary.entries.map((item) => <li key={item.id}>{dayKeyLabel(item.dayKey)} · {item.unlocked ? '钥匙在下一页书签上' : '还锁着'} <button disabled={!item.unlocked || !bridge.readDiary} onClick={() => { void bridge.readDiary!(item.id).then((value) => { setEntry(value); setError('') }, () => setError('unavailable')) }}>读这篇日记</button></li>)}</ul>}
-    {entry && <article aria-label="用户独占日记"><h3>{dayKeyLabel(entry.dayKey)}的日记</h3><p className="settings-note">压缩包密码：<code>{entry.key}</code></p><pre>{entry.text}</pre><button onClick={() => setEntry(null)}>合上日记</button></article>}
+    {entry && <article aria-label="用户独占日记"><h3>{dayKeyLabel(entry.dayKey)}的日记</h3><p className="settings-note">本篇日记已加密保存在本地书册中，仅供你在此翻阅。</p><pre>{entry.text}</pre><button onClick={() => setEntry(null)}>合上日记</button></article>}
     <SettingsIssue code={error} />
   </section>
 }

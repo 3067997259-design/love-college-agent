@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { bookmarkPaper } from '../../../../shared/world-atelier'
+import { PaperInset, VisitSceneVignette } from './VisitSceneVignette'
 import type { AppBridge, AppSnapshot, BookReadingView, GeneratedGiftView, QuillView, WorldReadingCommand } from '../../../../shared'
 import copy from '../../voice/book.zh.json'
 import { sendCommand, type CommandBody } from '../command'
@@ -19,6 +21,7 @@ type Entry =
 export function GiftShelf({ snapshot, bridge }: { snapshot: AppSnapshot; bridge: AppBridge }) {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [failed, setFailed] = useState(false)
+  const [recalled, setRecalled] = useState<string | null>(null)
   const quill = snapshot.quill?.state === 'given' ? snapshot.quill : null
   const entries: Entry[] = [
     ...(quill ? [{ kind: 'quill' as const, id: quill.id, at: quill.givenAtMs ?? quill.createdAtMs, quill }] : []),
@@ -63,10 +66,12 @@ export function GiftShelf({ snapshot, bridge }: { snapshot: AppSnapshot; bridge:
             {[...items].reverse().map((item) => {
               const souvenir = souvenirView(snapshot.world, item)
               const sketch = souvenirSketch(snapshot.world, item)
+              const paper = bookmarkPaper(item)
+              const original = paper && snapshot.worldScenes?.items.find(scene => scene.visitId === item.outingId && scene.bookmark?.paper === paper)
               const reading = snapshot.life?.readings?.find((entry) => entry.itemId === item.id)
               return (
               <li key={item.id} className="brought-item" data-souvenir-id={item.id}>
-                {sketch ? (
+                {paper ? <PaperInset paper={paper} folded={!!item.crease} current={snapshot.companion.daypart} /> : sketch ? (
                   <SouvenirArt
                     souvenirId={souvenir?.id}
                     hasArt={Boolean(souvenir && (Object.hasOwn(souvenir, 'assetToken') || souvenir.mediaUrl))}
@@ -80,7 +85,17 @@ export function GiftShelf({ snapshot, bridge }: { snapshot: AppSnapshot; bridge:
                 <span className="brought-name">{souvenirName(snapshot.world, item)}</span>
                 <span className="brought-note">{fill(copy.shelf.broughtOn, { date: dayKeyLabel(item.dayKey), place: souvenirPlaceLabel(snapshot.world, item) })}</span>
                 <span className="brought-where">{!sketch ? copy.shelf.kept : item.display === 'desk' ? copy.shelf.onSill : copy.shelf.inDrawer}</span>
-                {item.instance && <span className="brought-detail">{item.instance.appearance}<br />{item.instance.origin}</span>}
+                {item.instance && <div className="brought-detail">
+                  {item.crease && '拿到时，'}{item.instance.appearance}{item.crease && '后来右下角压出了一道折痕。'}<br />{item.instance.origin}
+                  {original && <>
+                    <button type="button" className="btn btn-small btn-ghost" aria-expanded={recalled === item.id}
+                      onClick={() => setRecalled(recalled === item.id ? null : item.id)}>
+                      {recalled === item.id ? '收起旧页' : '看拿到那天'}
+                    </button>
+                    {recalled === item.id && <VisitSceneVignette vignette={original} readOnly
+                      placeLabel={souvenirPlaceLabel(snapshot.world, item)} snapshot={snapshot} bridge={bridge} compact />}
+                  </>}
+                </div>}
                 {reading && <BookReadingRow reading={reading} lightsOut={snapshot.companion.lightsOut} onCommand={(body) => { void command(body) }} />}
               </li>
               )

@@ -108,7 +108,7 @@ export function createModelClient(configs: ReadonlyMap<ProviderSlot, ProviderCon
         const page = await readExcerpt(response, signal, 2000)
         throw new ModelFailure('invalid-output', '', response.status, undefined, { message: 'Expected a model event stream, got an HTML page', body: withoutKeys(page) })
       }
-      return await readCompletionStream(response, signal, armIdle, redact)
+      return await readCompletionStream(response, signal, armIdle, redact, request.onDelta, request.allowThinkTags)
     } catch (error) {
       if (request.signal.aborted) throw new ModelFailure('cancelled', error instanceof ModelFailure ? error.partialText : '')
       if (timedOut) throw new ModelFailure('timeout', error instanceof ModelFailure ? error.partialText : '', undefined, undefined,

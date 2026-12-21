@@ -56,7 +56,7 @@ export function createHistoryPhotos(options: { store: SessionStore; clock: Clock
         if (row.type === 'gift/state' && row.gift.status === 'given') candidates.push({ reason: 'gift', eventId: 'gift:' + row.gift.id })
         // The first quill gift is the real gift moment (tech-design §3.16); it never writes gift/state.
         if (row.type === 'quill/given') candidates.push({ reason: 'gift', eventId: 'quill:' + row.id })
-        if (row.type === 'life/state') for (const outing of row.view.outings) if (outing.status === 'returned' && !outing.offline && outing.settledAtMs !== null && sessionDayKey(clock, outing.settledAtMs) === (store.dayKey?.() ?? sessionDayKey(clock))) candidates.push({ reason: 'outing', eventId: outing.id })
+        if (row.type === 'life/state' || row.type === 'life/delta') for (const outing of (row.type === 'life/state' ? row.view : row.patch).outings) if (outing.status === 'returned' && !outing.offline && outing.settledAtMs !== null && sessionDayKey(clock, outing.settledAtMs) === (store.dayKey?.() ?? sessionDayKey(clock))) candidates.push({ reason: 'outing', eventId: outing.id })
         if (row.type === 'campus/exported' || row.type === 'document/completed') candidates.push({ reason: 'work', eventId: 'work:' + store.scope.sessionId + ':' + row.seq })
       }
       const current = photos().find((photo) => photo.sessionId === store.scope.sessionId)

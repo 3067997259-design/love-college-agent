@@ -62,7 +62,10 @@ export function inspectContinuity(archive: ContinuityArchive, owner: SaveManifes
     const match = historyPath.exec(path)
     if (match) {
       if (hash(bytes) !== match[1]) throw new BackupFailure('backup-invalid')
-      inspectWorkArchive(bytes, owner)
+      // Historical logs keep their original data-root ID. Do not pass a
+      // structurally wider active owner here. Each log still validates its
+      // own root on every row, and the active log above must match metadata.
+      inspectWorkArchive(bytes, { userId: owner.userId, characterId: owner.characterId })
     }
   }
 }
@@ -74,7 +77,7 @@ export async function prepareContinuityRestore(options: { root: string; stage: s
   const owner = ensureContinuityIdentity(root, manifest.owner).owner
   const targets = continuityTargets(owner)
   const prepared = directory(root, join(stage, 'prepare-' + randomUUID()))
-  if (manifest.formatVersion === 2) {
+  if (manifest.continuity) {
     const files = new Map(manifest.files.filter(file => file.path.startsWith('continuity/')).map(file => [file.path, readFileSync(regular(root, join(payload, file.path), file.bytes))]))
     const archive = { metadata: manifest.continuity!, files }; inspectContinuity(archive, manifest.owner)
     const memoryRoot = directory(root, join(prepared, targets[0]))

@@ -1,0 +1,253 @@
+{
+  "earlierBuilds": [
+    {
+      "receipt": {
+        "version": 1,
+        "appVersion": "1.2.0-worldbook.1",
+        "installerFileName": "Love-College-Agent-1.2.0-worldbook.1-Setup.exe",
+        "sourceRevision": "4198ce0e2fa094efc6b47e71654cba8c4f755149",
+        "trackedDirty": false,
+        "runtimePreparation": "installed-from-lock",
+        "runtimeLockSha256": "24ad4811684fcc9cc7fb4cde42aa02be3a096ef99a0557f730493100b219d5de",
+        "builtAtIso": "2026-12-13T16:18:04.735Z",
+        "installerBytes": 384376934,
+        "installerSha256": "944886ff4937627326789abe1c3eaef287ede7ff9bc4113e4e4a5650247223b4",
+        "asarSha256": "3bac75d44419f02dc0851058d8e371064da6e71c7e7fd32abaaf75595b5cd719"
+      },
+      "failedAt": "unpacked-probe:life"
+    },
+    {
+      "receipt": {
+        "version": 1,
+        "appVersion": "1.2.0-worldbook.2",
+        "installerFileName": "Love-College-Agent-1.2.0-worldbook.2-Setup.exe",
+        "sourceRevision": "dcd8a7eb8faf32bfdfddbbd03996b4fa8a0931f2",
+        "trackedDirty": false,
+        "runtimePreparation": "installed-from-lock",
+        "runtimeLockSha256": "24ad4811684fcc9cc7fb4cde42aa02be3a096ef99a0557f730493100b219d5de",
+        "builtAtIso": "2026-12-13T16:33:58.413Z",
+        "installerBytes": 384376075,
+        "installerSha256": "af8fe708cd7749c012024fcc6eb69908b73893f0d6cb0289c08b684dc9d8f3de",
+        "asarSha256": "cc9587f2463942f52b342abc8ead6d2d7f5834ac81883f05715c80181cb1cba4"
+      },
+      "failedAt": "scenario:mini",
+      "passedBeforeStop": 17
+    }
+  ],
+  "unpacked": {
+    "ok": true,
+    "status": "passed",
+    "atIso": "2026-12-13T17:26:08.194Z",
+    "bytes": 384376932,
+    "sha256": "35483d9faec42a2c7e4efc74956e796ac466681fc6d2835902bbdf9aa90746a2",
+    "executionTarget": "unpacked",
+    "appVersion": "1.2.0-worldbook.3",
+    "unsigned": true,
+    "secretsExcluded": true,
+    "nativeUnpacked": true,
+    "unpackedProbes": true,
+    "installedProbes": false,
+    "privateSaveProbe": true,
+    "installedUiRestart": false,
+    "unpackedUiRestart": true,
+    "historyQuoteAndPhoto": true,
+    "secondCircleProbes": [
+      "memory",
+      "life"
+    ],
+    "buildReceipt": {
+      "version": 1,
+      "appVersion": "1.2.0-worldbook.3",
+      "installerFileName": "Love-College-Agent-1.2.0-worldbook.3-Setup.exe",
+      "sourceRevision": "59096b4bec709261e80fdc5c4fdf1ef7ae864001",
+      "trackedDirty": false,
+      "runtimePreparation": "installed-from-lock",
+      "runtimeLockSha256": "24ad4811684fcc9cc7fb4cde42aa02be3a096ef99a0557f730493100b219d5de",
+      "builtAtIso": "2026-12-13T17:00:13.051Z",
+      "installerBytes": 384376932,
+      "installerSha256": "35483d9faec42a2c7e4efc74956e796ac466681fc6d2835902bbdf9aa90746a2",
+      "asarSha256": "4ee642cc0f72515ef79e4a23cb47c67e1ee3027737398a18bd5b8373c0427f51"
+    },
+    "thirdCircleScenarios": [
+      "model-routing",
+      "model-slots",
+      "documents",
+      "campus",
+      "memory",
+      "harness",
+      "gifts",
+      "onboarding",
+      "life-work",
+      "sleep",
+      "optical",
+      "minecraft",
+      "minecraft-images",
+      "minecraft-stdio",
+      "minecraft-mining",
+      "voice",
+      "booth",
+      "mini",
+      "showcase",
+      "life-port",
+      "resources",
+      "questions",
+      "settings",
+      "failure-narrator",
+      "privacy-probe",
+      "providers",
+      "plugins",
+      "student-hub-package",
+      "student-hub-candidates",
+      "pomodoro",
+      "room",
+      "extensions",
+      "collaboration",
+      "v12-recovery"
+    ],
+    "syntheticServices": true,
+    "realProviderQualityAccepted": false
+  },
+  "pnpmLockSha256": "d197470448c722640056b61e07d531851aca7b177dcefb9870c0e673ecdac236",
+  "exeSha256": "104798d8a87d27393648eb83ccf96dda11f93c85a04a6358b5d6fa544d63e8eb",
+  "resources": {
+    "version": "1.2.0-worldbook.3",
+    "dsh": "0.2.2-rc.1",
+    "asarEntries": 8192,
+    "resourceEntries": 15176,
+    "excludedPaths": 0,
+    "bridgeAndNoticesIdentical": true
+  },
+  "nativePreflight": {
+    "electron": "44.7.0",
+    "node": "24.21.0",
+    "arch": "x64",
+    "sqlite": "3.53.4"
+  },
+  "continuity": {
+    "ok": true,
+    "source": "70f48c399addfef85895748bf4d3b4c3974d7d6e264f1c0374b425d2b6403d3b",
+    "receipt": {
+      "version": 1,
+      "appVersion": "1.2.0-worldbook.3",
+      "installerFileName": "Love-College-Agent-1.2.0-worldbook.3-Setup.exe",
+      "sourceRevision": "59096b4bec709261e80fdc5c4fdf1ef7ae864001",
+      "trackedDirty": false,
+      "runtimePreparation": "installed-from-lock",
+      "runtimeLockSha256": "24ad4811684fcc9cc7fb4cde42aa02be3a096ef99a0557f730493100b219d5de",
+      "builtAtIso": "2026-12-13T17:00:13.051Z",
+      "installerBytes": 384376932,
+      "installerSha256": "35483d9faec42a2c7e4efc74956e796ac466681fc6d2835902bbdf9aa90746a2",
+      "asarSha256": "4ee642cc0f72515ef79e4a23cb47c67e1ee3027737398a18bd5b8373c0427f51"
+    },
+    "target": "unpacked",
+    "installed": false,
+    "realServices": false,
+    "checks": [
+      {
+        "name": "sqlite",
+        "code": 0,
+        "timedOut": false,
+        "log": "sqlite.log"
+      },
+      {
+        "name": "continuity",
+        "code": 0,
+        "timedOut": false,
+        "log": "continuity.log"
+      },
+      {
+        "name": "memory",
+        "code": 0,
+        "timedOut": false,
+        "log": "memory.log"
+      },
+      {
+        "name": "v12-recovery",
+        "code": 0,
+        "timedOut": false,
+        "log": "v12-recovery.log"
+      }
+    ]
+  },
+  "calendar": {
+    "synthetic": true,
+    "days": 100,
+    "intervalRows": 1,
+    "intervalBytes": 3477,
+    "offlineVisits": 1,
+    "meeting": "event:a5287b39025f73d09bb9a93d655d60997a4f1ed3a91a219a6663130b41bdb599",
+    "revisit": "event:ce80e860db6c60ae0a167a7ecd1617ce57c83671a80b0de97b02379caec09163",
+    "cacheRebuilt": true,
+    "restores": 2,
+    "startsPerRestore": 2,
+    "simulatedResumeMatches": true
+  },
+  "upgrade": {
+    "synthetic": true,
+    "localDsh": true,
+    "empty": "bca60bec524f93d0aaada0a74ee0ca25058638981d7785a4075ead004511ec69",
+    "legacy": "c3f6a4d744673a970264ae2011c50ecd4f32de262bcc227e3ad18df50d70cede",
+    "preservedOldPage": true,
+    "noUpgradeBackfill": true,
+    "noRestoreBackfill": true,
+    "bookmarkThenCrease": true,
+    "restores": 2,
+    "startsPerRestore": 2,
+    "sharedBeforeWithdrawal": true,
+    "ownOnlyAfterWithdrawal": true
+  },
+  "archive": {
+    "synthetic": true,
+    "capacity": {
+      "formatVersion": 3,
+      "fileCount": 2020,
+      "archiveBytes": 144842883,
+      "unpackedBytes": 615253480,
+      "blockCount": 199
+    },
+    "readOnlyInspection": true,
+    "safetyBackup": true,
+    "preimagePreserved": true,
+    "historicalPagesChecked": 2001,
+    "activePrefixPreserved": true,
+    "secondStartup": true
+  },
+  "screenThresholdMs": 200,
+  "costs": [
+    {
+      "pairs": [
+        {
+          "baselineMs": 3299.695,
+          "hundredMs": 3222.77,
+          "deltaMs": -76.925
+        },
+        {
+          "baselineMs": 3054.799,
+          "hundredMs": 3422.688,
+          "deltaMs": 367.889
+        },
+        {
+          "baselineMs": 2844.121,
+          "hundredMs": 3051.475,
+          "deltaMs": 207.354
+        },
+        {
+          "baselineMs": 3193.943,
+          "hundredMs": 3131.387,
+          "deltaMs": -62.556
+        },
+        {
+          "baselineMs": 2971.749,
+          "hundredMs": 3068.137,
+          "deltaMs": 96.388
+        }
+      ],
+      "medianExtraMs": 96.388,
+      "long": {
+        "yearMs": 3105.068,
+        "decadeMs": 3140.846
+      },
+      "passed": true
+    }
+  ]
+}

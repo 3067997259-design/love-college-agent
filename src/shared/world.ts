@@ -1,7 +1,7 @@
 import type { Daypart, GiftObjectId, LifeWorkView } from './state'
 import type { ContentPackDependency, ContentPackHostApi, ContentPackRasterMime, ContentPackRetention } from './content-packs'
 import type { BookReadingView } from './world-reading'
-import type { WorldPlaceContent, WorldSouvenirInstance, WorldVisitDecision, WorldVisitRecord } from './world-visits'
+import type { WorldAttendance, WorldChoiceView, WorldPersonView, WorldPlaceContent, WorldSouvenirInstance, WorldVisitDecision, WorldVisitRecord } from './world-visits'
 
 export const WORLD_AUTHORITIES = ['local-rule', 'external-observation', 'work-receipt', 'presentation'] as const
 export type WorldAuthority = typeof WORLD_AUTHORITIES[number]
@@ -145,6 +145,8 @@ export interface WorldOutingRecord extends WorldProvenance {
   offline: boolean
   /** Absent on legacy records: do not manufacture details or events. */
   visit?: WorldVisitRecord
+  /** Absent on solo or legacy visits without recorded participation. */
+  attendance?: WorldAttendance[]
 }
 export interface WorldItemRecord extends WorldProvenance {
   id: string
@@ -157,6 +159,8 @@ export interface WorldItemRecord extends WorldProvenance {
   display: 'desk' | 'drawer'
   /** Absent on legacy items; existing kind/source/time remain the only known facts. */
   instance?: WorldSouvenirInstance
+  /** Subsequent damage in the item's own coordinates. Never rewrite the acquired instance. */
+  crease?: { atMs: number; corner: 'bottom-right' }
   /** Preserved display label when the originating Place Pack or remote world mod is removed. */
   tombstone?: WorldItemTombstone
   /** External item identity for remote-world keepsake projections; never implies local tradable inventory. */
@@ -172,7 +176,58 @@ export interface WorldLifeState {
   items: WorldItemRecord[]
   decisions?: WorldVisitDecision[]
 }
+/** A source-only developer book. Text and time choices come from the main process. */
+export interface BookLabView {
+  /** Only present in the isolated interlude experiment. No future outcome is projected. */
+  interlude?: {
+    skips: readonly { label: string; atMs: number }[]
+    last?: {
+      fromMs: number
+      untilMs: number
+      before: string
+      after: string
+      outcome: 'quiet' | 'progress' | 'revisit' | 'expired'
+      entries: BookLabView['entries']
+    }
+  }
+  remarkToday: boolean
+  next: { atMs: number; label: string }
+  thought: string
+  pending: 'explore' | 'meet' | 'revisit' | null
+  causeId: string | null
+  entries: readonly {
+    id: string; atMs: number; text: string
+    kind: 'road' | 'meeting' | 'bookmark' | 'revisit' | 'interruption' | 'expired'
+    witnesses: readonly ('taozi' | 'shopkeeper')[]
+  }[]
+}
+export interface WorldStoryView {
+  pending: 'meet' | 'revisit' | null
+  firstMeeting?: { id: string; atMs: number; text: string; dayOnly?: boolean }
+  latest?: { id: string; atMs: number; text: string; dayOnly?: boolean }
+}
+export interface WorldInterludeView {
+  fromDay: string
+  untilDay: string
+  entries: readonly { visitId: string; dayKey: string; place: string; text: string }[]
+}
+/** A transient browsing surface. Never replaces the current location or creates a trip. */
+export interface WorldScenePreview {
+  id: string
+  outingId: string
+  place: WorldPlaceId
+  label: string
+  dayKey: string
+  detail?: string
+  art: WorldAwayArt | null
+}
 export interface WorldLifeView extends Omit<WorldLifeState, 'agenda' | 'outings' | 'items'> {
+  preview?: WorldScenePreview
+  story?: WorldStoryView
+  interludes?: readonly WorldInterludeView[]
+  people?: readonly WorldPersonView[]
+  choices?: readonly WorldChoiceView[]
+  bookLab?: BookLabView
   agenda: Readonly<WorldLifeState['agenda']>
   outings: readonly WorldOutingRecord[]
   items: readonly WorldItemRecord[]

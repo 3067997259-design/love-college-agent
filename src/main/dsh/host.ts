@@ -633,16 +633,18 @@ export function startDshHost(options: DshHostOptions) {
     trust: (sessionId: string) => send({ t: 'trust', sessionId }),
     /** Back to the default sandbox preset after the user withdrew trust. */
     untrust: (sessionId: string) => { invalidate(sessionId); return send({ t: 'untrust', sessionId }) },
-    /** `reference`: LCA's memory references, sent as their own block before your text. */
+    /** `reference`: one-shot D2/recall references sent beside your words (retired on the next turn). */
     /** `degrade`: the reference carries third-party originals that cannot be retired; the session stays degraded. */
-    send: (sessionId: string, text: string, mode: 'followup' | 'steer' | 'inject' = 'followup', reference: string | null = null, origin: 'user' | 'event' = 'user', degrade: readonly DshSource[] = [], state?: DshConversationState, eventId?: string, workRevision?: number, eventIds?: readonly string[]) => {
+    /** `liveContext`: routine time/world/memory context placed in the dynamic system section without retiring normal turns. */
+    send: (sessionId: string, text: string, mode: 'followup' | 'steer' | 'inject' = 'followup', reference: string | null = null, origin: 'user' | 'event' = 'user', degrade: readonly DshSource[] = [], state?: DshConversationState, eventId?: string, workRevision?: number, eventIds?: readonly string[], liveContext?: string | null) => {
       if (mode === 'followup' || inactive.has(sessionId)) invalidate(sessionId)
       inactive.delete(sessionId)
-      return send({ t: 'send', sessionId, text, mode, origin, ...(reference ? { reference } : {}), ...(degrade.length ? { degrade } : {}), ...(state ? { state } : {}), ...(eventId ? { eventId } : {}), ...(workRevision ? { workRevision } : {}), ...(eventIds?.length ? { eventIds } : {}) })
+      return send({ t: 'send', sessionId, text, mode, origin, ...(reference ? { reference } : {}), ...(degrade.length ? { degrade } : {}), ...(state ? { state } : {}), ...(eventId ? { eventId } : {}), ...(workRevision ? { workRevision } : {}), ...(eventIds?.length ? { eventIds } : {}), ...(liveContext !== undefined ? { liveContext } : {}) })
     },
+    liveContext: (sessionId: string, text: string | null) => send({ t: 'live-context', sessionId, text }),
     state: (sessionId: string, state: DshConversationState) => send({ t: 'state', sessionId, state }),
     workRevision: (sessionId: string, revision: number) => send({ t: 'work-revision', sessionId, revision }),
-    deliverWork: async (sessionId: string, input: { text: string; eventId: string; revision: number; mode: 'followup' | 'steer'; reference: string | null; state: DshConversationState }) => {
+    deliverWork: async (sessionId: string, input: { text: string; eventId: string; revision: number; mode: 'followup' | 'steer'; reference: string | null; state: DshConversationState; liveContext?: string | null }) => {
       if (input.mode === 'followup' || inactive.has(sessionId)) invalidate(sessionId)
       inactive.delete(sessionId)
       const answer = await request({ t: 'send', sessionId, origin: 'user', ...input, workRevision: input.revision }, 15_000)

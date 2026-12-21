@@ -45,21 +45,23 @@ const scanContainers = (text: string): unknown[] => {
   return values
 }
 const FENCE = /```(?:json)?\s*([\s\S]*?)```/gi
+const THINK_BLOCK = /<think>[\s\S]*?<\/think>/gi
 export function parseModelJson(text: string): unknown {
-  const trimmed = text.trim()
+  const cleaned = text.replace(THINK_BLOCK, '\n')
+  const trimmed = cleaned.trim()
   const direct = tryParse(trimmed)
   if (direct.ok) return direct.value
-  const fences = [...text.matchAll(FENCE)]
+  const fences = [...cleaned.matchAll(FENCE)]
   if (fences.length) {
     if (fences.length > 1) throw new Error('MODEL_JSON_AMBIGUOUS')
     const fenced = tryParse(fences[0][1].trim())
     if (!fenced.ok) throw new Error('MODEL_JSON_INVALID')
     // A second JSON value outside the fence is still ambiguous.
-    const outside = scanContainers(text.replace(FENCE, '\n'))
+    const outside = scanContainers(cleaned.replace(FENCE, '\n'))
     if (outside.length) throw new Error('MODEL_JSON_AMBIGUOUS')
     return fenced.value
   }
-  const values = scanContainers(text)
+  const values = scanContainers(cleaned)
   if (values.length === 1) return values[0]
   throw new Error(values.length > 1 ? 'MODEL_JSON_AMBIGUOUS' : 'MODEL_JSON_INVALID')
 }

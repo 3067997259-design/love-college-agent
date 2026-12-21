@@ -1,0 +1,22 @@
+{
+  "synthetic": true,
+  "firstMeeting": true,
+  "schedule": true,
+  "crossDayRevisit": true,
+  "cacheExcluded": true,
+  "restoredEarlierBook": true,
+  "restart": true,
+  "annual": {
+    "day": 365,
+    "states": 2190,
+    "stateBytes": 3505225,
+    "checkpoints": 173010,
+    "checkpointBytes": 12073105,
+    "dailyDeflateBytes": 1638213,
+    "deltaBytes": 0,
+    "trips": 365,
+    "actualDeltaBytes": 3505225,
+    "dayBytes": 42061
+  },
+  "lifeBytes": 15578330
+}

@@ -21,18 +21,23 @@ export function selectFromPool<T extends WorldPoolEntry>(entries: readonly T[], 
   return { fallback }
 }
 
-export function createVisit(outing: WorldOutingRecord, destination: RegisteredWorldPlace, history: readonly WorldOutingRecord[], owner: { userId: string; characterId: string }, dayKey: string, daypart: Daypart, decisionId: string): WorldVisitRecord {
+export function createVisit(outing: WorldOutingRecord, destination: RegisteredWorldPlace, history: readonly WorldOutingRecord[], owner: { userId: string; characterId: string }, dayKey: string, daypart: Daypart, decisionId: string, relevant?: (visit: WorldOutingRecord) => boolean): WorldVisitRecord {
   const previous = history.filter((entry) => entry.worldId === outing.worldId && entry.place === outing.place && entry.authority === 'local-rule' && entry.visit && entry.id !== outing.id)
     .sort((a, b) => a.visit!.selection.visitIndex - b.visit!.selection.visitIndex)
   const visitIndex = (previous.at(-1)?.visit?.selection.visitIndex ?? 0) + 1
   const content = destination.content
   const window = Math.max(0, ...(content?.details ?? []).map((entry) => entry.cooldownVisits), ...(content?.events ?? []).map((entry) => entry.cooldownVisits))
-  const recent = (window ? previous.slice(-window) : []).map((entry) => ({ visitIndex: entry.visit!.selection.visitIndex, detailIds: entry.visit!.details.map((fact) => fact.templateId), eventIds: entry.visit!.events.map((fact) => fact.templateId) }))
+  // A visit that only supplied online scenery must not change the template
+  // (and therefore the identity) of a later authored encounter. Keep true
+  // visit indices for provenance and count cooldowns within the chosen pool.
+  const pool = relevant ? previous.filter(relevant) : previous
+  const recent = (window ? pool.slice(-window) : []).map((entry) => ({ visitIndex: entry.visit!.selection.visitIndex, detailIds: entry.visit!.details.map((fact) => fact.templateId), eventIds: entry.visit!.events.map((fact) => fact.templateId) }))
+  const cooldown = relevant ? recent.map((row, i) => ({ ...row, visitIndex: visitIndex - recent.length + i })) : recent
   const seed = hash([owner.userId, owner.characterId, outing.worldId, outing.place, dayKey, outing.id, WORLD_VISIT_RULE_VERSION])
-  const detail = selectFromPool(content?.details ?? [], recent, visitIndex, 'detailIds', seed)
+  const detail = selectFromPool(content?.details ?? [], cooldown, visitIndex, 'detailIds', seed)
   const details = detail.entry ? [{ id: 'detail:' + hash([outing.id, detail.entry.id]), templateId: detail.entry.id, text: detail.entry.text.zh, atMs: outing.startsAtMs }] : []
   const eligible = (content?.events ?? []).filter((entry) => (!entry.dayparts.length || entry.dayparts.includes(daypart)) && (!entry.detailIds.length || entry.detailIds.includes(detail.entry?.id ?? '')))
-  const event = selectFromPool(eligible, recent, visitIndex, 'eventIds', seed)
+  const event = selectFromPool(eligible, cooldown, visitIndex, 'eventIds', seed)
   const souvenir = content?.souvenirs.find((entry) => entry.id === event.entry?.souvenirId)
   return {
     schemaVersion: 1, decisionId, departedAtMs: outing.startsAtMs,

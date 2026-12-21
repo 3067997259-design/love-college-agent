@@ -18,10 +18,15 @@ async function waitFor(test, error) {
   let state
   for (let index = 0; index < 600; index++) {
     state = await snapshot(); if (test(state)) return
+    if (error.endsWith('CAPTURE_FAILED') && state.history?.captureStatus === 'failed') break
     if (/HISTORY_(EXPORT|IMPORT)_FAILED/.test(error) && state.backup.status === 'failed') break
     await new Promise((resolve) => setTimeout(resolve, 100))
   }
-  await writeFile(join(root, 'test-results', 'history-failure-' + runId + '.json'), JSON.stringify({ error, data, sceneId, backup: state.backup, memoryEngine: state.memory?.engine }, null, 2))
+  const capture = error.endsWith('CAPTURE_FAILED') ? {
+    status: state.history?.captureStatus, code: state.history?.captureError?.code,
+    stage: await instance.evaluate(() => globalThis.historyPhotoStage ?? 'before-capture-page'),
+  } : undefined
+  await writeFile(join(root, 'test-results', 'history-failure-' + runId + '.json'), JSON.stringify({ error, data, sceneId, backup: state.backup, memoryEngine: state.memory?.engine, capture }, null, 2))
   throw new Error(error + (state.backup?.error?.code ? ':' + state.backup.error.code : ''))
 }
 async function debug(name, args = {}) { const result = await client.callTool({ name, arguments: args }); assert.ok(!result.isError); return JSON.parse(result.content[0].text) }
@@ -44,7 +49,17 @@ try {
   const firstTurnId = (await snapshot()).task.id
   await send({ type: 'message.send', text: '窗边那座桥是我们一起折的。' }); await waitFor((s) => s.task?.id !== firstTurnId && s.task?.status === 'completed' && s.messages.filter((message) => message.role === 'user').length === 2, 'HISTORY_SECOND_TURN_FAILED')
   const sessionId = (await snapshot()).scope.sessionId
-  await page.waitForFunction(() => document.querySelector('[data-photo-scene] canvas')?.getAttribute('data-photo-ready') === 'true' || !!document.querySelector('[data-photo-scene] img')?.complete)
+  // Match captureHistoryScene: a loaded overlay cannot stand in for an unfinished
+  // canvas. Opening settings can change the scene again before the actual request.
+  const waitForScene = () => page.waitForFunction(id => {
+    const scene = document.querySelector('[data-photo-scene]')
+    if (!scene || scene.dataset.sessionId !== id) return false
+    const canvas = scene.querySelector('canvas')
+    if (canvas) return canvas.dataset.photoReady === 'true'
+    const images = [...scene.querySelectorAll('img')]
+    return images.length > 0 && images.every(image => image.complete && image.naturalWidth > 0)
+  }, sessionId)
+  await waitForScene()
   await page.addStyleTag({ content: '.wall-clock,.door{background:rgb(255,0,255)!important;z-index:99999!important;opacity:1!important;filter:none!important;mix-blend-mode:normal!important;backdrop-filter:none!important}' })
   const countCanaryPixels = (bytes) => instance.evaluate(({ nativeImage }, bytes) => {
     const bitmap = nativeImage.createFromBuffer(Buffer.from(bytes)).toBitmap(); let count = 0
@@ -53,12 +68,18 @@ try {
   }, [...bytes])
   assert.ok(await countCanaryPixels(await page.screenshot()) > 100, 'PHOTO_PIXEL_CANARY_MISSING')
   await openSettings(page)
+  await waitForScene()
   // Inspect the real capture call while an overlay is open; all non-scene nodes must be hidden.
   await instance.evaluate(({ BrowserWindow }) => {
     const contents = BrowserWindow.getAllWindows()[0].webContents; const capture = contents.capturePage.bind(contents)
     contents.capturePage = async (...args) => {
+      globalThis.historyPhotoStage = 'checking-overlay'
       const hidden = await contents.executeJavaScript("['.wall-clock','.door','[aria-label=\"记忆与日会话控制\"]'].every(s=>!document.querySelector(s)||getComputedStyle(document.querySelector(s)).visibility==='hidden')")
-      if (!hidden) throw new Error('PHOTO_UI_NOT_HIDDEN'); return capture(...args)
+      if (!hidden) { globalThis.historyPhotoStage = 'overlay-visible'; throw new Error('PHOTO_UI_NOT_HIDDEN') }
+      globalThis.historyPhotoStage = 'capture-page'
+      const image = await capture(...args)
+      globalThis.historyPhotoStage = image.isEmpty() ? 'empty-image' : 'image-returned'
+      return image
     }
   })
   assert.equal((await send({ type: 'history.photo.capture' })).status, 'accepted'); await waitFor((s) => s.history.photos.length === 1, 'PHOTO_CAPTURE_FAILED')

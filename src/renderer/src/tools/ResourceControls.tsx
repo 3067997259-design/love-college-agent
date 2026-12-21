@@ -3,9 +3,9 @@ import type { AppBridge, AppSnapshot, ResourcePurpose } from '../../../shared'
 import { dayKeyLabel } from '../book/life/text'
 import { SettingsIssue } from './SettingsIssue'
 
-const PURPOSE_LABEL: Record<ResourcePurpose, string> = { memory: '整理记忆', diary: '写日记', mail: '看邮件', desk: '书桌作品', other: '其他' }
-const PURPOSES: readonly ResourcePurpose[] = ['memory', 'diary', 'mail', 'desk', 'other']
-const number = (value: number | null) => value === null ? '—' : value.toLocaleString('en-US')
+const PURPOSE_LABEL: Record<ResourcePurpose, string> = { memory: '整理记忆', world: '世界演进', diary: '写日记', mail: '看邮件', desk: '书桌作品', other: '其他' }
+const PURPOSES: readonly ResourcePurpose[] = ['memory', 'world', 'diary', 'mail', 'desk', 'other']
+const number = (value: number | null | undefined) => value === null || value === undefined ? '—' : value.toLocaleString('en-US')
 
 /**
  * 运行资源：今天用了多少额度、她自己做事那一份怎么分，以及两个上限。
@@ -30,7 +30,7 @@ export function ResourceControls({ bridge, snapshot }: { bridge: AppBridge; snap
       <tbody>
         <tr><th scope="row">全部</th><td>{number(model.totalReservedUnits)} / {number(model.totalLimitUnits)}</td></tr>
         <tr><th scope="row">她自己做的事</th><td>{number(model.autonomousReservedUnits)} / {number(model.autonomousLimitUnits)}</td></tr>
-        {PURPOSES.filter((purpose) => model.autonomousPurposeLimits[purpose] > 0 || model.autonomousBreakdown[purpose] > 0).map((purpose) => <tr key={purpose} data-sub><th scope="row">{PURPOSE_LABEL[purpose]}</th><td>{number(model.autonomousBreakdown[purpose])} / {number(model.autonomousPurposeLimits[purpose])}</td></tr>)}
+        {PURPOSES.filter((purpose) => (model.autonomousPurposeLimits[purpose] ?? 0) > 0 || (model.autonomousBreakdown[purpose] ?? 0) > 0).map((purpose) => <tr key={purpose} data-sub><th scope="row">{PURPOSE_LABEL[purpose]}</th><td>{number(model.autonomousBreakdown[purpose])} / {number(model.autonomousPurposeLimits[purpose])}</td></tr>)}
         <tr><th scope="row">语音</th><td>{number(speech.reservedChars)} / {number(speech.charLimit)} 字</td></tr>
         <tr data-sub><th scope="row">次数</th><td>{number(speech.attemptCount)} / {number(speech.attemptLimit)}</td></tr>
       </tbody>

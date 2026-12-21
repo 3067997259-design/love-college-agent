@@ -6,6 +6,11 @@ import type { MemoryEmbeddingRuntime } from './host-ports'
 import type { MemoryEmbeddingMetadata, MemoryEmbeddingQueryMetadata } from './core'
 
 export const MEMORY_EMBEDDING_SUPPORTED_DIMENSIONS = [768, 1024, 1536] as const
+export const MEMORY_EMBEDDING_MIN_DIMENSION = 256
+export const MEMORY_EMBEDDING_MAX_DIMENSION = 4096
+export function isSupportedEmbeddingDimension(length: number): boolean {
+  return Number.isInteger(length) && length >= MEMORY_EMBEDDING_MIN_DIMENSION && length <= MEMORY_EMBEDDING_MAX_DIMENSION
+}
 export interface MemoryEmbeddingSource {
   fingerprint: string
   provider: string
@@ -15,7 +20,7 @@ export interface MemoryEmbeddingSource {
 }
 
 function validateVector(value: unknown): number[] {
-  if (!Array.isArray(value) || !MEMORY_EMBEDDING_SUPPORTED_DIMENSIONS.includes(value.length as 768)
+  if (!Array.isArray(value) || !isSupportedEmbeddingDimension(value.length)
     || value.some(entry => typeof entry !== 'number' || !Number.isFinite(entry))) throw new Error('MEMORY_EMBEDDING_INVALID_VECTOR')
   return value as number[]
 }

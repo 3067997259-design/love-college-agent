@@ -66,7 +66,7 @@ try {
     const after = await readFile(journal)
     assert.ok(after.subarray(0, prefix.length).equals(prefix))
     const mixed = after.toString().trim().split('\n').map(JSON.parse)
-    assert.ok(mixed.some(row => row.type === 'life/state' && row.view.locationId === spec.canonical && row.view.outings[0]?.source))
+    assert.ok(mixed.some(row => row.type === 'life/delta' && row.patch.locationId === spec.canonical))
     assert.deepEqual(errors, [])
     report.cases.push({ id: spec.id, oldBytesPreserved: true, canonicalState: true, bookAndMini: true, errors })
   }

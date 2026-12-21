@@ -1,10 +1,36 @@
 # 测试与验证
 
+`pnpm test:model-routing` 使用临时日页和证据库。普通邮件可确认、忽略和导出，旧校园候选只读。模型请求中只应有仍有效的事项，读过邮件后再读刚上传的文件仍须批准。另跑 `pnpm test:campus-facade` 验证新版校园助手的授权、决定、计划和文件交付。按[校园助手接入说明](campus-facade.md)选择匹配的后端源码和已装依赖的 Python 环境，使用可执行文件实际路径，避免目录链接触发启动完整性保护。
+
 当天重新继续使用 `pnpm test:recontinue`：实际 Electron 和固定 DSH、本地脚本模型，验证右键/悬浮消息菜单、不可用原因、预览、短暂回执、归档、草稿、重启、重新发送、私人存档恢复及 04:00 拒绝。版本撤销、消息反馈和失败重试另有服务/记忆单测；记忆排序、完整摘要覆盖和工作证据边界继续由现有单元测试覆盖。[范围与证据](recontinue.md)。该命令不调用真实服务。
 
 `pnpm exec vitest run tests/unit/dsh-journal.test.ts -t undo` 使用真实临时日志和模拟 DSH 主机，覆盖撤权失败、切换项目、日志写入前后异常、清理失败、回执丢失、清理期间撤权和旧缓存。每个场景核对日志与可见历史，并检查继续发送和重启后的实际投递目标。
 
 按改动选择检查，分别报告静态、合成流程、真实服务和实际使用的证据。完整脚本以 [package.json](../package.json) 为准，`pnpm run` 可查看当前列表。
+
+世界泡的 `pnpm test:world-book-01` 复跑[空书、非空旧书往返和日志与画面基线](research/world-book-01.md)。`pnpm test:world-book-02` 用 Electron 验证[隔离书页](research/world-book-02.md)的出行、打断、跨日与重启。手动试玩用 `pnpm demo:world-book`。三条命令都使用独立开发者数据，不需要日用存档或真实模型。
+
+`pnpm test:world-book-14` 在合成书中通过脚本模型、DSH 与实际 Electron 走聊天、同行、先行离开、自主外出、翻旧景、重启、索引重建、途中导出和跨日恢复。用 `LCA_TEST_EXECUTABLE` 指向候选包内 EXE 后可单独运行 `node scripts/smoke-world-book-together.mjs`。另设 `LCA_PREVIOUS_RELEASE_DIR` 指向第八版构建目录，运行 `node scripts/smoke-world-book-pre-together.mjs` 检查已有独自出行能否在新版继续。两者只使用新建的合成书。另可在 UTC+8 08:00 至 21:00 的出行时段运行 `node scripts/smoke-world-book-working.mjs`。它用普通模式、真实时钟和本机回环的两个脚本模型，在同行中委派写文件，等工作进行时再聊一句，核对只有一项工作、交付凭证、文件散列与未改变的行程。自然语言理解和长期体验须另验。详见[在场与同行](research/world-book-14.md)及[第 14 批验收](research/world-book-14-check.md)。
+
+`pnpm test:world-book-03` 先跑存档校验、原生数据库、故障与回退测试，再构建并用 Electron 导出超过旧版三项上限的合成书，预检后恢复到另一份独立数据目录。每轮合成原书、存档和恢复副本合计约 1.3 GiB。见[存档格式、测试说明与结果](research/world-book-03.md)。
+
+`pnpm test:world-book-04` 验证[生活记录与检索](research/world-book-04.md)。先跑生活、见闻、索引与存档单测，再用隔离 Electron 书本跨日赴约，恢复较早的档案并重启。最后按 365 天、每天 8 小时且出行 1 次的合成负载检查生活变化与分钟记录合计低于 20 MiB。报告在 `test-results/world-book/04/report.json`。
+
+`pnpm test:world-book-05` 验证[书签画面纠错](research/world-book-05.md)。先测三种书签、三档光照、错误观察、限额、迟到结果和存档，再断言绘制单与生成器只能产出待核验候选。最后构建并用隔离 Electron 和本机模拟服务跑日程、日记、隐藏、重画和恢复。回执在 `test-results/world-book/05/electron.json`，画面在同目录的 `electron/`。全程无需真实模型。
+
+`pnpm test:world-book-06` 运行[百日回放与年度恢复](research/world-book-06.md)。按日比较关闭生图、正常图片和损坏图片三轮结果，用 Electron 检查第 13、64、100 天的礼物架和来源页。另生成 365 页生活日志，测打开、检索、导出、恢复和再次重启。原始报告和五张截图在 `test-results/world-book/06/`，使用独立开发者目录和手动时钟。
+
+`pnpm test:world-book-07` 对照[五种起点与不同打开方式](research/world-book-07.md)，读取原有偏差样本，用当前实现重跑同一矩阵，另核对人物、见闻和自主改道的前因，结果写到 `test-results/world-book/11/compare.json`。`pnpm test:world-book-08` 验证[隔离间章](research/world-book-08.md)的分段一致性、期限、见闻以及关闭 Electron 后的百日重开。手动试玩用 `pnpm demo:world-book-08`。隔离演示回执保存在 `test-results/world-book/08/`。
+
+`pnpm test:world-book-09` 验证[普通间章写入和恢复](research/world-book-09.md)，覆盖旧档起点、时点查询、写入中断、时钟回拨、休眠事件、存档和索引重建。隔离 Electron 书本采用普通生活服务。运行结果在 `test-results/world-book/09/report.json`。操作系统休眠使用 Electron 事件模拟。
+
+`pnpm test:world-book-10` 验证[旧书店初遇与再遇](research/world-book-10.md)，覆盖同称呼不同人、改称呼、各自见闻、间章、旧档和恢复边界。构建后在隔离 Electron 书本上检查日程，重建索引，再到另一数据目录依次恢复两份私人存档。回执和两张日程截图在 `test-results/world-book/10/`。
+
+`pnpm test:world-book-11` 验证[经历如何改变选择](research/world-book-11.md)。用同一次初遇对照分支，单独移除邀请验证因果，并检查忙碌、提前返回、时钟回拨、分段重开和见闻隔离。构建后在隔离 Electron 书本中核对日程、索引重建，以及有无后续选择的两份私人存档。回执和截图在 `test-results/world-book/11/`。
+
+`pnpm test:world-book-12` 覆盖[间章回看与共同见闻](research/world-book-12.md)，包括并发查询回执、暂存和撤回。隔离 Electron 翻阅两个百日空档，检查按需读取的地点插图与重建后的书页。结果在 `test-results/world-book/12/`。
+
+`pnpm test:world-book-13` 串行验证[两组百日配对、年度恢复和首屏成本](research/world-book-13.md)。包含 12 的构建与专项用例。全量配对和年度回放均耗时较长，性能测量时请避免并行重负载。两组均按编号保留样本，使用 `node scripts/world-book-holdout.mjs --case=46` 重放原组单例，增加 `--confirm` 切换独立复核组。低频结果只报告可达性，完整的比例等效判定另用 `--require-equivalence`。验收步骤见[Windows 候选构建计划](research/world-book-build-acceptance.md)。
 
 ## 日常检查
 
@@ -57,7 +83,7 @@ GitHub `Engineering checks` 在 Windows runner 上执行锁文件安装、类型
 | `test:developer` | 开发者 profile、调试 MCP、脚本模型经本地接口跑在 DSH 上、场景导出与展位拒绝 |
 | `test:providers`、`test:model-slots`、`test:model-routing` | 配置、热路由、隔离、上下文、候选和重启；`test:providers` 另覆盖经 DSH 的连接测试、错误密钥的三角警示与详情对话框（服务商原话、请求地址、Esc 关闭后焦点返回）及快照不含密钥 |
 | `test:documents`、`test:campus` | 文件解析、原文边界、版本确认与真实本地交付 |
-| `test:plugins`、`test:mcp`、`test:student-hub`、`test:student-hub-candidates` | 安装、指纹、工具白名单与兼容入口 |
+| `test:plugins`、`test:mcp`、`test:student-hub`、`test:student-hub-candidates` | 安装、指纹、工具白名单。旧校园插件的测试副本从合成库读取一条事项，首次启用和重启均核对实际写入尝试、零新增卡片与交付、快照无原文。此项不验证真实校园服务和旧插件的中文解码 |
 | `test:memory`、`test:history`、`test:optical` | 来源、摘要、旧页、可选光学守卫和恢复 |
 | `test:pomodoro`、`test:mini`、`test:resources` | 计时、双窗口、显示器边界与资源准入 |
 | `test:dsh-bridge` | 真实 DSH 运行时 + 本地脚本模型：引用及本地时间 / 时区随开场消息、下一轮退役（含重启后）；第三方结果降级本轮、下一轮退役（含重启后）；聊天与工作模型交接、思考档位、自主额度、事件步数上限、项目信任；`probe` 场景经真实适配器做连接测试（一条路由通过，另一条返回 401 与服务商原话） |
@@ -78,10 +104,11 @@ GitHub `Engineering checks` 在 Windows runner 上执行锁文件安装、类型
 | `test:v12-recovery` | P6：跨项目、冷启动、审批中取消、成员忙碌边界、DSH 退出、来源退役的实际请求、可控时钟日切、私人存档恢复及再次冷启。隔离 profile / HOME / 项目、本机脚本模型；可用 `LCA_TEST_EXECUTABLE` 复跑包内 EXE。不是实际跨日长期使用，见 [P6 回执](research/v1.2-p6-20261024.md) |
 | `test:sleep` | 隔离 Electron 与合成时钟 / 模型：手动睡眠、夜灯 / 熄灯、夜间安全日切、06:00 自动醒来、08:22 恢复时校正、手动存档保留、最终素材与动画完成截图 |
 | `test:life-port`、`test:life-work`、`test:room` | 生活状态、实际产物、日记与重启 |
-| `node scripts/smoke-world-0b.mjs [输出目录]` | build 和 DSH runtime 准备后，隔离 Electron/脚本模型跑 8 天两地点访问、改期、已发生事实与实例界面、实际模型请求、重新继续、重启及非空存档恢复；输出报告和 5 张稳定画面截图。不是自然语言质量、实际跨日长期使用或安装验收 |
+| `node scripts/smoke-world-0b.mjs [输出目录]` | 构建并准备 DSH 后，跑 8 天两地点访问、改期、界面、本机脚本模型实际输入、重启和非空存档恢复。另核对旧书店当次插图及天台无图纸条。可设 `LCA_TEST_EXECUTABLE` 指向包内 EXE |
 | `test:world-scenes` | 场景小图纯逻辑、跨重启归属持久化、历史归档与恢复、静态规则与合成服务边界校验 |
 | `test:world-animations` | 地点分层与有限动画共享契约、受限播放器单测，以及离线分层护栏、精灵表头发轮廓带、VP9 透明通道 WebM 编解码实测（0 次外部调用） |
-| `test:world-an02` | `LCA_DEV_ANIMATION_FIXTURE=1` 隔离 Electron 冒烟：旧书店程序光影双表面播放与互斥暂停、保护区清零、历史拍照兼容、开关灯退出、减缓动效及秋千缺层静态回退（0 次真实付费调用） |
+| `test:world-an02` | 仅源码 Electron，清除 `LCA_TEST_EXECUTABLE`。隔离夹具模拟书店程序光影，检查双表面播放、保护区清零、历史拍照、熄灯、减缓动效和缺层回退。包内程序禁用开发夹具 |
+| `test:world-an04` | 用正式资产检查书页、迷你窗、角色动作与场景、历史照片、暂停和返程重启。可设 `LCA_TEST_EXECUTABLE` 指向包内 EXE |
 | `test:world-im04` | 隔离 Electron + 本地合成 `/images/generations` 与聊天服务：默认关闭检查、启用配额、日程/只读日记小图展示与隐藏/重生成、跨重启保留，以及 `.lca-save` 历史恢复与缺图回退（0 次真实付费调用） |
 | `test:world-cp-cafe` | `CP-CAFE-02`：隔离 Electron + 固定 DSH；核验内置 `lca.place.cafe` `v1.2.0` 全部 14 项已采用资产与零废弃候选泄漏、三时段（含夜景 `baked-night`）与三处细节变体、外景程序化光影与保护区零侵入及 `reduced-motion` 回退、迷你窗、历史照片回放、双纪念品（纸杯垫与纸杯套）窗台/礼物架渲染，以及外部内容包夹具的安装、卸载、缺包墓碑（保留媒体 vs 文字线稿回退）与 `.lca-save` 冷恢复往返（0 次真实模型或付费调用） |
 | `test:place-art` | 离线地点美术像素与账本门禁：含遮罩对齐/余弦内羽化合成、`preflight-mask` 硬门禁与坐标叠加图、`review-pack` 汇总审图板、透明图标标准化、并发配额原子锁与来源链校验（0 次外部调用）；配套 `tests/unit/place-art-automation.test.ts` 覆盖 `openai-batch-runner.mjs`、`codex-place-single.mjs`（`tool-quota` / `builtin-image-gen` 自动路由与无逗号 `-i` 暂存）与 `openai-vlm-critic.mjs` 的离线夹具回归 |
@@ -149,13 +176,18 @@ GitHub `Engineering checks` 在 Windows runner 上执行锁文件安装、类型
 
 `test:package --unpacked-only` 不安装 / 卸载，不能称为安装器升级验收。默认 `test:package` 发现已有同名用户安装会拒绝，不覆盖用户实例。
 
+实际安装验收在空白 Windows 测试账户中串行执行，使用独立的合成数据根。先设 `LCA_RELEASE_DIR` 指向含构建回执、安装器和 `win-unpacked` 的候选目录。给 `LCA_INSTALL_TEST_ROOT` 指定含中文、没有逗号和 `&` 的短路径。不要通过修改日用账户的登记信息来绕过安装保护。
+
+- `pnpm test:package` 核对注册版本、安装位置、EXE、应用归档和归档外的 DSH 启动脚本哈希。通过 Chromium 进程的域名解析限制和窗口离线模拟检查首启，随后正常重开并访问同一回环端点作为对照。卸载后重装，核对会话与安静模式。再跑历史、世界书日历、非空日页迁移和应用场景，最后核对卸载和注册清除。该测试不切断宿主机网络或让整机休眠。
+- 固定 `LCA_BASELINE_INSTALLER` 为[正式版 1.1.0](releases/1.1.0.md) 的原始安装器，`LCA_UPGRADE_TEST_ROOT` 为另一个独立目录，运行 `node scripts/smoke-v12-upgrade.mjs`。脚本校验旧存档的 CRC、内容和 SHA-256，执行同路径升级、重启和旧存档恢复，卸载后检查旧页保留。重新安装 1.1.0 时只向空数据目录恢复原备份，禁止让旧程序直接使用升级后的数据。结果见 `test-results/p6-upgrade-*/report.json`。
+
 Windows 上 `LCA_TEST_DATA_ROOT` 未设置时，合成 profile 默认放在盘根 `<盘符>\.lca-cache\data`（与测试缓存同处），不放在 checkout 的 `.local-data`：深层 worktree 叠加开发场景后，私人存档导出的 SQLite 暂存副本会超过 260 字符，导出报 `internal`（2026-11-05 在 `test:room`、`test:sleep`、`test:life-work`、`test:history` 出现）。安装矩阵仍可明确设置短的 `LCA_TEST_DATA_ROOT` 和 `LCA_TEST_CACHE_ROOT`（例如 `D:\.lca-cache\candidate-tests`）。场景在其下继续分配独立 UUID，调试端口由系统分配。深层 worktree 再叠加开发场景、房间 ID，可能让 DSH 子进程工作目录达到 260 字符；已复现该条件下 `spawn ENOENT` 与管道 `ENOTCONN`，不应把它误报成模型服务超时。使用短测试根不代表产品已通过任意长路径兼容验收。
 
 所有支持 `LCA_TEST_EXECUTABLE` 的书页检查都必须启动指定的包内 EXE；共同初始化还会核对实际页面来自该 EXE 的 `resources/app.asar`。不能把源码 Electron 的结果记到候选包上。若完整检查中断，保留失败回执；只有固定同一个 app.asar 哈希、逐项记录脚本与辅助函数哈希，才能续跑未完成的矩阵。续跑集合通过不等于原来中断的整条命令退出码为 0。
 
-包内矩阵的扩展场景加 `--verify-node-build`：应用 PATH 仅保留 Windows 目录，确认 `node` / `pnpm` 无法解析，再经书页分别批准安装和 JavaScript 构建，核对实际构建产物与执行二进制属于同一 Electron。可以用 `node scripts/smoke-extensions.mjs --verify-node-build` 单独复跑；此项仍是本机隔离证据，不代替第二机验收。
+包内和实装矩阵的扩展场景加 `--verify-node-build`。应用 PATH 仅保留 Windows 目录，确认 `node` / `pnpm` 无法解析，再经书页分别批准安装和 JavaScript 构建，核对实际构建产物与执行二进制属于同一 Electron。多次批准、构建、重启和回执核对串行执行，该场景的总超时为 15 分钟。其他应用场景仍为 5 分钟，各项内部等待和断言不变。可以用 `node scripts/smoke-extensions.mjs --verify-node-build` 单独复跑，此项仍是本机隔离证据，不代替第二机验收。
 
-rc.2 之后的候选还需补跑门牌 / 前台状态与模型能力书页；它们目前未列入 `smoke-package.mjs` 的 34 项矩阵。连续协作者版本的门牌测试验证状态协议、过时凭据拒绝和重启，门牌切到 work 后前台仍用 chat，不再期待旧的同回合模型交接。完整矩阵已包含 `smoke-collaboration.mjs` 及 `smoke-v12-recovery.mjs`，应核对报告中的实际 EXE、工作选择及恢复检查和同一 app.asar 哈希。以下命令按顺序执行，`LCA_RELEASE_DIR` 先指向本轮候选的干净绝对输出目录：
+实装模式单独运行门牌 / 前台状态和模型能力书页，不计入 34 项矩阵。包内模式仍按下列命令单独执行。门牌测试验证状态协议、过时凭据拒绝和重启，门牌切到 work 后前台仍用 chat。完整矩阵已包含 `smoke-collaboration.mjs` 及 `smoke-v12-recovery.mjs`，应核对报告中的实际 EXE、工作选择及恢复检查和同一 app.asar 哈希。NSIS 卸载器返回后最多等 180 秒核对程序文件和卸载登记均已清除。先将 `LCA_RELEASE_DIR` 指向本轮候选的干净绝对输出目录。
 
 ```powershell
 node scripts/smoke-package.mjs --unpacked-only
