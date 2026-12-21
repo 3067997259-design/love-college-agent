@@ -1,7 +1,15 @@
 import { z } from 'zod'
 import { extensionConversationSchema, extensionHashSchema, extensionOwnerSchema, extensionTimeSchema, extensionVersionSchema } from './extension-contract'
+import type { WorldItemRecord, WorldOutingRecord, WorldPlaceDefinition, WorldProvenance } from './world'
 import { worldItemRecordSchema, worldOutingRecordSchema, worldPlaceIdSchema, worldProvenanceSchema, worldSouvenirIdSchema } from './world-schema'
-import type { SceneFactContext } from './world-scene-facts'
+
+/** Trusted main-process snapshot of an outing and acquired items; never a model/renderer assertion. */
+export interface SceneFactContext {
+  place: WorldPlaceDefinition & WorldProvenance
+  outing: WorldOutingRecord
+  items: readonly WorldItemRecord[]
+  nowMs: number
+}
 
 /** WB12-I1 / WB12-I2 shared contract. Main owns bytes, selection, live grants and DSH receipts. */
 const id = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,199}$/)
