@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { artifactCacheKeySchema, artifactProviderBindingSchema, artifactRefSchema } from './artifact-providers'
 import { contentMediaUrlSchema } from './content-packs'
 import { EXTENSION_ERRORS, extensionHashSchema, extensionIdSchema, extensionLabelSchema, extensionTimeSchema } from './extension-contract'
-import type { WorldItemRecord } from './world'
+import { bookmarkPaper, type BookmarkPaper } from './world-atelier'
 import { placeBelongsToPack, worldIdSchema, worldPackIdSchema, worldPlaceIdSchema, worldVersionSchema } from './world-schema'
 
 /** WB09 data contracts. Parsing a record never grants generation or adoption permission. */
@@ -65,20 +65,9 @@ const variants = z.array(variant).max(4).refine(rows => distinct(rows.map(row =>
 const common = { schemaVersion: z.literal(1), location: sceneLocationSchema, backgroundId: id, daypart: artDaypart,
   layoutHash: hash, promptVersion: worldVersionSchema, worldEffect: z.literal('none') }
 export const bookmarkPaperSchema = z.enum(['ivory-rounded', 'brown-pressed', 'grey-punched'])
-export type BookmarkPaper = z.infer<typeof bookmarkPaperSchema>
+export { bookmarkPaper, type BookmarkPaper }
 export const bookmarkAppearanceSchema = z.strictObject({ paper: bookmarkPaperSchema, version: hash })
 export type BookmarkAppearance = z.infer<typeof bookmarkAppearanceSchema>
-
-/** Maps canonical bookstore bookmark appearance text to its Tier 0 paper variant. */
-export function bookmarkPaper(item: WorldItemRecord): BookmarkPaper | undefined {
-  if (item.kind !== 'lca.place.bookstore.bookmark' || item.source.packId !== 'lca.place.bookstore' ||
-    item.worldId !== 'local' || item.authority !== 'local-rule' || item.instance?.templateId !== item.kind) return
-  switch (item.instance.appearance) {
-    case '米白纸面有细细的纤维，顶端剪成圆角。': return 'ivory-rounded'
-    case '浅褐色的窄纸条，边沿略有压痕。': return 'brown-pressed'
-    case '淡灰纸面很平整，一端留着小小的圆孔。': return 'grey-punched'
-  }
-}
 export const sceneBriefSchema = z.discriminatedUnion('kind', [
   z.strictObject({ ...common, kind: z.literal('place-board'), variants }),
   z.strictObject({ ...common, kind: z.literal('visit-scene'), visitId: id, depictsCharacter: z.literal(false),

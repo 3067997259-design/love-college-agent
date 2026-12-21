@@ -172,3 +172,16 @@ export type WorldAtelierCommand =
   | { type: 'atelier.external.confirm'; confirm: boolean }
   | { type: 'atelier.slot.render'; slotId: string; dayOfBook?: number; atTick?: number }
   | { type: 'atelier.candidate.decide'; slotId: string; candidateId: string; decision: 'adopt' | 'stash' | 'reject' }
+
+export type BookmarkPaper = 'ivory-rounded' | 'brown-pressed' | 'grey-punched'
+
+/** Maps canonical bookstore bookmark appearance text to its Tier 0 paper variant (renderer-safe, zero Zod). */
+export function bookmarkPaper(item: import('./world').WorldItemRecord): BookmarkPaper | undefined {
+  if (item.kind !== 'lca.place.bookstore.bookmark' || item.source.packId !== 'lca.place.bookstore' ||
+    item.worldId !== 'local' || item.authority !== 'local-rule' || item.instance?.templateId !== item.kind) return
+  switch (item.instance.appearance) {
+    case '米白纸面有细细的纤维，顶端剪成圆角。': return 'ivory-rounded'
+    case '浅褐色的窄纸条，边沿略有压痕。': return 'brown-pressed'
+    case '淡灰纸面很平整，一端留着小小的圆孔。': return 'grey-punched'
+  }
+}
