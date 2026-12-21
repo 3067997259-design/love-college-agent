@@ -415,6 +415,39 @@ describe('Phase 5 L3 — Hanaikada 3-Mode Matrix (on-time / out-of-order / ateli
 })
 
 describe('Phase 5 L3 — Coastal Footpath 3-Record Lifecycle & Unobserved Resident Footprints', () => {
+  it.each([true, false])('lost Atelier acknowledgement: lookup hit=%s, never submits twice', async (hit) => {
+    const clock = createManualClock(Date.parse('2026-10-01T09:00:00+08:00'))
+    const { day13Facts } = seedHanaikadaTimeline(makeTempDir('lca-l3-lookup-world-'), clock)
+    const mock = makeMockAtelierClient(makeValidPng([17, 33, 49]), true)
+    const receive = mock.client.submit
+    const submit = vi.fn<AtelierClient['submit']>(async () => ({
+      ok: false, category: 'timeout', definiteNotSent: false,
+    }))
+    const lookup = vi.fn<AtelierClient['lookup']>(async (key, body, signal) => {
+      if (!hit) return { ok: false, category: 'offline_or_auth', definiteNotSent: true }
+      const response = await receive(key, body, signal)
+      if (!response.ok) return response
+      return { ok: true, exitCode: 0, value: { http: 200, job: response.value.job } }
+    })
+    const atelier = createAtelierService({
+      root: makeTempDir('lca-l3-lookup-atelier-'),
+      clock,
+      readLiveFacts: () => day13Facts,
+      readFactsForQuery: () => day13Facts,
+      createClient: () => ({ ok: true, client: { ...mock.client, submit, lookup }, label: 'MockAtelier' }),
+      changed: () => {},
+    })
+    cleanups.push(() => atelier.close())
+    expect((await atelier.connectWorkspace('D:\\MockAtelier')).ok).toBe(true)
+    atelier.dispatch({ type: 'atelier.mode.set', mode: 'manual_stamp', dailyCap: 3 })
+    const result = await atelier.requestRenderForFacts(day13Facts)
+    expect(result.ok).toBe(hit)
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(lookup).toHaveBeenCalledTimes(1)
+    expect(lookup.mock.calls[0]?.slice(0, 2)).toEqual(submit.mock.calls[0]?.slice(0, 2))
+    expect(atelier.buildVisualSlot(day13Facts).tier1Atelier.pendingCandidates).toHaveLength(hit ? 1 : 0)
+  })
+
   it('completes sketch -> erase -> sketch -> commit + rain_puddle + unobserved resident footprints', () => {
     const root = makeTempDir('lca-l3-footpath-')
     const clock = createManualClock(Date.parse('2026-10-15T15:00:00+08:00'))
