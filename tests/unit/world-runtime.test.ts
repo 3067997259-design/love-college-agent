@@ -698,4 +698,96 @@ describe('WorldRuntimeService — living-world kernel invariants', () => {
 
     runtime.close()
   })
+
+  it('drives minimal-genesis ecology & emergence purely through WorldRuntimeService scheduler ticks (#106)', async () => {
+    const dir = tempDir()
+    const clock = createManualClock(0)
+    clock.advanceBy(clock.parse('2026-10-17T08:00:00+08:00'))
+    const scheduler = createScheduler(clock)
+    trackCloser(() => scheduler.dispose())
+    const sqlite = BetterSqliteWorldAdapter.open(join(dir, 'world.sqlite'), {
+      worldId: 'local',
+      initialWallMs: clock.nowMs(),
+    })
+
+    const runtime = createWorldRuntimeService({
+      sqlite,
+      clock,
+      scheduler,
+      stepIntervalMs: 30 * 60_000,
+      changed: () => {},
+    })
+    trackCloser(() => runtime.close())
+
+    expect(runtime.engine.scenarioCartridge).toBe('minimal')
+    expect([...runtime.engine.getCurrentTables().records.keys()].filter(k => k.startsWith('actor:'))).toEqual(['actor:taozi'])
+    expect([...runtime.engine.getCurrentTables().records.keys()].filter(k => k.startsWith('place:')).sort()).toEqual(['place:coast', 'place:room', 'place:swing'])
+
+    // Advance across 18 six-hour ecology heartbeats (~4.5 days) solely via clock + scheduler (never calling stepAutonomousEcology directly)
+    for (let i = 0; i < 20; i++) {
+      clock.advanceBy(6 * 3_600_000)
+      await settle()
+    }
+
+    const tables = runtime.engine.getCurrentTables()
+    const placeKeys = [...tables.records.keys()].filter(k => k.startsWith('place:'))
+    const actorKeys = [...tables.records.keys()].filter(k => k.startsWith('actor:'))
+    expect(actorKeys.length).toBeGreaterThan(1)
+    expect(placeKeys.length).toBeGreaterThan(3)
+    // Emerged residents stay unexposed in chronicle until actually met (#101 mainline guard)
+    expect(runtime.view().chronicle.residents).toEqual([])
+
+    runtime.close()
+  })
+
+  it('freezes minimal ecology during lights-out and keeps hanaikada cartridge isolated (#106)', async () => {
+    const dirMin = tempDir()
+    const clockMin = createManualClock(0)
+    clockMin.advanceBy(clockMin.parse('2026-10-17T08:00:00+08:00'))
+    const schedMin = createScheduler(clockMin)
+    trackCloser(() => schedMin.dispose())
+    const sqliteMin = BetterSqliteWorldAdapter.open(join(dirMin, 'world.sqlite'), {
+      worldId: 'local',
+      initialWallMs: clockMin.nowMs(),
+    })
+    const runtimeMin = createWorldRuntimeService({
+      sqlite: sqliteMin,
+      clock: clockMin,
+      scheduler: schedMin,
+      stepIntervalMs: 30 * 60_000,
+      changed: () => {},
+    })
+    trackCloser(() => runtimeMin.close())
+    runtimeMin.setLightsOut(true)
+    clockMin.advanceBy(12 * 3_600_000)
+    await settle()
+    const frozenTables = runtimeMin.engine.getCurrentTables()
+    expect([...frozenTables.records.keys()].filter(k => k.startsWith('actor:'))).toEqual(['actor:taozi'])
+    expect([...frozenTables.records.keys()].filter(k => k.startsWith('place:')).sort()).toEqual(['place:coast', 'place:room', 'place:swing'])
+    runtimeMin.close()
+
+    const dirHana = tempDir()
+    const clockHana = createManualClock(0)
+    clockHana.advanceBy(clockHana.parse('2026-10-17T08:00:00+08:00'))
+    const sqliteHana = BetterSqliteWorldAdapter.open(join(dirHana, 'world.sqlite'), {
+      worldId: 'local',
+      initialWallMs: clockHana.nowMs(),
+    })
+    const runtimeHana = createWorldRuntimeService({
+      sqlite: sqliteHana,
+      clock: clockHana,
+      scenarioCartridge: 'hanaikada',
+      changed: () => {},
+    })
+    trackCloser(() => runtimeHana.close())
+    const actorsBefore = [...runtimeHana.engine.getCurrentTables().records.keys()].filter(k => k.startsWith('actor:')).sort()
+    const placesBefore = [...runtimeHana.engine.getCurrentTables().records.keys()].filter(k => k.startsWith('place:')).sort()
+    clockHana.advanceBy(12 * 3_600_000)
+    await runtimeHana.stepOnce(false)
+    const actorsAfter = [...runtimeHana.engine.getCurrentTables().records.keys()].filter(k => k.startsWith('actor:')).sort()
+    const placesAfter = [...runtimeHana.engine.getCurrentTables().records.keys()].filter(k => k.startsWith('place:')).sort()
+    expect(actorsAfter).toEqual(actorsBefore)
+    expect(placesAfter).toEqual(placesBefore)
+    runtimeHana.close()
+  })
 })

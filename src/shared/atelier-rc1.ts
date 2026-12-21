@@ -9,6 +9,7 @@ export const RC1_EDITION = 'M3.0-rc1' as const
 export const RC1_PROTOCOL = 'atelier.render/1' as const
 export const RC1_WORKFLOW = 'lca-scene' as const
 export const RC1_SCHEMA = 'lca.scene/1' as const
+export const SNAPSHOT_V2_SCHEMA = 'visual-snapshot/2' as const
 
 export const RC1_MAX_BODY_BYTES = 512 * 1024
 export const RC1_MAX_REQUEST_CHARS = 8192
@@ -146,7 +147,7 @@ export const rc1JobStateSchema = z.enum(['queued', 'running', 'delivered', 'fail
 export type Rc1JobState = z.infer<typeof rc1JobStateSchema>
 
 export const rc1JobSchema = z.object({
-  schema: z.literal(RC1_SCHEMA),
+  schema: z.enum([RC1_SCHEMA, SNAPSHOT_V2_SCHEMA]),
   target: rc1TargetSchema,
   id: rc1RunIdSchema,
   release: rc1ReleaseSchema,

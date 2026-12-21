@@ -72,6 +72,7 @@ export function createArtifactHub(options: {
   blocked(): boolean; quiet(): boolean; safeText(text: string): string; changed(): void
   sourceAllowed(scope: ExtensionScope, source: ExtensionSource, purpose: 'new-use' | 'stored-read'): boolean
   fallbackAllowed(assetId: string, scope?: ExtensionScope): boolean
+  recoverSceneGate?(request: ArtifactTaskRequest): SceneGate | undefined
   request(input: ArtifactHostRequest): Promise<ArtifactHostReply>
 }) {
   const { clock, budget } = options
@@ -184,7 +185,7 @@ export function createArtifactHub(options: {
     const state = artifactTaskStateSchema.parse({ ...entry.state, ...patch, revision: entry.state.revision + 1, updatedAtMs: Math.max(entry.state.updatedAtMs, clock.nowMs()) })
     const next: Task = { ...entry, state, locator }
     append(next)
-    if (terminal(state) || state.status === 'outcome_unknown') sceneGates.delete(state.id)
+    if (terminal(state)) sceneGates.delete(state.id)
     return next
   }
   const endWait = (entry: Task, reason: ArtifactTaskState['waitEnded']) => {
@@ -277,14 +278,15 @@ export function createArtifactHub(options: {
     if (hash(bytes) !== offer.sha256) throw new ArtifactFailure('integrity-mismatch')
     return bytes
   }
-  const inspectScene = async (bytes: Buffer, request: ArtifactTaskRequest) => {
+  const inspectScene = async (bytes: Buffer, request: ArtifactTaskRequest, deadlineAtMs = request.deadlineAtMs) => {
     if (!isScene(request.scope, request.usage, request.output.mime)) return { bytes, sceneReceipt: undefined }
-    const approved = await sceneGates.get(request.id)?.(bytes, request)
+    const gate = sceneGates.get(request.id) ?? options.recoverSceneGate?.(request)
+    const approved = await gate?.(bytes, request)
     if (!approved || request.cache?.namespace !== 'world-scene') return
     const receipt = sceneReceiptSchema.parse(approved.receipt)
     if (receipt.requestHash !== request.requestHash || receipt.imageHash !== hash(approved.bytes)
       || receipt.visitId !== request.cache.visitId || receipt.briefHash !== request.cache.parametersHash
-      || approved.bytes.length > request.output.maximumBytes || clock.nowMs() >= request.deadlineAtMs) return
+      || approved.bytes.length > request.output.maximumBytes || clock.nowMs() >= deadlineAtMs) return
     return { bytes: approved.bytes, sceneReceipt: receipt }
   }
   const persistArtifact = (offer: ArtifactOffer, scope: ExtensionScope, origin: ArtifactDescriptor['origin']) => {
@@ -356,7 +358,7 @@ export function createArtifactHub(options: {
       return { ok: true, operationId: input.operationId, requestHash: input.requestHash, status }
     } catch (error) { return { ok: false, error: errorCode(error) } }
   }
-  const acceptResult = async (id: string, reply: ArtifactHostReply, auth: ExtensionCallContext, current: () => boolean) => {
+  const acceptResult = async (id: string, reply: ArtifactHostReply, auth: ExtensionCallContext, current: () => boolean, verifyDeadlineAtMs?: number) => {
     let entry = tasks.get(id)!
     if (!current()) return
     if (reply.kind !== 'provider') { endWait(entry, 'timeout'); return }
@@ -375,7 +377,7 @@ export function createArtifactHub(options: {
       if (offer.mime !== entry.request.output.mime || offer.bytes > entry.request.output.maximumBytes || offer.usage !== entry.request.usage || !same(offer.sources, entry.request.sources) || options.safeText(JSON.stringify(offer)) !== JSON.stringify(offer)) throw new ArtifactFailure('integrity-mismatch')
       const candidate = await fetchOffer(offer, auth, current)
       if (!current()) return
-      const approved = await inspectScene(candidate, entry.request)
+      const approved = await inspectScene(candidate, entry.request, verifyDeadlineAtMs ?? entry.request.deadlineAtMs)
       if (!current()) return
       entry = tasks.get(id)!
       if (!approved) {
@@ -580,8 +582,9 @@ export function createArtifactHub(options: {
         const task = entry
         void (async () => {
           try {
-            const payload = task.locator, reply = await timedRequest({ ...envelope(auth, method, payload, null), method, payload }, clock.nowMs() + 10000)
-            await acceptResult(task.state.id, reply, auth, current)
+            const verifyDeadlineAtMs = clock.nowMs() + 10000
+            const payload = task.locator, reply = await timedRequest({ ...envelope(auth, method, payload, null), method, payload }, verifyDeadlineAtMs)
+            await acceptResult(task.state.id, reply, auth, current, verifyDeadlineAtMs)
           } catch { /* Preserve the existing pending/unknown fact. A query never resubmits or refunds it. */ }
           finally { running.delete(task.state.id); options.changed() }
         })()

@@ -9,6 +9,7 @@ import {
 import type { Clock } from '../../clock'
 import { systemClock } from '../../clock'
 import type {
+  AtelierAdoptDebutRequest, AtelierAdoptDebutSuccess,
   AtelierClient, AtelierClientErrorCategory, AtelierClientResult,
   AtelierImageSuccess, AtelierLookupSuccess, AtelierStatusSuccess, AtelierSubmitSuccess,
 } from './rc1-client'
@@ -736,6 +737,41 @@ export function createRenderCliClient(options: RenderCliOptions): AtelierClient 
           height: retHeight,
           bytes: retBytes,
           sha256: retSha,
+        },
+      }
+    },
+
+    async adoptDebut(runId, payload, signal): Promise<AtelierClientResult<AtelierAdoptDebutSuccess>> {
+      const pre = preflightCheck()
+      if (pre) return pre
+      if (!RUN_ID_RE.test(runId)) {
+        return { ok: false, category: 'input_invalid', exitCode: 2, cause: 'invalid_run_id', definiteNotSent: true }
+      }
+      const raw = await runSubprocess(
+        ['--adopt-debut', runId, '--body-stdin', '--timeout', String(timeouts.submitSec), '--json'],
+        JSON.stringify(payload),
+        timeouts.submitSec * 1000 + hardKillGraceMs,
+        signal,
+      )
+      const parsed = parseSingleLineReceipt(raw)
+      if (raw.exitCode !== 0 || raw.timedOut || raw.spawnError || !parsed.ok) {
+        return buildErrorFromReceipt('submit', raw, parsed)
+      }
+      if (parsed.obj.ok !== true || parsed.obj.http !== 200) {
+        return { ok: false, category: 'receipt_or_io', exitCode: 7, cause: 'unexpected_adopt_debut_receipt', definiteNotSent: false }
+      }
+      const entity = parsed.obj.entity as { id?: unknown } | undefined
+      const material = parsed.obj.material as { id?: unknown } | undefined
+      const binding = parsed.obj.binding as { id?: unknown } | undefined
+      return {
+        ok: true,
+        http: 200,
+        exitCode: 0,
+        value: {
+          http: 200,
+          ...(typeof entity?.id === 'string' ? { entityId: entity.id } : {}),
+          ...(typeof material?.id === 'string' ? { materialId: material.id } : {}),
+          ...(typeof binding?.id === 'string' ? { bindingId: binding.id } : {}),
         },
       }
     },

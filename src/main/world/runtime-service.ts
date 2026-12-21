@@ -175,6 +175,12 @@ export function createWorldRuntimeService(options: WorldRuntimeServiceOptions) {
       const nowTick = engine.getCurrentTick(nowMs)
       const dayOfBook = engine.getCurrentDayOfBook(nowMs)
       const dayKey = calendarDayKey(clock, nowMs)
+      const eco = await engine.advanceEcologyIfDue({
+        nowTick,
+        dayOfBook,
+        dayKey,
+        signal: abort.signal,
+      })
       const committed = await engine.stepResidentsOnce({
         nowTick,
         dayOfBook,
@@ -183,7 +189,7 @@ export function createWorldRuntimeService(options: WorldRuntimeServiceOptions) {
         signal: abort.signal,
       })
       sqlite.setSettledWallMs(nowMs)
-      if (committed.some(c => c.committed)) {
+      if (eco.changed || committed.some(c => c.committed)) {
         if (pomodoroFocusActive) {
           for (const c of committed) {
             if (!c.committed || !c.eventId) continue

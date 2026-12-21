@@ -733,6 +733,13 @@ void app.whenReady().then(async () => {
       restoredFromBackup: restoreReceipt?.status === 'restored',
       readLiveFacts: () => worldRuntime!.engine.exportVisualFacts({}),
       readFactsForQuery: (query) => worldRuntime!.engine.exportVisualFacts(query),
+      readSnapshotV2ForFacts: (facts) => worldRuntime!.engine.exportVisualSnapshotV2({
+        branchId: facts.branchId,
+        dayOfBook: facts.dayOfBook,
+        atTick: facts.atTick,
+        ...(facts.eventId ? { eventId: facts.eventId } : {}),
+        observerId: facts.observerId,
+      }),
       chooseWorkspace: async () => {
         const opts = { title: '选择本机 LCA-Atelier 画室目录', properties: ['openDirectory' as const] }
         const parent = BrowserWindow.getFocusedWindow()

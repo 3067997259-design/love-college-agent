@@ -1,8 +1,10 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
+import type { VisualSnapshotV2 } from 'lca-entelecheia'
 import {
   RC1_SCHEMA,
+  SNAPSHOT_V2_SCHEMA,
   type Rc1Capabilities,
   type Rc1Job,
   type Rc1Target,
@@ -28,6 +30,8 @@ import {
   buildSlotId,
   classifyDeliveryPlacement,
   compileVisualToRc1,
+  compileVisualToSnapshotV2Order,
+  type DebutCharacterAnchor,
 } from '../visual/compiler'
 import type { AtelierClient } from './rc1-client'
 import { verifyRc1Png } from './rc1-wire'
@@ -46,6 +50,10 @@ export interface AtelierServiceOptions {
   readLiveFacts: () => VisualMomentFacts
   /** Resolve historical or specific page facts by day/tick. */
   readFactsForQuery: (query: { dayOfBook?: number; atTick?: number }) => VisualMomentFacts
+  /** Optional Entelecheia Core v1 visual-snapshot/2 exporter for capability-negotiated visual anchor & constraint orders. */
+  readSnapshotV2ForFacts?: (facts: VisualMomentFacts) => VisualSnapshotV2
+  /** Optional pre-send order WAL writer override (used by fail-closed tests). */
+  writeOrderRecord?: (filePath: string, record: unknown) => void
   /** Native directory picker invoked on `atelier.workspace.pick`. */
   chooseWorkspace?: () => Promise<string | null>
   /** Optional legacy history photo lookup by dayKey (read-only backward compatibility). */
@@ -100,6 +108,7 @@ interface StoredCandidate {
   sha256: string
   placement: 'current-candidate' | 'historical-late'
   lateReason?: VisualLateReason
+  debutAnchors?: DebutCharacterAnchor[]
   status: 'pending_review' | 'adopted' | 'stashed' | 'rejected'
   createdAtMs: number
 }
@@ -122,6 +131,7 @@ interface PersistedOrderRecord {
   facts: VisualMomentFacts
   intentGen: number
   runId: string | null
+  debutAnchors?: DebutCharacterAnchor[]
   state: 'pending_send' | 'queued' | 'running' | 'delivered' | 'failed' | 'rejected' | 'unknown' | 'rejected_scope'
   createdAtMs: number
 }
@@ -136,6 +146,7 @@ interface ActiveOrder {
   facts: VisualMomentFacts
   intentGen: number
   runId: string | null
+  debutAnchors?: DebutCharacterAnchor[]
   recoveredAcrossRestart?: boolean
   abort: AbortController
   cancelPoll?: () => void
@@ -179,6 +190,7 @@ export function createAtelierService(options: AtelierServiceOptions) {
   let workspaceLabel: string | null = null
   let connectionStatus: AtelierConnectionStatus = 'disconnected'
   let activeTarget: Rc1Target | null = null
+  let supportsSnapshotV2 = false
   let externalConfirmedWorkspaceId: string | null = null
   let lastError: PublicError | undefined
   let client: AtelierClient | null = null
@@ -192,9 +204,20 @@ export function createAtelierService(options: AtelierServiceOptions) {
   let recoveredOrderCount = 0
   let unreconciledOrderCount = 0
 
+  const persistOrderBeforeSend = (rec: PersistedOrderRecord): boolean => {
+    try {
+      const writer = options.writeOrderRecord ?? writeJsonAtomic
+      writer(join(ordersDir, `${rec.orderId}.json`), rec)
+      return true
+    } catch {
+      return false
+    }
+  }
+
   const persistOrder = (rec: PersistedOrderRecord) => {
     try {
-      writeJsonAtomic(join(ordersDir, `${rec.orderId}.json`), rec)
+      const writer = options.writeOrderRecord ?? writeJsonAtomic
+      writer(join(ordersDir, `${rec.orderId}.json`), rec)
     } catch {
       // Auxiliary order audit failure must not crash host
     }
@@ -212,6 +235,7 @@ export function createAtelierService(options: AtelierServiceOptions) {
       facts: order.facts,
       intentGen: order.intentGen,
       runId: order.runId,
+      ...(order.debutAnchors && order.debutAnchors.length > 0 ? { debutAnchors: order.debutAnchors } : {}),
       state,
       createdAtMs: clock.nowMs(),
     })
@@ -345,11 +369,13 @@ export function createAtelierService(options: AtelierServiceOptions) {
   })
 
   const applyCapabilities = (caps: Rc1Capabilities, priorMode: 'local' | 'external' | null): AtelierConnectionStatus => {
-    if (!caps.schemas.includes(RC1_SCHEMA)) {
+    if (!caps.schemas.includes(RC1_SCHEMA) && !caps.schemas.includes(SNAPSHOT_V2_SCHEMA)) {
+      supportsSnapshotV2 = false
       connectionStatus = 'error'
-      lastError = recordError('本机画室未声明支持 lca.scene/1 场景协议。', 'unavailable', { providerCode: 'unsupported_schema' })
+      lastError = recordError('本机画室未声明支持 lca.scene/1 或 visual-snapshot/2 场景协议。', 'unavailable', { providerCode: 'unsupported_schema' })
       return connectionStatus
     }
+    supportsSnapshotV2 = caps.schemas.includes(SNAPSHOT_V2_SCHEMA)
     const nextTarget = caps.target
     const escalatedToExternal = nextTarget.mode === 'external'
       && (priorMode === 'local' || externalConfirmedWorkspaceId !== nextTarget.workspace_id)
@@ -438,6 +464,7 @@ export function createAtelierService(options: AtelierServiceOptions) {
     workspacePath = null
     workspaceLabel = null
     activeTarget = null
+    supportsSnapshotV2 = false
     externalConfirmedWorkspaceId = null
     connectionStatus = 'disconnected'
     mode = 'off'
@@ -584,6 +611,7 @@ export function createAtelierService(options: AtelierServiceOptions) {
       sha256: pngCheck.sha256,
       placement: placement.outcome,
       ...(placement.outcome === 'historical-late' ? { lateReason: placement.lateReason } : {}),
+      ...(order.debutAnchors && order.debutAnchors.length > 0 ? { debutAnchors: order.debutAnchors } : {}),
       status: 'pending_review',
       createdAtMs: clock.nowMs(),
     }
@@ -654,6 +682,7 @@ export function createAtelierService(options: AtelierServiceOptions) {
         facts: rec.facts,
         intentGen: rec.intentGen,
         runId: job.id,
+        ...(rec.debutAnchors && rec.debutAnchors.length > 0 ? { debutAnchors: rec.debutAnchors } : {}),
         recoveredAcrossRestart: true,
         abort,
       }
@@ -786,83 +815,151 @@ export function createAtelierService(options: AtelierServiceOptions) {
       return { ok: false, status: 'refused_local_only', refusalReason: reason }
     }
 
-    const compiled = compileVisualToRc1(facts, activeTarget, {
-      externalAuthorized: activeTarget.mode === 'local' || externalConfirmedWorkspaceId === activeTarget.workspace_id,
-      requiresUnsupportedHardConstraint: opts?.requiresUnsupportedHardConstraint,
-      encounterIndex: opts?.encounterIndex,
-    })
-    if (!compiled.ok) {
-      slotState.set(slotId, {
-        status: compiled.status,
-        intentGen: nextGen,
-        refusalReason: compiled.refusalReason,
+    let compiledBody: string
+    let compiledSha256: string
+    let debutAnchors: DebutCharacterAnchor[] = []
+    if (supportsSnapshotV2 && options.readSnapshotV2ForFacts) {
+      const snapshotV2 = options.readSnapshotV2ForFacts(facts)
+      const compiledV2 = compileVisualToSnapshotV2Order(facts, snapshotV2, activeTarget, {
+        externalAuthorized: activeTarget.mode === 'local' || externalConfirmedWorkspaceId === activeTarget.workspace_id,
+        requiresUnsupportedHardConstraint: opts?.requiresUnsupportedHardConstraint,
       })
-      options.changed()
-      return { ok: false, status: compiled.status, refusalReason: compiled.refusalReason }
+      if (!compiledV2.ok) {
+        slotState.set(slotId, {
+          status: compiledV2.status,
+          intentGen: nextGen,
+          refusalReason: compiledV2.refusalReason,
+        })
+        options.changed()
+        return { ok: false, status: compiledV2.status, refusalReason: compiledV2.refusalReason }
+      }
+      compiledBody = compiledV2.canonicalBody
+      compiledSha256 = compiledV2.sha256
+      debutAnchors = compiledV2.debutAnchors
+    } else {
+      const compiled = compileVisualToRc1(facts, activeTarget, {
+        externalAuthorized: activeTarget.mode === 'local' || externalConfirmedWorkspaceId === activeTarget.workspace_id,
+        requiresUnsupportedHardConstraint: opts?.requiresUnsupportedHardConstraint,
+        encounterIndex: opts?.encounterIndex,
+      })
+      if (!compiled.ok) {
+        slotState.set(slotId, {
+          status: compiled.status,
+          intentGen: nextGen,
+          refusalReason: compiled.refusalReason,
+        })
+        options.changed()
+        return { ok: false, status: compiled.status, refusalReason: compiled.refusalReason }
+      }
+      compiledBody = compiled.canonicalBody
+      compiledSha256 = compiled.sha256
     }
 
-    // Write-before-send order journal for idempotency & crash safety
+    // Fail-closed write-before-send order journal for idempotency & crash safety
     const orderId = `ord_${randomUUID().slice(0, 12)}`
-    const idempotencyKey = `lca_${createHash('sha256').update(`${slotId}:${nextGen}:${compiled.sha256}`).digest('hex').slice(0, 24)}`
-    persistOrder({
+    const idempotencyKey = `lca_${createHash('sha256').update(`${slotId}:${nextGen}:${compiledSha256}`).digest('hex').slice(0, 24)}`
+    const pendingRec: PersistedOrderRecord = {
       orderId,
       slotId,
       idempotencyKey,
-      bodySha256: compiled.sha256,
-      canonicalBody: compiled.canonicalBody,
+      bodySha256: compiledSha256,
+      canonicalBody: compiledBody,
       target: activeTarget,
       facts,
       intentGen: nextGen,
       runId: null,
+      ...(debutAnchors.length > 0 ? { debutAnchors } : {}),
       state: 'pending_send',
       createdAtMs: clock.nowMs(),
-    })
-
-    const abort = new AbortController()
-    const order: ActiveOrder = {
-      orderId,
-      slotId,
-      idempotencyKey,
-      bodySha256: compiled.sha256,
-      canonicalBody: compiled.canonicalBody,
-      target: activeTarget,
-      facts,
-      intentGen: nextGen,
-      runId: null,
-      abort,
     }
-    activeOrders.set(orderId, order)
-    slotState.set(slotId, { status: 'queued', intentGen: nextGen })
-    options.changed()
-
-    const submitRes = await client.submit(idempotencyKey, compiled.canonicalBody, abort.signal)
-    if (closed) return { ok: false, status: 'failed' }
-    if (!submitRes.ok) {
-      activeOrders.delete(orderId)
-      const err = recordError('提交画室冲印请求失败，已保留离线纸面。', 'unavailable', {
-        httpStatus: submitRes.http,
-        providerCode: submitRes.cause ?? submitRes.category,
+    if (!persistOrderBeforeSend(pendingRec)) {
+      const err = recordError('写入本机冲印订单日志失败，未发出请求。', 'unavailable', {
+        providerCode: 'order_wal_write_failed',
       })
       slotState.set(slotId, { status: 'failed', intentGen: nextGen, error: err })
       options.changed()
       return { ok: false, status: 'failed', error: err }
     }
 
+    const abort = new AbortController()
+    const order: ActiveOrder = {
+      orderId,
+      slotId,
+      idempotencyKey,
+      bodySha256: compiledSha256,
+      canonicalBody: compiledBody,
+      target: activeTarget,
+      facts,
+      intentGen: nextGen,
+      runId: null,
+      ...(debutAnchors.length > 0 ? { debutAnchors } : {}),
+      abort,
+    }
+    activeOrders.set(orderId, order)
+    slotState.set(slotId, { status: 'queued', intentGen: nextGen })
+    options.changed()
+
+    const submitRes = await client.submit(idempotencyKey, compiledBody, abort.signal)
+    if (closed) return { ok: false, status: 'failed' }
+    let job: Rc1Job
+    if (!submitRes.ok) {
+      if (submitRes.definiteNotSent) {
+        settlePersistedOrder(order, 'failed')
+        activeOrders.delete(orderId)
+        const err = recordError('提交画室冲印请求失败，已保留离线纸面。', 'unavailable', {
+          httpStatus: submitRes.http,
+          providerCode: submitRes.cause ?? submitRes.category,
+        })
+        slotState.set(slotId, { status: 'failed', intentGen: nextGen, error: err })
+        options.changed()
+        return { ok: false, status: 'failed', error: err }
+      }
+      const lookupRes = await client.lookup(idempotencyKey, compiledBody, abort.signal)
+      if (closed) return { ok: false, status: 'failed' }
+      if (lookupRes.ok) {
+        recoveredOrderCount += 1
+        job = lookupRes.value.job
+      } else if (lookupRes.definiteNotSent) {
+        settlePersistedOrder(order, 'failed')
+        activeOrders.delete(orderId)
+        const err = recordError('只读查单确认画室未受理原单，已保留离线纸面。', 'unavailable', {
+          httpStatus: lookupRes.http ?? submitRes.http,
+          providerCode: lookupRes.cause ?? submitRes.cause ?? lookupRes.category,
+        })
+        slotState.set(slotId, { status: 'failed', intentGen: nextGen, error: err })
+        options.changed()
+        return { ok: false, status: 'failed', error: err }
+      } else {
+        activeOrders.delete(orderId)
+        pendingRecoveryOrders.set(orderId, pendingRec)
+        unreconciledOrderCount += 1
+        const err = recordError('画室受理回执丢失且查单暂不可达，已记入待核对原单。', 'unavailable', {
+          httpStatus: lookupRes.http ?? submitRes.http,
+          providerCode: lookupRes.cause ?? submitRes.cause ?? lookupRes.category,
+        })
+        slotState.set(slotId, { status: 'failed', intentGen: nextGen, error: err })
+        options.changed()
+        return { ok: false, status: 'failed', error: err }
+      }
+    } else {
+      job = submitRes.value.job
+    }
+
     usedToday++
     persistConfig()
 
-    const job = submitRes.value.job
     order.runId = job.id
     persistOrder({
       orderId,
       slotId,
       idempotencyKey,
-      bodySha256: compiled.sha256,
-      canonicalBody: compiled.canonicalBody,
+      bodySha256: compiledSha256,
+      canonicalBody: compiledBody,
       target: activeTarget,
       facts,
       intentGen: nextGen,
       runId: job.id,
+      ...(debutAnchors.length > 0 ? { debutAnchors } : {}),
       state: job.state,
       createdAtMs: clock.nowMs(),
     })
@@ -1007,6 +1104,22 @@ export function createAtelierService(options: AtelierServiceOptions) {
             }
           }
           target.status = 'adopted'
+          const adoptDebut = client?.adoptDebut
+          if (adoptDebut && target.debutAnchors && target.debutAnchors.length > 0) {
+            for (const anchor of target.debutAnchors) {
+              const abort = new AbortController()
+              void adoptDebut(target.runId, {
+                adopted: true,
+                candidate_id: target.candidateId,
+                candidate_sha256: target.sha256,
+                world_id: target.worldId,
+                branch_id: target.branchId,
+                external_id: anchor.externalId,
+                name: anchor.name,
+                visualIdentityAnchor: anchor.visualAnchor,
+              }, abort.signal)
+            }
+          }
         } else if (command.decision === 'stash') {
           target.status = 'stashed'
         } else {

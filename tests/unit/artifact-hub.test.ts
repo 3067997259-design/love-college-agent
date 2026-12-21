@@ -476,3 +476,197 @@ it('archives offline book artifacts until their source is retired', async () => 
   f.retire()
   expect(f.hub.archiveArtifacts()).toEqual([])
 })
+
+describe('world-scene late reconciliation after timeout or restart (#99)', () => {
+  function setupWorldScene(previous?: { root: string; resourceRoot: string }, generation = 1, recoverSceneGate?: Parameters<typeof createArtifactHub>[0]['recoverSceneGate']) {
+    const root = previous?.root ?? mkdtempSync(join(tmpdir(), 'lca-scene-hub-'))
+    const resourceRoot = previous?.resourceRoot ?? mkdtempSync(join(tmpdir(), 'lca-scene-usage-'))
+    const clock = createManualClock(1000)
+    const budget = openArtifactBudget({ root: resourceRoot, clock, atomic: body => body() })
+    if (!previous) budget.configure({ dailyCalls: 20, dailyMaximum: null })
+    const scope: ExtensionScope = { owner: { userId: 'user', characterId: 'taozi', profileId: 'profile', dataRootId: 'data' }, worldId: 'lca.local', projectId: null }
+    const conversation = { sessionId: 'session', revision: 'revision', turnId: 'turn' }
+    const bytes = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
+    const source = { bindingId: 'binding', id: 'scene-source', version: 1, sha256: sha('scene-source') }
+    const lease: ExtensionLease = {
+      id: 'lease-' + generation,
+      bindingId: 'binding',
+      instance: { pluginId: 'acme.scenes', instanceId: 'instance', generation },
+      scope,
+      phase: 'active',
+      capabilities: ['artifacts.publish', 'providers.register'],
+      authorities: [],
+      issuedAtMs: 0,
+      expiresAtMs: 1000000,
+    }
+    const auth = { lease, current: () => true }
+    const declaration: ArtifactProviderDeclaration = {
+      id: 'scene-artist',
+      version: 1,
+      name: '场景绘制者',
+      kinds: ['image'],
+      outputMimeTypes: ['image/png'],
+      maxOutputBytes: 4096,
+      supportsStatus: true,
+      supportsCancel: true,
+      idempotency: 'operation-id',
+    }
+    const offer: ArtifactOffer = {
+      id: 'scene-offer',
+      version: 1,
+      title: '世界场景插图',
+      mime: 'image/png',
+      bytes: bytes.length,
+      sha256: sha(bytes),
+      sources: [source],
+      usage: 'illustration',
+      worldEffect: 'none',
+      createdAtMs: 1000,
+      expiresAtMs: 100000,
+    }
+    const request = vi.fn(async (input: ArtifactHostRequest): Promise<ArtifactHostReply> => {
+      if (input.method === 'artifacts.read') {
+        const { grant, offset, maximumBytes } = input.payload
+        const chunk = bytes.subarray(offset, offset + maximumBytes)
+        return { kind: 'chunk', chunk: { grantId: grant.id, offerId: grant.offer.id, offset, bytes: chunk.length, totalBytes: bytes.length, sha256: sha(chunk), base64: chunk.toString('base64') } }
+      }
+      if (input.method === 'provider.status') {
+        return { kind: 'provider', result: { kind: 'output', task: { ...input.payload, upstreamTaskId: input.payload.upstreamTaskId ?? 'upstream-scene' }, offer } }
+      }
+      if (input.method === 'provider.cancel') {
+        return { kind: 'provider', result: { kind: 'cancelled', task: input.payload } }
+      }
+      return { kind: 'error', error: 'unavailable' }
+    })
+    const hub = createArtifactHub({
+      dataDir: root,
+      clock,
+      budget,
+      scope: () => scope,
+      conversation: () => conversation,
+      blocked: () => false,
+      quiet: () => false,
+      safeText: (text: string) => text,
+      changed: vi.fn(),
+      sourceAllowed: () => true,
+      fallbackAllowed: () => true,
+      ...(recoverSceneGate ? { recoverSceneGate } : {}),
+      request,
+    })
+    const envelope = (method: ArtifactPortRequest['method'], payload: unknown, operationId: string = randomUUID()) => artifactPortRequestSchema.parse({
+      protocolVersion: 1,
+      instance: lease.instance,
+      bindingId: lease.bindingId,
+      capabilityLease: lease.id,
+      operationId,
+      conversation: null,
+      method,
+      payload,
+      requestHash: extensionDigest({ protocolVersion: 1, pluginId: lease.instance.pluginId, bindingId: lease.bindingId, method, conversation: null, payload }),
+    })
+    const publish = (method: ArtifactPortRequest['method'], payload: unknown) => hub.publish(envelope(method, payload), auth)
+    const registerAndSelect = async () => {
+      expect((await publish('providers.register', declaration)).ok).toBe(true)
+      const view = hub.view()
+      if (!view.selections.some(s => s.kind === 'image')) {
+        expect(hub.command({ type: 'provider.select', kind: 'image', provider: view.providers[0].binding, expectedRevision: 0 }, 'book:1')).toBeUndefined()
+      }
+    }
+    const validGate = (briefHash = sha('scene-brief')) => async (candidate: Buffer, req: Parameters<NonNullable<Parameters<typeof hub.start>[1]['sceneGate']>>[1]) => ({
+      bytes: candidate,
+      receipt: {
+        policy: 'paper-v1' as const,
+        visitId: req.cache!.visitId!,
+        briefHash,
+        imageHash: sha(candidate),
+        requestHash: req.requestHash,
+        observer: 'taozi',
+        observationId: 'obs-scene-1',
+        observedAtMs: clock.nowMs(),
+      },
+    })
+    const startTimedOutScene = async (gate = validGate()) => {
+      let release!: (reply: ArtifactHostReply) => void
+      request.mockImplementationOnce(() => new Promise(resolve => { release = resolve }))
+      const permit = hub.issueInput({ scope, conversation, text: '海堤微风场景', sources: [source], usage: 'illustration', valid: () => true })
+      const running = hub.start(permit, {
+        kind: 'image',
+        mime: 'image/png',
+        maximumBytes: 4096,
+        timeoutMs: 5000,
+        cache: { namespace: 'world-scene', parametersHash: sha('scene-brief'), visitId: 'visit-coast-1' },
+        fallback: { kind: 'none' },
+        sceneGate: gate,
+      })
+      clock.advanceBy(6000)
+      release({ kind: 'error', error: 'timeout' })
+      await running
+      const task = hub.view().tasks[0]
+      expect(task.status).toBe('outcome_unknown')
+      expect(task.waitEnded).toBe('timeout')
+      return task
+    }
+    return { root, resourceRoot, clock, hub, request, registerAndSelect, validGate, startTimedOutScene }
+  }
+
+  it('keeps sceneGate across in-process timeout and verifies late status delivery past original request deadline', async () => {
+    const f = setupWorldScene()
+    await f.registerAndSelect()
+    const timedOut = await f.startTimedOutScene()
+    expect(f.clock.nowMs()).toBeGreaterThanOrEqual(timedOut.createdAtMs + 5000)
+
+    expect(f.hub.command({ type: 'provider.task.reconcile', taskId: timedOut.id, expectedRevision: timedOut.revision }, 'book:1')).toBeUndefined()
+    await microtasks()
+
+    const settled = f.hub.view().tasks[0]
+    expect(settled.status).toBe('ready')
+    expect(settled.output).not.toBeNull()
+    expect(f.hub.view().artifacts).toHaveLength(1)
+  })
+
+  it('reconstructs sceneGate via recoverSceneGate after restart and reconciles delivered scene output', async () => {
+    const f = setupWorldScene()
+    await f.registerAndSelect()
+    const timedOut = await f.startTimedOutScene()
+
+    const restarted = setupWorldScene(f, 2, (req) => async (candidate) => ({
+      bytes: candidate,
+      receipt: {
+        policy: 'paper-v1',
+        visitId: req.cache!.visitId!,
+        briefHash: req.cache!.parametersHash,
+        imageHash: sha(candidate),
+        requestHash: req.requestHash,
+        observer: 'taozi',
+        observationId: 'obs-reconcile-1',
+        observedAtMs: restarted.clock.nowMs(),
+      },
+    }))
+    restarted.clock.advanceBy(8000)
+    await restarted.registerAndSelect()
+    const persisted = restarted.hub.view().tasks[0]
+    expect(persisted.id).toBe(timedOut.id)
+    expect(persisted.status).toBe('outcome_unknown')
+
+    expect(restarted.hub.command({ type: 'provider.task.reconcile', taskId: persisted.id, expectedRevision: persisted.revision }, 'book:1')).toBeUndefined()
+    await microtasks()
+
+    const settled = restarted.hub.view().tasks[0]
+    expect(settled.status).toBe('ready')
+    expect(settled.output).not.toBeNull()
+  })
+
+  it('still fails closed when late scene receipt mismatches briefHash or scene version', async () => {
+    const f = setupWorldScene()
+    await f.registerAndSelect()
+    const timedOut = await f.startTimedOutScene(f.validGate(sha('wrong-scene-brief')))
+
+    expect(f.hub.command({ type: 'provider.task.reconcile', taskId: timedOut.id, expectedRevision: timedOut.revision }, 'book:1')).toBeUndefined()
+    await microtasks()
+
+    const settled = f.hub.view().tasks[0]
+    expect(settled.status).toBe('failed')
+    expect(settled.error).toBe('invalid')
+    expect(f.hub.view().artifacts).toHaveLength(0)
+  })
+})

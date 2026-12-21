@@ -343,11 +343,15 @@ export function createLife(options: { store: SessionStore; clock: Clock; schedul
         // motives, findings and encounters out of earlier projections.
         const later = new Set<string>()
         for (const trip of view.outings) {
+          if (trip.startsAtMs > now) {
+            later.add(trip.id)
+            continue
+          }
           const visit = trip.visit
-          if (!visit || (!trip.attendance && !visit.choice && !visit.events.some(e => e.contacts))) continue
-          if (trip.startsAtMs > now) later.add(trip.id)
-          visit.events = visit.events.filter(e => e.atMs <= now)
-          if (trip.attendance) {
+          if (visit) {
+            visit.events = visit.events.filter(e => e.atMs <= now)
+          }
+          if (trip.attendance && visit) {
             const seen = new Set([...visit.details, ...visit.events].map(e => e.id))
             trip.attendance = trip.attendance.filter(a => a.joinedAtMs <= now)
             if (!trip.attendance.length) delete trip.attendance
@@ -355,16 +359,17 @@ export function createLife(options: { store: SessionStore; clock: Clock; schedul
               row.witnessedIds = row.witnessedIds.filter(id => seen.has(id))
               if (row.leftAtMs !== null && row.leftAtMs > now) { row.leftAtMs = null; row.end = null }
             }
-            if (trip.settledAtMs !== null && trip.settledAtMs > now) {
-              trip.status = 'away'; trip.settledAtMs = null
-            }
+          }
+          if ((trip.status === 'returned' || trip.status === 'cut_short') && trip.settledAtMs !== null && trip.settledAtMs > now) {
+            trip.status = 'away'; trip.settledAtMs = null
           }
         }
         view.outings = view.outings.filter(o => !later.has(o.id))
         if (view.decisions) view.decisions = view.decisions.filter(d => d.decidedAtMs <= now && (d.outcome !== 'accepted' || !later.has(d.plan.outingId)))
         const active = view.outings.findLast(o => o.status === 'away')
+        const awayIds = new Set(view.outings.filter(o => o.status === 'away').map(o => o.id))
         view.locationId = active?.place ?? 'room'
-        view.items = view.items.filter(item => !later.has(item.outingId) && item.outingId !== active?.id)
+        view.items = view.items.filter(item => !later.has(item.outingId) && !awayIds.has(item.outingId) && item.acquiredAtMs <= now)
       }
       if (view.decisions) {
         const revoked = new Set<string>()

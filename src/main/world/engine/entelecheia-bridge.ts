@@ -911,6 +911,7 @@ export class WorldKernelEngine {
     this.sqlite.appendRow(row, snapAfter)
     this.coreTables.apply({
       ...row,
+      reads: (options.reads ?? []).map(([k]) => [k, this.coreTables.rev(k)]),
       changes: changes.map(([k, , after]) => [k, this.coreTables.getRecord(k), after]),
     })
 
@@ -1230,6 +1231,73 @@ export class WorldKernelEngine {
       dayKey: calendarDayKey(this.clock, nowMs),
     })
     return report
+  }
+
+  /**
+   * Drives due minimal-cartridge autonomous ecology heartbeats (`ECOLOGY_HEARTBEAT_KEY`)
+   * and maintenance processes on `this.coreWorld` up to `nowTick`, then projects newly emerged
+   * places and orthogonal `P2` residents into host SQLite records.
+   */
+  async advanceEcologyIfDue(options: {
+    nowTick: number
+    dayOfBook: number
+    dayKey: string
+    signal?: AbortSignal
+  }): Promise<{ steppedCount: number; syncedPlaces: string[]; syncedActors: string[]; changed: boolean }> {
+    const cartridge = this.coreTables.getRecord<string>('meta:scenarioCartridge')
+    if (cartridge !== 'minimal') {
+      return { steppedCount: 0, syncedPlaces: [], syncedActors: [], changed: false }
+    }
+
+    let steppedCount = 0
+    const maxBeats = 24
+    while (steppedCount < maxBeats && !options.signal?.aborted) {
+      const pendingAt = this.coreTables.getRecord<number>('meta:ecologyHeartbeatPendingAt')
+      if (typeof pendingAt === 'number') {
+        await coreStepAutonomousEcology(this.coreWorld, this.compiler, {
+          allowLlmCompile: false,
+          signal: options.signal,
+        })
+        steppedCount++
+        continue
+      }
+      const hb = this.coreTables.getRecord<{ due: number | null }>(ECOLOGY_HEARTBEAT_KEY)
+      if (hb && typeof hb.due === 'number' && hb.due <= options.nowTick) {
+        this.coreWorld.stepUntilDecision(Math.max(hb.due, this.coreWorld.now), {
+          fastForwardQuietIntervals: true,
+          isOfflineCatchup: true,
+        })
+        await coreStepAutonomousEcology(this.coreWorld, this.compiler, {
+          allowLlmCompile: false,
+          signal: options.signal,
+        })
+        steppedCount++
+        continue
+      }
+      break
+    }
+
+    if (!options.signal?.aborted && options.nowTick > this.coreWorld.now) {
+      this.coreWorld.stepUntilDecision(options.nowTick, {
+        fastForwardQuietIntervals: true,
+        isOfflineCatchup: true,
+      })
+    }
+
+    const synced = steppedCount > 0
+      ? this.syncCoreEmergenceToHostRecords({
+          atTick: options.nowTick,
+          dayOfBook: options.dayOfBook,
+          dayKey: options.dayKey,
+        })
+      : { syncedPlaces: [], syncedActors: [] }
+
+    return {
+      steppedCount,
+      syncedPlaces: synced.syncedPlaces,
+      syncedActors: synced.syncedActors,
+      changed: steppedCount > 0 || synced.syncedPlaces.length > 0 || synced.syncedActors.length > 0,
+    }
   }
 
   async stepResidentsOnce(options: {

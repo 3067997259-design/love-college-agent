@@ -53,6 +53,24 @@ export interface AtelierImageSuccess {
   sha256: string
 }
 
+export interface AtelierAdoptDebutRequest {
+  adopted: true
+  candidate_id: string
+  candidate_sha256: string
+  world_id: string
+  branch_id: string
+  external_id: string
+  name: string
+  visualIdentityAnchor?: Record<string, unknown>
+}
+
+export interface AtelierAdoptDebutSuccess {
+  http: 200
+  entityId?: string
+  materialId?: string
+  bindingId?: string
+}
+
 /**
  * Five-operation RC1 transport interface shared by:
  * 1. Deterministic memory mock (unit tests / offline demos)
@@ -88,4 +106,10 @@ export interface AtelierClient {
     signal: AbortSignal,
     opAlias?: string,
   ): Promise<AtelierClientResult<AtelierImageSuccess>>
+  adoptDebut?(
+    runId: string,
+    payload: AtelierAdoptDebutRequest,
+    signal: AbortSignal,
+    opAlias?: string,
+  ): Promise<AtelierClientResult<AtelierAdoptDebutSuccess>>
 }
