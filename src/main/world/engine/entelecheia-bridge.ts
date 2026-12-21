@@ -81,6 +81,7 @@ export interface WorldActorRecord {
   sharedHistoryFacet: Array<{ dayOfBook: number; summary: string }>
   firstMetDay: number | null
   canBorrowTerminal: boolean
+  terminalGrantedAtTick?: number | null
   lastStepTick: number
 }
 
@@ -441,17 +442,30 @@ export class WorldKernelEngine {
     const state = this.sqlite.reconstructTablesAtSeq(headSeq, branchId)
     const normalized = normalizeLegacySnapshot(state)
     const reloaded = Tables.fromSnapshot(normalized)
-    // Copy records & versions into the live `coreTables` instance so `hostBridge` and `coreWorld` stay in sync.
+    // Diff against live `coreTables` so `before` values satisfy Core v1 MVCC and rolled-back keys are deleted.
     const snap = reloaded.toSnapshot()
-    this.coreTables.apply({
-      seq: Math.max(1, headSeq),
-      id: `sync:${branchId}:${headSeq}`,
-      at: this.sqlite.getCursor(branchId),
-      domain: 'sync',
-      actor: 'host',
-      reads: [],
-      changes: snap.records.map(([k, v]) => [k, null, v]),
-    })
+    const currentSnap = this.coreTables.toSnapshot()
+    const targetMap = new Map(snap.records)
+    const syncChanges: Array<[string, unknown, unknown]> = []
+    for (const [k] of currentSnap.records) {
+      if (!targetMap.has(k)) {
+        syncChanges.push([k, this.coreTables.getRecord(k), undefined])
+      }
+    }
+    for (const [k, v] of snap.records) {
+      syncChanges.push([k, this.coreTables.getRecord(k), v])
+    }
+    if (syncChanges.length > 0) {
+      this.coreTables.apply({
+        seq: Math.max(1, headSeq),
+        id: `sync.${branchId}.${headSeq}`,
+        at: this.sqlite.getCursor(branchId),
+        domain: 'sync',
+        actor: 'host',
+        reads: [],
+        changes: syncChanges,
+      })
+    }
   }
 
   private ensureGenesis(): void {
@@ -503,6 +517,8 @@ export class WorldKernelEngine {
     }
     put('actor:taozi', taozi)
 
+    const demoSeed = process.env.LCA_WORLD_DEMO_SEED === '1'
+
     const linwan: WorldActorRecord = {
       id: 'linwan',
       defaultLabel: '那位女生',
@@ -513,12 +529,13 @@ export class WorldKernelEngine {
       lockAutonomousMove: false,
       expectedReturnAtMs: null,
       activitySummary: '沿着海堤石阶慢慢走，手里夹着一本速写本',
-      whoFacet: '常在海堤和旧书店一带出没的画画女生，安静却很有主见。',
+      whoFacet: '在海堤一带遇见的写生女生，说话很轻。',
       familiarPlacesFacet: ['海堤', '旧书店'],
       recentTraceFacet: '上午曾路过海堤防波堤。',
       sharedHistoryFacet: [],
-      firstMetDay: null,
-      canBorrowTerminal: true,
+      firstMetDay: demoSeed ? 1 : null,
+      canBorrowTerminal: demoSeed,
+      terminalGrantedAtTick: demoSeed ? atTick : null,
       lastStepTick: atTick,
     }
     put('actor:linwan', linwan)
@@ -532,13 +549,14 @@ export class WorldKernelEngine {
       attendance: 'none',
       lockAutonomousMove: false,
       expectedReturnAtMs: null,
-      activitySummary: '在河湾西岸安静写生，身旁放着牛皮纸袋',
-      whoFacet: '常在河湾西岸与画材铺出现的居民，随身带一只厚牛皮纸袋。',
+      activitySummary: '在河湾西岸安静写生',
+      whoFacet: '在河湾一带写生的居民，画夹从不离手。',
       familiarPlacesFacet: ['河湾西岸', '街角画材铺'],
       recentTraceFacet: '上午曾在西岸看水光。',
       sharedHistoryFacet: [],
-      firstMetDay: null,
-      canBorrowTerminal: true,
+      firstMetDay: demoSeed ? 1 : null,
+      canBorrowTerminal: demoSeed,
+      terminalGrantedAtTick: demoSeed ? atTick : null,
       lastStepTick: atTick,
     }
     put('actor:qingxi', qingxi)
@@ -553,12 +571,13 @@ export class WorldKernelEngine {
       lockAutonomousMove: false,
       expectedReturnAtMs: null,
       activitySummary: '在旧书店柜台后整理刚拆封的画册',
-      whoFacet: '守着街角旧书店的老掌柜，总记得哪几本书夹着旧书签。',
+      whoFacet: '守着街角旧书店的老掌柜，记得架上每一册旧书。',
       familiarPlacesFacet: ['旧书店'],
       recentTraceFacet: '整理了一箱刚到的旧书与画片。',
       sharedHistoryFacet: [],
       firstMetDay: null,
       canBorrowTerminal: false,
+      terminalGrantedAtTick: null,
       lastStepTick: atTick,
     }
     put('actor:shopkeeper', shopkeeper)
@@ -1789,23 +1808,55 @@ export class WorldKernelEngine {
       .map(([, v]) => v as WorldInterludeSummary)
       .sort((a, b) => a.fromTick - b.fromTick)
 
+    const witnessedByActor = new Map<string, WorldEventRecord[]>()
+    for (const [ek, evRaw] of state.records.entries()) {
+      if (!ek.startsWith('event:')) continue
+      const ev = evRaw as WorldEventRecord
+      if (!ev.actorId) continue
+      if (ev.visibility === 'private' && !ev.witnessIds.includes('taozi')) continue
+      if (!ev.witnessIds.includes('taozi') && !ev.witnessIds.includes('user')) continue
+      const cleanAct = normalizeWorldEntityId(ev.actorId)
+      const bucket = witnessedByActor.get(cleanAct) ?? []
+      bucket.push(ev)
+      witnessedByActor.set(cleanAct, bucket)
+    }
+
+    const demoSeed = process.env.LCA_WORLD_DEMO_SEED === '1'
     const residents: ResidentCrossWallDossier[] = []
     for (const [k, v] of state.records.entries()) {
       if (!k.startsWith('actor:')) continue
       const actor = v as WorldActorRecord
       if (actor.dshManaged || actor.id === 'taozi') continue
+      const witnessedEvents = (witnessedByActor.get(actor.id) ?? []).sort((a, b) => a.atTick - b.atTick)
+      const hasMet = demoSeed
+        ? Boolean(actor.firstMetDay !== null || actor.canBorrowTerminal || actor.sharedHistoryFacet.length > 0 || witnessedEvents.length > 0)
+        : Boolean(actor.firstMetDay !== null || actor.sharedHistoryFacet.length > 0 || witnessedEvents.length > 0)
+      if (!hasMet) continue
+
       const resolved = this.resolveAppellationAt('taozi', actor.id, headTick, state)
       const appRec = state.records.get(`appellation:taozi:${actor.id}`) as WorldAppellationRecord | undefined
+      const witnessedPlaces = [...new Set(witnessedEvents.map(e => e.placeLabel).filter(Boolean))]
+      const currentPlaceLabel = (state.records.get(`place:${actor.placeId}`) as WorldPlaceRecord | undefined)?.label
+      const familiarPlaces = demoSeed
+        ? [...actor.familiarPlacesFacet]
+        : (witnessedPlaces.length > 0 ? witnessedPlaces : (currentPlaceLabel ? [currentPlaceLabel] : []))
+      const latestShared = actor.sharedHistoryFacet.at(-1)?.summary ?? witnessedEvents.at(-1)?.summary
+      const recentTrace = demoSeed
+        ? actor.recentTraceFacet
+        : (latestShared ?? '曾在外出时照过一面。')
+
       residents.push({
         actorId: actor.id,
         currentAppellation: resolved.appellationAtPage,
-        firstMetDay: actor.firstMetDay,
+        firstMetDay: actor.firstMetDay ?? witnessedEvents[0]?.dayOfBook ?? null,
         ...(appRec?.history[0]?.label ? { firstMetAppellation: appRec.history[0].label } : {}),
         whoFacet: actor.whoFacet,
-        familiarPlacesFacet: [...actor.familiarPlacesFacet],
-        recentTraceFacet: actor.recentTraceFacet,
-        sharedHistoryFacet: actor.sharedHistoryFacet.map(h => ({ ...h })),
-        canBorrowTerminal: actor.canBorrowTerminal,
+        familiarPlacesFacet: familiarPlaces,
+        recentTraceFacet: recentTrace,
+        sharedHistoryFacet: actor.sharedHistoryFacet.length > 0
+          ? actor.sharedHistoryFacet.map(h => ({ ...h }))
+          : witnessedEvents.slice(-3).map(e => ({ dayOfBook: e.dayOfBook, summary: e.summary })),
+        canBorrowTerminal: this.canResidentBorrowTerminal(actor),
       })
     }
 
@@ -1855,6 +1906,50 @@ export class WorldKernelEngine {
       .filter(([k]) => k.startsWith('draft:'))
       .map(([, v]) => v as WorldDraftRecord)
       .sort((a, b) => b.updatedAtTick - a.updatedAtTick)
+  }
+
+  canResidentBorrowTerminal(actor: WorldActorRecord | null | undefined): boolean {
+    if (!actor || actor.dshManaged || !actor.canBorrowTerminal) return false
+    if (process.env.LCA_WORLD_DEMO_SEED === '1') return true
+    return actor.terminalGrantedAtTick != null && actor.firstMetDay !== null
+  }
+
+  grantTerminalBorrow(input: {
+    actorId: string
+    atTick?: number
+    dayOfBook?: number
+    dayKey?: string
+    summary?: string
+  }): boolean {
+    const cleanId = normalizeWorldEntityId(input.actorId)
+    const nowMs = this.clock.nowMs()
+    const atTick = input.atTick ?? this.getCurrentTick(nowMs)
+    const dayOfBook = input.dayOfBook ?? this.getCurrentDayOfBook(nowMs)
+    const dayKey = input.dayKey ?? calendarDayKey(this.clock, nowMs)
+    const summary = input.summary ?? '来房间借用了一会儿桌前终端。'
+    const res = this.commitAtomic({
+      id: `terminal.grant.${cleanId}.${atTick}.${this.sqlite.getLatestSeq() + 1}`,
+      atTick,
+      dayOfBook,
+      dayKey,
+      domain: 'terminal_grant',
+      actor: cleanId,
+      summary,
+      mutate: (state) => {
+        const key = `actor:${cleanId}`
+        const prior = state.records.get(key) as WorldActorRecord | undefined
+        if (!prior || prior.dshManaged) return []
+        const next: WorldActorRecord = {
+          ...prior,
+          firstMetDay: prior.firstMetDay ?? dayOfBook,
+          canBorrowTerminal: true,
+          terminalGrantedAtTick: atTick,
+          sharedHistoryFacet: [...prior.sharedHistoryFacet.slice(-11), { dayOfBook, summary }],
+        }
+        return [[key, prior, next]]
+      },
+    })
+    return res.committed
   }
 
   getResident(actorId: string, branchId?: string): WorldActorRecord | null {

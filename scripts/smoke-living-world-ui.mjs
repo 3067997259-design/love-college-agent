@@ -75,82 +75,57 @@ try {
   })
   await page.locator('.wash-demo-canvas[data-draft-stage="committed"]').waitFor({ timeout: 8_000 })
 
-  // 4. U2/U3 Real UI 5-tuple channel & seat switching isolation
+  // 4. U2 Real UI custom paper upward channel switcher & 5-tuple channel draft isolation
   const textbox = page.getByRole('textbox')
   await textbox.fill('桃子私聊草稿-L3-隔离检验')
-  await page.evaluate(async () => {
-    const snap = await window.lca.getSnapshot()
-    await window.lca.dispatch({
-      protocolVersion: 1,
-      epoch: snap.epoch,
-      requestId: crypto.randomUUID(),
-      type: 'world.channel.select',
-      channelId: 'room_public',
-    })
-  })
+  assert.equal(await page.locator('select.composer-channel-select').count(), 0, 'Must not render unstyled native OS <select> for composer channel')
+  const chTrigger = page.locator('.composer-channel-trigger')
+  await chTrigger.waitFor({ state: 'visible', timeout: 8_000 })
+  await chTrigger.click()
+  const chMenu = page.locator('.composer-channel-menu[role="listbox"]')
+  await chMenu.waitFor({ state: 'visible', timeout: 8_000 })
+  await chMenu.locator('[role="option"]', { hasText: '房间见闻' }).click()
   await page.waitForFunction(() => {
     const el = document.querySelector('textarea')
     return el && el.value === ''
   }, null, { timeout: 8_000 })
   await textbox.fill('房间公开频道草稿-L3')
 
-  // Switch to borrowed resident seat -> must isolate draft, hide host tray, AND set canUseProjectWorkspace=false
-  await page.locator('.host-tray-btn').waitFor({ state: 'visible', timeout: 8_000 })
-  const borrowedSeat = await page.evaluate(async () => {
+  // 4b. Production Day-1 Chronicle invariant: ZERO pre-exposed residents & ZERO pre-unlocked terminal borrowing!
+  const prematureSeatAck = await page.evaluate(async () => {
     const snap = await window.lca.getSnapshot()
-    await window.lca.dispatch({
-      protocolVersion: 1,
-      epoch: snap.epoch,
-      requestId: crypto.randomUUID(),
-      type: 'world.seat.select',
-      seatActorId: 'resident:linwan',
-    })
-    const next = await window.lca.getSnapshot()
-    return next.worldLive?.terminalSeat
+    return {
+      residentsCount: snap.worldLive?.chronicle.residents.length ?? -1,
+      ack: await window.lca.dispatch({
+        protocolVersion: 1,
+        epoch: snap.epoch,
+        requestId: crypto.randomUUID(),
+        type: 'world.seat.select',
+        seatActorId: 'linwan',
+      }),
+    }
   })
-  assert.equal(borrowedSeat?.seatActorId, 'linwan')
-  assert.equal(borrowedSeat?.canUseProjectWorkspace, false)
-  await page.waitForFunction(() => {
-    const el = document.querySelector('textarea')
-    return el && el.value === ''
-  }, null, { timeout: 8_000 })
-  assert.equal(await page.locator('.host-tray-btn').count(), 0, 'Host reality tray must be hidden on borrowed resident seat')
-  await page.locator('.borrowed-empty-note').waitFor({ state: 'visible', timeout: 8_000 })
+  assert.equal(prematureSeatAck.residentsCount, 0, 'Fresh production book must NOT pre-display un-met residents')
+  assert.equal(prematureSeatAck.ack.status, 'rejected', 'Fresh production book must reject un-met resident terminal borrow')
+  assert.equal(prematureSeatAck.ack.error?.code, 'permission-denied')
 
-  // Send an isolated resident message and verify deterministic reply renders in borrowed seat
-  await textbox.fill('林湾你好，旧书店今天安静吗？')
-  await page.getByRole('button', { name: '发送', exact: true }).click()
-  await page.locator('.resident-isolated-msg[data-resident-role="resident"]').waitFor({ state: 'visible', timeout: 8_000 })
-  assert.equal(await page.locator('.resident-isolated-msg').count(), 2)
-  const speakerBadge = await page.locator('.resident-speaker-badge').textContent()
-  assert.ok(speakerBadge && speakerBadge.includes('那位女生') && !speakerBadge.includes('林湾'), `Expected Day-1 epistemic appellation 那位女生 without future-name leak, got: ${speakerBadge}`)
+  // Verify ScheduleChronicle -> 风物纪事 DOM shows empty state and zero .person-dossier cards
+  await page.locator('.bookmark', { hasText: '日程' }).click()
+  await page.getByRole('tab', { name: '风物纪事' }).click()
+  assert.equal(await page.locator('.person-dossier').count(), 0, 'Production Day-1 风物纪事 must render zero pre-seeded person cards')
+  await page.locator('.bookmark', { hasText: /^对话/ }).click()
 
-  // Return to Taozi host seat & private channel -> resident stream hidden, host tray & exact original draft restored!
-  await page.evaluate(async () => {
-    const snap = await window.lca.getSnapshot()
-    await window.lca.dispatch({
-      protocolVersion: 1,
-      epoch: snap.epoch,
-      requestId: crypto.randomUUID(),
-      type: 'world.seat.return_host',
-    })
-    const afterHost = await window.lca.getSnapshot()
-    await window.lca.dispatch({
-      protocolVersion: 1,
-      epoch: afterHost.epoch,
-      requestId: crypto.randomUUID(),
-      type: 'world.channel.select',
-      channelId: 'private',
-    })
-  })
+  // Switch back to private channel via custom upward popover -> exact original draft restored!
+  await chTrigger.click()
+  await chMenu.waitFor({ state: 'visible', timeout: 8_000 })
+  await chMenu.locator('[role="option"]', { hasText: '桌前私聊' }).click()
   await page.waitForFunction(() => {
     const el = document.querySelector('textarea')
     return el && el.value === '桃子私聊草稿-L3-隔离检验'
   }, null, { timeout: 8_000 })
-  assert.equal(await page.locator('.resident-isolated-msg').count(), 0, 'Borrowed resident messages must not leak into Taozi host stream')
-  await page.locator('.host-tray-btn').waitFor({ state: 'visible', timeout: 8_000 })
 
-  // 5. Cherry Studio InlineErrorCard preserves unsent draft on unconfigured send
+  // 5. Pre-send recipient confirmation guard + Cherry Studio InlineErrorCard preserves unsent draft on unconfigured send
+  await page.getByRole('button', { name: '确认收件人', exact: true }).click()
   await page.getByRole('button', { name: '发送', exact: true }).click()
   const alertText = await page.getByRole('alert').textContent()
   assert.ok(alertText && alertText.includes('⚠'), `Expected Cherry Studio ⚠ error card, got: ${alertText}`)
@@ -212,7 +187,69 @@ try {
   }, null, { timeout: 8_000 })
 
   assert.equal(consoleErrors.length, 0, `Unexpected renderer console errors: ${JSON.stringify(consoleErrors)}`)
-  console.log('L3_LIVING_WORLD_UI_PASS: 1920x1080 + 1366x768 + 980x800 folded + U2/U3 + U4>=360px + InlineErrorCard + SettingsSpread')
 } finally {
   await instance.close()
+}
+
+// 9. Opt-in Engineering Demo seed (`LCA_WORLD_DEMO_SEED=1`): verify U3 borrowed-seat stream isolation & host tray hiding
+const demoData = join(root, '.local-data', `living-world-ui-demo-${randomUUID()}`)
+const demoInstance = await _electron.launch({
+  executablePath: electronPath,
+  args: [root],
+  env: {
+    ...runtimeEnv(root),
+    LCA_TEST_SILENT: '1',
+    LCA_DATA_DIR: demoData,
+    LCA_PROVIDERS_FILE: join(demoData, 'absent-test-providers.json'),
+    LCA_WORLD_DEMO_SEED: '1',
+  },
+  timeout: 30_000,
+})
+try {
+  const demoPage = await demoInstance.firstWindow()
+  await initializeTestBook(demoPage)
+  await demoPage.locator('[data-mode][data-pose][data-location]').waitFor({ timeout: 15_000 })
+  const demoTextbox = demoPage.getByRole('textbox')
+  await demoTextbox.fill('宿主私聊草稿-Demo')
+  await demoPage.locator('.host-tray-btn').waitFor({ state: 'visible', timeout: 8_000 })
+
+  const borrowed = await demoPage.evaluate(async () => {
+    const snap = await window.lca.getSnapshot()
+    await window.lca.dispatch({
+      protocolVersion: 1,
+      epoch: snap.epoch,
+      requestId: crypto.randomUUID(),
+      type: 'world.seat.select',
+      seatActorId: 'linwan',
+    })
+    return (await window.lca.getSnapshot()).worldLive?.terminalSeat
+  })
+  assert.equal(borrowed?.seatActorId, 'linwan')
+  assert.equal(borrowed?.canUseProjectWorkspace, false)
+  assert.equal(await demoPage.locator('.host-tray-btn').count(), 0, 'Host reality tray must hide on borrowed seat')
+  await demoPage.locator('.borrowed-empty-note').waitFor({ state: 'visible', timeout: 8_000 })
+
+  await demoTextbox.fill('你好，今天海风大吗？')
+  await demoPage.getByRole('button', { name: '发送', exact: true }).click()
+  await demoPage.locator('.resident-isolated-msg[data-resident-role="resident"]').waitFor({ state: 'visible', timeout: 8_000 })
+  assert.equal(await demoPage.locator('.resident-isolated-msg').count(), 2)
+
+  await demoPage.evaluate(async () => {
+    const snap = await window.lca.getSnapshot()
+    await window.lca.dispatch({
+      protocolVersion: 1,
+      epoch: snap.epoch,
+      requestId: crypto.randomUUID(),
+      type: 'world.seat.return_host',
+    })
+  })
+  await demoPage.waitForFunction(() => {
+    const el = document.querySelector('textarea')
+    return el && el.value === '宿主私聊草稿-Demo'
+  }, null, { timeout: 8_000 })
+  assert.equal(await demoPage.locator('.resident-isolated-msg').count(), 0)
+  await demoPage.locator('.host-tray-btn').waitFor({ state: 'visible', timeout: 8_000 })
+  console.log('L3_LIVING_WORLD_UI_PASS: 1920x1080 + 1366x768 + 980x800 folded + PaperChannelPicker + EpistemicChronicle + U2/U3 + U4>=360px + InlineErrorCard + SettingsSpread')
+} finally {
+  await demoInstance.close()
 }

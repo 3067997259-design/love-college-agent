@@ -67,11 +67,6 @@ export function createFakeBridge(initial: ScenarioId = DEFAULT_SCENARIO): FakeBr
   let generation = 0
   let planCount = 0
   let restoreCount = 0
-  let current: AppSnapshot = withEpoch(SCENARIOS[initial])
-  // 剩余时间用 performance.now() 外推：渲染层不碰 Date 和 setTimeout（统一时钟规则）
-  let anchor = { at: performance.now(), remaining: current.pomodoro.remainingMs }
-  let pausedByLights = false
-  let frame = 0
 
   let fakeSeatActorId = 'taozi'
   let fakeBorrowId = 'host'
@@ -81,6 +76,12 @@ export function createFakeBridge(initial: ScenarioId = DEFAULT_SCENARIO): FakeBr
   let fakeDraft: WorldDraftView | null = null
   const fakeResidentThreads = new Map<string, ScopedResidentMessageView[]>()
   let fakeCandidateStatus: 'pending_review' | 'adopted' | 'stashed' | 'rejected' = 'pending_review'
+
+  let current: AppSnapshot = withEpoch(SCENARIOS[initial])
+  // 剩余时间用 performance.now() 外推：渲染层不碰 Date 和 setTimeout（统一时钟规则）
+  let anchor = { at: performance.now(), remaining: current.pomodoro.remainingMs }
+  let pausedByLights = false
+  let frame = 0
 
   function previewIllustrationDataUrl(label: string): string {
     if (typeof document === 'undefined') return ''
@@ -155,15 +156,17 @@ export function createFakeBridge(initial: ScenarioId = DEFAULT_SCENARIO): FakeBr
     const isHost = fakeSeatActorId === 'taozi'
     const seatLabel = isHost ? '桃子' : fakeSeatActorId === 'linwan' ? '林湾' : fakeSeatActorId === 'qingxi' ? '晴汐' : '画材店主'
     const threadKey = `${fakeSeatActorId}:${fakeBorrowId}:${fakeChannelId}`
+    const isFreshBookScenario = scenarioId === 'morning-idle'
+    const demoDay = isFreshBookScenario ? 1 : 16
     const worldLive: WorldLiveView = {
       engineMode: 'entelecheia-live',
       worldNow: {
         worldId: 'local',
         branchId: 'main',
         epoch: 1,
-        dayOfBook: 16,
-        dayKey: '2026-10-17',
-        atTick: 16 * 1440,
+        dayOfBook: demoDay,
+        dayKey: isFreshBookScenario ? '2026-10-02' : '2026-10-17',
+        atTick: demoDay * 1440,
         daypart: snap.companion.daypart,
         season: '春季',
         weather: '微风',
@@ -196,55 +199,59 @@ export function createFakeBridge(initial: ScenarioId = DEFAULT_SCENARIO): FakeBr
         addressVersion: fakeAddressVersion,
         ...(!isHost ? { borrowedNote: `${seatLabel}正借用桌前终端与你通话；此席位隔离了桃子的私聊与项目目录。` } : {}),
       },
-      chronicle: {
-        interludes: [],
-        residents: [
-          {
-            actorId: 'linwan',
-            currentAppellation: '林湾',
-            firstMetDay: 8,
-            whoFacet: '常在河岸与防波堤边整理木栅的邻居。',
-            familiarPlacesFacet: ['海堤', '缓流回水弯'],
-            recentTraceFacet: '刚路过下游木桥。',
-            sharedHistoryFacet: [{ dayOfBook: 13, summary: '提到西岸春樱正落进回水弯。' }],
-            canBorrowTerminal: true,
+      chronicle: isFreshBookScenario
+        ? { interludes: [], residents: [], specimens: [] }
+        : {
+            interludes: [],
+            residents: [
+              {
+                actorId: 'linwan',
+                currentAppellation: '林湾',
+                firstMetDay: 8,
+                whoFacet: '常在河岸与防波堤边整理木栅的邻居。',
+                familiarPlacesFacet: ['海堤', '缓流回水弯'],
+                recentTraceFacet: '刚路过下游木桥。',
+                sharedHistoryFacet: [{ dayOfBook: 13, summary: '提到西岸春樱正落进回水弯。' }],
+                canBorrowTerminal: true,
+              },
+              {
+                actorId: 'qingxi',
+                currentAppellation: '晴汐',
+                firstMetDay: 13,
+                firstMetAppellation: '翻图鉴的来客',
+                whoFacet: '带着速写本在河湾写生的植物爱好者。',
+                familiarPlacesFacet: ['缓流回水弯', '旧书店'],
+                recentTraceFacet: '13:12 在回水弯看见整片花筏，并给桃子发了消息。',
+                sharedHistoryFacet: [{ dayOfBook: 13, summary: '在旧书店递回半描高山栎叶脉纸。' }],
+                canBorrowTerminal: true,
+              },
+            ],
+            specimens: [
+              {
+                entityId: 'spec.oak-leaf',
+                label: '半描的高山栎叶脉纸',
+                placeLabel: '旧书店',
+                acquiredDay: 13,
+                currentRevision: 1,
+                currentVariant: 'oak-leaf-half-penciled',
+                revisions: [{ revision: 1, dayOfBook: 13, variant: 'oak-leaf-half-penciled', label: '半描的高山栎叶脉纸' }],
+              },
+            ],
           },
-          {
-            actorId: 'qingxi',
-            currentAppellation: '晴汐',
-            firstMetDay: 13,
-            firstMetAppellation: '翻图鉴的来客',
-            whoFacet: '带着速写本与牛皮纸袋写生的植物爱好者。',
-            familiarPlacesFacet: ['缓流回水弯', '旧书店'],
-            recentTraceFacet: '13:12 在回水弯看见整片花筏，并给桃子发了消息。',
-            sharedHistoryFacet: [{ dayOfBook: 13, summary: '在旧书店递回半描高山栎叶脉纸。' }],
-            canBorrowTerminal: true,
-          },
-        ],
-        specimens: [
-          {
-            entityId: 'spec.oak-leaf',
-            label: '半描的高山栎叶脉纸',
-            placeLabel: '旧书店',
-            acquiredDay: 13,
-            currentRevision: 1,
-            currentVariant: 'oak-leaf-half-penciled',
-            revisions: [{ revision: 1, dayOfBook: 13, variant: 'oak-leaf-half-penciled', label: '半描的高山栎叶脉纸' }],
-          },
-        ],
-      },
       activeDraft: fakeDraft,
-      bookDayRange: { firstDay: 13, latestDay: 16, totalDays: 4 },
-      availableDays: [
-        { dayOfBook: 13, dayKey: '2026-10-14', hasVisual: fakeCandidateStatus === 'adopted', hasLateCandidate: fakeCandidateStatus === 'pending_review', isInterlude: false },
-        { dayOfBook: 16, dayKey: '2026-10-17', hasVisual: fakeCandidateStatus === 'adopted', hasLateCandidate: false, isInterlude: false },
-      ],
+      bookDayRange: isFreshBookScenario ? { firstDay: 1, latestDay: 1, totalDays: 1 } : { firstDay: 13, latestDay: 16, totalDays: 4 },
+      availableDays: isFreshBookScenario
+        ? [{ dayOfBook: 1, dayKey: '2026-10-02', hasVisual: false, isInterlude: false }]
+        : [
+            { dayOfBook: 13, dayKey: '2026-10-14', hasVisual: fakeCandidateStatus === 'adopted', hasLateCandidate: fakeCandidateStatus === 'pending_review', isInterlude: false },
+            { dayOfBook: 16, dayKey: '2026-10-17', hasVisual: fakeCandidateStatus === 'adopted', hasLateCandidate: false, isInterlude: false },
+          ],
       residentMessages: !isHost ? (fakeResidentThreads.get(threadKey) ?? []) : [],
     }
     return {
       ...snap,
       worldLive: snap.worldLive ?? worldLive,
-      liveVisualSlot: snap.liveVisualSlot ?? buildFakeVisualSlot(16, placeId, placeLabel, 'taozi'),
+      liveVisualSlot: snap.liveVisualSlot ?? buildFakeVisualSlot(demoDay, placeId, placeLabel, 'taozi'),
     }
   }
 

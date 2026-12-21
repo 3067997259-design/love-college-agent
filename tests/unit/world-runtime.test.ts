@@ -47,7 +47,9 @@ const settle = async () => {
 
 afterEach(() => {
   while (closers.length) closers.pop()!()
-  while (dirs.length) rmSync(dirs.pop()!, { recursive: true, force: true })
+  while (dirs.length) {
+    try { rmSync(dirs.pop()!, { recursive: true, force: true }) } catch { /* ignore Windows handle delay */ }
+  }
 })
 
 describe('WorldRuntimeService — living-world kernel invariants', () => {
@@ -105,13 +107,14 @@ describe('WorldRuntimeService — living-world kernel invariants', () => {
       getResidentMind: () => mockMind,
       changed: () => {},
     })
+    trackCloser(() => runtime.close())
     runtimeBox.current = runtime
 
-    // Advance 90 minutes so genesis residents (resident:linwan, resident:shopkeeper) are due
+    // Advance 90 minutes so genesis residents (linwan, qingxi, shopkeeper) are due
     clock.advanceBy(90 * 60_000)
     await runtime.stepOnce(true)
     expect(mindActors.length).toBeGreaterThanOrEqual(1)
-    expect(mindActors).toContain('resident:linwan')
+    expect(mindActors).toContain('linwan')
     expect(mindActors).not.toContain('taozi')
 
     // Advance another 90 minutes and force OCC conflict during proposeAsync
@@ -245,8 +248,26 @@ describe('WorldRuntimeService — living-world kernel invariants', () => {
       sendToDsh,
       changed: () => {},
     })
+    trackCloser(() => runtime.close())
 
-    // Select borrowed seat (genesis resident:linwan has canBorrowTerminal: true)
+    // Day-1 fresh book MUST NOT pre-expose un-met residents or pre-unlock terminal borrowing
+    expect(runtime.view().chronicle.residents).toEqual([])
+    expect(runtime.dispatch(
+      { type: 'world.seat.select', seatActorId: 'linwan' },
+      { requestId: 's-premature', commandHash: 'h-premature' },
+    )).toBe('permission-denied')
+
+    // Explicitly grant terminal borrow after an actual visit/encounter milestone
+    expect(runtime.engine.grantTerminalBorrow({
+      actorId: 'linwan',
+      dayOfBook: 1,
+      dayKey: '2026-10-17',
+      summary: '在海堤结识后来房间借用桌前终端。',
+    })).toBe(true)
+    expect(runtime.view().chronicle.residents.map(r => r.actorId)).toEqual(['linwan'])
+    expect(runtime.view().chronicle.residents[0]?.canBorrowTerminal).toBe(true)
+
+    // Select borrowed seat
     const selectErr = runtime.dispatch(
       { type: 'world.seat.select', seatActorId: 'resident:linwan' },
       { requestId: 's1', commandHash: 'h1' },
@@ -254,7 +275,7 @@ describe('WorldRuntimeService — living-world kernel invariants', () => {
     expect(selectErr).toBeUndefined()
 
     const seat = runtime.view().terminalSeat
-    expect(seat.seatActorId).toBe('resident:linwan')
+    expect(seat.seatActorId).toBe('linwan')
     expect(seat.isHostCompanion).toBe(false)
     expect(seat.canUseProjectWorkspace).toBe(false)
 
@@ -290,7 +311,7 @@ describe('WorldRuntimeService — living-world kernel invariants', () => {
 
     await settle()
     expect(sendToDsh).not.toHaveBeenCalled()
-    expect(streamReplies).toEqual(['resident:linwan:海边冷吗？'])
+    expect(streamReplies).toEqual(['linwan:海边冷吗？'])
     expect(runtime.residentMessages().length).toBe(2)
 
     // Return to host seat -> canUseProjectWorkspace=true and routes to DSH
@@ -444,21 +465,21 @@ describe('WorldRuntimeService — living-world kernel invariants', () => {
 
     // Non-spoiling historical check: Day 13 MUST still show "那位女生", hide H08 private petal, and keep bookmark at rev 1!
     const page13 = runtime.readBookPage({ dayOfBook: 13 })
-    const actor13 = page13.actors.find(a => a.actorId === 'resident:linwan')
+    const actor13 = page13.actors.find(a => a.actorId === 'linwan')
     expect(actor13?.appellationAtPage).toBe('那位女生')
     expect(actor13?.appellationAtPage).not.toBe('晴汐')
     expect(actor13?.todayMarginalia?.recognizedLabel).toBe('晴汐')
-    expect(page13.artifacts.find(e => e.entityId === 'spec:petal')).toBeUndefined()
-    const bookmark13 = page13.artifacts.find(e => e.entityId === 'spec:bookmark')
+    expect(page13.artifacts.find(e => e.entityId === 'spec.petal')).toBeUndefined()
+    const bookmark13 = page13.artifacts.find(e => e.entityId === 'spec.bookmark')
     expect(bookmark13?.stateRevision).toBe(1)
     expect(bookmark13?.artifactVariant).toBe('bookmark-flat')
     expect(bookmark13?.todayMarginalia?.laterRevision).toBe(2)
 
     // Day 68 shows "晴汐", revealed petal rev 2, and creased bookmark rev 2
     const page68 = runtime.readBookPage({ dayOfBook: 68 })
-    expect(page68.actors.find(a => a.actorId === 'resident:linwan')?.appellationAtPage).toBe('晴汐')
-    expect(page68.artifacts.find(e => e.entityId === 'spec:petal')?.stateRevision).toBe(2)
-    expect(page68.artifacts.find(e => e.entityId === 'spec:bookmark')?.stateRevision).toBe(2)
+    expect(page68.actors.find(a => a.actorId === 'linwan')?.appellationAtPage).toBe('晴汐')
+    expect(page68.artifacts.find(e => e.entityId === 'spec.petal')?.stateRevision).toBe(2)
+    expect(page68.artifacts.find(e => e.entityId === 'spec.bookmark')?.stateRevision).toBe(2)
 
     runtime.close()
   })
@@ -507,7 +528,7 @@ describe('WorldRuntimeService — living-world kernel invariants', () => {
 
     // Append a world event AFTER u2
     runtime.engine.recordEvent({
-      id: 'ev:after-u2',
+      id: 'ev.after-u2',
       atTick: 5,
       dayOfBook: 1,
       dayKey: '2026-10-17',

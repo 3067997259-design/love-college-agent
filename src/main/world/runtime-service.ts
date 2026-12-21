@@ -398,7 +398,7 @@ export function createWorldRuntimeService(options: WorldRuntimeServiceOptions) {
           return undefined
         }
         const resident = engine.getResident(cleanSeat)
-        if (!resident || !resident.canBorrowTerminal) return 'permission-denied'
+        if (!resident || !engine.canResidentBorrowTerminal(resident)) return 'permission-denied'
         options.delegation?.invalidateAll()
         seatActorId = resident.id
         borrowSessionId = `borrow-${randomUUID().slice(0, 12)}`
@@ -504,7 +504,7 @@ export function createWorldRuntimeService(options: WorldRuntimeServiceOptions) {
 
         // Borrowed resident seat: strictly isolated from DSH & project workspace!
         const resident = engine.getResident(seatActorId)
-        if (!resident || !resident.canBorrowTerminal) return 'permission-denied'
+        if (!resident || !engine.canResidentBorrowTerminal(resident)) return 'permission-denied'
         const threadKey = `${scope.branch}:${seatActorId}:${borrowSessionId}:${activeChannelId}`
         const userEntry: ScopedResidentMessage = {
           id: `rmsg:${randomUUID()}`,

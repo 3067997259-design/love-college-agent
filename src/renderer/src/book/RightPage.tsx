@@ -121,6 +121,9 @@ export function RightPage({
 
   const [calOpen, setCalOpen] = useState(false)
   const [hostTrayOpen, setHostTrayOpen] = useState(false)
+  const [channelMenuOpen, setChannelMenuOpen] = useState(false)
+  const channelMenuRef = useRef<HTMLDivElement>(null)
+  const channelTriggerRef = useRef<HTMLButtonElement>(null)
 
   // Five-tuple isolated composer draft & citation state (fixes U2 & U3)
   const seat = worldLive?.terminalSeat
@@ -141,8 +144,31 @@ export function RightPage({
   useEffect(() => {
     setCalOpen(false)
     setHostTrayOpen(false)
+    setChannelMenuOpen(false)
     setSlashHidden(true)
   }, [seat?.seatActorId, seat?.borrowSessionId, seat?.activeChannelId])
+
+  useEffect(() => {
+    if (!channelMenuOpen) return
+    const onPointerDown = (ev: PointerEvent) => {
+      if (channelMenuRef.current && !channelMenuRef.current.contains(ev.target as Node)) {
+        setChannelMenuOpen(false)
+      }
+    }
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') {
+        ev.stopPropagation()
+        setChannelMenuOpen(false)
+        channelTriggerRef.current?.focus()
+      }
+    }
+    document.addEventListener('pointerdown', onPointerDown)
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown)
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [channelMenuOpen])
 
   useEffect(() => {
     const el = inputRef.current
@@ -741,18 +767,64 @@ export function RightPage({
 
       <footer className="composer">
         {canUseWorkspace && <ProjectChip snapshot={snapshot} bridge={bridge} />}
-        {seat && seat.channels.length > 1 ? (
-          <select
-            aria-label="选择对话频道"
-            className="composer-channel-select"
-            value={seat.activeChannelId}
-            onChange={(e) => { void dispatch({ type: 'world.channel.select', channelId: e.target.value }) }}
-          >
-            {seat.channels.map((ch) => (
-              <option key={ch.channelId} value={ch.channelId}>{ch.label}</option>
-            ))}
-          </select>
-        ) : seat ? (
+        {seat && seat.channels.length > 1 ? (() => {
+          const channelVisual = (kind: string, channelId: string) => {
+            if (kind === 'private' || channelId === 'private') return { glyph: '●', hint: '只对她说的话' }
+            if (kind === 'room_public' || channelId === 'room_public') return { glyph: '◎', hint: '此刻房间里公开听见' }
+            if (kind === 'letter' || channelId === 'letter' || channelId === 'page_margin') return { glyph: '✎', hint: '夹在书页边上的留信' }
+            return { glyph: '❖', hint: '当次独立借用会话' }
+          }
+          const activeChannel = seat.channels.find((ch) => ch.channelId === seat.activeChannelId) ?? seat.channels[0]
+          const activeMeta = channelVisual(activeChannel.kind, activeChannel.channelId)
+          return (
+            <div className="composer-channel-anchor" ref={channelMenuRef}>
+              <button
+                ref={channelTriggerRef}
+                type="button"
+                className="composer-channel-trigger"
+                aria-label="选择对话频道"
+                aria-haspopup="listbox"
+                aria-expanded={channelMenuOpen}
+                onClick={() => setChannelMenuOpen((v) => !v)}
+              >
+                <span className="ch-glyph" aria-hidden>{activeMeta.glyph}</span>
+                <span>{activeChannel.label}</span>
+                <span className="ch-caret" aria-hidden>{channelMenuOpen ? '▾' : '▴'}</span>
+              </button>
+              {channelMenuOpen && (
+                <div className="composer-channel-menu" role="listbox" aria-label="对话频道列表">
+                  {seat.channels.map((ch) => {
+                    const active = ch.channelId === seat.activeChannelId
+                    const meta = channelVisual(ch.kind, ch.channelId)
+                    return (
+                      <button
+                        key={ch.channelId}
+                        type="button"
+                        role="option"
+                        aria-selected={active}
+                        data-active={active || undefined}
+                        className="composer-channel-option"
+                        onClick={() => {
+                          setChannelMenuOpen(false)
+                          if (!active) void dispatch({ type: 'world.channel.select', channelId: ch.channelId })
+                        }}
+                      >
+                        <span className="ch-opt-row">
+                          <span className="ch-opt-title">
+                            <span aria-hidden>{meta.glyph}</span>
+                            <strong>{ch.label}</strong>
+                          </span>
+                          {active && <span className="ch-opt-check" aria-hidden>✓</span>}
+                        </span>
+                        <small className="ch-opt-hint">{meta.hint}</small>
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
+          )
+        })() : seat ? (
           <span className="composer-recipient-pill" data-borrowed={isBorrowedSeat || undefined}>
             {isBorrowedSeat ? `❖ 发给：${seat.seatActorLabel}` : `● ${seat.channels[0]?.label ?? herName}`}
           </span>

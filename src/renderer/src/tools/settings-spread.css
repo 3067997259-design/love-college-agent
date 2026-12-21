@@ -282,6 +282,22 @@
   color: var(--graphite);
 }
 
+.inline-select-label select,
+.inline-select-label input {
+  padding: 5px 9px;
+  font: 12.5px var(--font-body);
+  color: var(--ink-her);
+  background: color-mix(in oklab, var(--paper) 92%, white);
+  border: 1px solid color-mix(in oklab, var(--pencil) 70%, var(--navy));
+  border-radius: 7px;
+}
+
+.inline-select-label select:focus-visible,
+.inline-select-label input:focus-visible {
+  outline: 2px solid var(--navy);
+  outline-offset: 1px;
+}
+
 .inline-btn-group {
   display: flex;
   flex-wrap: wrap;

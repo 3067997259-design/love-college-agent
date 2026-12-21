@@ -270,11 +270,11 @@ export function ScheduleChronicle({
           <div className="chronicle-gazetteer">
             <section className="paper-card-lite">
               <div className="card-lite-head">
-                <h3>离线间章（单次零模型结算）</h3>
-                <span className="tl-badge">无追补伪造</span>
+                <h3>离线间章</h3>
+                <small>合上书页的日子</small>
               </div>
               {!chronicle || chronicle.interludes.length === 0 ? (
-                <p className="sheet-empty">还没有离线跨日留白间章。</p>
+                <p className="sheet-empty">这一册还未跨过离线留白日。</p>
               ) : (
                 chronicle.interludes.map((interlude) => (
                   <article key={interlude.id} className="interlude-entry">
@@ -302,11 +302,11 @@ export function ScheduleChronicle({
 
             <section className="paper-card-lite">
               <div className="card-lite-head">
-                <h3>结识的人物（四维跨界档）</h3>
-                <small>按真实接触记录生长，不设好感度数值条</small>
+                <h3>结识的人物</h3>
+                <small>随真实相遇慢慢记下</small>
               </div>
               {!chronicle || chronicle.residents.length === 0 ? (
-                <p className="sheet-empty">还没有记下新的居民相遇。</p>
+                <p className="sheet-empty">这一册里还未遇上新的同行或街坊。</p>
               ) : (
                 <div className="people-cards-grid">
                   {chronicle.residents.map((resident) => (
@@ -318,7 +318,7 @@ export function ScheduleChronicle({
                       <small className="dossier-since">
                         {resident.firstMetDay !== null
                           ? `初遇于第 ${resident.firstMetDay} 页${resident.firstMetAppellation && resident.firstMetAppellation !== resident.currentAppellation ? `（当时记作「${resident.firstMetAppellation}」）` : ''}`
-                          : '尚未正式结识'}
+                          : '初次照面'}
                       </small>
                       <dl className="facet-mini-list">
                         <div>
@@ -359,8 +359,8 @@ export function ScheduleChronicle({
 
             <section className="paper-card-lite">
               <div className="card-lite-head">
-                <h3>旧物标本夹（按版本留痕）</h3>
-                <small>{chronicle?.specimens.length ?? 0} 件已见物证</small>
+                <h3>旧物标本夹</h3>
+                <small>{chronicle?.specimens.length ?? 0} 件旧物</small>
               </div>
               {!chronicle || chronicle.specimens.length === 0 ? (
                 <p className="sheet-empty">还没有收进标本夹的旧物。</p>

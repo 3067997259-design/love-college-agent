@@ -887,6 +887,119 @@
   color: var(--graphite);
 }
 
+/* Upward book-paper composer channel switcher & recipient pill */
+.composer-channel-anchor {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.composer-channel-trigger,
+.composer-recipient-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 11px;
+  font: 12.5px / 1.3 var(--font-body);
+  color: var(--navy);
+  background: color-mix(in oklab, var(--paper) 90%, white);
+  border: 1.25px solid color-mix(in oklab, var(--pencil) 68%, var(--navy));
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.composer-channel-trigger {
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.composer-channel-trigger:hover,
+.composer-channel-trigger[aria-expanded='true'] {
+  background: color-mix(in oklab, var(--peach) 24%, var(--paper));
+  border-color: var(--navy);
+  box-shadow: 0 2px 6px rgb(20 18 28 / 0.08);
+}
+
+.composer-recipient-pill[data-borrowed] {
+  border-style: dashed;
+  border-width: 1.5px;
+}
+
+.ch-glyph {
+  font-size: 11px;
+  opacity: 0.88;
+}
+
+.ch-caret {
+  font-size: 10px;
+  margin-left: 1px;
+  opacity: 0.72;
+}
+
+.composer-channel-menu {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 8px);
+  min-width: 204px;
+  z-index: 48;
+  padding: 6px;
+  background: color-mix(in oklab, var(--paper) 97%, white);
+  border: 1.5px solid var(--navy);
+  border-radius: 11px 9px 12px 9px;
+  box-shadow: 0 14px 30px rgb(18 14 26 / 0.22);
+  display: grid;
+  gap: 4px;
+}
+
+.composer-channel-option {
+  display: grid;
+  gap: 2px;
+  padding: 6px 10px;
+  text-align: left;
+  font: 13px var(--font-body);
+  color: var(--ink-her);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.composer-channel-option:hover {
+  background: color-mix(in oklab, var(--peach) 24%, var(--paper));
+  border-color: color-mix(in oklab, var(--pencil) 60%, transparent);
+}
+
+.composer-channel-option[data-active] {
+  background: color-mix(in oklab, var(--paper) 84%, white);
+  border: 1.5px solid var(--navy);
+  color: var(--navy);
+}
+
+.ch-opt-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.ch-opt-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ch-opt-check {
+  font-weight: 700;
+  color: var(--navy);
+}
+
+.ch-opt-hint {
+  font-size: 11.5px;
+  color: var(--graphite);
+  padding-left: 16px;
+}
+
 /* ScheduleChronicle subvolume tabs & dossiers */
 .subvolume-tabs {
   display: inline-flex;
