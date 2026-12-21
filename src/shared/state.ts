@@ -581,6 +581,10 @@ export interface AppSnapshot {
   worldScenes?: import('./world-scenes').WorldScenesView
   /** Always-on living world runtime projection (worldNow, Taozi occupation, terminal seat, chronicle). */
   worldLive?: import('./world-runtime').WorldLiveView
+  /** Unified current-moment visual slot (Tier 0 paper + Tier 1 Atelier state). */
+  liveVisualSlot?: import('./world-atelier').PageVisualSlot
+  /** Product-level local Atelier connection and render budget projection. */
+  atelier?: import('./world-atelier').AtelierSettingsView
 }
 export interface CharacterPackView {
   activeId: string

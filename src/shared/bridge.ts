@@ -33,6 +33,8 @@ export interface AppBridge {
   readMemberSteps?(address: AgentAddress): Promise<MemberStepsRead>
   /** Book-only: read a dual-time historical or live book page projection for a given day/tick/observer. */
   readBookPage?(query: import('./world-runtime').BookPageQuery): Promise<import('./world-runtime').BookPageView | null>
+  /** Book-only: fetch a verified Atelier candidate/adopted raster asset by opaque viewToken. */
+  readAtelierAsset?(viewToken: string): Promise<import('./world-atelier').AtelierAssetRead | null>
 }
 
 export const IPC_CHANNELS = {
@@ -53,4 +55,5 @@ export const IPC_CHANNELS = {
   connectionTest: 'lca:user-connection-test',
   memberSteps: 'lca:user-member-steps',
   bookPage: 'lca:user-book-page',
+  atelierAsset: 'lca:user-atelier-asset',
 } as const

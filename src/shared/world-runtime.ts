@@ -220,6 +220,7 @@ export interface BookPageView {
   artifacts: readonly PageArtifactCardView[]
   entries: readonly PageNarrativeEntry[]
   worldDraft?: WorldDraftView | null
+  visualSlot?: import('./world-atelier').PageVisualSlot
   previousDay: number | null
   nextDay: number | null
   availableDays: readonly BookPageDayIndex[]

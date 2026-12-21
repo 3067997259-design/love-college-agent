@@ -22,6 +22,7 @@ export type AppCommand = CommandEnvelope & (
   | import('./world-reading').WorldReadingCommand
   | import('./world-scenes').WorldSceneCommand
   | import('./world-runtime').WorldRuntimeCommand
+  | import('./world-atelier').WorldAtelierCommand
   | import('./content-packs').ContentPackCommand
   | { type: 'message.send'; text: string }
   | { type: 'message.retry'; messageId: string }
