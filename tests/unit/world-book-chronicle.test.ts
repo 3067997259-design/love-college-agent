@@ -367,3 +367,28 @@ it('distinguishes quoted, disputed, undelivered and withdrawn first-person accou
   f.store.append({ type: 'conversation/recontinue-undone', operationId: 'withdraw' })
   expect(shared()).toHaveLength(1)
 })
+
+it('does not mark denied, conditional, or quoted literal restatements as shared (#101)', () => {
+  const f = fixture()
+  f.jump(f.visit().returnsAtMs)
+  const shared = () => f.life.recall!({ mode: 'first', kind: 'meeting', observer: 'shared' })
+  const literal = f.life.story()!.firstMeeting!.text
+  const disputed = [
+    literal + '其实不是真的。',
+    literal + '其实并没有发生。',
+    literal + '其实没有这回事。',
+    literal + '，并非如此。',
+    literal + '——其实没发生过。',
+    literal + '，这段是假的。',
+    literal + '，如果真是这样就好了。',
+    literal + '“只是照念了一遍”',
+  ]
+  for (const [index, text] of disputed.entries()) {
+    f.store.append({ type: 'assistant/message', id: 'deny-' + index, turnId: 't-deny', text, status: 'complete' })
+  }
+  expect(shared()).toEqual([])
+
+  // Neutral literal postscript still counts as shared
+  f.store.append({ type: 'assistant/message', id: 'neutral-ok', turnId: 't-ok', text: literal + '那天店里很安静。', status: 'complete' })
+  expect(shared()).toHaveLength(1)
+})

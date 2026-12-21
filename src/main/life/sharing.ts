@@ -24,10 +24,12 @@ export function retelling(fact: Pick<Fact, 'kind' | 'role' | 'text'>) {
   return accounts.get((fact.kind === 'contact' ? fact.role : fact.kind) + '|' + fact.text)
 }
 
+const DISPUTED_OR_QUOTED = /[“”"‘’>`]|假如|如果|要是|假设|并非|不是|并没|没发生|没有(?:发生|这事|这件事|这回事|真的|说)|未曾发生|开玩笑|说错|胡说|编的|虚构|假的/u
+
 // Require a complete declarative sentence or paragraph. Reject quotation,
 // negation, conditionals and corrections instead of guessing from fragments.
 function declares(text: string, assertion: string) {
-  if (/[“”"‘’>`]|假如|如果|要是|并非|不是|并没|没有说|开玩笑|说错|胡说|编的/u.test(text)) return false
+  if (DISPUTED_OR_QUOTED.test(text)) return false
   return text.split(/\r?\n/).some(line => !/[？?]/u.test(line) &&
     line.split(/(?<=[。！；])/u).some(sentence => sentence.trim().replace(/^(?:嗯，|那天|后来|上次|之前)?/u, '') === assertion))
 }
@@ -83,8 +85,9 @@ export function deliveredStatements() {
       if (row.atMs < fact.recordedAtMs || deliveredAt > at || row.atMs > at ||
         (sessionId === fact.sessionId && row.seq <= fact.seq) || withdrawn(sessionId, row.seq)) return false
       // Keep literal historical accounts, with a sentence boundary before the
-      // observation. An identical first-person claim still requires a receipt.
-      if (row.text.startsWith(literal) && !/[？?]|说错|开玩笑|编的/u.test(row.text)) return true
+      // observation. Reject denied, conditional, or quoted literal restatements.
+      const suffix = row.text.slice(literal.length)
+      if (row.text.startsWith(literal) && !/[？?]/u.test(row.text) && !DISPUTED_OR_QUOTED.test(suffix)) return true
       return !!account && declares(row.text, account) && receipts.some(call =>
         call.atMs >= fact.recordedAtMs && call.atMs <= row.atMs && (sessionId !== fact.sessionId || call.seq > fact.seq) &&
         call.lifeFactIds?.includes(fact.id) && !withdrawn(sessionId, call.seq))
