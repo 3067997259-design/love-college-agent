@@ -1,9 +1,6 @@
 import { useCallback, useEffect, useReducer, useRef } from 'react'
-import {
-  makeScopedDraftKey,
-  type CitedArtifactRef,
-  type ScopedDraftKey,
-} from '../../../shared'
+import { makeScopedDraftKey } from '../../../shared/world-runtime'
+import type { CitedArtifactRef, ScopedDraftKey } from '../../../shared'
 
 export interface ScopedDraftSlot {
   text: string
@@ -142,7 +139,7 @@ export const INITIAL_SCOPED_DRAFT_STORE: ScopedDraftStoreState = {
  * Eliminates U2 (cross-channel quote bleed) and U3 (seat switch draft leak), and enforces pre-send
  * confirmation whenever `addressVersion` or recipient seat changes while a draft exists.
  */
-export function useScopedDrafts(tuple: ScopedDraftTuple, seatLabel: string) {
+export function useScopedDrafts(tuple: ScopedDraftTuple, seatLabel: string, initialText = '') {
   const activeKey = makeScopedDraftKey({
     bookId: tuple.bookId,
     branchId: tuple.branchId,
@@ -151,7 +148,26 @@ export function useScopedDrafts(tuple: ScopedDraftTuple, seatLabel: string) {
     channelId: tuple.channelId,
   })
 
-  const [state, dispatch] = useReducer(scopedDraftReducer, INITIAL_SCOPED_DRAFT_STORE)
+  const [state, dispatch] = useReducer(
+    scopedDraftReducer,
+    initialText,
+    (seed): ScopedDraftStoreState => (
+      seed
+        ? {
+            byKey: {
+              [activeKey]: {
+                text: seed,
+                quotes: [],
+                attachments: [],
+                addressVersion: tuple.addressVersion,
+              },
+            },
+            driftNotice: null,
+            pendingConfirmKey: null,
+          }
+        : INITIAL_SCOPED_DRAFT_STORE
+    ),
+  )
   const prevRef = useRef<{ key: ScopedDraftKey; seatActorId: string; seatLabel: string; addressVersion: number }>({
     key: activeKey,
     seatActorId: tuple.seatActorId,

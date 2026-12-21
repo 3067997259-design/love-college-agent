@@ -132,7 +132,6 @@ export function Stage({
 
   const triggerFilePass = (fileName: string) => {
     setPassingFileName(fileName)
-    window.setTimeout(() => setPassingFileName(null), 880)
   }
 
   const historyPhoto = useHistoryPhoto(snapshot, tab === 'chat' ? old.view : null)
@@ -361,7 +360,7 @@ export function Stage({
             )}
 
             {passingFileName && (
-              <div className="gutter-passing-file" aria-hidden>
+              <div className="gutter-passing-file" aria-hidden onAnimationEnd={() => setPassingFileName(null)}>
                 <span>📎 {passingFileName}</span>
                 <small>递进她的工作桌</small>
               </div>

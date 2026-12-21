@@ -10,6 +10,7 @@ import { createTaskModelPorts, ResidentMindFailure } from '../../src/main/model/
 import { openResourceLedger } from '../../src/main/resources/ledger'
 import { openJournal } from '../../src/main/journal/file'
 import { projectJournal } from '../../src/main/journal/projection'
+import type { JournalRecord } from '../../src/main/journal/schema'
 import type { SessionStore } from '../../src/main/store/session'
 import type { ProviderConfig, ProviderSlot } from '../../src/main/config/providers'
 import { ModelFailure } from '../../src/main/model/types'
@@ -90,7 +91,7 @@ describe('Phase 1.5 HumanDelegationPrompt & 6-bound WorkGrant', () => {
   it('enforces single-use 6-bound WorkGrant, rejects borrowed resident seats, rejects Student Hub mutations, and invalidates on lightsOut', () => {
     const clock = createManualClock(Date.parse('2026-10-20T14:00:00+08:00'))
     let seat = 'taozi'
-    let sessionId = 'session-day-1'
+    const sessionId = 'session-day-1'
     const delegation = createWorkDelegationService({
       clock,
       sessionId: () => sessionId,
@@ -291,7 +292,7 @@ describe('Phase 1.1–1.3 memory fallback, embedding dimensions, diary highlight
     const root = tempDir('lca-mem-lexical-')
     const clock = createManualClock(Date.parse('2026-10-20T16:00:00+08:00'))
     const scope = { userId: 'u-lex', characterId: 'c-lex', sessionId: 's-lex-1' }
-    const rows: any[] = [
+    const rows: JournalRecord[] = [
       { type: 'session/header', version: 1, seq: 1, atMs: clock.nowMs(), ...scope },
       { type: 'model/seen', version: 1, seq: 2, atMs: clock.nowMs(), turnId: 't-lex', source: 'fake', eligibleIndexes: [0], messages: [{ role: 'user', content: '我在海堤南段捡到了一枚淡蓝色的海玻璃。' }] },
     ]
@@ -352,7 +353,7 @@ describe('Phase 1.1–1.3 memory fallback, embedding dimensions, diary highlight
     cleanup.push(journalDay1.close)
     const allRows = () => [...journalDay1.records()]
     let currentScope = journalDay1.scope
-    let day2Rows: any[] = []
+    let day2Rows: JournalRecord[] = []
     const store: SessionStore = {
       get scope() { return currentScope },
       records: () => currentScope.sessionId === journalDay1.scope.sessionId ? journalDay1.records() : day2Rows,

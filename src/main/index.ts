@@ -41,8 +41,8 @@ import { createWorkCollaboration } from './work/collaboration'
 import { createContinuousWork, type ContinuousWorkService, type WorkRuntimeContext } from './work/service'
 import { openWorkStore } from './work/store'
 import { workTools, workCompletionTools, workContext } from './work/tools'
-import { createWorkDelegationService, type WorkDelegationService } from './work/delegation'
-import { createErrorDetailStore, type ErrorDetailStore } from './errors/detail-store'
+import { createWorkDelegationService } from './work/delegation'
+import { createErrorDetailStore } from './errors/detail-store'
 import { workExperience } from './work/experience'
 import { authoredUserMessage } from './questions/authored'
 import { dshLocations } from './dsh/locations'
@@ -535,11 +535,9 @@ void app.whenReady().then(async () => {
     questions = createQuestions({ store, clock, changed: () => controller?.refresh('task'),
       safeText: (text) => privateCredentials.reduce((clean, key) => key ? clean.replaceAll(key, '[redacted]') : clean, text) })
     controller.attachQuestions(questions)
-    let errorDetails: ErrorDetailStore | undefined
-    let workDelegation: WorkDelegationService | undefined
-    errorDetails = createErrorDetailStore({ clock, secretValues: () => privateCredentials })
+    const errorDetails = createErrorDetailStore({ clock, secretValues: () => privateCredentials })
     controller.attachErrorDetails(errorDetails)
-    workDelegation = createWorkDelegationService({ clock, sessionId: () => store!.scope.sessionId, changed: () => controller?.refresh('task') })
+    const workDelegation = createWorkDelegationService({ clock, sessionId: () => store!.scope.sessionId, changed: () => controller?.refresh('task') })
     controller.attachDelegation(workDelegation)
     resourceBudget = createResourceBudget({ root: join(prepared.developer ? dataDir : dataRoot, 'runtime-resources'), clock, configurable: true, booth: prepared.booth })
     resourceBudget.bootstrap(JSON.stringify([dataDir, owner.userId, owner.characterId]), store.history?.() ?? store.records())

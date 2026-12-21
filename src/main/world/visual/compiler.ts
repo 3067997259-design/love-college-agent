@@ -39,9 +39,16 @@ export function sanitizeRc1Id(raw: string, fallbackPrefix = 'id'): string {
 }
 
 function sanitizeSingleLine(raw: string, maxChars: number): string {
-  const compact = raw
+  const withoutControls = [...raw]
+    .filter((ch) => {
+      const code = ch.codePointAt(0) ?? 0
+      if (code <= 0x1f || (code >= 0x7f && code <= 0x9f)) return code === 0x09 || code === 0x0a || code === 0x0d
+      if ((code >= 0x202a && code <= 0x202e) || (code >= 0x2066 && code <= 0x2069)) return false
+      return true
+    })
+    .join('')
+  const compact = withoutControls
     .replace(/[\r\n\t]+/g, ' ')
-    .replace(/[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g, '')
     .replace(/\s+/g, ' ')
     .trim()
   return [...compact].slice(0, maxChars).join('')

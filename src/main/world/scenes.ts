@@ -310,7 +310,8 @@ export function createWorldScenes(options: {
       }
       return 'unavailable'
     },
-    retirePack: (_packId: string) => {
+    retirePack: (packId: string) => {
+      void packId
       // Legacy runtime image runs are retired; static pack fallbacks update automatically from registry.
     },
     close: () => {

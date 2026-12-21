@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { bookmarkPaper } from '../../../../shared/world-scenes'
+import { bookmarkPaper } from '../../../../shared/world-atelier'
 import { PaperInset, VisitSceneVignette } from './VisitSceneVignette'
 import type { AppBridge, AppSnapshot, BookReadingView, GeneratedGiftView, QuillView, WorldReadingCommand } from '../../../../shared'
 import copy from '../../voice/book.zh.json'

@@ -161,7 +161,7 @@ export function applyJournalRows(
   for (const row of tailRows) {
     lastSeq = Math.max(lastSeq, row.seq)
     lastTick = Math.max(lastTick, row.at)
-    for (const [key, _before, after] of row.changes) {
+    for (const [key, , after] of row.changes) {
       if (after === undefined || after === null) {
         records.delete(key)
       } else {

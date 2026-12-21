@@ -132,6 +132,7 @@ export function RightPage({
       addressVersion: seat?.addressVersion ?? 1,
     },
     seat?.seatActorLabel ?? herName,
+    snapshot.recontinue?.completed?.draft ?? '',
   )
 
   useEffect(() => {

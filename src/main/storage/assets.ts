@@ -42,7 +42,7 @@ export function createBinaryAssets(root: string, store: SessionStore) {
           }
         }
       } finally {
-        if (!moved) { try { unlinkSync(temporary) } catch {} }
+        if (!moved) { try { unlinkSync(temporary) } catch { /* ignore temp cleanup failure */ } }
       }
       read(asset); return asset
     },

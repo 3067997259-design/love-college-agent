@@ -62,21 +62,21 @@ describe('WorldRuntimeService — living-world kernel invariants', () => {
 
     const mindActors: string[] = []
     let triggerConcurrentConflict = false
-    let runtimeRef: ReturnType<typeof createWorldRuntimeService> | undefined
+    const runtimeBox: { current?: ReturnType<typeof createWorldRuntimeService> } = {}
 
     const mockMind: ResidentMindPort = {
       source: 'fake',
       async completeJson(req) {
         if (req.actorId) mindActors.push(req.actorId)
-        if (triggerConcurrentConflict && runtimeRef && req.actorId) {
+        if (triggerConcurrentConflict && runtimeBox.current && req.actorId) {
           // Mutate the resident's record concurrently during async LLM call to trigger OCC conflict!
-          const current = runtimeRef.engine.getResident(req.actorId)!
-          const tables = runtimeRef.engine.getCurrentTables()
+          const current = runtimeBox.current.engine.getResident(req.actorId)!
+          const tables = runtimeBox.current.engine.getCurrentTables()
           const ver = tables.versions.get(`actor:${req.actorId}`) ?? 1
           sqlite.appendRow({
             seq: sqlite.getLatestSeq() + 1,
             id: `race:${req.actorId}:${sqlite.getLatestSeq() + 1}`,
-            at: runtimeRef.engine.getCurrentTick(),
+            at: runtimeBox.current.engine.getCurrentTick(),
             domain: 'resident_race_touch',
             actor: req.actorId,
             summary: '并发变动',
@@ -105,7 +105,7 @@ describe('WorldRuntimeService — living-world kernel invariants', () => {
       getResidentMind: () => mockMind,
       changed: () => {},
     })
-    runtimeRef = runtime
+    runtimeBox.current = runtime
 
     // Advance 90 minutes so genesis residents (resident:linwan, resident:shopkeeper) are due
     clock.advanceBy(90 * 60_000)

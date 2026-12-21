@@ -14,7 +14,6 @@ import type {
   TaoziAttendanceState,
   TaoziLiveStatus,
   TaoziOccupation,
-  WorldDraftStage,
   WorldDraftSurfaceTrace,
   WorldDraftView,
   WorldInterludeSummary,
@@ -428,7 +427,7 @@ export class WorldKernelEngine {
       return { seq: headSeq, committed: false }
     }
 
-    for (const [key, _before, after] of changes) {
+    for (const [key, , after] of changes) {
       if (after === undefined || after === null) {
         state.records.delete(key)
       } else {
@@ -1177,7 +1176,7 @@ export class WorldKernelEngine {
     let targetTick = query.atTick
     let targetDay = query.dayOfBook
     let targetDayKey = query.dayKey
-    let targetEventId: string | null = query.eventId ?? null
+    const targetEventId: string | null = query.eventId ?? null
 
     if (targetEventId) {
       const ev = headTables.records.get(`event:${targetEventId}`) as WorldEventRecord | undefined

@@ -31,7 +31,7 @@ describe('successful-input continuity at the product adapter', () => {
       f.source(id, id, id)
     }
     await f.facts.capture(f.facts.pendingSources(), { extract: async input => [{ content: input.userText, category: 'chat', memoryType: 'short_term', importance: 5, valence: 0, arousal: 0, tags: [], sessionId: input.sessionId }] }, signal)
-    for (const fact of f.facts.factViews()) await f.facts.reviewFact(fact.id, fact.revision, true)
+    for (const fact of f.facts.factViews()) if (fact.reviewStatus === 'pending') await f.facts.reviewFact(fact.id, fact.revision, true)
     const manual = await f.facts.propose('manual', 'user:manual', 'manual-remember', { kind: 'remember', content: 'MANUAL' }, signal)
     await f.facts.review(manual.operationId, true)
     const staleProposal = await f.facts.propose('poison-1', 'event:poison-1', 'pending-from-cut', { kind: 'remember', content: 'PENDING_POISON' }, signal)
@@ -60,8 +60,13 @@ describe('successful-input continuity at the product adapter', () => {
     const f = fixture(); f.source('bridge', 'bridge-message', 'We built a paper bridge together.')
     const signal = new AbortController().signal
     await f.facts.capture(f.facts.pendingSources(), { extract: async input => [{ content: input.userText, category: 'experience', memoryType: 'short_term', importance: 5, valence: 0, arousal: 0, tags: [], sessionId: input.sessionId }] }, signal)
+    const original = f.facts.factViews()[0]
+    expect(original.reviewStatus).toBe('approved')
+    expect(f.facts.giftSources()).toEqual([{ id: original.id, text: 'We built a paper bridge together.' }])
+    await f.facts.reviewFact(original.id, original.revision, false)
     expect(f.facts.giftSources()).toEqual([])
-    const original = f.facts.factViews()[0]; await f.facts.reviewFact(original.id, original.revision, true)
+    const rejected = f.facts.factViews().find(item => item.id === original.id)!
+    await f.facts.reviewFact(rejected.id, rejected.revision, true)
     expect(f.facts.giftSources()).toEqual([{ id: original.id, text: 'We built a paper bridge together.' }])
     f.source('correction', 'bridge-correction', 'We built a wooden bridge together.')
     const current = f.facts.factViews()[0]
@@ -79,7 +84,8 @@ describe('successful-input continuity at the product adapter', () => {
     const f = fixture(), signal = new AbortController().signal
     f.source('preference', 'preference-message', 'I like tea.')
     await f.facts.capture(f.facts.pendingSources(), { extract: async input => [{ content: input.userText, category: 'chat', memoryType: 'short_term', importance: 5, valence: 0, arousal: 0, tags: [], sessionId: input.sessionId }] }, signal)
-    const preference = f.facts.factViews()[0]; await f.facts.reviewFact(preference.id, preference.revision, true)
+    const preference = f.facts.factViews()[0]
+    if (preference.reviewStatus === 'pending') await f.facts.reviewFact(preference.id, preference.revision, true)
     const repository = (await f.facts.runtime.initialize())!
     await repository.insert({ content: 'Unwitnessed experience.', scope: { userId: 'u', characterId: 'c' }, memoryType: 'short_term', category: 'experience', importance: 5, valence: 0, arousal: 0, tags: [], reviewStatus: 'approved', factStatus: 'active', now: f.clock.nowMs(), sourceContext: { sessionId: 'day-1', messageId: 'event:never-seen', neighbors: [] } })
     await f.facts.refresh()
@@ -126,9 +132,10 @@ describe('successful-input continuity at the product adapter', () => {
     expect(f.facts.pendingSources()).toHaveLength(1)
     await f.facts.capture(f.facts.pendingSources(), { extract: async input => [{ content: 'My drink is tea.', category: 'chat', memoryType: 'short_term', importance: 5, valence: 0, arousal: 0, tags: [], sessionId: input.sessionId }] }, new AbortController().signal)
     const fact = f.facts.factViews()[0]
-    await f.facts.reviewFact(fact.id, fact.revision, true)
-    await expect(f.facts.reviewFact(fact.id, fact.revision, false)).rejects.toThrow('MEMORY_REVISION_CHANGED')
-    expect(f.facts.factViews()[0].reviewStatus).toBe('approved')
+    expect(fact.reviewStatus).toBe('approved')
+    await f.facts.reviewFact(fact.id, fact.revision, false)
+    await expect(f.facts.reviewFact(fact.id, fact.revision, true)).rejects.toThrow('MEMORY_REVISION_CHANGED')
+    expect(f.facts.factViews()[0].reviewStatus).toBe('rejected')
   })
 
   it('keeps forgotten-source retirement after more than one hundred later operations', async () => {
@@ -161,7 +168,8 @@ describe('successful-input continuity at the product adapter', () => {
     f.store.append({ type: 'model/seen', turnId: 'restricted-later', source: 'fake', messages: [{ role: 'assistant', content: 'It is due on Friday.' }], eligibleIndexes: [0] })
     const source = f.facts.pendingSources().find(source => source.role === 'assistant')!
     await f.facts.capture([source], { extract: async input => [{ content: input.assistantText, category: 'experience', memoryType: 'short_term', importance: 5, valence: 0, arousal: 0, tags: [], sessionId: input.sessionId }] }, new AbortController().signal)
-    const fact = f.facts.factViews()[0]; await f.facts.reviewFact(fact.id, fact.revision, true)
+    const fact = f.facts.factViews()[0]
+    if (fact.reviewStatus === 'pending') await f.facts.reviewFact(fact.id, fact.revision, true)
     expect(await f.facts.search('due', 'before-retirement')).toHaveLength(1)
     expect(f.facts.giftSources()).toHaveLength(1)
     f.store.append({ type: 'turn/degraded', turnId: 'restricted-later', sources: ['web'] })

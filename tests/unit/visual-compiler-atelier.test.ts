@@ -275,7 +275,7 @@ describe('Phase 3 Product AtelierService (off / manual_stamp / external escalati
     let deliveredNow = true
     const sha256 = createHash('sha256').update(pngBytes).digest('hex')
     const runId = '0123456789abcdef0123456789abcdef'
-    const submitSpy = vi.fn(async (_key: string, _body: string) => {
+    const submitSpy = vi.fn(async () => {
       const job: Rc1Job = {
         schema: RC1_SCHEMA,
         target,
