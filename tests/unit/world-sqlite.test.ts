@@ -306,9 +306,11 @@ describe('BetterSqliteWorldAdapter — multi-branch CoW, epoch fencing, VACUUM I
     expect(worldDb.getSettledWallMs()).toBe(state2.settledUntilMs)
 
     const tables = worldDb.reconstructTablesAtSeq(worldDb.getLatestSeq())
-    const migratedBookmark = tables.records.get('entity:item:outing:1') as { stateRevision: number; artifactVariant: string }
-    expect(migratedBookmark.stateRevision).toBe(2)
-    expect(migratedBookmark.artifactVariant).toBe('bookmark-creased')
+    expect(tables.records.get('entity:item.outing.1')).toMatchObject({
+      id: 'item.outing.1',
+      stateRevision: 2,
+      artifactVariant: 'bookmark-creased',
+    })
 
     // Idempotent second run
     const res2 = migrateLegacyLifeToWorldSqlite({
