@@ -8,7 +8,7 @@ export type SceneInspector = (input: {
   deadlineAtMs: number
 }) => Promise<SceneInspection | undefined>
 
-export type SceneGate = (candidate: Buffer, request: ArtifactTaskRequest) => Promise<{
+export type SceneGate = (candidate: Buffer, request: ArtifactTaskRequest, reviewDeadlineAtMs: number) => Promise<{
   bytes: Buffer
   receipt: SceneReceipt
 } | undefined>

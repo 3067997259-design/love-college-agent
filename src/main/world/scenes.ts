@@ -78,6 +78,7 @@ export const worldSceneFactSchema = z.discriminatedUnion('kind', [
     dayKey: dayKeySchema,
     daypart: artDaypartSchema,
     status: worldSceneVignetteStatusSchema,
+    settingsRevision: z.number().int().nonnegative().optional(),
     generationId: extensionIdSchema.nullable(),
     taskId: extensionIdSchema.nullable(),
     artifact: artifactRefSchema.nullable(),
@@ -500,7 +501,9 @@ export function createWorldScenes(options: {
 
   const updateGeneratingVignettes = (recovering = false): boolean => {
     if (closed) return false
-    const generating = [...vignettes].filter(([, fact]) => fact.status === 'generating' && !inFlight.has(fact.visitId) && !activeRuns.has(fact.visitId))
+    const generating = [...vignettes].filter(([, fact]) =>
+      (fact.status === 'generating' || fact.status === 'outcome_unknown' && !!fact.taskId)
+      && !inFlight.has(fact.visitId) && !activeRuns.has(fact.visitId))
     if (generating.length === 0) return false
     const tasks = new Map(hub.view().tasks.map(task => [task.id, task]))
     let interruptedTasks: readonly ArtifactFact[] | undefined
@@ -513,7 +516,7 @@ export function createWorldScenes(options: {
       const priorTaskId = recovering ? interruptedPriorTasks.get(key) : undefined
       const recordedTaskId = fact.taskId === priorTaskId ? null : fact.taskId
       let task = currentScope && recordedTaskId ? tasks.get(recordedTaskId) : undefined
-      if (!task && recovering && currentScope) {
+      if (!task && recovering && currentScope && fact.status === 'generating') {
         // A crash can occur before start() returns an ID. The public hub view omits request metadata.
         interruptedTasks ??= readInterruptedTaskFacts()
         const scopeHash = extensionDigest(currentScope)
@@ -530,6 +533,8 @@ export function createWorldScenes(options: {
         const candidate = recorded ?? (latestId ? matching.get(latestId) : undefined)
         if (candidate) task = tasks.get(candidate.id) ?? (isActiveTask(candidate) ? undefined : candidate)
       }
+      if (fact.status === 'outcome_unknown' &&
+          (!task || task.generationId !== fact.generationId || task.status === 'outcome_unknown' || isActiveTask(task))) continue
       if (isActiveTask(task) && fact.taskId === task?.id && fact.generationId === task?.generationId) continue
       appendFact(withTaskOutcome(fact, task, availableTaskOutput(task)))
       updated = true
@@ -542,6 +547,44 @@ export function createWorldScenes(options: {
 
   const canInspect = (brief: SceneBrief) => !!options.inspectScene ||
     (brief.kind === 'visit-scene' && brief.items.length === 1 && !!brief.items[0].bookmark)
+
+  const unbindSceneRecovery = hub.bindSceneRecovery(request => {
+    const cache = request.cache, worldId = request.scope.worldId, owner = request.scope.owner
+    if (closed || worldId === null || cache?.namespace !== 'world-scene' || !cache.visitId) return
+    const { visitId } = cache
+    const key = vignetteKey(owner, visitId)
+    const fact = vignettes.get(key)
+    if (!fact?.owner || fact.worldId !== worldId || fact.taskId !== request.id ||
+        fact.generationId !== request.generationId || !['generating', 'outcome_unknown'].includes(fact.status)) return
+    const initialSettings = currentSettings(worldId, owner)
+    if (fact.settingsRevision !== undefined && fact.settingsRevision !== initialSettings.revision) return
+    if (fact.settingsRevision === undefined && settingsLedger?.records().some(row =>
+      row.kind === 'settings' && row.owner && sameHistoryOwner(row.owner, owner) &&
+      (row.worldId ?? LOCAL_WORLD_ID) === worldId && row.atMs > request.createdAtMs)) return
+    const currentBrief = () => {
+      if (closed || vignettes.get(key) !== fact || historicalVignettes.has(key) ||
+          inFlight.has(visitId) || activeRuns.has(visitId) ||
+          extensionDigest(options.worldScope(worldId)) !== extensionDigest(request.scope)) return
+      const settings = currentSettings(worldId, owner)
+      const binding = resolveBindingForTarget(settings.target)
+      if (!settings.enabled || !settings.limit || settings.revision !== initialSettings.revision ||
+          !binding || extensionDigest(stableProvider(binding)) !== extensionDigest(cache.provider)) return
+      const facts = options.life.facts()
+      const outing = facts.outings.find(row => row.id === visitId && row.worldId === worldId && row.place === fact.placeId)
+      const compiled = outing && compileVisitSceneBrief({ outing, items: facts.items, registry, clock, nowMs: clock.nowMs() })
+      if (!compiled || extensionDigest(compiled.brief) !== cache.parametersHash || !canInspect(compiled.brief)) return
+      const payload: SceneExecutorPayload = {
+        brief: compiled.brief, placeName: compiled.placeName, detailLabels: compiled.detailLabels, itemLabels: compiled.itemLabels,
+      }
+      const inputMatches = ([undefined, 'lighting', 'unexpected-content'] as const).some(correction =>
+        extensionDigest({ kind: 'text', text: JSON.stringify({ ...payload, correction }), references: [] }) === request.inputHash)
+      return inputMatches ? compiled.brief : undefined
+    }
+    const brief = currentBrief()
+    if (!brief) return
+    const valid = () => !!currentBrief()
+    return { valid, gate: createVisitReview({ brief, briefHash: cache.parametersHash, clock, inspect: options.inspectScene, valid }).gate }
+  })
 
   const executeForVisit = async (visitId: string, opts: { regenerate: boolean }): Promise<ExtensionError | undefined> => {
     if (closed || !settingsLedger || !vignetteLedger) return 'unavailable'
@@ -578,6 +621,7 @@ export function createWorldScenes(options: {
       dayKey: compiled.dayKey,
       daypart: compiled.daypart,
       status: 'generating',
+      settingsRevision: settings.revision,
       generationId: null,
       taskId: null,
       artifact: prior?.artifact ?? null,
@@ -1074,6 +1118,7 @@ export function createWorldScenes(options: {
     },
     close: () => {
       closed = true
+      unbindSceneRecovery()
       inFlight.clear()
       activeRuns.clear()
     },
