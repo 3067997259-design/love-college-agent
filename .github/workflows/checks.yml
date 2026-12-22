@@ -15,7 +15,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: 3067997259-design/LCA-Entelecheia
-          ref: c8c6b3ad079c21a6a54883aa13dbfc1e1e3ce2a8
+          ref: fb5c769577c357f4ed5e35bc62dbc08be8506e84
           token: ${{ secrets.ENTELECHEIA_READ_TOKEN }}
           persist-credentials: false
           path: LCA-Entelecheia
