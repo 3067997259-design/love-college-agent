@@ -34,7 +34,7 @@ import {
   type DebutCharacterAnchor,
 } from '../visual/compiler'
 import type { AtelierClient } from './rc1-client'
-import { verifyRc1Png } from './rc1-wire'
+import { sameRc1Target, verifyRc1Png } from './rc1-wire'
 import { createRenderCliClient, verifyAtelierInstallRoot, type VerifiedInstallRoot } from './render-cli'
 
 export interface AtelierCryptoPort {
@@ -62,6 +62,8 @@ export interface AtelierServiceOptions {
   crypto?: AtelierCryptoPort
   /** Optional Cherry Studio scrubbed error detail store. */
   errorDetails?: ErrorDetailStore
+  /** Optional atomic candidate index writer override for persistence tests. */
+  writeCandidateIndex?: (filePath: string, records: unknown) => void
   /** Optional test hook to inject deterministic AtelierClient without spawning Python. */
   createClient?: (workspacePath: string) => { ok: true; client: AtelierClient; label: string } | { ok: false; message: string; cause: string }
   /** Optional explicit ATELIER_V2_HOME override (used by isolated tri-party debug runs). */
@@ -132,7 +134,7 @@ interface PersistedOrderRecord {
   intentGen: number
   runId: string | null
   debutAnchors?: DebutCharacterAnchor[]
-  state: 'pending_send' | 'awaiting_lookup' | 'queued' | 'running' | 'delivered' | 'failed' | 'rejected' | 'unknown' | 'rejected_scope'
+  state: 'pending_send' | 'awaiting_lookup' | 'queued' | 'running' | 'awaiting_image' | 'delivered' | 'failed' | 'rejected' | 'unknown' | 'rejected_scope'
   createdAtMs: number
 }
 
@@ -201,6 +203,7 @@ export function createAtelierService(options: AtelierServiceOptions) {
   const slotState = new Map<string, SlotTransientState>()
   const activeOrders = new Map<string, ActiveOrder>()
   const pendingRecoveryOrders = new Map<string, PersistedOrderRecord>()
+  let reconcilingOrders = false
   let recoveredOrderCount = 0
   let unreconciledOrderCount = 0
 
@@ -224,7 +227,7 @@ export function createAtelierService(options: AtelierServiceOptions) {
   }
 
   const settlePersistedOrder = (order: ActiveOrder, state: PersistedOrderRecord['state']) => {
-    pendingRecoveryOrders.delete(order.orderId)
+    if (pendingRecoveryOrders.delete(order.orderId)) unreconciledOrderCount -= 1
     const rec: PersistedOrderRecord = {
       orderId: order.orderId,
       slotId: order.slotId,
@@ -240,7 +243,7 @@ export function createAtelierService(options: AtelierServiceOptions) {
       createdAtMs: clock.nowMs(),
     }
     persistOrder(rec)
-    if (state === 'awaiting_lookup') {
+    if (state === 'awaiting_lookup' || state === 'awaiting_image') {
       pendingRecoveryOrders.set(order.orderId, rec)
       unreconciledOrderCount += 1
     }
@@ -306,6 +309,17 @@ export function createAtelierService(options: AtelierServiceOptions) {
     }
   }
 
+  // Older builds wrote "delivered" before saving the image. An indexed candidate
+  // proves local completion even if the final journal update was interrupted.
+  const committedCandidate = (order: Pick<PersistedOrderRecord, 'slotId' | 'runId' | 'intentGen' | 'facts'>) =>
+    [...candidates.values()].find(candidate =>
+      candidate.runId === order.runId && candidate.slotId === order.slotId
+      && candidate.intentGen === order.intentGen && candidate.worldId === order.facts.worldId
+      && candidate.branchId === order.facts.branchId && candidate.epoch === order.facts.epoch
+      && candidate.eventId === order.facts.eventId && candidate.sceneId === order.facts.sceneId
+      && candidate.sceneRevision === order.facts.sceneRevision,
+    )
+
   const loadPersisted = () => {
     const saved = readJsonSafe<PersistedConfig>(configPath)
     if (saved && saved.version === 1) {
@@ -337,7 +351,12 @@ export function createAtelierService(options: AtelierServiceOptions) {
         if (!file.endsWith('.json')) continue
         const rec = readJsonSafe<PersistedOrderRecord>(join(ordersDir, file))
         if (!rec || typeof rec.orderId !== 'string' || typeof rec.idempotencyKey !== 'string' || !rec.facts) continue
-        if (rec.state === 'pending_send' || rec.state === 'awaiting_lookup' || rec.state === 'queued' || rec.state === 'running') {
+        if (rec.runId && (rec.state === 'delivered' || rec.state === 'awaiting_image') && committedCandidate(rec)) {
+          if (rec.state === 'awaiting_image') persistOrder({ ...rec, state: 'delivered' })
+          continue
+        }
+        if (rec.state === 'pending_send' || rec.state === 'awaiting_lookup' || rec.state === 'queued' || rec.state === 'running'
+          || rec.state === 'awaiting_image' || (rec.state === 'delivered' && rec.runId)) {
           if (options.restoredFromBackup) {
             persistOrder({ ...rec, state: 'rejected_scope' })
             continue
@@ -503,53 +522,56 @@ export function createAtelierService(options: AtelierServiceOptions) {
   }
 
   const finalizeDeliveredJob = async (order: ActiveOrder, job: Rc1Job): Promise<void> => {
-    if (closed || !client) return
+    const deliveryClient = client
+    if (closed || !deliveryClient || order.abort.signal.aborted) return
+    const failDelivery = (retry: boolean, message: string, detail: { providerCode?: string; httpStatus?: number }) => {
+      settlePersistedOrder(order, retry ? 'awaiting_image' : 'failed')
+      slotState.set(order.slotId, { status: 'failed', intentGen: order.intentGen, error: recordError(message, 'unavailable', detail) })
+      activeOrders.delete(order.orderId)
+      options.changed()
+    }
+    if (job.id !== order.runId || !sameRc1Target(job.target, order.target)) {
+      failDelivery(false, '画室成图回执与原单不匹配，已拒绝落盘。', { providerCode: 'delivery_identity_mismatch' })
+      return
+    }
     if (!job.width || !job.height || !job.bytes || !job.sha256) {
-      slotState.set(order.slotId, {
-        status: 'failed',
-        intentGen: order.intentGen,
-        error: recordError('画室回执缺少图片校验元数据，已保留离线纸面。', 'unavailable', { providerCode: 'missing_image_meta' }),
-      })
-      activeOrders.delete(order.orderId)
-      options.changed()
+      failDelivery(false, '画室回执缺少图片校验元数据，已保留离线纸面。', { providerCode: 'missing_image_meta' })
       return
     }
 
+    // This is an upstream delivery, not yet a locally committed candidate.
+    // The previous durable journal entry is also recoverable if this write fails.
+    settlePersistedOrder(order, 'awaiting_image')
     const tempOut = join(tmpDir, `${randomUUID()}.png`)
-    const imgRes = await client.image(job.id, job, tempOut, order.abort.signal)
     const cleanupTmp = () => { try { if (existsSync(tempOut)) unlinkSync(tempOut) } catch { /* ignore */ } }
-
-    if (closed || !imgRes.ok) {
+    const stillActive = () => !closed && client === deliveryClient && !order.abort.signal.aborted
+    let rawBytes: Buffer
+    try {
+      const imgRes = await deliveryClient.image(job.id, job, tempOut, order.abort.signal)
+      if (!stillActive()) { cleanupTmp(); return }
+      if (!imgRes.ok) {
+        cleanupTmp()
+        const retry = imgRes.category === 'timeout' || imgRes.category === 'offline_or_auth'
+          || imgRes.category === 'process_crashed' || imgRes.cause === 'spawn_failed'
+          || (imgRes.http !== undefined && (imgRes.http === 429 || imgRes.http >= 500))
+        failDelivery(retry, '拉取画室成图失败，已保留离线纸面与原页面。', {
+          httpStatus: imgRes.http, providerCode: imgRes.cause ?? imgRes.category,
+        })
+        return
+      }
+      rawBytes = readFileSync(tempOut)
+    } catch {
       cleanupTmp()
-      slotState.set(order.slotId, {
-        status: 'failed',
-        intentGen: order.intentGen,
-        error: recordError('拉取画室成图失败，已保留离线纸面与原页面。', 'unavailable', {
-          httpStatus: imgRes.ok ? undefined : imgRes.http,
-          providerCode: imgRes.ok ? 'closed' : (imgRes.cause ?? imgRes.category),
-        }),
-      })
-      activeOrders.delete(order.orderId)
-      options.changed()
+      if (stillActive()) failDelivery(true, '暂时无法读取画室成图，已保留原单。', { providerCode: 'image_io' })
       return
     }
 
-    const rawBytes = readFileSync(tempOut)
     const pngCheck = verifyRc1Png(rawBytes, {
-      width: job.width,
-      height: job.height,
-      bytes: job.bytes,
-      sha256: job.sha256,
+      width: job.width, height: job.height, bytes: job.bytes, sha256: job.sha256,
     })
     if (!pngCheck.ok) {
       cleanupTmp()
-      slotState.set(order.slotId, {
-        status: 'failed',
-        intentGen: order.intentGen,
-        error: recordError(`成图 PNG 完整性校验未通过（${pngCheck.reason}），已拒绝落盘。`, 'unavailable', { providerCode: pngCheck.reason }),
-      })
-      activeOrders.delete(order.orderId)
-      options.changed()
+      failDelivery(false, `成图 PNG 完整性校验未通过（${pngCheck.reason}），已拒绝落盘。`, { providerCode: pngCheck.reason })
       return
     }
 
@@ -592,12 +614,10 @@ export function createAtelierService(options: AtelierServiceOptions) {
       return
     }
 
-    const candidateId = `cand_${randomUUID().slice(0, 12)}`
+    const candidateId = `cand_${order.orderId.slice(4)}`
     const viewToken = `vt_${randomBytes(16).toString('hex')}`
     const fileName = `${candidateId}.png`
     const finalPath = join(candidatesDir, fileName)
-    renameSync(tempOut, finalPath)
-
     const stored: StoredCandidate = {
       candidateId,
       slotId: order.slotId,
@@ -621,9 +641,19 @@ export function createAtelierService(options: AtelierServiceOptions) {
       createdAtMs: clock.nowMs(),
     }
 
+    try {
+      // Publish the candidate only after both the PNG and its index are on disk.
+      // A retry after interruption can safely replace its own unindexed PNG.
+      renameSync(tempOut, finalPath)
+      const writer = options.writeCandidateIndex ?? writeJsonAtomic
+      writer(candidatesPath, [...candidates.values(), stored])
+    } catch {
+      cleanupTmp()
+      failDelivery(true, '暂时无法保存画室成图，已保留原单。', { providerCode: 'candidate_persist' })
+      return
+    }
     candidates.set(candidateId, stored)
     byViewToken.set(viewToken, candidateId)
-    persistCandidates()
 
     // Never overwrite live page status when this delivery belongs to a historical/late slot!
     if (placement.outcome === 'current-candidate') {
@@ -646,11 +676,13 @@ export function createAtelierService(options: AtelierServiceOptions) {
     options.changed()
   }
 
-  const reconcilePersistedOrders = async (): Promise<void> => {
-    if (closed || !client) return
+  const reconcileOrders = async (): Promise<void> => {
+    const recoveryClient = client
+    if (closed || !recoveryClient) return
     const pending = [...pendingRecoveryOrders.values()]
     for (const rec of pending) {
-      if (closed || !client) break
+      if (closed || client !== recoveryClient) break
+      if (activeOrders.has(rec.orderId)) continue
       if (!activeTarget || rec.target.workspace_id !== activeTarget.workspace_id) {
         pendingRecoveryOrders.delete(rec.orderId)
         unreconciledOrderCount = Math.max(0, unreconciledOrderCount - 1)
@@ -662,10 +694,12 @@ export function createAtelierService(options: AtelierServiceOptions) {
         continue
       }
       const abort = new AbortController()
-      const res = await client.lookup(rec.idempotencyKey, rec.canonicalBody ?? rec.bodySha256, abort.signal)
-      if (closed) break
+      const res = await recoveryClient.lookup(rec.idempotencyKey, rec.canonicalBody ?? rec.bodySha256, abort.signal)
+      if (closed || client !== recoveryClient) break
       if (!res.ok) {
-        if (res.definiteNotSent) {
+        // A lookup timeout can report definiteNotSent about the read itself.
+        // It does not prove that the original submission was absent.
+        if (res.http === 404 || res.http === 409 || (res.definiteNotSent && rec.state !== 'awaiting_image' && rec.state !== 'delivered')) {
           pendingRecoveryOrders.delete(rec.orderId)
           unreconciledOrderCount = Math.max(0, unreconciledOrderCount - 1)
           persistOrder({ ...rec, state: 'failed' })
@@ -677,6 +711,16 @@ export function createAtelierService(options: AtelierServiceOptions) {
         continue
       }
       const job = res.value.job
+      if ((rec.runId && job.id !== rec.runId) || !sameRc1Target(job.target, rec.target)) {
+        pendingRecoveryOrders.delete(rec.orderId)
+        unreconciledOrderCount -= 1
+        persistOrder({ ...rec, state: 'rejected_scope' })
+        slotState.set(rec.slotId, {
+          status: 'failed', intentGen: rec.intentGen,
+          error: recordError('画室查单回执与原单不匹配，已拒绝恢复。', 'unavailable', { providerCode: 'delivery_identity_mismatch' }),
+        })
+        continue
+      }
       const order: ActiveOrder = {
         orderId: rec.orderId,
         slotId: rec.slotId,
@@ -721,6 +765,12 @@ export function createAtelierService(options: AtelierServiceOptions) {
       }
     }
     options.changed()
+  }
+
+  const reconcilePersistedOrders = async (): Promise<void> => {
+    if (reconcilingOrders) return
+    reconcilingOrders = true
+    try { await reconcileOrders() } finally { reconcilingOrders = false }
   }
 
   const pollOrder = async (order: ActiveOrder, attempt = 0): Promise<void> => {
@@ -969,12 +1019,13 @@ export function createAtelierService(options: AtelierServiceOptions) {
       intentGen: nextGen,
       runId: job.id,
       ...(debutAnchors.length > 0 ? { debutAnchors } : {}),
-      state: job.state,
+      state: job.state === 'delivered' ? 'awaiting_image' : job.state,
       createdAtMs: clock.nowMs(),
     })
     if (job.state === 'delivered') {
       await finalizeDeliveredJob(order, job)
-      return { ok: true, status: slotState.get(slotId)?.status ?? 'ready_candidate' }
+      const result = slotState.get(slotId)
+      return { ok: result?.status === 'ready_candidate', status: result?.status ?? 'failed', ...(result?.error ? { error: result.error } : {}) }
     }
     if (job.state === 'failed' || job.state === 'rejected' || job.state === 'unknown') {
       settlePersistedOrder(order, job.state)
@@ -1044,6 +1095,7 @@ export function createAtelierService(options: AtelierServiceOptions) {
       && usedToday < dailyCap
       && status !== 'queued'
       && status !== 'rendering'
+      && ![...pendingRecoveryOrders.values()].some(order => order.slotId === slotId)
 
     const legacyPhotoUrl = options.legacyPhotoUrlForDay?.(facts.dayKey) ?? null
     return buildPageVisualSlot(facts, tier1Atelier, {

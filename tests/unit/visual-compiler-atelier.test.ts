@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { deflateSync } from 'node:zlib'
@@ -549,6 +549,97 @@ describe('Phase 3 Product AtelierService (off / manual_stamp / external escalati
     expect(mock.submitSpy).toHaveBeenCalledTimes(0)
     expect(svc.view().usedToday).toBe(0)
   })
+
+  it.each(['timeout', 'legacy-delivered', 'index-write', 'final-journal', 'wrong-run', 'corrupt-image'] as const)(
+    'reconciles the original delivered order without a second submit (%s, #104)',
+    async scenario => {
+      const root = makeTempDir('lca-atelier-delivery-restart-')
+      const clock = createManualClock(Date.parse('2026-10-13T10:00:00+08:00'))
+      const facts = makeFacts()
+      const mock = makeMockClient(LOCAL_TARGET, makeValidPng())
+      const submit = vi.fn<AtelierClient['submit']>(async (...args) => {
+        if (scenario !== 'timeout') return mock.client.submit(...args)
+        return { ok: false, category: 'timeout', definiteNotSent: false }
+      })
+      let delivered: Rc1Job | undefined
+      const image = vi.fn<AtelierClient['image']>(async (id, job, path, signal) => {
+        delivered = job
+        if (image.mock.calls.length === 1 && ['timeout', 'legacy-delivered', 'wrong-run'].includes(scenario)) {
+          return { ok: false, category: 'timeout', definiteNotSent: true }
+        }
+        const result = await mock.client.image(id, job, path, signal)
+        if (scenario === 'corrupt-image') writeFileSync(path, 'corrupt PNG')
+        return result
+      })
+      const lookup = vi.fn<AtelierClient['lookup']>(async () => {
+        if (scenario === 'timeout' && lookup.mock.calls.length === 1) {
+          return mock.client.status('0123456789abcdef0123456789abcdef', LOCAL_TARGET, new AbortController().signal)
+        }
+        if (scenario === 'timeout' && lookup.mock.calls.length === 2) {
+          return { ok: false, category: 'timeout', definiteNotSent: true }
+        }
+        if (!delivered) throw new Error('missing original delivery')
+        const job = scenario === 'wrong-run' ? { ...delivered, id: 'abcdeabcdeabcdeabcdeabcdeabcdeabc' } : delivered
+        return { ok: true, exitCode: 0, value: { http: 200, job } }
+      })
+      const create = (first: boolean) => createAtelierService({
+        root, clock, readLiveFacts: () => facts, readFactsForQuery: () => facts,
+        createClient: () => ({ ok: true, client: { ...mock.client, submit, image, lookup }, label: 'MockAtelier' }),
+        ...(first && scenario === 'index-write' ? { writeCandidateIndex: () => { throw new Error('index unavailable') } } : {}),
+        ...(first && scenario === 'final-journal' ? { writeOrderRecord: (path: string, record: unknown) => {
+          if ((record as { state: string }).state === 'delivered') throw new Error('interrupted after index commit')
+          writeFileSync(path, JSON.stringify(record))
+        } } : {}),
+        changed: () => {},
+      })
+
+      const first = create(true)
+      cleanups.push(() => first.close())
+      await first.connectWorkspace('MockAtelier')
+      first.dispatch({ type: 'atelier.mode.set', mode: 'manual_stamp' })
+      const result = await first.requestRenderForFacts(facts)
+      expect(result.ok).toBe(scenario === 'final-journal')
+      const candidatesBefore = first.buildVisualSlot(facts).tier1Atelier.pendingCandidates
+      expect(candidatesBefore).toHaveLength(scenario === 'final-journal' ? 1 : 0)
+      if (scenario !== 'final-journal') {
+        expect(first.view().unreconciledOrderCount).toBe(scenario === 'corrupt-image' ? 0 : 1)
+        if (scenario !== 'corrupt-image') expect((await first.requestRenderForFacts(facts)).ok).toBe(false)
+      }
+      first.close()
+
+      if (scenario === 'legacy-delivered') {
+        const orderDir = join(root, 'orders')
+        const path = join(orderDir, readdirSync(orderDir)[0]!)
+        const record = JSON.parse(readFileSync(path, 'utf8')) as { state: string }
+        writeFileSync(path, JSON.stringify({ ...record, state: 'delivered' }))
+      }
+
+      const second = create(false)
+      cleanups.push(() => second.close())
+      await second.connectWorkspace('MockAtelier')
+      if (scenario === 'timeout') {
+        expect(second.view().unreconciledOrderCount).toBe(1)
+        await second.reconcilePersistedOrders()
+      }
+      const candidatesAfter = second.buildVisualSlot(facts).tier1Atelier.pendingCandidates
+      expect(candidatesAfter).toHaveLength(['wrong-run', 'corrupt-image'].includes(scenario) ? 0 : 1)
+      if (scenario === 'final-journal') expect(candidatesAfter).toEqual(candidatesBefore)
+      expect(submit).toHaveBeenCalledTimes(1)
+      expect(lookup).toHaveBeenCalledTimes(['final-journal', 'corrupt-image'].includes(scenario) ? 0 : scenario === 'timeout' ? 3 : 1)
+      for (const call of lookup.mock.calls) expect(call.slice(0, 2)).toEqual(submit.mock.calls[0]!.slice(0, 2))
+      expect(image).toHaveBeenCalledTimes(['final-journal', 'wrong-run', 'corrupt-image'].includes(scenario) ? 1 : 2)
+      expect(second.view().unreconciledOrderCount).toBe(0)
+      expect(second.view().usedToday).toBe(1)
+
+      second.close()
+      const third = create(false)
+      cleanups.push(() => third.close())
+      await third.connectWorkspace('MockAtelier')
+      expect(third.buildVisualSlot(facts).tier1Atelier.pendingCandidates).toEqual(candidatesAfter)
+      expect(submit).toHaveBeenCalledTimes(1)
+      expect(image).toHaveBeenCalledTimes(['final-journal', 'wrong-run', 'corrupt-image'].includes(scenario) ? 1 : 2)
+    },
+  )
 
   it('recovers same-process lost submit receipt via read-only lookup, settles 404 without resubmitting, and reconciles transient lookup on restart (#104)', async () => {
     const png = makeValidPng([60, 120, 90])
