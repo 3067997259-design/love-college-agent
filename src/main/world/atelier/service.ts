@@ -351,12 +351,13 @@ export function createAtelierService(options: AtelierServiceOptions) {
         if (!file.endsWith('.json')) continue
         const rec = readJsonSafe<PersistedOrderRecord>(join(ordersDir, file))
         if (!rec || typeof rec.orderId !== 'string' || typeof rec.idempotencyKey !== 'string' || !rec.facts) continue
-        if (rec.runId && (rec.state === 'delivered' || rec.state === 'awaiting_image') && committedCandidate(rec)) {
-          if (rec.state === 'awaiting_image') persistOrder({ ...rec, state: 'delivered' })
+        const recoverable = rec.state === 'pending_send' || rec.state === 'awaiting_lookup' || rec.state === 'queued'
+          || rec.state === 'running' || rec.state === 'awaiting_image' || (rec.state === 'delivered' && rec.runId)
+        if (recoverable && rec.runId && committedCandidate(rec)) {
+          if (rec.state !== 'delivered') persistOrder({ ...rec, state: 'delivered' })
           continue
         }
-        if (rec.state === 'pending_send' || rec.state === 'awaiting_lookup' || rec.state === 'queued' || rec.state === 'running'
-          || rec.state === 'awaiting_image' || (rec.state === 'delivered' && rec.runId)) {
+        if (recoverable) {
           if (options.restoredFromBackup) {
             persistOrder({ ...rec, state: 'rejected_scope' })
             continue
@@ -614,7 +615,7 @@ export function createAtelierService(options: AtelierServiceOptions) {
       return
     }
 
-    const candidateId = `cand_${order.orderId.slice(4)}`
+    const candidateId = `cand_${createHash('sha256').update(order.orderId).digest('hex').slice(0, 24)}`
     const viewToken = `vt_${randomBytes(16).toString('hex')}`
     const fileName = `${candidateId}.png`
     const finalPath = join(candidatesDir, fileName)
@@ -699,7 +700,7 @@ export function createAtelierService(options: AtelierServiceOptions) {
       if (!res.ok) {
         // A lookup timeout can report definiteNotSent about the read itself.
         // It does not prove that the original submission was absent.
-        if (res.http === 404 || res.http === 409 || (res.definiteNotSent && rec.state !== 'awaiting_image' && rec.state !== 'delivered')) {
+        if (res.http === 404 || res.http === 409) {
           pendingRecoveryOrders.delete(rec.orderId)
           unreconciledOrderCount = Math.max(0, unreconciledOrderCount - 1)
           persistOrder({ ...rec, state: 'failed' })
@@ -719,6 +720,14 @@ export function createAtelierService(options: AtelierServiceOptions) {
           status: 'failed', intentGen: rec.intentGen,
           error: recordError('画室查单回执与原单不匹配，已拒绝恢复。', 'unavailable', { providerCode: 'delivery_identity_mismatch' }),
         })
+        continue
+      }
+      if (job.state === 'delivered' && committedCandidate({ ...rec, runId: job.id })) {
+        pendingRecoveryOrders.delete(rec.orderId)
+        unreconciledOrderCount -= 1
+        persistOrder({ ...rec, runId: job.id, state: 'delivered' })
+        const prior = slotState.get(rec.slotId)
+        if (prior?.intentGen === rec.intentGen) slotState.delete(rec.slotId)
         continue
       }
       const order: ActiveOrder = {
@@ -978,7 +987,7 @@ export function createAtelierService(options: AtelierServiceOptions) {
       if (lookupRes.ok) {
         recoveredOrderCount += 1
         job = lookupRes.value.job
-      } else if (lookupRes.definiteNotSent) {
+      } else if (lookupRes.http === 404 || lookupRes.http === 409) {
         settlePersistedOrder(order, 'failed')
         activeOrders.delete(orderId)
         const err = recordError('只读查单确认画室未受理原单，已保留离线纸面。', 'unavailable', {
