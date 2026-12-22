@@ -1153,6 +1153,7 @@ export function createAtelierService(options: AtelierServiceOptions) {
         }
         persistConfig()
         options.changed()
+        if (command.confirm) void resumePendingOrders()
         return undefined
       }
       case 'atelier.slot.render': {
@@ -1257,10 +1258,20 @@ export function createAtelierService(options: AtelierServiceOptions) {
     }
   }
 
+  const resumePendingOrders = async () => {
+    if (closed || mode === 'off' || !workspacePath || pendingRecoveryOrders.size === 0) return
+    if (!client) {
+      await connectWorkspace(workspacePath)
+    } else if (connectionStatus === 'ready_local' || connectionStatus === 'ready_external') {
+      await reconcilePersistedOrders()
+    }
+  }
+
   return {
     view,
     dispatch,
     connectWorkspace,
+    resumePendingOrders,
     disconnectWorkspace,
     refreshCapabilitiesIfConnected,
     reconcilePersistedOrders,

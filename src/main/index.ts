@@ -759,6 +759,7 @@ void app.whenReady().then(async () => {
     worldRuntime.setVisualSlotBuilder((facts) => atelierService?.buildVisualSlot(facts))
     controller.attachWorldRuntime(worldRuntime)
     controller.attachAtelier(atelierService)
+    void atelierService.resumePendingOrders().catch(() => { /* The original order remains pending for reconnect. */ })
     controller.attachContentPacks(contentPacks)
     sleep = createSleep({ store, clock, scheduler, canSleep: () => !herBusy() && !lifeWork?.active() && !worldReading?.activeReading() && !minecraft?.active() && store!.projection().pomodoro.status !== 'running' && life?.view().locationId === 'room' && controller?.getSnapshot().onboarding?.status === 'completed',
       changed: () => { voice?.interrupt(); lifeWork?.foreground(); worldReading?.foreground(); controller?.refresh('mode') } })

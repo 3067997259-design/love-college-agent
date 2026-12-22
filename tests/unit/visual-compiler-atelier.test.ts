@@ -616,10 +616,10 @@ describe('Phase 3 Product AtelierService (off / manual_stamp / external escalati
 
       const second = create(false)
       cleanups.push(() => second.close())
-      await second.connectWorkspace('MockAtelier')
+      await second.resumePendingOrders()
       if (scenario === 'timeout') {
         expect(second.view().unreconciledOrderCount).toBe(1)
-        await second.reconcilePersistedOrders()
+        await second.resumePendingOrders()
       }
       const candidatesAfter = second.buildVisualSlot(facts).tier1Atelier.pendingCandidates
       expect(candidatesAfter).toHaveLength(['wrong-run', 'corrupt-image'].includes(scenario) ? 0 : 1)
@@ -634,7 +634,7 @@ describe('Phase 3 Product AtelierService (off / manual_stamp / external escalati
       second.close()
       const third = create(false)
       cleanups.push(() => third.close())
-      await third.connectWorkspace('MockAtelier')
+      await third.resumePendingOrders()
       expect(third.buildVisualSlot(facts).tier1Atelier.pendingCandidates).toEqual(candidatesAfter)
       expect(submit).toHaveBeenCalledTimes(1)
       expect(image).toHaveBeenCalledTimes(['final-journal', 'wrong-run', 'corrupt-image'].includes(scenario) ? 1 : 2)
