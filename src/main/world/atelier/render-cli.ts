@@ -9,7 +9,7 @@ import {
 import type { Clock } from '../../clock'
 import { systemClock } from '../../clock'
 import type {
-  AtelierAdoptDebutRequest, AtelierAdoptDebutSuccess,
+  AtelierAdoptDebutSuccess,
   AtelierClient, AtelierClientErrorCategory, AtelierClientResult,
   AtelierImageSuccess, AtelierLookupSuccess, AtelierStatusSuccess, AtelierSubmitSuccess,
 } from './rc1-client'
