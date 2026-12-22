@@ -389,4 +389,5 @@ it('keeps ordinary walks while aligning the passive story clock, observation dea
   const witnesses = (f: ReturnType<typeof fixture>) => f.life.view().people!.map(p => [p.role, p.name, p.first, p.latest])
   expect(witnesses(online)).toEqual(witnesses(offline))
   expect(online.life.view().people!.map(p => p.id)).not.toEqual(offline.life.view().people!.map(p => p.id))
-})
+  // Windows CI needs extra wall time for this deterministic 20-day comparison (60 explicit reconcile ticks).
+}, 15_000)
