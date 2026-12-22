@@ -487,16 +487,17 @@ export function createLife(options: { store: SessionStore; clock: Clock; schedul
               row.witnessedIds = row.witnessedIds.filter(id => seen.has(id))
               if (row.leftAtMs !== null && row.leftAtMs > now) { row.leftAtMs = null; row.end = null }
             }
-            if (trip.settledAtMs !== null && trip.settledAtMs > now) {
-              trip.status = 'away'; trip.settledAtMs = null
-            }
+          }
+          if ((trip.status === 'returned' || trip.status === 'cut_short') && trip.settledAtMs !== null && trip.settledAtMs > now) {
+            trip.status = 'away'; trip.settledAtMs = null
           }
         }
         view.outings = view.outings.filter(o => !later.has(o.id))
         if (view.decisions) view.decisions = view.decisions.filter(d => d.decidedAtMs <= now && (d.outcome !== 'accepted' || !later.has(d.plan.outingId)))
         const active = view.outings.findLast(o => o.status === 'away')
         view.locationId = active?.place ?? 'room'
-        view.items = view.items.filter(item => !later.has(item.outingId) && item.outingId !== active?.id)
+        const unfinished = new Set(view.outings.filter(o => o.status === 'away').map(o => o.id))
+        view.items = view.items.filter(item => item.acquiredAtMs <= now && !later.has(item.outingId) && !unfinished.has(item.outingId))
       }
       if (view.decisions && book) {
         const revoked = new Set<string>()
