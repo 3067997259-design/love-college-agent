@@ -28,7 +28,7 @@ const DISPUTED_OR_QUOTED = /[“”"‘’>`]|假如|如果|要是|假设|并非
 
 // A fact-level retraction needs a reference to the account (or an immediate
 // correction); a negative observation about the shop is still a postscript.
-const LITERAL_RETRACTION = /^[\s，、：:；;。！!—-]*(?:其实[\s，、：:]*)?(?:以上|上述|前面(?:那段|的话)?|这(?:段(?:话)?|件事|回事|个故事)|这话|我?(?:刚才|先前)(?:说的|那段|的话)?)[^。！？；\n]*(?:并非|不是|并没|没发生|没有(?:发生|这事|这件事|这回事|真的|说)|未曾发生|开玩笑|说错|胡说|编的|虚构|假的|杜撰|捏造)/u
+const LITERAL_RETRACTION = /(?:^|[。！？；!?;\r\n])[\s，、：:；;。！!—-]*(?:其实[\s，、：:]*)?(?:以上|上述|前面(?:那段|的话)?|这(?:段(?:话)?|件事|回事|个故事)|这话|我?(?:刚才|先前)(?:说的|那段|的话)?)[^。！？；\n]*(?:并非|不是|并没|没发生|没有(?:发生|这事|这件事|这回事|真的|说)|未曾发生|开玩笑|说错|胡说|编的|虚构|假的|杜撰|捏造)/u
 const LITERAL_IMMEDIATE = /^[\s，、：:；;。！!—-]*(?:其实[\s，、：:]*)?(?:[“”"‘’>`]|假如|如果|要是|假设|并非如此|并没有发生|没有(?:发生|这事|这件事|这回事|真的)|不是真的|没发生|未曾发生|开玩笑|说错|胡说|编的|虚构|假的|(?:纯属|都是)?杜撰|捏造)/u
 
 // Require a complete declarative sentence or paragraph. Reject quotation,
