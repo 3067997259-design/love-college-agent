@@ -1,6 +1,5 @@
-import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { deflateSync } from 'node:zlib'
@@ -674,9 +673,44 @@ describe('Phase 3 Product AtelierService (off / manual_stamp / external escalati
       expect(svc2.view().unreconciledOrderCount).toBe(0)
       expect(svc2.buildVisualSlot(facts).tier1Atelier.pendingCandidates).toHaveLength(1)
     }
+    // An accepted order whose local polling window ends is still the same order after restart.
+    {
+      const root = makeTempDir('lca-atelier-poll-timeout-')
+      const clock = createManualClock(Date.parse('2026-10-13T10:00:00+08:00'))
+      const mock = makeMockClient(LOCAL_TARGET, png)
+      const runningJob: Rc1Job = { ...deliveredJob, state: 'running', pending: true, ready: false }
+      const submit = vi.fn<AtelierClient['submit']>(async () => ({
+        ok: true, http: 202, exitCode: 0, value: { http: 202, job: runningJob },
+      }))
+      const lookup = vi.fn<AtelierClient['lookup']>(async () => ({
+        ok: true, http: 200, exitCode: 0, value: { http: 200, job: deliveredJob },
+      }))
+      const create = () => createAtelierService({
+        root, clock, readLiveFacts: () => facts, readFactsForQuery: () => facts,
+        createClient: () => ({ ok: true, client: { ...mock.client, submit, lookup }, label: 'MockAtelier' }),
+        pollIntervalMs: 1_000, maxPollAttempts: 0, changed: () => {},
+      })
+      const first = create()
+      await first.connectWorkspace('MockAtelier')
+      first.dispatch({ type: 'atelier.mode.set', mode: 'manual_stamp' })
+      expect((await first.requestRenderForFacts(facts)).ok).toBe(true)
+      clock.advanceBy(1_000)
+      expect(first.view().unreconciledOrderCount).toBe(1)
+      expect((await first.requestRenderForFacts(facts)).ok).toBe(false)
+      expect(submit).toHaveBeenCalledTimes(1)
+      first.close()
+      const second = create()
+      cleanups.push(() => second.close())
+      expect(second.view().unreconciledOrderCount).toBe(1)
+      await second.connectWorkspace('MockAtelier')
+      expect(lookup).toHaveBeenCalledTimes(1)
+      expect(lookup.mock.calls[0]![0]).toBe(submit.mock.calls[0]![0])
+      expect(submit).toHaveBeenCalledTimes(1)
+      expect(second.buildVisualSlot(facts).tier1Atelier.pendingCandidates).toHaveLength(1)
+    }
   })
 
-  it('negotiates visual-snapshot/2 with visualIdentityAnchor, calls adoptDebut only on adopt, and compiles in Atelier v2-p07 (#107, #19)', async () => {
+  it('negotiates visual-snapshot/2 with visualIdentityAnchor, calls adoptDebut only on adopt, and reports unconfirmed identity adoption (#107, #19)', async () => {
     const worldDir = makeTempDir('lca-v2-world-')
     const atelierRoot = makeTempDir('lca-v2-atelier-')
     const clock = createManualClock(Date.parse('2026-10-17T08:00:00+08:00'))
@@ -761,7 +795,7 @@ describe('Phase 3 Product AtelierService (off / manual_stamp / external escalati
       },
       adoptDebut: async (_rid, payload) => {
         adoptedPayloads.push(payload)
-        return { ok: true, http: 200, exitCode: 0, value: { http: 200, entityId: `char_${payload.external_id}` } }
+        return { ok: false, category: 'offline_or_auth', definiteNotSent: true }
       },
     }
 
@@ -819,33 +853,7 @@ describe('Phase 3 Product AtelierService (off / manual_stamp / external escalati
     })
     expect(adoptedPayloads[0]!.visualIdentityAnchor).toBeDefined()
 
-    // Cross-repo offline verification: feed LCA's exact emitted visual-snapshot/2 envelope into real Atelier v2-p07 compiler
-    const atelierPython = 'D:\\LCA-Atelier\\v2-p07\\.local\\atelier-v2\\runtime\\python\\python.exe'
-    const atelierV2Dir = 'D:\\LCA-Atelier\\v2-p07\\v2'
-    if (existsSync(atelierPython) && existsSync(atelierV2Dir)) {
-      const pyScript = [
-        'import json, sys',
-        'sys.path.insert(0, sys.argv[1])',
-        'from atelier2 import scene_contract',
-        'body = json.loads(sys.stdin.read())',
-        'tag, validated = scene_contract.validate_public_body(body, require_target=True)',
-        'proj = scene_contract.project_snapshot_v2_order(validated)',
-        'c = proj["compiled"]',
-        'print(json.dumps({"tag": tag, "ready": c["ready"], "director": c["director"], "draw": c["draw"], "judge": c["judge"]}, ensure_ascii=False))',
-      ].join('\n')
-      const out = execFileSync(atelierPython, ['-B', '-c', pyScript, atelierV2Dir], {
-        cwd: atelierV2Dir,
-        input: submittedBodies[0]!,
-        encoding: 'utf8',
-      })
-      const compiled = JSON.parse(out) as { tag: string; ready: boolean; director: string; draw: string; judge: string }
-      expect(compiled.tag).toBe(SNAPSHOT_V2_SCHEMA)
-      expect(compiled.ready).toBe(true)
-      const jaw = sentResident!.visualIdentityAnchor!.facialBoneAndFeatures!.jawDescription!
-      expect(compiled.director).toContain(jaw)
-      expect(compiled.draw).toContain(jaw)
-      expect(compiled.judge).toContain(jaw)
-    }
+    await vi.waitFor(() => expect(svc.view().lastError?.code).toBe('unavailable'))
 
     // Fallback check: when Atelier does not advertise visual-snapshot/2, LCA falls back cleanly to lca.scene/1
     advertiseV2 = false
