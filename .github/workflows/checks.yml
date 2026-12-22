@@ -9,22 +9,43 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          path: love-college-agent
+      - name: Check out pinned private Entelecheia dependency
+        uses: actions/checkout@v4
+        with:
+          repository: 3067997259-design/LCA-Entelecheia
+          ref: c8c6b3ad079c21a6a54883aa13dbfc1e1e3ce2a8
+          token: ${{ secrets.ENTELECHEIA_READ_TOKEN }}
+          persist-credentials: false
+          path: LCA-Entelecheia
       - uses: pnpm/action-setup@v4
         with:
           version: 11.24.0
           run_install: false
+          package_json_file: love-college-agent/package.json
       - uses: actions/setup-node@v4
         with:
           node-version: 24.14.0
           cache: pnpm
+          cache-dependency-path: love-college-agent/pnpm-lock.yaml
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Build the pinned Entelecheia dependency
+        working-directory: LCA-Entelecheia
+        run: |
+          npm install --ignore-scripts --no-audit --no-fund
+          npm run build
       - name: Install dependencies (no Electron binary or browsers needed for static checks)
+        working-directory: love-college-agent
         run: pnpm install --frozen-lockfile
         env:
           ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
       - run: pnpm typecheck
+        working-directory: love-college-agent
       - run: pnpm lint
+        working-directory: love-college-agent
       - run: pnpm test
+        working-directory: love-college-agent
