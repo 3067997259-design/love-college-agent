@@ -104,6 +104,7 @@ describe('WorldRuntimeService — living-world kernel invariants', () => {
     const runtime = createWorldRuntimeService({
       sqlite,
       clock,
+      scenarioCartridge: 'hanaikada',
       getResidentMind: () => mockMind,
       changed: () => {},
     })
@@ -143,6 +144,7 @@ describe('WorldRuntimeService — living-world kernel invariants', () => {
     const runtime = createWorldRuntimeService({
       sqlite,
       clock,
+      scenarioCartridge: 'hanaikada',
       delegation,
       changed: () => {},
     })
@@ -244,6 +246,7 @@ describe('WorldRuntimeService — living-world kernel invariants', () => {
     const runtime = createWorldRuntimeService({
       sqlite,
       clock,
+      scenarioCartridge: 'hanaikada',
       getResidentStream: () => mockStream,
       sendToDsh,
       changed: () => {},
@@ -353,7 +356,7 @@ describe('WorldRuntimeService — living-world kernel invariants', () => {
       initialWallMs: clock.nowMs(),
     })
 
-    const runtime = createWorldRuntimeService({ sqlite, clock, changed: () => {} })
+    const runtime = createWorldRuntimeService({ sqlite, clock, scenarioCartridge: 'hanaikada', changed: () => {} })
     trackCloser(() => runtime.close())
 
     // Day 13: resident:linwan is still known only as "那位女生", specimen petal is private rev 1 (hidden from taozi!),
@@ -654,5 +657,137 @@ describe('WorldRuntimeService — living-world kernel invariants', () => {
     expect(mindSpy).not.toHaveBeenCalled()
     expect(runtime.view().chronicle.interludes.length).toBeGreaterThanOrEqual(1)
     runtime.close()
+  })
+
+  it('defaults to pure minimal genesis (room/coast/swing + taozi, zero preset cast) and syncs emergent places & residents', async () => {
+    const dir = tempDir()
+    const clock = createManualClock(0)
+    clock.advanceBy(clock.parse('2026-10-17T08:00:00+08:00'))
+    const sqlite = BetterSqliteWorldAdapter.open(join(dir, 'world.sqlite'), {
+      worldId: 'local',
+      initialWallMs: clock.nowMs(),
+    })
+
+    const runtime = createWorldRuntimeService({ sqlite, clock, changed: () => {} })
+    trackCloser(() => runtime.close())
+
+    expect(runtime.engine.scenarioCartridge).toBe('minimal')
+    const tables0 = runtime.engine.getCurrentTables()
+    const placeKeys0 = [...tables0.records.keys()].filter(k => k.startsWith('place:')).sort()
+    const actorKeys0 = [...tables0.records.keys()].filter(k => k.startsWith('actor:')).sort()
+    expect(placeKeys0).toEqual(['place:coast', 'place:room', 'place:swing'])
+    expect(actorKeys0).toEqual(['actor:taozi'])
+    expect(tables0.records.has('actor:linwan')).toBe(false)
+    expect(tables0.records.has('actor:qingxi')).toBe(false)
+    expect(tables0.records.has('actor:shopkeeper')).toBe(false)
+    expect(tables0.records.has('place:shop')).toBe(false)
+
+    // Advance 6 hours and run autonomous ecology -> discovers a connected place & emerges an orthogonal P2 resident
+    clock.advanceBy(6 * 3_600_000)
+    const eco = await runtime.engine.stepAutonomousEcology({ forceFrontierCheck: true })
+    expect(eco.discoveredPlaces.length).toBeGreaterThanOrEqual(1)
+    expect(eco.emergedResidents.length).toBeGreaterThanOrEqual(1)
+
+    const tables1 = runtime.engine.getCurrentTables()
+    const placeKeys1 = [...tables1.records.keys()].filter(k => k.startsWith('place:'))
+    const actorKeys1 = [...tables1.records.keys()].filter(k => k.startsWith('actor:'))
+    expect(placeKeys1.length).toBeGreaterThan(3)
+    expect(actorKeys1.length).toBeGreaterThan(1)
+    // Emerged resident stays un-exposed in chronicle until met
+    expect(runtime.view().chronicle.residents).toEqual([])
+
+    runtime.close()
+  })
+
+  it('drives minimal-genesis ecology & emergence purely through WorldRuntimeService scheduler ticks (#106)', async () => {
+    const dir = tempDir()
+    const clock = createManualClock(0)
+    clock.advanceBy(clock.parse('2026-10-17T08:00:00+08:00'))
+    const scheduler = createScheduler(clock)
+    trackCloser(() => scheduler.dispose())
+    const sqlite = BetterSqliteWorldAdapter.open(join(dir, 'world.sqlite'), {
+      worldId: 'local',
+      initialWallMs: clock.nowMs(),
+    })
+
+    const runtime = createWorldRuntimeService({
+      sqlite,
+      clock,
+      scheduler,
+      stepIntervalMs: 30 * 60_000,
+      changed: () => {},
+    })
+    trackCloser(() => runtime.close())
+
+    expect(runtime.engine.scenarioCartridge).toBe('minimal')
+    expect([...runtime.engine.getCurrentTables().records.keys()].filter(k => k.startsWith('actor:'))).toEqual(['actor:taozi'])
+    expect([...runtime.engine.getCurrentTables().records.keys()].filter(k => k.startsWith('place:')).sort()).toEqual(['place:coast', 'place:room', 'place:swing'])
+
+    // Advance across 18 six-hour ecology heartbeats (~4.5 days) solely via clock + scheduler (never calling stepAutonomousEcology directly)
+    for (let i = 0; i < 20; i++) {
+      clock.advanceBy(6 * 3_600_000)
+      await settle()
+    }
+
+    const tables = runtime.engine.getCurrentTables()
+    const placeKeys = [...tables.records.keys()].filter(k => k.startsWith('place:'))
+    const actorKeys = [...tables.records.keys()].filter(k => k.startsWith('actor:'))
+    expect(actorKeys.length).toBeGreaterThan(1)
+    expect(placeKeys.length).toBeGreaterThan(3)
+    // Emerged residents stay unexposed in chronicle until actually met (#101 mainline guard)
+    expect(runtime.view().chronicle.residents).toEqual([])
+
+    runtime.close()
+  })
+
+  it('freezes minimal ecology during lights-out and keeps hanaikada cartridge isolated (#106)', async () => {
+    const dirMin = tempDir()
+    const clockMin = createManualClock(0)
+    clockMin.advanceBy(clockMin.parse('2026-10-17T08:00:00+08:00'))
+    const schedMin = createScheduler(clockMin)
+    trackCloser(() => schedMin.dispose())
+    const sqliteMin = BetterSqliteWorldAdapter.open(join(dirMin, 'world.sqlite'), {
+      worldId: 'local',
+      initialWallMs: clockMin.nowMs(),
+    })
+    const runtimeMin = createWorldRuntimeService({
+      sqlite: sqliteMin,
+      clock: clockMin,
+      scheduler: schedMin,
+      stepIntervalMs: 30 * 60_000,
+      changed: () => {},
+    })
+    trackCloser(() => runtimeMin.close())
+    runtimeMin.setLightsOut(true)
+    clockMin.advanceBy(12 * 3_600_000)
+    await settle()
+    const frozenTables = runtimeMin.engine.getCurrentTables()
+    expect([...frozenTables.records.keys()].filter(k => k.startsWith('actor:'))).toEqual(['actor:taozi'])
+    expect([...frozenTables.records.keys()].filter(k => k.startsWith('place:')).sort()).toEqual(['place:coast', 'place:room', 'place:swing'])
+    runtimeMin.close()
+
+    const dirHana = tempDir()
+    const clockHana = createManualClock(0)
+    clockHana.advanceBy(clockHana.parse('2026-10-17T08:00:00+08:00'))
+    const sqliteHana = BetterSqliteWorldAdapter.open(join(dirHana, 'world.sqlite'), {
+      worldId: 'local',
+      initialWallMs: clockHana.nowMs(),
+    })
+    const runtimeHana = createWorldRuntimeService({
+      sqlite: sqliteHana,
+      clock: clockHana,
+      scenarioCartridge: 'hanaikada',
+      changed: () => {},
+    })
+    trackCloser(() => runtimeHana.close())
+    const actorsBefore = [...runtimeHana.engine.getCurrentTables().records.keys()].filter(k => k.startsWith('actor:')).sort()
+    const placesBefore = [...runtimeHana.engine.getCurrentTables().records.keys()].filter(k => k.startsWith('place:')).sort()
+    clockHana.advanceBy(12 * 3_600_000)
+    await runtimeHana.stepOnce(false)
+    const actorsAfter = [...runtimeHana.engine.getCurrentTables().records.keys()].filter(k => k.startsWith('actor:')).sort()
+    const placesAfter = [...runtimeHana.engine.getCurrentTables().records.keys()].filter(k => k.startsWith('place:')).sort()
+    expect(actorsAfter).toEqual(actorsBefore)
+    expect(placesAfter).toEqual(placesBefore)
+    runtimeHana.close()
   })
 })

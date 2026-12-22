@@ -1,9 +1,11 @@
 import { createHash } from 'node:crypto'
+import type { VisualSnapshotV2 } from 'lca-entelecheia'
 import {
   RC1_MAX_CHARACTERS,
   RC1_RESERVED_KEYS,
   RC1_SCHEMA,
   RC1_WORKFLOW,
+  SNAPSHOT_V2_SCHEMA,
   type Rc1Character,
   type Rc1SceneRequest,
   type Rc1Target,
@@ -16,7 +18,7 @@ import type {
   Tier1AtelierState,
 } from '../../../shared/world-atelier'
 import type { VisualMomentFacts } from '../engine/entelecheia-bridge'
-import { encodeRc1Request } from '../atelier/rc1-wire'
+import { encodeRc1Request, encodeSnapshotV2Request } from '../atelier/rc1-wire'
 
 const DAYPART_TIME_LABEL: Record<VisualMomentFacts['daypart'], string> = {
   morning: '清晨微光',
@@ -284,6 +286,102 @@ export function compileVisualToRc1(
     request: validated.value,
     canonicalBody: validated.canonicalBody,
     sha256: validated.sha256,
+  }
+}
+
+export interface DebutCharacterAnchor {
+  externalId: string
+  name: string
+  visualAnchor: Record<string, unknown>
+}
+
+export type CompileSnapshotV2Result =
+  | {
+      ok: true
+      schema: typeof SNAPSHOT_V2_SCHEMA
+      snapshot: VisualSnapshotV2
+      canonicalBody: string
+      sha256: string
+      debutAnchors: DebutCharacterAnchor[]
+    }
+  | { ok: false; status: 'refused_local_only' | 'failed'; refusalReason: string; code: string }
+
+/**
+ * Compile a `VisualSnapshotV2` exported from Entelecheia Core v1 into a capability-negotiated
+ * `visual-snapshot/2` public order envelope, preserving `visualIdentityAnchor` and `shot.must_constraints`.
+ */
+export function compileVisualToSnapshotV2Order(
+  facts: VisualMomentFacts,
+  snapshot: VisualSnapshotV2,
+  target: Rc1Target,
+  options?: {
+    externalAuthorized?: boolean
+    requiresUnsupportedHardConstraint?: string | null
+  },
+): CompileSnapshotV2Result {
+  if (target.mode === 'external' && !options?.externalAuthorized) {
+    return {
+      ok: false,
+      status: 'refused_local_only',
+      code: 'external_not_authorized',
+      refusalReason: '画室已切为外发模式（external），未获外发预算确认前留在本地纸面显示，未发出外发请求。',
+    }
+  }
+
+  if (options?.requiresUnsupportedHardConstraint) {
+    return {
+      ok: false,
+      status: 'refused_local_only',
+      code: 'unsupported_hard_constraint',
+      refusalReason: `画面依赖未支持的硬约束（${options.requiresUnsupportedHardConstraint}），留在离线纸面呈现，不降级外发。`,
+    }
+  }
+
+  if (
+    !snapshot
+    || snapshot.format !== SNAPSHOT_V2_SCHEMA
+    || snapshot.scope.world !== facts.worldId
+    || snapshot.scope.branch !== facts.branchId
+    || snapshot.scene.id !== facts.sceneId
+  ) {
+    return {
+      ok: false,
+      status: 'failed',
+      code: 'snapshot_scope_mismatch',
+      refusalReason: 'visual-snapshot/2 快照与页面世界、分支或场景标识不一致，已保留离线纸面。',
+    }
+  }
+
+  const encoded = encodeSnapshotV2Request(snapshot, target)
+  if (!encoded.ok) {
+    return {
+      ok: false,
+      status: 'failed',
+      code: encoded.code,
+      refusalReason: `visual-snapshot/2 协议校验未通过（${encoded.code}: ${encoded.detail}），已保留离线纸面。`,
+    }
+  }
+
+  const observerId = snapshot.view.mode === 'first_person' ? snapshot.view.observer : undefined
+  const debutAnchors: DebutCharacterAnchor[] = []
+  for (const ent of snapshot.entities) {
+    if (ent.role !== 'person' || ent.id === 'taozi' || ent.id === observerId) continue
+    if (ent.visible === false) continue
+    if (!ent.visualIdentityAnchor || typeof ent.visualIdentityAnchor !== 'object') continue
+    debutAnchors.push({
+      externalId: ent.id,
+      name: sanitizeSingleLine(ent.name || ent.id, 64) || ent.id,
+      visualAnchor: structuredClone(ent.visualIdentityAnchor) as unknown as Record<string, unknown>,
+    })
+  }
+
+  return {
+    ok: true,
+    schema: SNAPSHOT_V2_SCHEMA,
+    snapshot,
+    canonicalBody: encoded.canonicalBody,
+    sha256: encoded.sha256,
+    debutAnchors,
   }
 }
 

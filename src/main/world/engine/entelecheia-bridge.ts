@@ -1,13 +1,26 @@
 import { createHash } from 'node:crypto'
 import {
+  connectPlaces,
   Draft,
+  ECOLOGY_HEARTBEAT_INTERVAL,
+  ECOLOGY_HEARTBEAT_KEY,
+  ensurePlace,
   exportVisualSnapshotV2 as coreExportVisualSnapshotV2,
   LcaHostBridge,
+  MINIMAL_FRONTIER_SEEDS,
+  PotentialCompiler,
+  setConsequencePolicy,
+  setWeather,
   sliceForSpeech as coreSliceForSpeech,
+  stepAutonomousEcology as coreStepAutonomousEcology,
   Tables,
+  TAOZI_BASELINE_ANCHOR,
   WallClockMapper,
   World,
+  type AutonomousEcologyOptions,
+  type AutonomousEcologyStepReport,
   type EntityId,
+  type EntityState,
   type HostGrantV2,
   type HostRequestV2,
   type HostResultV2,
@@ -51,6 +64,8 @@ import type {
 export const WORLD_TICK_MS = 60_000
 export const WORLD_DAY_MS = 86_400_000
 export const WORLD_DAY_TICKS = 1440
+
+export type WorldScenarioCartridge = 'minimal' | 'hanaikada'
 
 export interface WorldConfigRecord {
   bookStartMs: number
@@ -201,12 +216,15 @@ export interface VisualMomentFacts {
   worldDraft: WorldDraftRecord | null
 }
 
-const DEFAULT_PLACES: readonly WorldPlaceRecord[] = [
+const MINIMAL_PLACES: readonly WorldPlaceRecord[] = [
   { id: 'room', label: '房间', kind: 'room', description: '书桌、窗台与一盏暖黄台灯。' },
   { id: 'coast', label: '海堤', kind: 'outdoor', description: '风里带着潮气，石阶一直延伸到防波堤。' },
+  { id: 'swing', label: '河湾秋千', kind: 'outdoor', description: '沿河绿树荫下有一架漆色微旧的木秋千。' },
+]
+
+const HANAIKADA_EXTRA_PLACES: readonly WorldPlaceRecord[] = [
   { id: 'shop', label: '旧书店', kind: 'shop', description: '木门推开会响起清脆铃声，架上码着旧画册。' },
   { id: 'bookstore', label: '旧书店', kind: 'shop', description: '靠窗长桌边常摆着图鉴与硫酸纸。' },
-  { id: 'swing', label: '河湾秋千', kind: 'outdoor', description: '沿河绿树荫下有一架漆色微旧的木秋千。' },
   { id: 'cafe', label: '街角咖啡馆', kind: 'cafe', description: '靠窗有两张小木桌，常能闻到焙豆香。' },
   { id: 'west-bank', label: '河湾西岸', kind: 'outdoor', description: '西岸临水，春樱斜枝垂到回水弯上方。' },
   { id: 'slow-bend', label: '缓流回水弯', kind: 'outdoor', description: '河水在此处打了个缓旋，落花容易汇聚。' },
@@ -214,6 +232,28 @@ const DEFAULT_PLACES: readonly WorldPlaceRecord[] = [
   { id: 'art-shop', label: '街角画材铺', kind: 'shop', description: '陈列画布、纸袋与写生用具。' },
   { id: 'tea-room', label: '临河茶室', kind: 'cafe', description: '北窗望向木桥一角，桌上红茶温热。' },
 ]
+
+const DEFAULT_PLACES: readonly WorldPlaceRecord[] = [
+  ...MINIMAL_PLACES,
+  ...HANAIKADA_EXTRA_PLACES,
+]
+
+function listLivePlaces(state: ReconstructedWorldTables): WorldPlaceRecord[] {
+  const live: WorldPlaceRecord[] = []
+  for (const [k, v] of state.records.entries()) {
+    if (!k.startsWith('place:')) continue
+    const rec = v as WorldPlaceRecord | undefined
+    if (rec && typeof rec.id === 'string') live.push(rec)
+  }
+  return live.length > 0 ? live : [...MINIMAL_PLACES]
+}
+
+function listOutdoorPlaceIds(state: ReconstructedWorldTables): string[] {
+  const outdoor = listLivePlaces(state)
+    .filter(p => p.id !== 'room')
+    .map(p => p.id)
+  return outdoor.length > 0 ? outdoor : ['coast', 'swing']
+}
 
 function deterministicFloat(seed: string, salt: string): number {
   const hex = createHash('sha256').update(`${seed}:${salt}`).digest('hex').slice(0, 8)
@@ -358,6 +398,8 @@ export class WorldKernelEngine {
   private readonly coreStore: CoreWorldPersistenceAdapter
   private readonly clock: Clock
   private readonly getResidentMind: () => ResidentMindPort | null
+  private readonly compiler = new PotentialCompiler()
+  readonly scenarioCartridge: WorldScenarioCartridge
   readonly coreTables: Tables
   readonly coreWorld: World
   readonly hostBridge: LcaHostBridge
@@ -368,10 +410,15 @@ export class WorldKernelEngine {
     sqlite: BetterSqliteWorldAdapter
     clock: Clock
     getResidentMind?: () => ResidentMindPort | null
+    scenarioCartridge?: WorldScenarioCartridge
   }) {
     this.sqlite = options.sqlite
     this.clock = options.clock
     this.getResidentMind = options.getResidentMind ?? (() => null)
+    this.scenarioCartridge = options.scenarioCartridge
+      ?? (process.env.LCA_WORLD_CARTRIDGE === 'hanaikada' || process.env.LCA_WORLD_DEMO_SEED === '1'
+        ? 'hanaikada'
+        : 'minimal')
     this.coreStore = wrapSqliteForCore(this.sqlite)
 
     const branchId = this.sqlite.getActiveBranchId()
@@ -472,7 +519,10 @@ export class WorldKernelEngine {
     const branchId = this.sqlite.getActiveBranchId()
     const headSeq = this.sqlite.getLatestSeq(branchId)
     const state = this.sqlite.reconstructTablesAtSeq(headSeq, branchId)
-    const hasCoreEntities = Boolean(this.coreTables.getRecord('e:taozi') && this.coreTables.getRecord('e:qingxi'))
+    const isHanaikada = this.scenarioCartridge === 'hanaikada'
+    const hasCoreEntities = isHanaikada
+      ? Boolean(this.coreTables.getRecord('e:taozi') && this.coreTables.getRecord('e:qingxi'))
+      : Boolean(this.coreTables.getRecord('e:taozi'))
     if (state.records.has('world:config') && state.records.has('actor:taozi') && hasCoreEntities) return
 
     const nowMs = this.clock.nowMs()
@@ -493,7 +543,8 @@ export class WorldKernelEngine {
       weather: 'clear',
     } satisfies WorldConfigRecord)
 
-    for (const place of DEFAULT_PLACES) {
+    const genesisPlaces = isHanaikada ? DEFAULT_PLACES : MINIMAL_PLACES
+    for (const place of genesisPlaces) {
       put(`place:${place.id}`, place)
     }
 
@@ -508,7 +559,7 @@ export class WorldKernelEngine {
       expectedReturnAtMs: null,
       activitySummary: '在房间书桌边翻看今日手账',
       whoFacet: '与你同处一册的陪伴者，由主对话线自主表达与工作。',
-      familiarPlacesFacet: ['房间', '海堤', '旧书店'],
+      familiarPlacesFacet: isHanaikada ? ['房间', '海堤', '旧书店'] : ['房间', '海堤', '河湾秋千'],
       recentTraceFacet: '刚翻开这一册的新页。',
       sharedHistoryFacet: [],
       firstMetDay: 1,
@@ -519,120 +570,227 @@ export class WorldKernelEngine {
 
     const demoSeed = process.env.LCA_WORLD_DEMO_SEED === '1'
 
-    const linwan: WorldActorRecord = {
-      id: 'linwan',
-      defaultLabel: '那位女生',
-      dshManaged: false,
-      placeId: 'coast',
-      occupation: 'idle',
-      attendance: 'none',
-      lockAutonomousMove: false,
-      expectedReturnAtMs: null,
-      activitySummary: '沿着海堤石阶慢慢走，手里夹着一本速写本',
-      whoFacet: '在海堤一带遇见的写生女生，说话很轻。',
-      familiarPlacesFacet: ['海堤', '旧书店'],
-      recentTraceFacet: '上午曾路过海堤防波堤。',
-      sharedHistoryFacet: [],
-      firstMetDay: demoSeed ? 1 : null,
-      canBorrowTerminal: demoSeed,
-      terminalGrantedAtTick: demoSeed ? atTick : null,
-      lastStepTick: atTick,
+    if (isHanaikada) {
+      const linwan: WorldActorRecord = {
+        id: 'linwan',
+        defaultLabel: '那位女生',
+        dshManaged: false,
+        placeId: 'coast',
+        occupation: 'idle',
+        attendance: 'none',
+        lockAutonomousMove: false,
+        expectedReturnAtMs: null,
+        activitySummary: '沿着海堤石阶慢慢走，手里夹着一本速写本',
+        whoFacet: '在海堤一带遇见的写生女生，说话很轻。',
+        familiarPlacesFacet: ['海堤', '旧书店'],
+        recentTraceFacet: '上午曾路过海堤防波堤。',
+        sharedHistoryFacet: [],
+        firstMetDay: demoSeed ? 1 : null,
+        canBorrowTerminal: demoSeed,
+        terminalGrantedAtTick: demoSeed ? atTick : null,
+        lastStepTick: atTick,
+      }
+      put('actor:linwan', linwan)
+
+      const qingxi: WorldActorRecord = {
+        id: 'qingxi',
+        defaultLabel: '那位写生的女生',
+        dshManaged: false,
+        placeId: 'west-bank',
+        occupation: 'idle',
+        attendance: 'none',
+        lockAutonomousMove: false,
+        expectedReturnAtMs: null,
+        activitySummary: '在河湾西岸安静写生',
+        whoFacet: '在河湾一带写生的居民，画夹从不离手。',
+        familiarPlacesFacet: ['河湾西岸', '街角画材铺'],
+        recentTraceFacet: '上午曾在西岸看水光。',
+        sharedHistoryFacet: [],
+        firstMetDay: demoSeed ? 1 : null,
+        canBorrowTerminal: demoSeed,
+        terminalGrantedAtTick: demoSeed ? atTick : null,
+        lastStepTick: atTick,
+      }
+      put('actor:qingxi', qingxi)
+
+      const shopkeeper: WorldActorRecord = {
+        id: 'shopkeeper',
+        defaultLabel: '旧书店店主',
+        dshManaged: false,
+        placeId: 'shop',
+        occupation: 'idle',
+        attendance: 'none',
+        lockAutonomousMove: false,
+        expectedReturnAtMs: null,
+        activitySummary: '在旧书店柜台后整理刚拆封的画册',
+        whoFacet: '守着街角旧书店的老掌柜，记得架上每一册旧书。',
+        familiarPlacesFacet: ['旧书店'],
+        recentTraceFacet: '整理了一箱刚到的旧书与画片。',
+        sharedHistoryFacet: [],
+        firstMetDay: null,
+        canBorrowTerminal: false,
+        terminalGrantedAtTick: null,
+        lastStepTick: atTick,
+      }
+      put('actor:shopkeeper', shopkeeper)
+
+      put('appellation:taozi:linwan', {
+        observerId: 'taozi',
+        actorId: 'linwan',
+        history: [{ atTick: 0, dayOfBook: 1, label: '那位女生' }],
+      } satisfies WorldAppellationRecord)
+
+      put('appellation:taozi:qingxi', {
+        observerId: 'taozi',
+        actorId: 'qingxi',
+        history: [{ atTick: 0, dayOfBook: 1, label: '那位写生的女生' }],
+      } satisfies WorldAppellationRecord)
+
+      put('appellation:taozi:shopkeeper', {
+        observerId: 'taozi',
+        actorId: 'shopkeeper',
+        history: [{ atTick: 0, dayOfBook: 1, label: '旧书店店主' }],
+      } satisfies WorldAppellationRecord)
     }
-    put('actor:linwan', linwan)
-
-    const qingxi: WorldActorRecord = {
-      id: 'qingxi',
-      defaultLabel: '那位写生的女生',
-      dshManaged: false,
-      placeId: 'west-bank',
-      occupation: 'idle',
-      attendance: 'none',
-      lockAutonomousMove: false,
-      expectedReturnAtMs: null,
-      activitySummary: '在河湾西岸安静写生',
-      whoFacet: '在河湾一带写生的居民，画夹从不离手。',
-      familiarPlacesFacet: ['河湾西岸', '街角画材铺'],
-      recentTraceFacet: '上午曾在西岸看水光。',
-      sharedHistoryFacet: [],
-      firstMetDay: demoSeed ? 1 : null,
-      canBorrowTerminal: demoSeed,
-      terminalGrantedAtTick: demoSeed ? atTick : null,
-      lastStepTick: atTick,
-    }
-    put('actor:qingxi', qingxi)
-
-    const shopkeeper: WorldActorRecord = {
-      id: 'shopkeeper',
-      defaultLabel: '旧书店店主',
-      dshManaged: false,
-      placeId: 'shop',
-      occupation: 'idle',
-      attendance: 'none',
-      lockAutonomousMove: false,
-      expectedReturnAtMs: null,
-      activitySummary: '在旧书店柜台后整理刚拆封的画册',
-      whoFacet: '守着街角旧书店的老掌柜，记得架上每一册旧书。',
-      familiarPlacesFacet: ['旧书店'],
-      recentTraceFacet: '整理了一箱刚到的旧书与画片。',
-      sharedHistoryFacet: [],
-      firstMetDay: null,
-      canBorrowTerminal: false,
-      terminalGrantedAtTick: null,
-      lastStepTick: atTick,
-    }
-    put('actor:shopkeeper', shopkeeper)
-
-    put('appellation:taozi:linwan', {
-      observerId: 'taozi',
-      actorId: 'linwan',
-      history: [{ atTick: 0, dayOfBook: 1, label: '那位女生' }],
-    } satisfies WorldAppellationRecord)
-
-    put('appellation:taozi:qingxi', {
-      observerId: 'taozi',
-      actorId: 'qingxi',
-      history: [{ atTick: 0, dayOfBook: 1, label: '那位写生的女生' }],
-    } satisfies WorldAppellationRecord)
-
-    put('appellation:taozi:shopkeeper', {
-      observerId: 'taozi',
-      actorId: 'shopkeeper',
-      history: [{ atTick: 0, dayOfBook: 1, label: '旧书店店主' }],
-    } satisfies WorldAppellationRecord)
 
     // Seed native Core v1 entities (`e:*`) & placement links (`r:at:*`) via Draft
     const d = new Draft(this.coreTables, atTick, `genesis-core:${branchId}`)
-    for (const place of DEFAULT_PLACES) {
-      if (!d.entity(place.id)) {
-        d.spawnEntity({
-          id: place.id,
-          label: place.label,
-          kind: 'place',
-          caps: ['place', 'anchor', 'surface'],
-          precision: 'P3',
-          v: { stateRevision: 1, ...(place.id === 'wood-bridge' ? { railingHeightCm: 105 } : {}) },
+    if (!isHanaikada) {
+      setWeather(d, { startSeason: 'spring', season: 'spring' })
+      if (!d.entity('room')) {
+        ensurePlace(d, {
+          id: 'room',
+          label: '房间',
+          kind: 'room',
+          caps: ['place', 'anchor', 'surface', 'shelter'],
+          traits: { outdoor: false, indoor: true, haven: true, stateRevision: 1 },
+          crowdDensity: 0,
         })
       }
-    }
-    const coreActors: Array<{ id: string; label: string; place: string; height: number; reach: number }> = [
-      { id: 'taozi', label: '桃子', place: 'room', height: 161, reach: 196 },
-      { id: 'qingxi', label: '晴汐', place: 'west-bank', height: 155, reach: 189 },
-      { id: 'linwan', label: '林湾', place: 'coast', height: 165, reach: 200 },
-      { id: 'shopkeeper', label: '旧书店店主', place: 'shop', height: 174, reach: 212 },
-    ]
-    for (const act of coreActors) {
-      if (!d.entity(act.id)) {
+      if (!d.entity('coast')) {
+        ensurePlace(d, {
+          id: 'coast',
+          label: '海堤',
+          kind: 'coastal_seawall',
+          caps: ['place', 'anchor', 'surface'],
+          traits: { outdoor: true, water: true, coastal: true, stateRevision: 1 },
+          crowdDensity: 4,
+        })
+      }
+      if (!d.entity('swing')) {
+        ensurePlace(d, {
+          id: 'swing',
+          label: '河湾秋千',
+          kind: 'river_swing',
+          caps: ['place', 'anchor', 'surface'],
+          traits: { outdoor: true, water: true, river: true, stateRevision: 1 },
+          crowdDensity: 3,
+        })
+      }
+      if (!d.entity('room_desk')) {
         d.spawnEntity({
-          id: act.id,
-          label: act.label,
+          id: 'room_desk',
+          label: '窗边书桌',
+          kind: 'desk',
+          caps: ['surface', 'anchor', 'rigid'],
+          precision: 'P2',
+          v: { seat: 'flat', area: 6, limit: 30, stateRevision: 1 },
+          limits: { load: 30 },
+        })
+        d.link('at', 'room_desk', 'room')
+      }
+      connectPlaces(d, { from: 'room', to: 'coast', travelTicks: 8, bidirectional: true, mode: 'walk' })
+      connectPlaces(d, { from: 'coast', to: 'swing', travelTicks: 6, bidirectional: true, mode: 'walk' })
+      connectPlaces(d, { from: 'room', to: 'swing', travelTicks: 10, bidirectional: true, mode: 'walk' })
+
+      for (const f of MINIMAL_FRONTIER_SEEDS) {
+        if (!d.entity(f.id)) {
+          d.spawnEntity({
+            id: f.id,
+            label: f.label,
+            kind: 'frontier_anchor',
+            caps: ['anchor', 'landmark'],
+            precision: 'P1',
+            tags: ['frontier_anchor'],
+            v: {
+              expanded: false,
+              discoveryFootfall: 0,
+              discoveryThreshold: f.discoveryThreshold,
+              terrainHint: f.terrainHint,
+              candidateDesc: f.candidateDesc,
+              travelTicks: f.travelTicks,
+              placeKind: f.placeKind,
+              placeLabel: f.placeLabel,
+            },
+            meta: { placeTraits: structuredClone(f.placeTraits) },
+          })
+          d.link('at', f.id, f.anchorPlaceId)
+        }
+      }
+
+      if (!d.entity('taozi')) {
+        d.spawnEntity({
+          id: 'taozi',
+          label: '桃子',
           kind: 'resident',
           caps: ['person'],
           precision: 'P3',
-          v: { stateRevision: 1 },
-          profile: { standingHeightCm: act.height, reachCm: act.reach },
+          tags: ['bonded'],
+          v: { stateRevision: 1, dshManaged: true },
+          profile: { standingHeightCm: 161, reachCm: 196 },
+          identityAnchor: structuredClone(TAOZI_BASELINE_ANCHOR),
         })
-        d.link('at', act.id, act.place)
+        d.link('at', 'taozi', 'room')
       }
+      setConsequencePolicy(d, {
+        ceiling: 'L2',
+        bondedEntities: ['taozi'],
+        havenPlaces: ['room'],
+        offlineCatchupSafe: true,
+        l4Confirmed: false,
+      })
+      d.write('meta:ecologyLastSeason', 'spring')
+      d.write('meta:ecologyCycleCount', 0)
+      d.write('meta:scenarioCartridge', 'minimal')
+      d.schedule(ECOLOGY_HEARTBEAT_KEY, atTick + ECOLOGY_HEARTBEAT_INTERVAL, [], {
+        kind: 'ecology_heartbeat',
+        subject: 'world',
+        params: { intervalTicks: ECOLOGY_HEARTBEAT_INTERVAL },
+      })
+    } else {
+      for (const place of DEFAULT_PLACES) {
+        if (!d.entity(place.id)) {
+          d.spawnEntity({
+            id: place.id,
+            label: place.label,
+            kind: 'place',
+            caps: ['place', 'anchor', 'surface'],
+            precision: 'P3',
+            v: { stateRevision: 1, ...(place.id === 'wood-bridge' ? { railingHeightCm: 105 } : {}) },
+          })
+        }
+      }
+      const coreActors: Array<{ id: string; label: string; place: string; height: number; reach: number }> = [
+        { id: 'taozi', label: '桃子', place: 'room', height: 161, reach: 196 },
+        { id: 'qingxi', label: '晴汐', place: 'west-bank', height: 155, reach: 189 },
+        { id: 'linwan', label: '林湾', place: 'coast', height: 165, reach: 200 },
+        { id: 'shopkeeper', label: '旧书店店主', place: 'shop', height: 174, reach: 212 },
+      ]
+      for (const act of coreActors) {
+        if (!d.entity(act.id)) {
+          d.spawnEntity({
+            id: act.id,
+            label: act.label,
+            kind: 'resident',
+            caps: ['person'],
+            precision: 'P3',
+            v: { stateRevision: 1 },
+            profile: { standingHeightCm: act.height, reachCm: act.reach },
+          })
+          d.link('at', act.id, act.place)
+        }
+      }
+      d.write('meta:scenarioCartridge', 'hanaikada')
     }
     const coreRow = d.toJournalRow(headSeq + 1, 'genesis-core', 'host', '初始化 Entelecheia Core v1 实体')
     for (const [k, , after] of coreRow.changes) {
@@ -753,6 +911,7 @@ export class WorldKernelEngine {
     this.sqlite.appendRow(row, snapAfter)
     this.coreTables.apply({
       ...row,
+      reads: (options.reads ?? []).map(([k]) => [k, this.coreTables.rev(k)]),
       changes: changes.map(([k, , after]) => [k, this.coreTables.getRecord(k), after]),
     })
 
@@ -779,7 +938,7 @@ export class WorldKernelEngine {
       const actor = value as WorldActorRecord
       if (actor.dshManaged || actor.id === 'taozi') continue
       if (nowTick - actor.lastStepTick < minIntervalTicks) continue
-      const place = (state.records.get(`place:${actor.placeId}`) as WorldPlaceRecord | undefined) ?? DEFAULT_PLACES[0]
+      const place = (state.records.get(`place:${actor.placeId}`) as WorldPlaceRecord | undefined) ?? MINIMAL_PLACES[0]
       due.push({
         actorId: actor.id,
         actor: structuredClone(actor),
@@ -798,7 +957,10 @@ export class WorldKernelEngine {
     const proposals: ResidentStepProposal[] = []
     const seed = this.sqlite.getWorldSeed()
     const mind = options.online ? this.getResidentMind() : null
-    const outdoorPlaces = ['coast', 'shop', 'swing', 'cafe', 'west-bank', 'wood-bridge']
+    const liveState = this.getCurrentTables()
+    const livePlaces = listLivePlaces(liveState)
+    const outdoorPlaces = listOutdoorPlaceIds(liveState)
+    const outdoorEnum = outdoorPlaces.join('|')
 
     for (const win of windows) {
       if (options.signal.aborted) break
@@ -813,7 +975,7 @@ export class WorldKernelEngine {
             signal: options.signal,
             systemPrompt: [
               '你是生活世界里的配角居民心智（绝不是主陪伴者桃子）。',
-              '只输出严格 JSON：{"nextPlaceId":"coast|shop|swing|cafe|west-bank|wood-bridge","summary":"一句不超过48字的当刻动作","traceNote":"一句不超过36字的近期痕迹"}。',
+              `只输出严格 JSON：{"nextPlaceId":"${outdoorEnum}","summary":"一句不超过48字的当刻动作","traceNote":"一句不超过36字的近期痕迹"}。`,
               '禁止出现任何系统元话语、分数或越界操作。',
             ].join('\n'),
             userInput: {
@@ -855,10 +1017,10 @@ export class WorldKernelEngine {
 
       if (!proposal) {
         const roll = deterministicFloat(seed, `${win.actorId}:${options.dayOfBook}:${options.nowTick}`)
-        const nextPlaceId = win.actorId === 'shopkeeper'
+        const nextPlaceId = win.actorId === 'shopkeeper' && outdoorPlaces.includes('shop')
           ? 'shop'
           : outdoorPlaces[Math.floor(roll * outdoorPlaces.length) % outdoorPlaces.length]
-        const placeLabel = DEFAULT_PLACES.find(p => p.id === nextPlaceId)?.label ?? nextPlaceId
+        const placeLabel = livePlaces.find(p => p.id === nextPlaceId)?.label ?? nextPlaceId
         proposal = {
           actorId: win.actorId,
           nextPlaceId,
@@ -898,7 +1060,7 @@ export class WorldKernelEngine {
           const actorKey = `actor:${cleanActorId}`
           const current = state.records.get(actorKey) as WorldActorRecord | undefined
           if (!current || current.dshManaged) return []
-          const place = (state.records.get(`place:${prop.nextPlaceId}`) as WorldPlaceRecord | undefined) ?? DEFAULT_PLACES[0]
+          const place = (state.records.get(`place:${prop.nextPlaceId}`) as WorldPlaceRecord | undefined) ?? MINIMAL_PLACES[0]
           const taozi = state.records.get('actor:taozi') as WorldActorRecord | undefined
           const taoziCoPresent = Boolean(taozi && taozi.placeId === prop.nextPlaceId)
           const witnessIds = [...new Set([...prop.witnessIds.map(normalizeWorldEntityId), ...(taoziCoPresent ? ['taozi'] : [])])]
@@ -945,6 +1107,197 @@ export class WorldKernelEngine {
       results.push({ actorId: cleanActorId, committed: outcome.committed, ...(outcome.committed ? { eventId } : {}) })
     }
     return results
+  }
+
+  /**
+   * Projects newly discovered Core v1 `place` entities and active orthogonal `person` entities
+   * into host `place:*`, `actor:*`, and `appellation:taozi:*` SQLite records without pre-exposing unmet residents.
+   */
+  syncCoreEmergenceToHostRecords(options?: {
+    atTick?: number
+    dayOfBook?: number
+    dayKey?: string
+  }): { syncedPlaces: string[]; syncedActors: string[] } {
+    const nowMs = this.clock.nowMs()
+    const atTick = options?.atTick ?? this.getCurrentTick(nowMs)
+    const dayOfBook = options?.dayOfBook ?? this.getCurrentDayOfBook(nowMs)
+    const dayKey = options?.dayKey ?? calendarDayKey(this.clock, nowMs)
+    const syncedPlaces: string[] = []
+    const syncedActors: string[] = []
+
+    const coreEntities = this.coreTables.listGroup<EntityState>('entities:all')
+    if (coreEntities.length === 0) return { syncedPlaces, syncedActors }
+
+    const probe = new Draft(this.coreTables, atTick, `sync-emergence-probe:${atTick}`)
+
+    this.commitAtomic({
+      id: `sync.emergence.${atTick}.${this.sqlite.getLatestSeq() + 1}`,
+      atTick,
+      dayOfBook,
+      dayKey,
+      domain: 'ecology_sync',
+      actor: 'ecology',
+      summary: '同步核心涌现地点与居民至宿主账本',
+      mutate: (state) => {
+        const changes: WorldJournalChange[] = []
+        for (const ent of coreEntities) {
+          if (ent.lifecycle !== 'active') continue
+          if (ent.caps.includes('place')) {
+            const pKey = `place:${ent.id}`
+            if (!state.records.has(pKey)) {
+              const kind: WorldPlaceRecord['kind'] = ent.id === 'room'
+                ? 'room'
+                : /shop|book|market|stall/.test(ent.kind)
+                  ? 'shop'
+                  : /cafe|tea/.test(ent.kind)
+                    ? 'cafe'
+                    : 'outdoor'
+              const rec: WorldPlaceRecord = {
+                id: ent.id,
+                label: ent.label,
+                kind,
+                description: `${ent.label}（由探索与生态演化自然展开）。`,
+              }
+              changes.push([pKey, null, rec])
+              syncedPlaces.push(ent.id)
+            }
+          }
+        }
+
+        for (const ent of coreEntities) {
+          if (ent.lifecycle !== 'active') continue
+          if (!ent.caps.includes('person') || ent.id === 'taozi' || ent.id === 't') continue
+          const aKey = `actor:${ent.id}`
+          if (state.records.has(aKey)) continue
+          const locEdge = probe.links('at', ent.id, null)[0]
+          const placeId = locEdge?.to ?? 'coast'
+          const placeEnt = probe.entity(placeId)
+          const neutralLabel = ent.identityAnchor?.livelihoodLabel ?? ent.label
+          const actorRec: WorldActorRecord = {
+            id: ent.id,
+            defaultLabel: neutralLabel,
+            dshManaged: false,
+            placeId,
+            occupation: 'idle',
+            attendance: 'none',
+            lockAutonomousMove: false,
+            expectedReturnAtMs: null,
+            activitySummary: `${neutralLabel}在${placeEnt?.label ?? '街区'}一带忙碌。`,
+            whoFacet: ent.identityAnchor?.appearanceReason ?? `在${placeEnt?.label ?? '街区'}一带出现的本地居民。`,
+            familiarPlacesFacet: placeEnt ? [placeEnt.label] : ['海堤'],
+            recentTraceFacet: `曾在${placeEnt?.label ?? '街区'}停留。`,
+            sharedHistoryFacet: [],
+            firstMetDay: null,
+            canBorrowTerminal: false,
+            terminalGrantedAtTick: null,
+            lastStepTick: atTick,
+          }
+          changes.push([aKey, null, actorRec])
+          const appKey = `appellation:taozi:${ent.id}`
+          if (!state.records.has(appKey)) {
+            changes.push([
+              appKey,
+              null,
+              {
+                observerId: 'taozi',
+                actorId: ent.id,
+                history: [{ atTick, dayOfBook, label: neutralLabel }],
+              } satisfies WorldAppellationRecord,
+            ])
+          }
+          syncedActors.push(ent.id)
+        }
+        return changes
+      },
+    })
+
+    return { syncedPlaces, syncedActors }
+  }
+
+  /**
+   * Executes one active autonomous ecology step (`Phase 0.1`) on the embedded Entelecheia Core v1 `World`,
+   * then projects any newly discovered places & orthogonal `P2` residents into host SQLite records.
+   */
+  async stepAutonomousEcology(options: AutonomousEcologyOptions = {}): Promise<AutonomousEcologyStepReport> {
+    const nowMs = this.clock.nowMs()
+    const nowTick = this.getCurrentTick(nowMs)
+    if (nowTick > this.sqlite.getCursor()) {
+      this.sqlite.advanceIdleCursor(nowTick)
+    }
+    const report = await coreStepAutonomousEcology(this.coreWorld, this.compiler, options)
+    this.syncCoreEmergenceToHostRecords({
+      atTick: this.getCurrentTick(nowMs),
+      dayOfBook: this.getCurrentDayOfBook(nowMs),
+      dayKey: calendarDayKey(this.clock, nowMs),
+    })
+    return report
+  }
+
+  /**
+   * Drives due minimal-cartridge autonomous ecology heartbeats (`ECOLOGY_HEARTBEAT_KEY`)
+   * and maintenance processes on `this.coreWorld` up to `nowTick`, then projects newly emerged
+   * places and orthogonal `P2` residents into host SQLite records.
+   */
+  async advanceEcologyIfDue(options: {
+    nowTick: number
+    dayOfBook: number
+    dayKey: string
+    signal?: AbortSignal
+  }): Promise<{ steppedCount: number; syncedPlaces: string[]; syncedActors: string[]; changed: boolean }> {
+    const cartridge = this.coreTables.getRecord<string>('meta:scenarioCartridge')
+    if (cartridge !== 'minimal') {
+      return { steppedCount: 0, syncedPlaces: [], syncedActors: [], changed: false }
+    }
+
+    let steppedCount = 0
+    const maxBeats = 24
+    while (steppedCount < maxBeats && !options.signal?.aborted) {
+      const pendingAt = this.coreTables.getRecord<number>('meta:ecologyHeartbeatPendingAt')
+      if (typeof pendingAt === 'number') {
+        await coreStepAutonomousEcology(this.coreWorld, this.compiler, {
+          allowLlmCompile: false,
+          signal: options.signal,
+        })
+        steppedCount++
+        continue
+      }
+      const hb = this.coreTables.getRecord<{ due: number | null }>(ECOLOGY_HEARTBEAT_KEY)
+      if (hb && typeof hb.due === 'number' && hb.due <= options.nowTick) {
+        this.coreWorld.stepUntilDecision(Math.max(hb.due, this.coreWorld.now), {
+          fastForwardQuietIntervals: true,
+          isOfflineCatchup: true,
+        })
+        await coreStepAutonomousEcology(this.coreWorld, this.compiler, {
+          allowLlmCompile: false,
+          signal: options.signal,
+        })
+        steppedCount++
+        continue
+      }
+      break
+    }
+
+    if (!options.signal?.aborted && options.nowTick > this.coreWorld.now) {
+      this.coreWorld.stepUntilDecision(options.nowTick, {
+        fastForwardQuietIntervals: true,
+        isOfflineCatchup: true,
+      })
+    }
+
+    const synced = steppedCount > 0
+      ? this.syncCoreEmergenceToHostRecords({
+          atTick: options.nowTick,
+          dayOfBook: options.dayOfBook,
+          dayKey: options.dayKey,
+        })
+      : { syncedPlaces: [], syncedActors: [] }
+
+    return {
+      steppedCount,
+      syncedPlaces: synced.syncedPlaces,
+      syncedActors: synced.syncedActors,
+      changed: steppedCount > 0 || synced.syncedPlaces.length > 0 || synced.syncedActors.length > 0,
+    }
   }
 
   async stepResidentsOnce(options: {
@@ -1005,7 +1358,7 @@ export class WorldKernelEngine {
           }
         }
         if (options.recordEvent) {
-          const place = (state.records.get(`place:${next.placeId}`) as WorldPlaceRecord | undefined) ?? DEFAULT_PLACES[0]
+          const place = (state.records.get(`place:${next.placeId}`) as WorldPlaceRecord | undefined) ?? MINIMAL_PLACES[0]
           const ev: WorldEventRecord = {
             id: `ev.${id}`,
             atTick: options.atTick,
@@ -1450,17 +1803,20 @@ export class WorldKernelEngine {
       return stateNow.records.get(`interlude:${interludeId}`) as WorldInterludeSummary
     }
 
+    const livePlaces = listLivePlaces(stateNow)
+    const outdoorPlaces = livePlaces.filter(p => p.id !== 'room')
+    const placePool = outdoorPlaces.length > 0 ? outdoorPlaces : MINIMAL_PLACES.filter(p => p.id !== 'room')
+
     const roll = deterministicFloat(seed, `interlude:${fromDayKey}:${untilDayKey}`)
     const quiet = Boolean(input.allowQuiet !== false && gapDays <= 1 && roll < 0.35)
     const entries: WorldInterludeSummary['entries'] = quiet ? [] : (() => {
       const count = Math.min(3, Math.max(1, Math.ceil(gapDays / 2)))
-      const places = DEFAULT_PLACES.filter(p => p.id !== 'room')
       const out: Array<WorldInterludeSummary['entries'][number]> = []
       for (let i = 0; i < count; i++) {
         const sliceMs = input.fromWallMs + Math.round(((i + 1) / (count + 1)) * gapMs)
         const dKey = calendarDayKey(this.clock, sliceMs)
         const dBook = dayOfBookForWallMs(sliceMs, cfg.bookStartMs)
-        const place = places[Math.floor(deterministicFloat(seed, `interlude:${interludeId}:${i}`) * places.length) % places.length]
+        const place = placePool[Math.floor(deterministicFloat(seed, `interlude:${interludeId}:${i}`) * placePool.length) % placePool.length]
         out.push({
           id: `${interludeId}.entry.${i + 1}`,
           dayOfBook: dBook,
@@ -1502,7 +1858,7 @@ export class WorldKernelEngine {
             dayOfBook: item.dayOfBook,
             dayKey: item.dayKey,
             kind: 'interlude',
-            placeId: DEFAULT_PLACES.find(p => p.label === item.placeLabel)?.id ?? 'coast',
+            placeId: livePlaces.find(p => p.label === item.placeLabel)?.id ?? 'coast',
             placeLabel: item.placeLabel,
             summary: item.summary,
             witnessIds: item.witnessedByTaozi ? ['taozi'] : [],
@@ -1579,7 +1935,7 @@ export class WorldKernelEngine {
 
     const anchorEvent = (targetEventId ? momentEvents.find(ev => ev.id === targetEventId) : momentEvents.at(-1)) ?? null
     const placeId = anchorEvent?.placeId ?? observerActor?.placeId ?? taozi?.placeId ?? 'room'
-    const place = (momentTables.records.get(`place:${placeId}`) as WorldPlaceRecord | undefined) ?? DEFAULT_PLACES[0]
+    const place = (momentTables.records.get(`place:${placeId}`) as WorldPlaceRecord | undefined) ?? MINIMAL_PLACES[0]
 
     const actors: VisualMomentFacts['actors'] = []
     for (const [k, v] of momentTables.records.entries()) {

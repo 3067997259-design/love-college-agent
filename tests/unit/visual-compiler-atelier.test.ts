@@ -4,11 +4,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { deflateSync } from 'node:zlib'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { RC1_PROTOCOL, RC1_SCHEMA, RC1_WORKFLOW, rc1SceneRequestSchema, type Rc1Job, type Rc1Target } from '../../src/shared/atelier-rc1'
+import { RC1_PROTOCOL, RC1_SCHEMA, RC1_WORKFLOW, SNAPSHOT_V2_SCHEMA, rc1SceneRequestSchema, type Rc1Job, type Rc1Target } from '../../src/shared/atelier-rc1'
 import { createManualClock } from '../../src/main/clock'
 import { createErrorDetailStore } from '../../src/main/errors/detail-store'
-import type { VisualMomentFacts } from '../../src/main/world/engine/entelecheia-bridge'
-import type { AtelierClient } from '../../src/main/world/atelier/rc1-client'
+import { WorldKernelEngine, type VisualMomentFacts } from '../../src/main/world/engine/entelecheia-bridge'
+import { BetterSqliteWorldAdapter } from '../../src/main/world/storage/world-sqlite'
+import type { AtelierAdoptDebutRequest, AtelierClient } from '../../src/main/world/atelier/rc1-client'
 import { validateRc1RequestRaw, verifyRc1Png } from '../../src/main/world/atelier/rc1-wire'
 import { verifyAtelierInstallRoot } from '../../src/main/world/atelier/render-cli'
 import { createAtelierService } from '../../src/main/world/atelier/service'
@@ -519,5 +520,346 @@ describe('Phase 3 Product AtelierService (off / manual_stamp / external escalati
     writeFileSync(join(fakeRoot, 'v2', 'render.py'), '# stub render cli')
     const okRoot = verifyAtelierInstallRoot(fakeRoot)
     expect(okRoot.ok).toBe(true)
+  })
+
+  it('aborts fail-closed when pre-send order WAL write fails before submit (#104)', async () => {
+    const root = makeTempDir('lca-atelier-wal-fail-')
+    const clock = createManualClock(Date.parse('2026-10-13T10:00:00+08:00'))
+    const png = makeValidPng([40, 80, 120])
+    const mock = makeMockClient(LOCAL_TARGET, png)
+    const facts = makeFacts()
+
+    const svc = createAtelierService({
+      root,
+      clock,
+      readLiveFacts: () => facts,
+      readFactsForQuery: () => facts,
+      writeOrderRecord: () => { throw new Error('ENOSPC') },
+      createClient: () => ({ ok: true, client: mock.client, label: 'MockAtelier' }),
+      changed: () => {},
+    })
+    cleanups.push(() => svc.close())
+
+    await svc.connectWorkspace('D:\\MockAtelier')
+    svc.dispatch({ type: 'atelier.mode.set', mode: 'manual_stamp' })
+
+    const res = await svc.requestRenderForFacts(facts)
+    expect(res.ok).toBe(false)
+    expect(res.status).toBe('failed')
+    expect(mock.submitSpy).toHaveBeenCalledTimes(0)
+    expect(svc.view().usedToday).toBe(0)
+  })
+
+  it('recovers same-process lost submit receipt via read-only lookup, settles 404 without resubmitting, and reconciles transient lookup on restart (#104)', async () => {
+    const png = makeValidPng([60, 120, 90])
+    const sha256 = createHash('sha256').update(png).digest('hex')
+    const runId = 'fedcba9876543210fedcba9876543210'
+    const deliveredJob: Rc1Job = {
+      schema: RC1_SCHEMA,
+      target: LOCAL_TARGET,
+      id: runId,
+      release: LOCAL_TARGET.release,
+      state: 'delivered',
+      status_url: `/v1/renders/${runId}`,
+      image_url: `/v1/renders/${runId}/image`,
+      pending: false,
+      ready: true,
+      can_retry: false,
+      created: '2026-10-13T10:00:00Z',
+      updated: '2026-10-13T10:00:01Z',
+      width: 2,
+      height: 2,
+      bytes: png.length,
+      sha256,
+    }
+    const facts = makeFacts()
+
+    // Case A: submit receipt lost (definiteNotSent=false) -> same-process lookup finds delivered job
+    {
+      const root = makeTempDir('lca-atelier-recover-same-')
+      const clock = createManualClock(Date.parse('2026-10-13T10:00:00+08:00'))
+      const submitSpy = vi.fn(async () => ({ ok: false as const, category: 'timeout' as const, cause: 'receipt_lost', definiteNotSent: false }))
+      const lookupSpy = vi.fn(async () => ({ ok: true as const, http: 200 as const, exitCode: 0, value: { http: 200 as const, job: deliveredJob } }))
+      const mock = makeMockClient(LOCAL_TARGET, png)
+      const client: AtelierClient = { ...mock.client, submit: submitSpy, lookup: lookupSpy }
+      const svc = createAtelierService({
+        root,
+        clock,
+        readLiveFacts: () => facts,
+        readFactsForQuery: () => facts,
+        createClient: () => ({ ok: true, client, label: 'MockAtelier' }),
+        changed: () => {},
+      })
+      cleanups.push(() => svc.close())
+      await svc.connectWorkspace('D:\\MockAtelier')
+      svc.dispatch({ type: 'atelier.mode.set', mode: 'manual_stamp' })
+
+      const res = await svc.requestRenderForFacts(facts)
+      expect(res.ok).toBe(true)
+      expect(submitSpy).toHaveBeenCalledTimes(1)
+      expect(lookupSpy).toHaveBeenCalledTimes(1)
+      expect(svc.view().recoveredOrderCount).toBe(1)
+      expect(svc.buildVisualSlot(facts).tier1Atelier.pendingCandidates).toHaveLength(1)
+    }
+
+    // Case B: submit receipt lost -> lookup 404 (definiteNotSent=true) settles failed without resubmitting
+    {
+      const root = makeTempDir('lca-atelier-recover-404-')
+      const clock = createManualClock(Date.parse('2026-10-13T10:00:00+08:00'))
+      const submitSpy = vi.fn(async () => ({ ok: false as const, category: 'timeout' as const, cause: 'receipt_lost', definiteNotSent: false }))
+      const lookupSpy = vi.fn(async () => ({ ok: false as const, category: 'http_rejected' as const, http: 404, cause: 'order_not_found', definiteNotSent: true }))
+      const mock = makeMockClient(LOCAL_TARGET, png)
+      const client: AtelierClient = { ...mock.client, submit: submitSpy, lookup: lookupSpy }
+      const svc = createAtelierService({
+        root,
+        clock,
+        readLiveFacts: () => facts,
+        readFactsForQuery: () => facts,
+        createClient: () => ({ ok: true, client, label: 'MockAtelier' }),
+        changed: () => {},
+      })
+      cleanups.push(() => svc.close())
+      await svc.connectWorkspace('D:\\MockAtelier')
+      svc.dispatch({ type: 'atelier.mode.set', mode: 'manual_stamp' })
+
+      const res = await svc.requestRenderForFacts(facts)
+      expect(res.ok).toBe(false)
+      expect(submitSpy).toHaveBeenCalledTimes(1)
+      expect(lookupSpy).toHaveBeenCalledTimes(1)
+      expect(svc.view().usedToday).toBe(0)
+      expect(svc.view().unreconciledOrderCount).toBe(0)
+    }
+
+    // Case C: both submit and lookup fail transiently -> stays tracked and recovers cleanly across restart
+    {
+      const root = makeTempDir('lca-atelier-recover-restart-')
+      const clock = createManualClock(Date.parse('2026-10-13T10:00:00+08:00'))
+      const mock = makeMockClient(LOCAL_TARGET, png)
+      const clientDown: AtelierClient = {
+        ...mock.client,
+        submit: vi.fn(async () => ({ ok: false as const, category: 'timeout' as const, cause: 'receipt_lost', definiteNotSent: false })),
+        lookup: vi.fn(async () => ({ ok: false as const, category: 'offline_or_auth' as const, cause: 'offline', definiteNotSent: false })),
+      }
+      const svc1 = createAtelierService({
+        root,
+        clock,
+        readLiveFacts: () => facts,
+        readFactsForQuery: () => facts,
+        createClient: () => ({ ok: true, client: clientDown, label: 'MockAtelier' }),
+        changed: () => {},
+      })
+      await svc1.connectWorkspace('D:\\MockAtelier')
+      svc1.dispatch({ type: 'atelier.mode.set', mode: 'manual_stamp' })
+      const failed = await svc1.requestRenderForFacts(facts)
+      expect(failed.ok).toBe(false)
+      expect(svc1.view().unreconciledOrderCount).toBe(1)
+      svc1.close()
+
+      const lookupUp = vi.fn(async () => ({ ok: true as const, http: 200 as const, exitCode: 0, value: { http: 200 as const, job: deliveredJob } }))
+      const clientUp: AtelierClient = { ...mock.client, lookup: lookupUp }
+      const svc2 = createAtelierService({
+        root,
+        clock,
+        readLiveFacts: () => facts,
+        readFactsForQuery: () => facts,
+        createClient: () => ({ ok: true, client: clientUp, label: 'MockAtelier' }),
+        changed: () => {},
+      })
+      cleanups.push(() => svc2.close())
+      expect(svc2.view().unreconciledOrderCount).toBe(1)
+      await svc2.connectWorkspace('D:\\MockAtelier')
+      expect(lookupUp).toHaveBeenCalledTimes(1)
+      expect(svc2.view().recoveredOrderCount).toBe(1)
+      expect(svc2.view().unreconciledOrderCount).toBe(0)
+      expect(svc2.buildVisualSlot(facts).tier1Atelier.pendingCandidates).toHaveLength(1)
+    }
+    // An accepted order whose local polling window ends is still the same order after restart.
+    {
+      const root = makeTempDir('lca-atelier-poll-timeout-')
+      const clock = createManualClock(Date.parse('2026-10-13T10:00:00+08:00'))
+      const mock = makeMockClient(LOCAL_TARGET, png)
+      const runningJob: Rc1Job = { ...deliveredJob, state: 'running', pending: true, ready: false }
+      const submit = vi.fn<AtelierClient['submit']>(async () => ({
+        ok: true, http: 202, exitCode: 0, value: { http: 202, job: runningJob },
+      }))
+      const lookup = vi.fn<AtelierClient['lookup']>(async () => ({
+        ok: true, http: 200, exitCode: 0, value: { http: 200, job: deliveredJob },
+      }))
+      const create = () => createAtelierService({
+        root, clock, readLiveFacts: () => facts, readFactsForQuery: () => facts,
+        createClient: () => ({ ok: true, client: { ...mock.client, submit, lookup }, label: 'MockAtelier' }),
+        pollIntervalMs: 1_000, maxPollAttempts: 0, changed: () => {},
+      })
+      const first = create()
+      await first.connectWorkspace('MockAtelier')
+      first.dispatch({ type: 'atelier.mode.set', mode: 'manual_stamp' })
+      expect((await first.requestRenderForFacts(facts)).ok).toBe(true)
+      clock.advanceBy(1_000)
+      expect(first.view().unreconciledOrderCount).toBe(1)
+      expect((await first.requestRenderForFacts(facts)).ok).toBe(false)
+      expect(submit).toHaveBeenCalledTimes(1)
+      first.close()
+      const second = create()
+      cleanups.push(() => second.close())
+      expect(second.view().unreconciledOrderCount).toBe(1)
+      await second.connectWorkspace('MockAtelier')
+      expect(lookup).toHaveBeenCalledTimes(1)
+      expect(lookup.mock.calls[0]![0]).toBe(submit.mock.calls[0]![0])
+      expect(submit).toHaveBeenCalledTimes(1)
+      expect(second.buildVisualSlot(facts).tier1Atelier.pendingCandidates).toHaveLength(1)
+    }
+  })
+
+  it('negotiates visual-snapshot/2 with visualIdentityAnchor, calls adoptDebut only on adopt, and reports unconfirmed identity adoption (#107, #19)', async () => {
+    const worldDir = makeTempDir('lca-v2-world-')
+    const atelierRoot = makeTempDir('lca-v2-atelier-')
+    const clock = createManualClock(Date.parse('2026-10-17T08:00:00+08:00'))
+    const sqlite = BetterSqliteWorldAdapter.open(join(worldDir, 'world.sqlite'), {
+      worldId: 'local',
+      initialWallMs: clock.nowMs(),
+    })
+    cleanups.push(() => sqlite.close())
+
+    const engine = new WorldKernelEngine({ sqlite, clock, scenarioCartridge: 'minimal' })
+    clock.advanceBy(6 * 3_600_000)
+    const eco = await engine.advanceEcologyIfDue({
+      nowTick: engine.getCurrentTick(),
+      dayOfBook: engine.getCurrentDayOfBook(),
+      dayKey: '2026-10-17',
+    })
+    expect(eco.syncedActors.length).toBeGreaterThanOrEqual(1)
+    const residentId = eco.syncedActors[0]!
+    const resident = engine.getResident(residentId)!
+    engine.updateTaoziState(
+      { placeId: resident.placeId, activitySummary: '在岸边遇上了新出现的本地居民' },
+      { atTick: engine.getCurrentTick(), dayOfBook: 1, dayKey: '2026-10-17', reason: 'meet_emerged', recordEvent: true },
+    )
+
+    const liveFacts = engine.exportVisualFacts({})
+    const png = makeValidPng([44, 110, 145])
+    const sha256 = createHash('sha256').update(png).digest('hex')
+    const runId = '00112233445566778899aabbccddeeff'
+    const submittedBodies: string[] = []
+    const adoptedPayloads: AtelierAdoptDebutRequest[] = []
+    let advertiseV2 = true
+
+    const client: AtelierClient = {
+      kind: 'memory-mock',
+      identity: 'mock-atelier-v2:1',
+      capabilities: async () => ({
+        ok: true,
+        http: 200,
+        exitCode: 0,
+        value: {
+          protocol: RC1_PROTOCOL,
+          workflow: RC1_WORKFLOW,
+          schemas: advertiseV2 ? [RC1_SCHEMA, SNAPSHOT_V2_SCHEMA] : [RC1_SCHEMA],
+          target: LOCAL_TARGET,
+        },
+      }),
+      submit: async (_key, body) => {
+        submittedBodies.push(body)
+        const parsed = JSON.parse(body) as { schema: Rc1Job['schema'] }
+        return {
+          ok: true,
+          http: 202,
+          exitCode: 0,
+          value: {
+            http: 202,
+            job: {
+              schema: parsed.schema,
+              target: LOCAL_TARGET,
+              id: runId,
+              release: LOCAL_TARGET.release,
+              state: 'delivered',
+              status_url: `/v1/renders/${runId}`,
+              image_url: `/v1/renders/${runId}/image`,
+              pending: false,
+              ready: true,
+              can_retry: false,
+              created: '2026-10-17T14:00:00Z',
+              updated: '2026-10-17T14:00:01Z',
+              width: 2,
+              height: 2,
+              bytes: png.length,
+              sha256,
+            },
+          },
+        }
+      },
+      lookup: async () => ({ ok: false, category: 'offline_or_auth', definiteNotSent: true }),
+      status: async () => ({ ok: false, category: 'offline_or_auth', definiteNotSent: true }),
+      image: async (_id, _job, outPath) => {
+        writeFileSync(outPath, png)
+        return { ok: true, http: 200, exitCode: 0, value: { path: outPath, width: 2, height: 2, bytes: png.length, sha256 } }
+      },
+      adoptDebut: async (_rid, payload) => {
+        adoptedPayloads.push(payload)
+        return { ok: false, category: 'offline_or_auth', definiteNotSent: true }
+      },
+    }
+
+    const svc = createAtelierService({
+      root: atelierRoot,
+      clock,
+      readLiveFacts: () => liveFacts,
+      readFactsForQuery: () => liveFacts,
+      readSnapshotV2ForFacts: (facts) => engine.exportVisualSnapshotV2({
+        branchId: facts.branchId,
+        dayOfBook: facts.dayOfBook,
+        atTick: facts.atTick,
+        ...(facts.eventId ? { eventId: facts.eventId } : {}),
+        observerId: facts.observerId,
+      }),
+      createClient: () => ({ ok: true, client, label: 'MockAtelierV2' }),
+      changed: () => {},
+    })
+    cleanups.push(() => svc.close())
+
+    await svc.connectWorkspace('D:\\MockAtelierV2')
+    svc.dispatch({ type: 'atelier.mode.set', mode: 'manual_stamp', dailyCap: 4 })
+
+    const resV2 = await svc.requestRenderForFacts(liveFacts)
+    expect(resV2.ok).toBe(true)
+    expect(submittedBodies).toHaveLength(1)
+    const sentEnvelope = JSON.parse(submittedBodies[0]!) as {
+      schema: string
+      snapshot: {
+        entities: Array<{ id: string; role: string; visualIdentityAnchor?: { facialBoneAndFeatures?: { jawDescription?: string } } }>
+        shot: { must_constraints?: string[] }
+      }
+    }
+    expect(sentEnvelope.schema).toBe(SNAPSHOT_V2_SCHEMA)
+    const sentResident = sentEnvelope.snapshot.entities.find(e => e.id === residentId)
+    expect(sentResident?.visualIdentityAnchor?.facialBoneAndFeatures?.jawDescription).toBeTruthy()
+    expect(sentEnvelope.snapshot.shot.must_constraints?.length).toBeGreaterThan(0)
+
+    const slot = svc.buildVisualSlot(liveFacts)
+    const cand = slot.tier1Atelier.pendingCandidates[0]!
+    // Stash does NOT trigger adoptDebut
+    expect(svc.dispatch({ type: 'atelier.candidate.decide', slotId: slot.slotId, candidateId: cand.candidateId, decision: 'stash' })).toBeUndefined()
+    expect(adoptedPayloads).toHaveLength(0)
+
+    // Adopt triggers adoptDebut with exact candidate sha256 & visualIdentityAnchor
+    expect(svc.dispatch({ type: 'atelier.candidate.decide', slotId: slot.slotId, candidateId: cand.candidateId, decision: 'adopt' })).toBeUndefined()
+    expect(adoptedPayloads).toHaveLength(1)
+    expect(adoptedPayloads[0]).toMatchObject({
+      adopted: true,
+      candidate_id: cand.candidateId,
+      candidate_sha256: sha256,
+      world_id: liveFacts.worldId,
+      branch_id: liveFacts.branchId,
+      external_id: residentId,
+    })
+    expect(adoptedPayloads[0]!.visualIdentityAnchor).toBeDefined()
+
+    await vi.waitFor(() => expect(svc.view().lastError?.code).toBe('unavailable'))
+
+    // Fallback check: when Atelier does not advertise visual-snapshot/2, LCA falls back cleanly to lca.scene/1
+    advertiseV2 = false
+    const resFallback = await svc.requestRenderForFacts(liveFacts)
+    expect(resFallback.ok).toBe(true)
+    expect(submittedBodies).toHaveLength(2)
+    expect((JSON.parse(submittedBodies[1]!) as { schema: string }).schema).toBe(RC1_SCHEMA)
   })
 })

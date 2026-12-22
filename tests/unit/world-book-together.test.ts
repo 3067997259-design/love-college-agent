@@ -380,3 +380,28 @@ it('leaves an old illustration on the page only until the next real change of lo
   await f.tool({ action: 'join', target: f.ref() })
   expect(f.life.view().preview).toBeUndefined()
 })
+
+it('restores a pure solo outing to away with hidden future events and souvenir on a clock rollback (#100)', async () => {
+  const f = book()
+  const trip = await f.go('solo')
+  f.advance(61 * minute)
+  expect(f.last().attendance).toBeUndefined()
+  expect(f.last().status).toBe('returned')
+  expect(f.last().settledAtMs).not.toBeNull()
+  expect(f.life.view().locationId).toBe('room')
+
+  const saved = f.replay()
+  const now = vi.spyOn(f.clock, 'nowMs').mockReturnValue(trip.startsAtMs + minute)
+  try {
+    const midView = f.life.view()
+    const midTrip = midView.outings.at(-1)!
+    expect(midTrip.status).toBe('away')
+    expect(midTrip.settledAtMs).toBeNull()
+    expect(midTrip.visit?.events).toEqual([])
+    expect(midView.locationId).toBe(trip.place)
+    expect(midView.items).toEqual([])
+  } finally {
+    now.mockRestore()
+  }
+  expect(f.replay()).toEqual(saved)
+})

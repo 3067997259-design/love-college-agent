@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto'
 import { inflateSync } from 'node:zlib'
+import type { VisualSnapshotV2 } from 'lca-entelecheia'
 import {
   RC1_MAX_BODY_BYTES, RC1_MAX_CHARACTERS, RC1_MAX_INT32, RC1_MAX_PNG_BYTES, RC1_MAX_PNG_SIDE,
   RC1_MAX_REQUEST_BYTES, RC1_MAX_REQUEST_CHARS, RC1_MAX_REQUEST_LINES, RC1_MAX_RESPONSE_BYTES,
-  RC1_PROTOCOL, RC1_RESERVED_KEYS, RC1_SCHEMA, RC1_WORKFLOW,
+  RC1_PROTOCOL, RC1_RESERVED_KEYS, RC1_SCHEMA, RC1_WORKFLOW, SNAPSHOT_V2_SCHEMA,
   type Rc1Capabilities, type Rc1Job, type Rc1SceneRequest, type Rc1Target,
 } from '../../../shared/atelier-rc1'
 
@@ -556,7 +557,7 @@ export function validateRc1JobValue(
   options?: { expectedId?: string; expectedTarget?: Rc1Target },
 ): Rc1JobCheckResult {
   if (!isPlainRecord(value)) return { ok: false, reason: 'not_object' }
-  if (value.schema !== RC1_SCHEMA) return { ok: false, reason: 'bad_schema' }
+  if (value.schema !== RC1_SCHEMA && value.schema !== SNAPSHOT_V2_SCHEMA) return { ok: false, reason: 'bad_schema' }
   const target = checkTargetObject(value.target, '/target', lexInts)
   if (!target) return { ok: false, reason: 'bad_target' }
 
@@ -613,7 +614,7 @@ export function validateRc1JobValue(
   }
 
   const job: Rc1Job = {
-    schema: RC1_SCHEMA,
+    schema: value.schema as Rc1Job['schema'],
     target,
     id,
     release,
@@ -737,4 +738,33 @@ export function verifyRc1Png(
     if (decoded[row * stride] > 4) return { ok: false, reason: 'corrupt_zlib' }
   }
   return { ok: true, width: w, height: h, bytes: raw.length, sha256: actualSha }
+}
+
+export type SnapshotV2EncodeResult =
+  | { ok: true; canonicalBody: string; sha256: string }
+  | { ok: false; code: string; detail: string }
+
+export function encodeSnapshotV2Request(
+  snapshot: VisualSnapshotV2,
+  expectedTarget: Rc1Target,
+): SnapshotV2EncodeResult {
+  if (!snapshot || snapshot.format !== SNAPSHOT_V2_SCHEMA) {
+    return { ok: false, code: 'bad_scene', detail: 'invalid_snapshot_v2_format' }
+  }
+  const checkedTarget = checkTargetObject(expectedTarget, '/target', null)
+  if (!checkedTarget) {
+    return { ok: false, code: 'bad_scene', detail: 'bad_target' }
+  }
+  const envelope = {
+    schema: SNAPSHOT_V2_SCHEMA,
+    workflow: RC1_WORKFLOW,
+    target: checkedTarget,
+    snapshot,
+  }
+  const canonicalBody = JSON.stringify(envelope)
+  if (Buffer.byteLength(canonicalBody, 'utf8') > RC1_MAX_BODY_BYTES) {
+    return { ok: false, code: 'bad_length', detail: 'body_too_large' }
+  }
+  const sha256 = createHash('sha256').update(canonicalBody, 'utf8').digest('hex')
+  return { ok: true, canonicalBody, sha256 }
 }
