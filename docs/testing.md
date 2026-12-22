@@ -220,3 +220,10 @@ SH04 新增 `pnpm test:campus-facade`：显式提供 `LCA_TEST_PYTHON` 和 `LCA_
 SH05 扩展同一校园组合检查：决定终态后及时导入制品、显式 offer 幂等、完整只读记录与计划时段。Python 检查加入四类事项、仅日期/待澄清日期、取消/改期与过载陈旧计划全部缺口；`test:extension-ports-book` 实际显示完整标题、部分分页、来源失败和历史保留。`test:backup` 包含非空书本、有限扩展历史和精确 ICS 字节的空目录恢复、旧存档恢复退役后来的历史；独立后端标记/连接文件不变。标记文件不是实际后端数据库迁移验收。旧 IMAP 流程仍由 `test:campus` 验证。详情和失败记录见 [SH05 回执](research/world-goals/SH05-receipt.md)。
 
 PK02 补充了可安装世界内容包测试：`tests/unit/content-packs.test.ts` 覆盖预检、WebP RIFF/VP8X 静帧校验、TOCTOU `stageId`/`archiveDigest` 绑定、依赖与候选降级拦截及已批准缓存版本切换、首次与已装并发忙守卫、异步选取异常捕获、停用/卸载先结算外出后留存墓碑与图片、启动损坏 `catalog.json` 隔离与 `failed` 包完好纪念物保留、多角色冷恢复与重装解除缺包，以及 `resolveRendererAnimationPlayback` 与共享播放解析的一致性。`pnpm test:world-pk02`（`scripts/smoke-world-pk02.mjs`）在隔离 Electron 窗口内完成候选安装审批、v1.0.0→v1.1.0 升级与已批准缓存切换、外部散步过场与纪念物渲染、卸载后 `retain-verified-media` 与 `text-only` 缺包恢复、`.lca-save` 导出/恢复，以及渲染器与 preload 产物的零 `zod` / `allowsEval` 与零 CSP 违规核验；`scripts/smoke-electron.mjs` 同步登记了扩展资源读取接口 `readExtensionAsset`。详情见 [PK02 回执](research/world-goals/PK02-receipt.md) 与 [世界包证据](research/evidence/world-pk02-20261114.json)。
+
+
+### Phase 0 clean-checkout prerequisites
+
+主仓与 `LCA-Entelecheia` 须为同级目录。按 `.github/workflows/checks.yml` 钉住核的提交，在核目录安装开发依赖并运行 `npm run build`，生成 `dist/esm/index.js` 与类型声明后再运行主仓的 typecheck、lint、test。CI 需要仅能读取该私有仓库 Contents 的 `ENTELECHEIA_READ_TOKEN`；默认的主仓令牌不具备跨仓读取权限。缺少该凭据时，不应以跳测或替代核通过验收。外部 fork 无法读取该 secret，须由维护者在受信分支验证。
+
+Phase 0 的书页冲印走 PageVisualSlot / Atelier；旧 world-scenes 只读回放，不恢复旧插件出图路径。#99 的旧原单恢复留在 world-book-growth（#103）；Phase 0 按 Atelier 订单日志核对。visual-snapshot/2 单测使用 fake client，不能代替独立的真实画室离线编译验收。
