@@ -49,3 +49,5 @@ jobs:
         working-directory: love-college-agent
       - run: pnpm test
         working-directory: love-college-agent
+        env:
+          LCA_TEST_ARTIFACTS_DIR: ${{ runner.temp }}
