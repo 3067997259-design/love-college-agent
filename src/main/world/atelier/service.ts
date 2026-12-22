@@ -132,7 +132,7 @@ interface PersistedOrderRecord {
   intentGen: number
   runId: string | null
   debutAnchors?: DebutCharacterAnchor[]
-  state: 'pending_send' | 'queued' | 'running' | 'delivered' | 'failed' | 'rejected' | 'unknown' | 'rejected_scope'
+  state: 'pending_send' | 'awaiting_lookup' | 'queued' | 'running' | 'delivered' | 'failed' | 'rejected' | 'unknown' | 'rejected_scope'
   createdAtMs: number
 }
 
@@ -225,7 +225,7 @@ export function createAtelierService(options: AtelierServiceOptions) {
 
   const settlePersistedOrder = (order: ActiveOrder, state: PersistedOrderRecord['state']) => {
     pendingRecoveryOrders.delete(order.orderId)
-    persistOrder({
+    const rec: PersistedOrderRecord = {
       orderId: order.orderId,
       slotId: order.slotId,
       idempotencyKey: order.idempotencyKey,
@@ -238,7 +238,12 @@ export function createAtelierService(options: AtelierServiceOptions) {
       ...(order.debutAnchors && order.debutAnchors.length > 0 ? { debutAnchors: order.debutAnchors } : {}),
       state,
       createdAtMs: clock.nowMs(),
-    })
+    }
+    persistOrder(rec)
+    if (state === 'awaiting_lookup') {
+      pendingRecoveryOrders.set(order.orderId, rec)
+      unreconciledOrderCount += 1
+    }
   }
 
   const recordError = (summary: string, code: PublicErrorCode, detail?: { httpStatus?: number; providerCode?: string; rawExcerpt?: string }): PublicError => {
@@ -332,7 +337,7 @@ export function createAtelierService(options: AtelierServiceOptions) {
         if (!file.endsWith('.json')) continue
         const rec = readJsonSafe<PersistedOrderRecord>(join(ordersDir, file))
         if (!rec || typeof rec.orderId !== 'string' || typeof rec.idempotencyKey !== 'string' || !rec.facts) continue
-        if (rec.state === 'pending_send' || rec.state === 'queued' || rec.state === 'running') {
+        if (rec.state === 'pending_send' || rec.state === 'awaiting_lookup' || rec.state === 'queued' || rec.state === 'running') {
           if (options.restoredFromBackup) {
             persistOrder({ ...rec, state: 'rejected_scope' })
             continue
@@ -722,11 +727,11 @@ export function createAtelierService(options: AtelierServiceOptions) {
     if (closed || !client || !order.runId || order.abort.signal.aborted) return
     const maxAttempts = options.maxPollAttempts ?? 60
     if (attempt >= maxAttempts) {
-      settlePersistedOrder(order, 'unknown')
+      settlePersistedOrder(order, 'awaiting_lookup')
       slotState.set(order.slotId, {
         status: 'failed',
         intentGen: order.intentGen,
-        error: recordError('画室出图等待超时，稍后可手动重新冲印。', 'unavailable', { providerCode: 'poll_timeout' }),
+        error: recordError('画室出图等待超时，已保留原单供核对。', 'unavailable', { providerCode: 'poll_timeout' }),
       })
       activeOrders.delete(order.orderId)
       options.changed()
@@ -735,6 +740,7 @@ export function createAtelierService(options: AtelierServiceOptions) {
     const statusRes = await client.status(order.runId, order.target, order.abort.signal)
     if (closed || order.abort.signal.aborted) return
     if (!statusRes.ok) {
+      settlePersistedOrder(order, 'awaiting_lookup')
       slotState.set(order.slotId, {
         status: 'failed',
         intentGen: order.intentGen,
@@ -790,6 +796,9 @@ export function createAtelierService(options: AtelierServiceOptions) {
     }
     if (options.isBlocked?.()) {
       return { ok: false, status: 'idle', error: { code: 'unavailable', retryable: true } }
+    }
+    if ([...pendingRecoveryOrders.values()].some(order => order.slotId === slotId)) {
+      return { ok: false, status: 'failed', error: recordError('该书页仍有原单待核对，未重新下单。', 'unavailable', { providerCode: 'order_pending_lookup' }) }
     }
     if (usedToday >= dailyCap) {
       const err = recordError(`今日画室冲印额度已用完（${usedToday}/${dailyCap}），已保留离线纸面。`, 'quota-exhausted')
@@ -1104,20 +1113,32 @@ export function createAtelierService(options: AtelierServiceOptions) {
             }
           }
           target.status = 'adopted'
-          const adoptDebut = client?.adoptDebut
-          if (adoptDebut && target.debutAnchors && target.debutAnchors.length > 0) {
-            for (const anchor of target.debutAnchors) {
-              const abort = new AbortController()
-              void adoptDebut(target.runId, {
-                adopted: true,
-                candidate_id: target.candidateId,
-                candidate_sha256: target.sha256,
-                world_id: target.worldId,
-                branch_id: target.branchId,
-                external_id: anchor.externalId,
-                name: anchor.name,
-                visualIdentityAnchor: anchor.visualAnchor,
-              }, abort.signal)
+          const adoptionClient = client
+          if (target.debutAnchors?.length) {
+            if (!adoptionClient?.adoptDebut) {
+              lastError = recordError('已采纳图片，但当前画室不支持保存定妆。', 'unavailable', { providerCode: 'adopt_debut_unsupported' })
+            } else {
+              lastError = undefined
+              const anchors = target.debutAnchors
+              // Image selection is local. Do not claim the separate Atelier write succeeded
+              // unless its receipt confirms it, and never retry that write automatically.
+              void (async () => {
+                const attempts = await Promise.allSettled(anchors.map(async anchor => adoptionClient.adoptDebut!(target.runId, {
+                  adopted: true,
+                  candidate_id: target.candidateId,
+                  candidate_sha256: target.sha256,
+                  world_id: target.worldId,
+                  branch_id: target.branchId,
+                  external_id: anchor.externalId,
+                  name: anchor.name,
+                  visualIdentityAnchor: anchor.visualAnchor,
+                }, new AbortController().signal)))
+                if (closed || client !== adoptionClient || target.status !== 'adopted') return
+                if (attempts.some(attempt => attempt.status === 'rejected' || !attempt.value.ok)) {
+                  lastError = recordError('已采纳图片，但未能确认所有定妆参考已保存。', 'unavailable', { providerCode: 'adopt_debut_unconfirmed' })
+                  options.changed()
+                }
+              })()
             }
           }
         } else if (command.decision === 'stash') {
