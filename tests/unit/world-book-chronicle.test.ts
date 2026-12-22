@@ -381,6 +381,7 @@ it('does not mark denied, conditional, or quoted literal restatements as shared 
     literal + '——其实没发生过。',
     literal + '，这段是假的。',
     literal + '以上纯属杜撰。',
+    literal + '那天店里很安静。以上纯属杜撰。',
     literal + '，如果真是这样就好了。',
     literal + '“只是照念了一遍”',
   ]
@@ -390,7 +391,7 @@ it('does not mark denied, conditional, or quoted literal restatements as shared 
   expect(shared()).toEqual([])
 
   // Negative wording about an unrelated detail is not a retraction.
-  f.store.append({ type: 'assistant/message', id: 'neutral-ok', turnId: 't-ok', text: literal + '那天店里并没有空位。', status: 'complete' })
+  f.store.append({ type: 'assistant/message', id: 'neutral-ok', turnId: 't-ok', text: literal + '那天店里很安静。后来店里并没有空位。', status: 'complete' })
   expect(shared()).toHaveLength(1)
   const plain = fixture()
   plain.jump(plain.visit().returnsAtMs)
