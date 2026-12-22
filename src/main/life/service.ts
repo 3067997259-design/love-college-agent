@@ -343,17 +343,19 @@ export function createLife(options: { store: SessionStore; clock: Clock; schedul
         // motives, findings and encounters out of earlier projections.
         const later = new Set<string>()
         const projected = new Set<string>()
+        const intended = new Set(view.decisions?.flatMap(decision =>
+          decision.outcome === 'accepted' && decision.intent ? [decision.plan.outingId] : []) ?? [])
         for (const trip of view.outings) {
+          const visit = trip.visit
+          // Direct legacy outings have no intent. Preserve their archived projection.
+          if (!visit || (!intended.has(trip.id) && !trip.attendance && !visit.choice && !visit.events.some(event => event.contacts))) continue
+          projected.add(trip.id)
           if (trip.startsAtMs > now) {
             later.add(trip.id)
             continue
           }
-          const visit = trip.visit
-          if (visit) {
-            if (trip.attendance || visit.choice || visit.events.some(event => event.contacts)) projected.add(trip.id)
-            visit.events = visit.events.filter(e => e.atMs <= now)
-          }
-          if (trip.attendance && visit) {
+          visit.events = visit.events.filter(e => e.atMs <= now)
+          if (trip.attendance) {
             const seen = new Set([...visit.details, ...visit.events].map(e => e.id))
             trip.attendance = trip.attendance.filter(a => a.joinedAtMs <= now)
             if (!trip.attendance.length) delete trip.attendance
