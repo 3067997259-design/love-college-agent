@@ -12,7 +12,7 @@ const draw = (...args: unknown[]) => parseInt(hash(args).slice(0, 2), 16)
 
 type Cause = { id: string; atMs: number }
 type Step = {
-  outingId: string; choice: WorldChoice; start: number; cause: Cause; interrupted: boolean
+  outingId: string; choice: WorldChoice; start: number; cause: Cause; interruptedAt: number | null
   observed?: Cause & { finding: WorldFinding }
 }
 // At most one invitation and four departures. Retain them independently of
@@ -93,7 +93,7 @@ function extend(history: ChoiceHistory, trip: WorldOutingRecord): ChoiceHistory 
   const cause = same ? prior.cause : interest(history)?.cause
   if (!cause) throw new Error('LIFE_CHOICE_CAUSE')
   const step: Step = { outingId: trip.id, choice, start: trip.startsAtMs, cause,
-    interrupted: trip.status === 'cut_short' && !event,
+    interruptedAt: trip.status === 'cut_short' && !event ? trip.settledAtMs : null,
     ...(event?.finding ? { observed: { id: event.id, atMs: event.atMs, finding: event.finding } } : {}) }
   return { ...history, steps: [...(same ? history.steps.slice(0, -1) : history.steps), step] }
 }
@@ -156,7 +156,7 @@ export function choicesView(history: ChoiceHistory, clock: Clock): WorldChoiceVi
   const now = clock.nowMs(), date = (at: number) => clock.iso(at + utcOffset).slice(0, 10)
   return history.steps.filter(step => step.start <= now).map(step => ({
     dayKey: date(step.start), causeDayKey: date(step.cause.atMs), place: choicePlace(step.choice),
-    reason: step.choice.reason, interrupted: step.interrupted,
+    reason: step.choice.reason, interrupted: step.interruptedAt !== null && step.interruptedAt <= now,
     ...(step.observed && step.observed.atMs <= now ? { finding: step.observed.finding.text } : {}),
   }))
 }
