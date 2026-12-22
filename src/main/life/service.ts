@@ -474,9 +474,11 @@ export function createLife(options: { store: SessionStore; clock: Clock; schedul
         // The immutable journal still includes later visits. Keep their
         // motives, findings and encounters out of earlier projections.
         const later = new Set<string>()
+        const projected = new Set<string>()
         for (const trip of view.outings) {
           const visit = trip.visit
           if (!visit || (!trip.attendance && !visit.choice && !visit.events.some(e => e.contacts))) continue
+          projected.add(trip.id)
           if (trip.startsAtMs > now) later.add(trip.id)
           visit.events = visit.events.filter(e => e.atMs <= now)
           if (trip.attendance) {
@@ -497,7 +499,8 @@ export function createLife(options: { store: SessionStore; clock: Clock; schedul
         const active = view.outings.findLast(o => o.status === 'away')
         view.locationId = active?.place ?? 'room'
         const unfinished = new Set(view.outings.filter(o => o.status === 'away').map(o => o.id))
-        view.items = view.items.filter(item => item.acquiredAtMs <= now && !later.has(item.outingId) && !unfinished.has(item.outingId))
+        view.items = view.items.filter(item => !later.has(item.outingId) && !unfinished.has(item.outingId) &&
+          (!projected.has(item.outingId) || item.acquiredAtMs <= now))
       }
       if (view.decisions && book) {
         const revoked = new Set<string>()
