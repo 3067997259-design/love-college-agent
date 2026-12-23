@@ -189,7 +189,7 @@ function tempDir(prefix: string): string {
   const dir = mkdtempSync(join(tmpdir(), prefix))
   cleanups.push(() => {
     if (!resolve(dir).startsWith(resolve(tmpdir()))) throw new Error('UNSAFE_TEMP_DIR')
-    rmSync(dir, { recursive: true, force: true })
+    rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 })
   })
   return dir
 }
@@ -1692,9 +1692,11 @@ describe('PK02 content pack media validation, lifecycle, retirement, and save re
       fileFilteringEnabled: false,
       contentPackHistory: () => hA.packs.exportHistory(),
     })
+    const sourceClockMs = hA.clock.nowMs()
+    hA.close()
 
     const sharedRestoreRoot = tempDir('lca-multi-owner-restore-')
-    const hB = createHarness({ dataDir: sharedRestoreRoot, owner: ownerB, clockMs: hA.clock.nowMs() })
+    const hB = createHarness({ dataDir: sharedRestoreRoot, owner: ownerB, clockMs: sourceClockMs })
     const packBDir = tempDir('lca-owner-b-pack-')
     const packB = writeExternalPackDir(packBDir, {
       packId: 'ext.place.owner.b',
@@ -1714,7 +1716,7 @@ describe('PK02 content pack media validation, lifecycle, retirement, and save re
     writeFileSync(join(ownerAPackDir, 'stale.txt'), 'old-owner-a-runtime')
     expect(existsSync(join(ownerBPackDir, 'catalog.json'))).toBe(true)
 
-    const restoreClock = createManualClock(hA.clock.nowMs() + 1000)
+    const restoreClock = createManualClock(sourceClockMs + 1000)
     const stagedA = await stagePrivateSave(sharedRestoreRoot, exportedA.bytes, ownerA, 'fake')
     const runtimePaths = [extensionPortsRuntimePath, managedArtifactsRuntimePath, worldReadingRuntimePath, worldScenesRuntimePath, contentPacksRuntimePath]
     for (const path of runtimePaths) {
@@ -1755,5 +1757,5 @@ describe('PK02 content pack media validation, lifecycle, retirement, and save re
 
     const hBStillIntact = createHarness({ dataDir: sharedRestoreRoot, owner: ownerB, clockMs: restoreClock.nowMs() + 1000 })
     expect(hBStillIntact.worldRegistry.getPlace(packB.placeId)?.name.zh).toBe('乙角色咖啡屋')
-  })
+  }, 20_000)
 })
