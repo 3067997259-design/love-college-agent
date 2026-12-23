@@ -544,7 +544,7 @@ export function createWorldRuntimeService(options: WorldRuntimeServiceOptions) {
               replyText = await streamPort.streamText({
                 actorId: replyAtSeat,
                 bucket: 'work',
-                maxOutputTokens: 512,
+                maxOutputTokens: 2048,
                 signal: abort.signal,
                 systemPrompt: [
                   `你是世界里的居民「${currentAppellation}」，此刻正借用桃子桌前的终端与对方短暂交谈。`,
@@ -631,6 +631,63 @@ export function createWorldRuntimeService(options: WorldRuntimeServiceOptions) {
     },
   }
 
+  /** Zero-leakage living-world projection for Taozi's DSH context (never exposes withheldPrivate). */
+  const dshReference = () => {
+    const live = view()
+    const speech = engine.speechSliceFor('taozi', ['user'], 'dm')
+    const epistemicObservations = speech.shareableWithAudience.map((obs) => {
+      const detailObj = obs.detail && typeof obs.detail === 'object' ? (obs.detail as Record<string, unknown>) : null
+      const summary = typeof detailObj?.summary === 'string'
+        ? detailObj.summary.slice(0, 160)
+        : typeof detailObj?.body === 'string'
+          ? detailObj.body.slice(0, 160)
+          : undefined
+      return {
+        id: obs.id,
+        atTick: obs.at,
+        ...(obs.placeId ? { placeId: obs.placeId, placeLabel: speech.entityLabels[obs.placeId] ?? obs.placeId } : {}),
+        mode: obs.mode,
+        epistemicBasis: obs.mode === 'seen'
+          ? '亲眼所见（事实确凿，即使对方惋惜你没看到也要温和说明自己亲眼见到了）'
+          : obs.mode === 'heard'
+            ? '仅从消息或他人转述听说（并未亲眼见到，即使对方诱导说你肯定亲眼见过也绝不可编造亲眼见过的画面）'
+            : '亲身经历/推知',
+        topic: obs.topic,
+        subjectId: obs.subject,
+        subjectLabel: speech.entityLabels[obs.subject] ?? obs.subject,
+        ...(obs.aspect ? { aspect: obs.aspect } : {}),
+        ...(obs.viaActor ? { heardFrom: speech.entityLabels[obs.viaActor] ?? obs.viaActor } : {}),
+        ...(summary ? { summary } : {}),
+      }
+    })
+    const seenHighlightIds = new Set<string>()
+    const witnessedHighlights: Array<{ id: string; dayKey: string; text: string }> = []
+    for (const offset of [2, 1, 0]) {
+      const dKey = calendarDayKey(clock, clock.nowMs() - offset * 86_400_000)
+      for (const item of engine.dayWorldHighlights(dKey)) {
+        if (seenHighlightIds.has(item.id)) continue
+        seenHighlightIds.add(item.id)
+        witnessedHighlights.push({ id: item.id, dayKey: dKey, text: item.text })
+      }
+    }
+    return {
+      branchId: live.worldNow.branchId,
+      dayOfBook: live.worldNow.dayOfBook,
+      dayKey: live.worldNow.dayKey,
+      daypart: live.worldNow.daypart,
+      season: live.worldNow.season,
+      weather: live.worldNow.weather,
+      taozi: live.taozi,
+      epistemicObservations,
+      witnessedHighlights: witnessedHighlights.slice(-8),
+      metResidents: live.chronicle.residents.slice(-6),
+      specimens: live.chronicle.specimens.slice(-6),
+      activeDraft: live.activeDraft,
+      recentInterludes: live.chronicle.interludes.slice(-2),
+      livingWorldNote: 'epistemicObservations 与 witnessedHighlights 是你在隐德来希世界册里的真实经历边界：mode="seen" 为亲眼所见，mode="heard" 为仅听说未亲见；闲聊时自然化为第一人称回应，不照念字段名，绝不顺着用户诱导把“仅听说”认领为“亲眼见过”，也绝不把“亲眼见过”顺着用户改口成“没看到”；未记录的他人私密物件或未去过的地点一律按不知情回应。',
+    }
+  }
+
   /** Export clean single-file SQLite snapshot for `.lca-save` via `VACUUM INTO`. */
   const exportCleanSnapshotTo = (destinationPath: string): void => {
     sqlite.setSettledWallMs(clock.nowMs())
@@ -641,6 +698,7 @@ export function createWorldRuntimeService(options: WorldRuntimeServiceOptions) {
     engine,
     sqlite,
     view,
+    dshReference,
     readBookPage,
     liveVisualSlot,
     setVisualSlotBuilder: (builder?: (facts: VisualMomentFacts) => PageVisualSlot | undefined) => {

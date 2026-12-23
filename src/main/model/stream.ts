@@ -4,13 +4,13 @@ import { ModelFailure, type ModelReply, type ModelUsage } from './types'
 // Cache fields are pure observations: a malformed value must not fail an otherwise valid reply, so it is treated as unreported.
 const cacheCount = z.number().int().nonnegative().nullable().optional().catch(undefined)
 const chunkSchema = z.object({
-  choices: z.array(z.object({ index: z.number().int(), finish_reason: z.string().nullable().optional(), delta: z.object({
+  choices: z.array(z.object({ index: z.number().int().optional().default(0), finish_reason: z.string().nullable().optional(), delta: z.object({
     content: z.string().nullable().optional(), refusal: z.string().nullable().optional(),
     tool_calls: z.array(z.object({ index: z.number().int().min(0).max(15), id: z.string().optional(), type: z.string().optional(),
       function: z.object({ name: z.string().optional(), arguments: z.string().optional() }).optional() })).optional(),
-  }) })),
+  }).optional().default({}) })).optional().default([]),
   // DeepSeek reports prompt_cache_hit_tokens/prompt_cache_miss_tokens; OpenAI-compatible usage reports cached_tokens only.
-  usage: z.object({ prompt_tokens: z.number().int().nonnegative(), completion_tokens: z.number().int().nonnegative(),
+  usage: z.object({ prompt_tokens: z.number().int().nonnegative(), completion_tokens: z.number().int().nonnegative().optional().default(0),
     prompt_cache_hit_tokens: cacheCount,
     prompt_cache_miss_tokens: cacheCount,
     prompt_tokens_details: z.object({ cached_tokens: cacheCount }).nullable().optional().catch(undefined),
@@ -84,7 +84,12 @@ export async function readCompletionStream(response: Response, signal: AbortSign
       }
       if (choice.finish_reason === 'stop' || choice.finish_reason === 'tool_calls') finished = true
       else if (choice.finish_reason === 'content_filter') throw new ModelFailure('content-filtered', visible())
-      else if (choice.finish_reason) throw new ModelFailure('interrupted', visible())
+      else if (choice.finish_reason) throw new ModelFailure('interrupted', visible(), undefined, undefined, {
+        code: 'FINISH_REASON_' + choice.finish_reason.toUpperCase(),
+        message: choice.finish_reason === 'length'
+          ? 'Model reached max_tokens before finishing its reply (reasoning tokens exhausted the output limit)'
+          : 'Stream stopped with finish_reason: ' + choice.finish_reason,
+      })
     }
   }
   const abortRead = () => { void reader.cancel().catch(() => {}) }
@@ -107,7 +112,10 @@ export async function readCompletionStream(response: Response, signal: AbortSign
     if (signal.aborted) throw new ModelFailure('cancelled', visible())
     buffer += decoder.decode()
     if (buffer.trim()) frame(buffer)
-    if (!finished) throw new ModelFailure(text ? 'interrupted' : 'network', visible())
+    if (!finished) throw new ModelFailure(text ? 'interrupted' : 'network', visible(), undefined, undefined, {
+      code: 'STREAM_CLOSED',
+      message: 'Stream ended before receiving finish_reason',
+    })
     // Arguments are JSON encoded inside SSE JSON. Decode individual string tokens before redacting
     // so Unicode/slash escapes cannot carry a private provider value into parsed tool arguments.
     const cleanArguments = (value: string) => redact(value.replace(/"(?:[^"\\]|\\.)*"/g, (token) => { try { return JSON.stringify(redact(JSON.parse(token))) } catch { return redact(token) } }))

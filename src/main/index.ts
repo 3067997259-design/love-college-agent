@@ -217,22 +217,11 @@ const herBusy = (): boolean => !!dshExecution?.busy() || !!continuousWork?.busy(
  */
 const worldReference = (): Record<string, unknown> | null => {
   const world = life?.view()
-  const live = worldRuntime?.view()
-  if (!world && !live) return null
+  const liveRef = worldRuntime?.dshReference()
+  if (!world && !liveRef) return null
   return {
     ...(world ? lifeReference(world, clock, life?.world) : {}),
-    ...(live ? {
-      livingWorld: {
-        dayOfBook: live.worldNow.dayOfBook,
-        dayKey: live.worldNow.dayKey,
-        daypart: live.worldNow.daypart,
-        season: live.worldNow.season,
-        weather: live.worldNow.weather,
-        taozi: live.taozi,
-        activeDraft: live.activeDraft,
-        recentInterludes: live.chronicle.interludes.slice(-2),
-      },
-    } : {}),
+    ...(liveRef ? { livingWorld: liveRef } : {}),
   }
 }
 /**
@@ -958,6 +947,7 @@ void app.whenReady().then(async () => {
       if (!dshPresent || !chat) return undefined
       const execution = createDshExecution({ store: executionStore, clock, processClock: systemClock, dataDir: executionDir, dshRoot, bridge: dshBridge, guardedRoots, source: scriptedEndpoint ? 'fake' : 'real',
         launch: rootHost!.launch, restartHost: () => rootHost!.restart(), rulesFile: join(dataDir, 'dsh-approvals.json'), rootPolicy: { role: worker ? 'worker' : 'foreground', work: worker?.work.identity ?? null },
+        worldAnchor: () => (!worker && worldRuntime ? (() => { const a = worldRuntime.recontinue.anchorNow(); return { worldBranchId: a.branchId, worldSeq: a.seq } })() : null),
         evidence: worker?.evidence, successfulInputs: ids => { if (worker) worker.successfulInputs(ids); else extensionPorts?.succeeded(ids) },
         consumed: worker?.consumed ?? (eventId => {
           if (!eventId.startsWith('checkpoint:')) return

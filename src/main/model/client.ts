@@ -89,7 +89,8 @@ export function createModelClient(configs: ReadonlyMap<ProviderSlot, ProviderCon
     const signal = AbortSignal.any([request.signal, local.signal])
     let timedOut: 'idle' | 'total' | undefined
     let stopIdle = () => {}
-    const armIdle = () => { stopIdle(); stopIdle = clock.after(30_000, () => { timedOut = 'idle'; local.abort() }) }
+    const idleLimitMs = request.allowThinkTags ? 90_000 : 30_000
+    const armIdle = () => { stopIdle(); stopIdle = clock.after(idleLimitMs, () => { timedOut = 'idle'; local.abort() }) }
     armIdle()
     const stopTotal = clock.after(120_000, () => { timedOut = 'total'; local.abort() })
     try {

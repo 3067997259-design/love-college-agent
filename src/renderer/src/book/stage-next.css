@@ -18,7 +18,9 @@
   grid-column: 1 / -1;
   display: grid;
   grid-template-columns: 720px 720px;
+  grid-template-rows: minmax(0, 1fr);
   height: 100%;
+  min-height: 0;
 }
 
 /* Folded single-page notebook shell (< 1120px viewport) — 1:1 readable font size */

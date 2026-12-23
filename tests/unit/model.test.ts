@@ -180,4 +180,17 @@ describe('private compatible model client', () => {
     expect(attempts.at(-1)?.error).toBe('timeout')
     expect(fetcher).toHaveBeenCalledTimes(1)
   })
+  it('surfaces explicit finish_reason diagnostics and tolerates sparse Google/OpenAI usage frames', async () => {
+    const lengthFetcher = vi.fn(async () => new Response(frame({ content: '' }, 'length') + 'data: [DONE]\n\n'))
+    await expect(createModelClient(configs, ['chat'], createManualClock(), lengthFetcher).complete({ ...request(), attempts: 1 }, () => {}))
+      .rejects.toMatchObject({ kind: 'interrupted', diagnostic: { code: 'FINISH_REASON_LENGTH' } })
+    const sparseFetcher = vi.fn(async () => new Response(
+      'data: {"choices":[{"delta":{"content":"OK"},"finish_reason":"stop"}]}\n\n'
+      + 'data: {"usage":{"prompt_tokens":12}}\n\n'
+      + 'data: [DONE]\n\n',
+    ))
+    const reply = await createModelClient(configs, ['chat'], createManualClock(), sparseFetcher).complete({ ...request(), attempts: 1 }, () => {})
+    expect(reply.text).toBe('OK')
+    expect(reply.usage).toEqual({ inputTokens: 12, outputTokens: 0 })
+  })
 })

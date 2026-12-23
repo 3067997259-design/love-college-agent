@@ -172,6 +172,8 @@ export function createDshExecution(options: {
   consumed?(eventId: string): void
   evidence?(evidence: WorkEvidence): void
   successfulInputs?(eventIds: readonly string[]): void
+  /** Captures the active world branch/seq anchor onto foreground `user/message` rows for CoW recontinue rollback. */
+  worldAnchor?(): { worldBranchId: string; worldSeq: number } | null
 }) {
   const { store, clock } = options
   const sessionsFile = join(options.dataDir, 'dsh-sessions.json')
@@ -1000,7 +1002,8 @@ export function createDshExecution(options: {
       if (closed) return
       options.foreground?.(); options.userWork?.()
       const id = randomUUID()
-      record({ type: 'user/message', id, text, requestId, commandHash }); pending.push(id); pendingText.set(id, text); options.changed('message')
+      const anchor = options.worldAnchor?.() ?? null
+      record({ type: 'user/message', id, text, requestId, commandHash, ...(anchor ?? {}) }); pending.push(id); pendingText.set(id, text); options.changed('message')
       // A session that cannot open is LCA's own failure (runtime, profile, link), not the user's model setup.
       enqueueSend(async () => {
         const current = await ensureSession()

@@ -790,4 +790,182 @@ describe('WorldRuntimeService — living-world kernel invariants', () => {
     expect(placesAfter).toEqual(placesBefore)
     runtimeHana.close()
   })
+
+  it('projects zero-leak seen/heard epistemic observations in dshReference and rolls back post-message drafts on recontinue', async () => {
+    const dir = tempDir()
+    const clock = createManualClock(0)
+    clock.advanceBy(clock.parse('2026-10-17T13:30:00+08:00'))
+    const owner = { userId: 'u-dsh-ref', characterId: 'taozi' }
+    const sqlite = BetterSqliteWorldAdapter.open(join(dir, 'world.sqlite'), {
+      worldId: 'local',
+      initialWallMs: clock.nowMs(),
+    })
+    const runtime = createWorldRuntimeService({
+      sqlite,
+      clock,
+      scenarioCartridge: 'hanaikada',
+      changed: () => {},
+    })
+    trackCloser(() => runtime.close())
+
+    // Advance 1 day so atTick = 1440 (Day 2), then open today's session store
+    clock.advanceBy(86_400_000)
+    const store = openSessionStore(dir, owner, clock)
+    trackCloser(() => store.close())
+
+    // Seed H01-like heard vs seen observations on taozi + H08 private paper-bag petal on qingxi
+    const atTick = runtime.engine.getCurrentTick()
+    runtime.engine.coreWorld.mutate('seed-dsh-ref-epistemic', (d) => {
+      d.spawnEntity({
+        id: 'paper-bag',
+        label: '牛皮纸袋',
+        kind: 'paper_bag',
+        caps: ['portable', 'pouch', 'closable'],
+        precision: 'P3',
+        v: { closed: true, opaque: true },
+      })
+      d.link('held', 'paper-bag', 'qingxi')
+      d.spawnEntity({
+        id: 'secret-petal-h08',
+        label: '捞起的樱花瓣',
+        kind: 'sakura_petal',
+        caps: ['portable'],
+        precision: 'P3',
+        v: { state: 'fresh', privateTo: 'qingxi' },
+      })
+      d.link('inside', 'secret-petal-h08', 'paper-bag')
+      d.notice({
+        id: 'obs-taozi-heard-raft',
+        who: 'taozi',
+        at: atTick - 14,
+        placeId: 'room',
+        mode: 'heard',
+        topic: 'petal_raft',
+        subject: 'slow-bend',
+        aspect: 'petal_raft',
+        viaActor: 'qingxi',
+        salience: 2,
+        detail: { summary: '回水弯聚起了一整片花筏，快过来看。' },
+      })
+      d.notice({
+        id: 'obs-taozi-seen-scattered',
+        who: 'taozi',
+        at: atTick - 5,
+        placeId: 'wood-bridge',
+        mode: 'seen',
+        topic: 'scattered_petals',
+        subject: 'wood-bridge',
+        aspect: 'scattered_petals',
+        salience: 2,
+        detail: { summary: '渡船经过后，木桥下只剩顺流飘散的零星花瓣。' },
+      })
+    })
+    runtime.engine.recordSpecimenRevision({
+      entityId: 'secret-petal-h08',
+      label: '捞起的樱花瓣',
+      placeId: 'slow-bend',
+      atTick: atTick - 16,
+      dayOfBook: 2,
+      dayKey: '2026-10-18',
+      variant: 'petal-in-bag',
+      note: '晴汐私下收进牛皮纸袋的花瓣',
+      visibility: 'private_container',
+      containerLabel: '牛皮纸袋',
+      witnessedBy: ['qingxi'],
+    })
+
+    const ref = runtime.dshReference()
+    const refJson = JSON.stringify(ref)
+    expect(ref.epistemicObservations.some(o => o.mode === 'heard' && o.topic === 'petal_raft' && o.subjectId === 'slow-bend')).toBe(true)
+    expect(ref.epistemicObservations.some(o => o.mode === 'seen' && o.topic === 'scattered_petals' && o.subjectId === 'wood-bridge')).toBe(true)
+    expect(refJson).not.toContain('paper-bag')
+    expect(refJson).not.toContain('secret-petal-h08')
+    expect(refJson).not.toContain('捞起的樱花瓣')
+    expect(refJson).not.toContain('withheldPrivate')
+
+    // Anchor a user message before sketching a post-message world draft, then recontinue + undo
+    const anchorBefore = runtime.recontinue.anchorNow()
+    store.append({
+      type: 'user/message',
+      id: 'u-cut',
+      text: '待撤回消息',
+      requestId: 'req-cut',
+      commandHash: 'hash-cut',
+      worldBranchId: anchorBefore.branchId,
+      worldSeq: anchorBefore.seq,
+    })
+    store.append({ type: 'turn/start', turnId: 'u-cut', trigger: 'user' })
+    store.append({ type: 'inbox/drain', ids: ['u-cut'] })
+    store.append({ type: 'assistant/message', id: 'a-cut', turnId: 'u-cut', text: '回答', status: 'complete' })
+    store.append({ type: 'turn/end', turnId: 'u-cut', reason: 'completed' })
+
+    expect(runtime.dispatch(
+      { type: 'world.draft.sketch', placeId: 'coast', label: '撤回后应消失的草稿', note: 'post-cut' },
+      { requestId: 'd-post', commandHash: 'h-post' },
+    )).toBeUndefined()
+    expect(runtime.view().activeDraft?.label).toBe('撤回后应消失的草稿')
+
+    const recontinue = createRecontinue({
+      store,
+      clock,
+      execution: () => ({
+        inspectRecontinue: async target => ({
+          sourceId: 'old',
+          target,
+          cwd: dir,
+          plan: { messageSeq: 1, boundary: null, prefixDigest: 'a'.repeat(64), messageDigest: 'b'.repeat(64) },
+        }),
+        recontinue: async (_fork, _id, commit) => { commit() },
+        undoRecontinue: async (_commit, undo) => { undo() },
+        send: () => {},
+        recontinueCandidates: ids => Object.fromEntries(ids.map(id => [id, { available: true }])),
+        recontinueTargets: () => ({}),
+      }),
+      world: runtime.recontinue,
+      unavailable: () => false,
+      impact: () => ({ memories: 0, works: 0, effects: 0, version: 'v1' }),
+      quiesce: async () => {},
+      changed: () => {},
+    })
+
+    expect(recontinue.dispatch({
+      protocolVersion: 1,
+      requestId: 'p-cut',
+      epoch: 'e1',
+      type: 'recontinue.preview',
+      sessionId: store.scope.sessionId,
+      messageId: 'u-cut',
+      revision: recontinue.view().revision,
+    })).toBeUndefined()
+    await settle()
+    const preview = recontinue.view().preview!
+    expect(recontinue.dispatch({
+      protocolVersion: 1,
+      requestId: 'c-cut',
+      epoch: 'e1',
+      type: 'recontinue.commit',
+      previewId: preview.id,
+    })).toBeUndefined()
+    await settle()
+
+    // Forked branch rolled back the post-message world draft!
+    expect(runtime.view().worldNow.branchId).not.toBe('main')
+    expect(runtime.view().activeDraft).toBeNull()
+    expect(runtime.dshReference().activeDraft).toBeNull()
+
+    // Undo switches back to main and restores the draft intact
+    const opId = recontinue.view().completed!.operationId
+    expect(recontinue.dispatch({
+      protocolVersion: 1,
+      requestId: 'u-undo-cut',
+      epoch: 'e1',
+      type: 'recontinue.undo',
+      operationId: opId,
+    })).toBeUndefined()
+    await settle()
+    expect(runtime.view().worldNow.branchId).toBe('main')
+    expect(runtime.view().activeDraft?.label).toBe('撤回后应消失的草稿')
+
+    runtime.close()
+  })
 })

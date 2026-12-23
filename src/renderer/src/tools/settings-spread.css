@@ -1,24 +1,35 @@
 /* Dual-page SettingsSpread styles — red-green color-weakness quadruple-coded */
-.settings-left-page {
+/* Specificity (0,3,0) beats later-imported book.css .page { overflow: hidden } & .page-right { display: grid } */
+.page.page-left.settings-left-page {
   padding: 26px 42px 22px 54px;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
+  height: 100%;
+  min-height: 0;
   overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in oklab, var(--pencil) 60%, transparent) transparent;
 }
 
-.settings-right-page,
-.settings-single-folded {
+.page.page-right.settings-right-page,
+.page.page-right.settings-single-folded {
   padding: 26px 44px 22px 48px;
   box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
+  display: block;
+  height: 100%;
+  min-height: 0;
   overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
   scrollbar-width: thin;
+  scrollbar-color: color-mix(in oklab, var(--pencil) 60%, transparent) transparent;
 }
 
 .settings-index-inner {
-  flex: 1;
+  flex: 1 0 auto;
   display: flex;
   flex-direction: column;
   gap: 16px;

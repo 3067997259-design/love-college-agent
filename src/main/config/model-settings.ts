@@ -272,7 +272,7 @@ const presence = (value: Config) => {
               const stop = options.clock.after(20_000, () => { timedOut = true; abort.abort() })
               let failure: unknown
               try {
-                await createModelClient(providers, [command.slot], options.clock).complete({ messages: [{ role: 'user', content: 'Reply with OK only.' }], tools: [], signal: abort.signal, toolsExecuted: false, maxOutputTokens: 16, attempts: 1 }, () => {})
+                await createModelClient(providers, [command.slot], options.clock).complete({ messages: [{ role: 'user', content: 'Reply with OK only.' }], tools: [], signal: abort.signal, toolsExecuted: false, maxOutputTokens: 1024, attempts: 1 }, () => {})
               } catch (error) { failure = timedOut ? new ModelFailure('timeout', '', undefined, undefined, { code: 'TIMEOUT', message: 'No reply within 20 s' }) : error }
               finally { stop() }
               outcome = directProbe({ model: config.model, endpoint: chatEndpoint(config.base_url), durationMs: options.clock.nowMs() - startedMs, failure, keys })

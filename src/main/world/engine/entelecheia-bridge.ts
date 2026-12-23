@@ -19,6 +19,7 @@ import {
   World,
   type AutonomousEcologyOptions,
   type AutonomousEcologyStepReport,
+  type CompilerModelGateway,
   type EntityId,
   type EntityState,
   type HostGrantV2,
@@ -398,7 +399,7 @@ export class WorldKernelEngine {
   private readonly coreStore: CoreWorldPersistenceAdapter
   private readonly clock: Clock
   private readonly getResidentMind: () => ResidentMindPort | null
-  private readonly compiler = new PotentialCompiler()
+  private readonly compiler: PotentialCompiler
   readonly scenarioCartridge: WorldScenarioCartridge
   readonly coreTables: Tables
   readonly coreWorld: World
@@ -415,6 +416,41 @@ export class WorldKernelEngine {
     this.sqlite = options.sqlite
     this.clock = options.clock
     this.getResidentMind = options.getResidentMind ?? (() => null)
+    const compilerGateway: CompilerModelGateway = {
+      mode: 'delegate',
+      callJson: async <T = Record<string, unknown>>(req: Parameters<CompilerModelGateway['callJson']>[0]) => {
+        const mind = this.getResidentMind()
+        if (!mind) throw new Error('COMPILER_MIND_UNAVAILABLE')
+        const startedAt = this.clock.nowMs()
+        const raw = await mind.completeJson({
+          actorId: 'compiler',
+          bucket: 'work',
+          maxOutputTokens: req.maxOutputTokens ?? 4096,
+          signal: req.signal ?? new AbortController().signal,
+          systemPrompt: req.systemPrompt,
+          userInput: typeof req.userPayload === 'string'
+            ? req.userPayload
+            : (req.userPayload && typeof req.userPayload === 'object'
+              ? (req.userPayload as Record<string, unknown>)
+              : { payload: req.userPayload }),
+        })
+        return {
+          data: raw as T,
+          receipt: {
+            task: 'COMPILE',
+            mode: 'delegate',
+            model: 'lca-host-delegate',
+            inputTokens: null,
+            outputTokens: null,
+            totalTokens: null,
+            reasoningTokens: null,
+            latencyMs: Math.max(0, this.clock.nowMs() - startedAt),
+            fallbackUsed: false,
+          },
+        }
+      },
+    }
+    this.compiler = new PotentialCompiler({ gateway: compilerGateway })
     this.scenarioCartridge = options.scenarioCartridge
       ?? (process.env.LCA_WORLD_CARTRIDGE === 'hanaikada' || process.env.LCA_WORLD_DEMO_SEED === '1'
         ? 'hanaikada'
@@ -793,14 +829,14 @@ export class WorldKernelEngine {
       d.write('meta:scenarioCartridge', 'hanaikada')
     }
     const coreRow = d.toJournalRow(headSeq + 1, 'genesis-core', 'host', '初始化 Entelecheia Core v1 实体')
-    for (const [k, , after] of coreRow.changes) {
+    for (const [k, before, after] of coreRow.changes) {
       if (after === undefined || after === null) {
         state.records.delete(k)
       } else {
         state.records.set(k, structuredClone(after))
       }
       state.versions.set(k, (state.versions.get(k) ?? 0) + 1)
-      changes.push([k, null, after])
+      changes.push([k, before, after])
     }
 
     if (changes.length > 0) {
