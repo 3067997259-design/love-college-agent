@@ -3,6 +3,7 @@ import type {
   AppBridge,
   AppSnapshot,
   AtelierAssetRead,
+  BookPageQuery,
   BookPageView,
   CitedArtifactRef,
   LightboxOpenPayload,
@@ -51,6 +52,7 @@ export function LeftPage({
   viewingBookPage = null,
   onReturnToLivePage,
   onJumpToWorldDay,
+  onNavigateBookPage,
   onOpenLightbox,
   onCiteArtifact,
   showSpeech = true,
@@ -64,6 +66,7 @@ export function LeftPage({
   viewingBookPage?: BookPageView | null
   onReturnToLivePage?: () => void
   onJumpToWorldDay?: (dayOfBook: number) => void
+  onNavigateBookPage?: (query: BookPageQuery) => void
   onOpenLightbox?: (payload: LightboxOpenPayload) => void
   onCiteArtifact?: (citation: CitedArtifactRef) => void
   showSpeech?: boolean
@@ -349,13 +352,54 @@ export function LeftPage({
               <strong>
                 📖 第 {viewingBookPage.moment.dayOfBook} 页 · {viewingBookPage.placeLabel}
               </strong>
-              <span className="historical-perspective-tag">
-                {viewingBookPage.visualSlot?.perspective === 'third_person'
-                  ? '◎ 第三人称纪事'
-                  : `👁 ${viewingBookPage.moment.observerId === 'taozi' ? herName : (viewingBookPage.actors.find(a => a.actorId === viewingBookPage.moment.observerId)?.appellationAtPage ?? viewingBookPage.moment.observerId)}所见`}
-              </span>
+              {onNavigateBookPage ? (
+                <select
+                  className="historical-perspective-tag"
+                  aria-label="书页观察视角"
+                  value={viewingBookPage.moment.observerId}
+                  onChange={(e) => {
+                    const nextObs = e.target.value
+                    onNavigateBookPage({
+                      branchId: viewingBookPage.moment.branchId,
+                      dayOfBook: viewingBookPage.moment.dayOfBook,
+                      atTick: viewingBookPage.moment.atTick,
+                      ...(viewingBookPage.moment.eventId ? { eventId: viewingBookPage.moment.eventId } : {}),
+                      observerId: nextObs,
+                    })
+                  }}
+                >
+                  <option value="taozi">👁 {herName}所见</option>
+                  {viewingBookPage.actors.map((actor) => (
+                    <option key={actor.actorId} value={actor.actorId}>
+                      👁 {actor.appellationAtPage}所见
+                    </option>
+                  ))}
+                  <option value="__public_camera__">◎ 第三人称纪事</option>
+                </select>
+              ) : (
+                <span className="historical-perspective-tag">
+                  {viewingBookPage.visualSlot?.perspective === 'third_person'
+                    ? '◎ 第三人称纪事'
+                    : `👁 ${viewingBookPage.moment.observerId === 'taozi' ? herName : (viewingBookPage.actors.find(a => a.actorId === viewingBookPage.moment.observerId)?.appellationAtPage ?? viewingBookPage.moment.observerId)}所见`}
+                </span>
+              )}
             </div>
             <div className="historical-nav-btns">
+              {onNavigateBookPage && (
+                <button
+                  type="button"
+                  className="btn-paper-ghost"
+                  data-page-full-day
+                  onClick={() =>
+                    onNavigateBookPage({
+                      branchId: viewingBookPage.moment.branchId,
+                      dayOfBook: viewingBookPage.moment.dayOfBook,
+                    })
+                  }
+                >
+                  ↩ 本页全天
+                </button>
+              )}
               {viewingBookPage.previousDay !== null && onJumpToWorldDay && (
                 <button
                   type="button"
@@ -441,9 +485,30 @@ export function LeftPage({
           {viewingBookPage.entries.length > 0 && (
             <ul className="historical-entries-list" aria-label="当页记事">
               {viewingBookPage.entries.map((entry) => (
-                <li key={entry.id}>
+                <li key={entry.id} data-entry-id={entry.id}>
                   <span className="entry-bullet" aria-hidden>•</span>
                   <span>{entry.placeLabel ? `[${entry.placeLabel}] ` : ''}{entry.summary}</span>
+                  {onNavigateBookPage && (
+                    <button
+                      type="button"
+                      className="btn-paper-ghost historical-entry-jump"
+                      data-entry-jump={entry.id}
+                      onClick={() => {
+                        const preferredObserver = entry.witnessIds.includes(viewingBookPage.moment.observerId)
+                          ? viewingBookPage.moment.observerId
+                          : (entry.witnessIds.find((w) => w !== 'user') ?? viewingBookPage.moment.observerId)
+                        onNavigateBookPage({
+                          branchId: viewingBookPage.moment.branchId,
+                          dayOfBook: viewingBookPage.moment.dayOfBook,
+                          atTick: entry.atTick,
+                          eventId: entry.id,
+                          observerId: preferredObserver,
+                        })
+                      }}
+                    >
+                      {viewingBookPage.moment.eventId === entry.id ? '● 此刻' : '查看此刻'}
+                    </button>
+                  )}
                 </li>
               ))}
             </ul>
@@ -635,8 +700,11 @@ export function LeftPage({
             void command({
               type: 'atelier.slot.render',
               slotId: activeVisualSlot.slotId,
+              branchId: activeVisualSlot.branchId,
               dayOfBook: activeVisualSlot.dayOfBook,
               atTick: activeVisualSlot.atTick,
+              ...(activeVisualSlot.eventId ? { eventId: activeVisualSlot.eventId } : {}),
+              observerId: activeVisualSlot.observerId,
             })
           }}
         >

@@ -953,4 +953,200 @@ describe('Phase 3 Product AtelierService (off / manual_stamp / external escalati
     expect(submittedBodies).toHaveLength(2)
     expect((JSON.parse(submittedBodies[1]!) as { schema: string }).schema).toBe(RC1_SCHEMA)
   })
+
+  it('forwards observerId/eventId on atelier.slot.render, reconstructs historical visual-snapshot/2, aggregates day activity, and reconnects on restart', async () => {
+    const worldDir = makeTempDir('lca-s3-world-')
+    const atelierRoot = makeTempDir('lca-s3-atelier-')
+    const startMs = Date.parse('2026-10-01T09:00:00+08:00')
+    const clock = createManualClock(startMs)
+    const sqlite = BetterSqliteWorldAdapter.open(join(worldDir, 'world.sqlite'), {
+      worldId: 'local',
+      initialWallMs: startMs,
+    })
+    cleanups.push(() => sqlite.close())
+
+    const engine = new WorldKernelEngine({ sqlite, clock, scenarioCartridge: 'hanaikada' })
+    // Day 2 historical moment: qingxi at west-bank while taozi is in room
+    clock.advanceBy(86_400_000)
+    const day2Tick = engine.getCurrentTick()
+    engine.recordEvent({
+      id: 'ev_qingxi_d2',
+      atTick: day2Tick,
+      dayOfBook: 2,
+      dayKey: '2026-10-02',
+      kind: 'scene',
+      placeId: 'west-bank',
+      summary: '在河湾西岸写生水光。',
+      witnessIds: ['qingxi'],
+      actorId: 'qingxi',
+      visibility: 'public',
+    })
+
+    // Advance to Day 3 live head and move qingxi away to shop so head != Day 2 state
+    clock.advanceBy(86_400_000)
+    const day3Tick = engine.getCurrentTick()
+    engine.coreWorld.mutate('move-qingxi-d3', (d) => {
+      d.unlink('at', 'qingxi', null)
+      d.link('at', 'qingxi', 'shop')
+    })
+    engine.recordEvent({
+      id: 'ev_taozi_d3',
+      atTick: day3Tick,
+      dayOfBook: 3,
+      dayKey: '2026-10-03',
+      kind: 'scene',
+      placeId: 'room',
+      summary: '在房间整理书页。',
+      witnessIds: ['taozi'],
+      actorId: 'taozi',
+      visibility: 'public',
+    })
+
+    const png = makeValidPng([72, 130, 168])
+    const sha256 = createHash('sha256').update(png).digest('hex')
+    const submittedBodies: string[] = []
+    const makeClient = (): AtelierClient => ({
+      kind: 'memory-mock',
+      identity: 'mock-stage3:1',
+      capabilities: async () => ({
+        ok: true,
+        http: 200,
+        exitCode: 0,
+        value: {
+          protocol: RC1_PROTOCOL,
+          workflow: RC1_WORKFLOW,
+          schemas: [RC1_SCHEMA, SNAPSHOT_V2_SCHEMA],
+          target: LOCAL_TARGET,
+        },
+      }),
+      submit: async (_key, body) => {
+        submittedBodies.push(body)
+        return {
+          ok: true,
+          http: 202,
+          exitCode: 0,
+          value: {
+            http: 202,
+            job: {
+              schema: SNAPSHOT_V2_SCHEMA,
+              target: LOCAL_TARGET,
+              id: '11223344556677889900aabbccddeeff',
+              release: LOCAL_TARGET.release,
+              state: 'delivered',
+              status_url: '/v1/renders/11223344556677889900aabbccddeeff',
+              image_url: '/v1/renders/11223344556677889900aabbccddeeff/image',
+              pending: false,
+              ready: true,
+              can_retry: false,
+              created: '2026-10-03T09:00:00Z',
+              updated: '2026-10-03T09:00:01Z',
+              width: 2,
+              height: 2,
+              bytes: png.length,
+              sha256,
+            },
+          },
+        }
+      },
+      lookup: async () => ({ ok: false, category: 'offline_or_auth', definiteNotSent: true }),
+      status: async () => ({ ok: false, category: 'offline_or_auth', definiteNotSent: true }),
+      image: async (_id, _job, outPath) => {
+        writeFileSync(outPath, png)
+        return { ok: true, http: 200, exitCode: 0, value: { path: outPath, width: 2, height: 2, bytes: png.length, sha256 } }
+      },
+    })
+
+    const createSvc = () =>
+      createAtelierService({
+        root: atelierRoot,
+        clock,
+        readLiveFacts: () => engine.exportVisualFacts({}),
+        readFactsForQuery: (q) => engine.exportVisualFacts(q),
+        readSnapshotV2ForFacts: (f) =>
+          engine.exportVisualSnapshotV2({
+            branchId: f.branchId,
+            dayOfBook: f.dayOfBook,
+            atTick: f.atTick,
+            ...(f.eventId ? { eventId: f.eventId } : {}),
+            observerId: f.observerId,
+          }),
+        createClient: () => ({ ok: true, client: makeClient(), label: 'Stage3Mock' }),
+        changed: () => {},
+      })
+
+    const svc = createSvc()
+    cleanups.push(() => svc.close())
+    await svc.connectWorkspace('D:\\MockStage3Atelier')
+    svc.dispatch({ type: 'atelier.mode.set', mode: 'manual_stamp', dailyCap: 6 })
+
+    const qingxiDay2Facts = engine.exportVisualFacts({
+      dayOfBook: 2,
+      atTick: day2Tick,
+      eventId: 'ev_qingxi_d2',
+      observerId: 'qingxi',
+    })
+    expect(qingxiDay2Facts.placeId).toBe('west-bank')
+    expect(qingxiDay2Facts.observerId).toBe('qingxi')
+    expect(qingxiDay2Facts.sceneId).toContain('.obs_qingxi')
+
+    const qingxiSlot = svc.buildVisualSlot(qingxiDay2Facts)
+    expect(
+      svc.dispatch({
+        type: 'atelier.slot.render',
+        slotId: qingxiSlot.slotId,
+        branchId: qingxiDay2Facts.branchId,
+        dayOfBook: 2,
+        atTick: day2Tick,
+        eventId: 'ev_qingxi_d2',
+        observerId: 'qingxi',
+      }),
+    ).toBeUndefined()
+
+    await vi.waitFor(() => expect(submittedBodies).toHaveLength(1))
+    const parsedOrder = JSON.parse(submittedBodies[0]!) as {
+      schema: string
+      snapshot: { placeId?: string; view: { observer?: string }; scene: { id: string } }
+    }
+    expect(parsedOrder.schema).toBe(SNAPSHOT_V2_SCHEMA)
+    expect(parsedOrder.snapshot.view.observer).toBe('qingxi')
+    expect(parsedOrder.snapshot.scene.id).toBe(qingxiDay2Facts.sceneId)
+
+    // Delivered while live head is Day 3 -> classified as historical-late and surfaced in listAvailableBookDays via summarizeDayActivity!
+    await vi.waitFor(() => expect(svc.buildVisualSlot(qingxiDay2Facts).tier1Atelier.pendingCandidates).toHaveLength(1))
+    const pending = svc.buildVisualSlot(qingxiDay2Facts).tier1Atelier.pendingCandidates[0]!
+    expect(pending.placement).toBe('historical-late')
+
+    const daysWithLate = engine.listAvailableBookDays(
+      undefined,
+      (f) => svc.buildVisualSlot(f),
+      (w, b, d) => svc.summarizeDayActivity(w, b, d),
+    )
+    expect(daysWithLate.find((d) => d.dayOfBook === 2)?.hasLateCandidate).toBe(true)
+
+    // Adopt candidate -> Day 2 shows hasVisual: true and hasLateCandidate cleared
+    expect(
+      svc.dispatch({
+        type: 'atelier.candidate.decide',
+        slotId: qingxiSlot.slotId,
+        candidateId: pending.candidateId,
+        decision: 'adopt',
+      }),
+    ).toBeUndefined()
+    const daysAfterAdopt = engine.listAvailableBookDays(
+      undefined,
+      (f) => svc.buildVisualSlot(f),
+      (w, b, d) => svc.summarizeDayActivity(w, b, d),
+    )
+    expect(daysAfterAdopt.find((d) => d.dayOfBook === 2)?.hasVisual).toBe(true)
+    expect(daysAfterAdopt.find((d) => d.dayOfBook === 2)?.hasLateCandidate).toBeUndefined()
+
+    // Restart service with 0 pending orders -> resumePendingOrders restores ready_local connection automatically
+    svc.close()
+    const restarted = createSvc()
+    cleanups.push(() => restarted.close())
+    expect(restarted.view().connected).toBe(false)
+    await restarted.resumePendingOrders()
+    expect(restarted.view().connected).toBe(true)
+    expect(restarted.view().status).toBe('ready_local')
+  })
 })

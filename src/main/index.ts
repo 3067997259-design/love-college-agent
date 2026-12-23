@@ -720,6 +720,7 @@ void app.whenReady().then(async () => {
       root: join(dataDir, 'world', worldOwnerKey(owner), 'atelier'),
       clock,
       restoredFromBackup: restoreReceipt?.status === 'restored',
+      ...(process.env.LCA_ATELIER_V2_HOME ? { atelierHomePath: process.env.LCA_ATELIER_V2_HOME } : {}),
       readLiveFacts: () => worldRuntime!.engine.exportVisualFacts({}),
       readFactsForQuery: (query) => worldRuntime!.engine.exportVisualFacts(query),
       readSnapshotV2ForFacts: (facts) => worldRuntime!.engine.exportVisualSnapshotV2({
@@ -745,7 +746,10 @@ void app.whenReady().then(async () => {
       isBlocked: () => !!backup?.isBusy() || store!.projection().lightsOut,
       changed: () => controller?.refresh('connection'),
     })
-    worldRuntime.setVisualSlotBuilder((facts) => atelierService?.buildVisualSlot(facts))
+    worldRuntime.setVisualSlotBuilder(
+      (facts) => atelierService?.buildVisualSlot(facts),
+      (worldId, branchId, dayOfBook) => atelierService?.summarizeDayActivity(worldId, branchId, dayOfBook),
+    )
     controller.attachWorldRuntime(worldRuntime)
     controller.attachAtelier(atelierService)
     void atelierService.resumePendingOrders().catch(() => { /* The original order remains pending for reconnect. */ })

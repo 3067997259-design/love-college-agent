@@ -48,8 +48,8 @@ export interface AtelierServiceOptions {
   clock: Clock
   /** Resolve live facts (for late-delivery attribution & slot rendering). */
   readLiveFacts: () => VisualMomentFacts
-  /** Resolve historical or specific page facts by day/tick. */
-  readFactsForQuery: (query: { dayOfBook?: number; atTick?: number }) => VisualMomentFacts
+  /** Resolve historical or specific page facts by branch/day/tick/event/observer. */
+  readFactsForQuery: (query: { branchId?: string; dayOfBook?: number; atTick?: number; eventId?: string; observerId?: string }) => VisualMomentFacts
   /** Optional Entelecheia Core v1 visual-snapshot/2 exporter for capability-negotiated visual anchor & constraint orders. */
   readSnapshotV2ForFacts?: (facts: VisualMomentFacts) => VisualSnapshotV2
   /** Optional pre-send order WAL writer override (used by fail-closed tests). */
@@ -1113,6 +1113,19 @@ export function createAtelierService(options: AtelierServiceOptions) {
     })
   }
 
+  const summarizeDayActivity = (worldId: string, branchId: string, dayOfBook: number): { hasAdopted: boolean; hasLateCandidate: boolean } => {
+    const prefix = `slot:${worldId}:${branchId}:d${dayOfBook}:`
+    let hasAdopted = false
+    let hasLateCandidate = false
+    for (const c of candidates.values()) {
+      if (c.worldId !== worldId || c.branchId !== branchId || c.status === 'rejected') continue
+      if (!c.slotId.startsWith(prefix)) continue
+      if (c.status === 'adopted') hasAdopted = true
+      if (c.status === 'pending_review') hasLateCandidate = true
+    }
+    return { hasAdopted, hasLateCandidate }
+  }
+
   const dispatch = (command: WorldAtelierCommand): PublicErrorCode | undefined => {
     if (closed) return 'unavailable'
     switch (command.type) {
@@ -1159,8 +1172,11 @@ export function createAtelierService(options: AtelierServiceOptions) {
       case 'atelier.slot.render': {
         if (mode === 'off') return 'unavailable'
         const facts = options.readFactsForQuery({
+          ...(command.branchId !== undefined ? { branchId: command.branchId } : {}),
           ...(command.dayOfBook !== undefined ? { dayOfBook: command.dayOfBook } : {}),
           ...(command.atTick !== undefined ? { atTick: command.atTick } : {}),
+          ...(command.eventId !== undefined ? { eventId: command.eventId } : {}),
+          ...(command.observerId !== undefined ? { observerId: command.observerId } : {}),
         })
         void requestRenderForFacts(facts)
         return undefined
@@ -1259,10 +1275,10 @@ export function createAtelierService(options: AtelierServiceOptions) {
   }
 
   const resumePendingOrders = async () => {
-    if (closed || mode === 'off' || !workspacePath || pendingRecoveryOrders.size === 0) return
+    if (closed || mode === 'off' || !workspacePath) return
     if (!client) {
       await connectWorkspace(workspacePath)
-    } else if (connectionStatus === 'ready_local' || connectionStatus === 'ready_external') {
+    } else if (pendingRecoveryOrders.size > 0 && (connectionStatus === 'ready_local' || connectionStatus === 'ready_external')) {
       await reconcilePersistedOrders()
     }
   }
@@ -1277,6 +1293,7 @@ export function createAtelierService(options: AtelierServiceOptions) {
     reconcilePersistedOrders,
     requestRenderForFacts,
     buildVisualSlot,
+    summarizeDayActivity,
     readAsset,
     verifiedRoot: () => verifiedRoot,
     close: () => {

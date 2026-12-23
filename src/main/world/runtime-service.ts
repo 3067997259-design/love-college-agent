@@ -59,6 +59,8 @@ export interface WorldRuntimeServiceOptions {
   }) => void
   /** Optional Phase 3 visual slot compiler hook. */
   buildVisualSlot?: (facts: VisualMomentFacts) => PageVisualSlot | undefined
+  /** Optional day-level visual activity summary across non-Taozi/mid-day slots. */
+  summarizeDayVisual?: (worldId: string, branchId: string, dayOfBook: number) => { hasAdopted: boolean; hasLateCandidate: boolean } | undefined
   /** Called whenever a borrowed-resident stream emits a reply or error. */
   onResidentReply?: (message: ScopedResidentMessage) => void
   changed: () => void
@@ -97,6 +99,7 @@ export function createWorldRuntimeService(options: WorldRuntimeServiceOptions) {
   let stepping = false
   let stepAbort: AbortController | null = null
   let buildVisualSlotHook = options.buildVisualSlot
+  let summarizeDayVisualHook = options.summarizeDayVisual
 
   // Pomodoro in-situ co-focus queue & break handoff slip
   let pomodoroFocusActive = false
@@ -235,7 +238,7 @@ export function createWorldRuntimeService(options: WorldRuntimeServiceOptions) {
     const latestDay = Math.max(dayOfBook, pages.at(-1)?.dayOfBook ?? 1)
     const activeDraft = engine.listDrafts(scope.branch).find(d => d.stage !== 'blank') ?? null
     const terminalSeat = getTerminalSeat()
-    const availableDays = engine.listAvailableBookDays(scope.branch, buildVisualSlotHook)
+    const availableDays = engine.listAvailableBookDays(scope.branch, buildVisualSlotHook, summarizeDayVisualHook)
     const rawResidentThread = !terminalSeat.isHostCompanion
       ? (residentThreads.get(`${scope.branch}:${seatActorId}:${borrowSessionId}:${activeChannelId}`) ?? [])
       : []
@@ -283,7 +286,7 @@ export function createWorldRuntimeService(options: WorldRuntimeServiceOptions) {
   }
 
   const readBookPage = (query: BookPageQuery = {}): BookPageView => {
-    return engine.buildBookPage(query, buildVisualSlotHook)
+    return engine.buildBookPage(query, buildVisualSlotHook, summarizeDayVisualHook)
   }
 
   const liveVisualSlot = (): PageVisualSlot | undefined => {
@@ -701,8 +704,12 @@ export function createWorldRuntimeService(options: WorldRuntimeServiceOptions) {
     dshReference,
     readBookPage,
     liveVisualSlot,
-    setVisualSlotBuilder: (builder?: (facts: VisualMomentFacts) => PageVisualSlot | undefined) => {
+    setVisualSlotBuilder: (
+      builder?: (facts: VisualMomentFacts) => PageVisualSlot | undefined,
+      daySummarizer?: (worldId: string, branchId: string, dayOfBook: number) => { hasAdopted: boolean; hasLateCandidate: boolean } | undefined,
+    ) => {
       buildVisualSlotHook = builder
+      summarizeDayVisualHook = daySummarizer
     },
     dayWorldHighlights: (dayKey: string) => engine.dayWorldHighlights(dayKey),
     setLightsOut,

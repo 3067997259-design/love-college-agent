@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type {
   AppBridge,
   AppSnapshot,
+  BookPageQuery,
   BookPageView,
   CitedArtifactRef,
   LightboxOpenPayload,
@@ -117,18 +118,63 @@ export function Stage({
     setPeekLeftInFolded(false)
   }
 
-  const jumpToWorldDay = async (dayOfBook: number) => {
+  const openBookPage = async (query: BookPageQuery) => {
     if (!bridge.readBookPage) return
     try {
-      const page = await bridge.readBookPage({ dayOfBook })
+      const page = await bridge.readBookPage(query)
       if (page) {
-        setViewingBookPage(page.moment.isLiveHead ? null : page)
+        const collapseToLive = page.moment.isLiveHead
+          && page.moment.observerId === 'taozi'
+          && query.atTick === undefined
+          && !query.eventId
+        setViewingBookPage(collapseToLive ? null : page)
         turnTab('chat')
       }
     } catch {
       // Keep current page intact if historical read fails
     }
   }
+
+  const jumpToWorldDay = async (dayOfBook: number) => {
+    await openBookPage({ dayOfBook })
+  }
+
+  const activeBranchId = snapshot.worldLive?.worldNow.branchId
+  const atelierSyncKey = snapshot.atelier
+    ? `${snapshot.atelier.status}:${snapshot.atelier.mode}:${snapshot.atelier.usedToday}:${snapshot.atelier.inFlightCount}:${snapshot.atelier.pendingReviewCount}:${snapshot.atelier.recoveredOrderCount ?? 0}`
+    : 'none'
+
+  useEffect(() => {
+    if (!viewingBookPage || !bridge.readBookPage) return
+    let cancelled = false
+    const targetBranch = activeBranchId ?? viewingBookPage.moment.branchId
+    const branchSwitched = targetBranch !== viewingBookPage.moment.branchId
+    const query = branchSwitched
+      ? { branchId: targetBranch, dayOfBook: viewingBookPage.moment.dayOfBook, observerId: viewingBookPage.moment.observerId }
+      : {
+          branchId: targetBranch,
+          dayOfBook: viewingBookPage.moment.dayOfBook,
+          atTick: viewingBookPage.moment.atTick,
+          ...(viewingBookPage.moment.eventId ? { eventId: viewingBookPage.moment.eventId } : {}),
+          observerId: viewingBookPage.moment.observerId,
+        }
+    void bridge.readBookPage(query).then((page) => {
+      if (cancelled || !page) return
+      setViewingBookPage(page)
+    }).catch(() => {
+      // Preserve current historical view on transient read error
+    })
+    return () => { cancelled = true }
+  }, [
+    atelierSyncKey,
+    activeBranchId,
+    bridge,
+    viewingBookPage?.moment.branchId,
+    viewingBookPage?.moment.dayOfBook,
+    viewingBookPage?.moment.atTick,
+    viewingBookPage?.moment.eventId,
+    viewingBookPage?.moment.observerId,
+  ])
 
   const triggerFilePass = (fileName: string) => {
     setPassingFileName(fileName)
@@ -290,6 +336,7 @@ export function Stage({
       viewingBookPage={onboarding ? null : viewingBookPage}
       onReturnToLivePage={() => setViewingBookPage(null)}
       onJumpToWorldDay={(day) => { void jumpToWorldDay(day) }}
+      onNavigateBookPage={(query) => { void openBookPage(query) }}
       onOpenLightbox={setLightbox}
       onCiteArtifact={(refItem) => {
         setPendingCitation(refItem)

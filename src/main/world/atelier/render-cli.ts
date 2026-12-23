@@ -760,18 +760,37 @@ export function createRenderCliClient(options: RenderCliOptions): AtelierClient 
       if (parsed.obj.ok !== true || parsed.obj.http !== 200) {
         return { ok: false, category: 'receipt_or_io', exitCode: 7, cause: 'unexpected_adopt_debut_receipt', definiteNotSent: false }
       }
+      const adoption =
+        parsed.obj.adoption && typeof parsed.obj.adoption === 'object' && !Array.isArray(parsed.obj.adoption)
+          ? (parsed.obj.adoption as Record<string, unknown>)
+          : undefined
       const entity = parsed.obj.entity as { id?: unknown } | undefined
       const material = parsed.obj.material as { id?: unknown } | undefined
       const binding = parsed.obj.binding as { id?: unknown } | undefined
+      const entityId = typeof adoption?.entityId === 'string'
+        ? adoption.entityId
+        : typeof entity?.id === 'string'
+          ? entity.id
+          : undefined
+      const materialId = typeof adoption?.materialId === 'string'
+        ? adoption.materialId
+        : typeof material?.id === 'string'
+          ? material.id
+          : undefined
+      const bindingId = typeof adoption?.bindingId === 'string'
+        ? adoption.bindingId
+        : typeof binding?.id === 'string'
+          ? binding.id
+          : undefined
       return {
         ok: true,
         http: 200,
         exitCode: 0,
         value: {
           http: 200,
-          ...(typeof entity?.id === 'string' ? { entityId: entity.id } : {}),
-          ...(typeof material?.id === 'string' ? { materialId: material.id } : {}),
-          ...(typeof binding?.id === 'string' ? { bindingId: binding.id } : {}),
+          ...(entityId ? { entityId } : {}),
+          ...(materialId ? { materialId } : {}),
+          ...(bindingId ? { bindingId } : {}),
         },
       }
     },

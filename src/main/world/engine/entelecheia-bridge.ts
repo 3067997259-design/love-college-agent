@@ -1963,27 +1963,81 @@ export class WorldKernelEngine {
     const observerActor = !isPublicCamera
       ? (momentTables.records.get(`actor:${observerId}`) as WorldActorRecord | undefined)
       : undefined
+    let coreObserverPlace: string | undefined
+    if (!isPublicCamera) {
+      const prefix = `r:at:${observerId}->`
+      for (const [rk, rv] of momentTables.records.entries()) {
+        if (rk.startsWith(prefix) && rv && typeof rv === 'object') {
+          coreObserverPlace = rk.slice(prefix.length)
+          break
+        }
+      }
+    }
     const momentEvents = [...momentTables.records.entries()]
       .filter(([k]) => k.startsWith('event:'))
       .map(([, v]) => v as WorldEventRecord)
       .filter(ev => ev.atTick <= atTick && ev.dayOfBook === dayOfBook)
       .sort((a, b) => a.atTick - b.atTick)
 
-    const anchorEvent = (targetEventId ? momentEvents.find(ev => ev.id === targetEventId) : momentEvents.at(-1)) ?? null
-    const placeId = anchorEvent?.placeId ?? observerActor?.placeId ?? taozi?.placeId ?? 'room'
-    const place = (momentTables.records.get(`place:${placeId}`) as WorldPlaceRecord | undefined) ?? MINIMAL_PLACES[0]
+    const explicitObserverPointQuery = Boolean(rawObserver && !isPublicCamera && query.atTick !== undefined && !targetEventId)
+    const observerDirectPlace = coreObserverPlace ?? observerActor?.placeId
+    const anchorEvent = targetEventId
+      ? (momentEvents.find(ev => ev.id === targetEventId) ?? null)
+      : explicitObserverPointQuery && observerDirectPlace
+        ? ([...momentEvents].reverse().find(ev => ev.placeId === observerDirectPlace || ev.witnessIds.includes(observerId)) ?? null)
+        : (momentEvents.at(-1) ?? null)
+    const placeId = explicitObserverPointQuery && observerDirectPlace
+      ? observerDirectPlace
+      : (anchorEvent?.placeId ?? observerDirectPlace ?? taozi?.placeId ?? 'room')
+    const placeCore = momentTables.records.get(`e:${placeId}`) as EntityState | undefined
+    const place = (momentTables.records.get(`place:${placeId}`) as WorldPlaceRecord | undefined)
+      ?? (placeCore ? { id: placeId, label: placeCore.label, kind: 'outdoor' as const, description: placeCore.label } : MINIMAL_PLACES[0])
 
     const actors: VisualMomentFacts['actors'] = []
+    const seenActorIds = new Set<string>()
     for (const [k, v] of momentTables.records.entries()) {
       if (!k.startsWith('actor:')) continue
       const actor = v as WorldActorRecord
+      seenActorIds.add(actor.id)
+      let actorAtPlace = actor.placeId
+      if (query.atTick !== undefined) {
+        const atPrefix = `r:at:${actor.id}->`
+        for (const [rk, rv] of momentTables.records.entries()) {
+          if (rk.startsWith(atPrefix) && rv && typeof rv === 'object') {
+            actorAtPlace = rk.slice(atPrefix.length)
+            break
+          }
+        }
+      }
       const resolved = this.resolveAppellationAt(observerId, actor.id, atTick, headTables)
       actors.push({
         actorId: actor.id,
         appellationAtPage: actor.id === 'taozi' ? actor.defaultLabel : resolved.appellationAtPage,
-        placeId: actor.placeId,
-        visibleToObserver: actor.placeId === placeId && (isPublicCamera || actor.id !== observerId),
+        placeId: actorAtPlace,
+        visibleToObserver: actorAtPlace === placeId && (isPublicCamera || actor.id !== observerId),
         activitySummary: actor.activitySummary,
+      })
+    }
+    for (const [k, v] of momentTables.records.entries()) {
+      if (!k.startsWith('e:') || !v || typeof v !== 'object') continue
+      const ent = v as EntityState
+      if (!Array.isArray(ent.caps) || !ent.caps.includes('person') || ent.lifecycle === 'retired' || seenActorIds.has(ent.id)) continue
+      let entPlace: string | undefined
+      const atPrefix = `r:at:${ent.id}->`
+      for (const [rk, rv] of momentTables.records.entries()) {
+        if (rk.startsWith(atPrefix) && rv && typeof rv === 'object') {
+          entPlace = rk.slice(atPrefix.length)
+          break
+        }
+      }
+      if (!entPlace) continue
+      const resolved = this.resolveAppellationAt(observerId, ent.id, atTick, headTables)
+      actors.push({
+        actorId: ent.id,
+        appellationAtPage: ent.id === 'taozi' ? ent.label : (resolved.appellationAtPage || ent.label),
+        placeId: entPlace,
+        visibleToObserver: entPlace === placeId && (isPublicCamera || ent.id !== observerId),
+        activitySummary: typeof ent.v?.activitySummary === 'string' ? ent.v.activitySummary : ent.label,
       })
     }
 
@@ -2015,6 +2069,12 @@ export class WorldKernelEngine {
 
     const approxWallMs = cfg.bookStartMs + atTick * WORLD_TICK_MS
     const daypart = deriveDaypart(approxWallMs)
+    const obsSuffix = observerId !== 'taozi' ? `.obs_${observerId}` : ''
+    const rawSceneId = `scene.${placeId}.d${dayOfBook}.${anchorEvent?.id ?? 'ambient'}${obsSuffix}`
+    const safeSceneId = rawSceneId
+      .replace(/[^A-Za-z0-9._:-]/g, '_')
+      .replace(/^[^A-Za-z0-9]+/, 's')
+      .slice(0, 96) || `scene_d${dayOfBook}`
 
     return {
       worldId: scope.world,
@@ -2024,7 +2084,7 @@ export class WorldKernelEngine {
       dayKey,
       atTick,
       eventId: anchorEvent?.id ?? null,
-      sceneId: `scene.${placeId}.d${dayOfBook}.${anchorEvent?.id ?? 'ambient'}`,
+      sceneId: safeSceneId,
       sceneRevision: Math.max(1, momentTables.atSeq),
       observerId,
       perspective: isPublicCamera ? 'third_person' : 'first_person',
@@ -2042,7 +2102,17 @@ export class WorldKernelEngine {
   /** Export an open-world `visual-snapshot/2` payload directly from Entelecheia Core v1. */
   exportVisualSnapshotV2(query: BookPageQuery = {}): VisualSnapshotV2 {
     const facts = this.exportVisualFacts(query)
-    return coreExportVisualSnapshotV2(this.coreTables, {
+    const activeBranch = this.sqlite.getActiveBranchId()
+    const branchCursor = this.sqlite.getCursor(facts.branchId)
+    const tablesForMoment =
+      facts.branchId === activeBranch && facts.atTick >= branchCursor
+        ? this.coreTables
+        : Tables.fromSnapshot(normalizeLegacySnapshot(this.sqlite.reconstructTablesAt(facts.atTick, facts.branchId)))
+    const safeEventId = (facts.eventId ?? `day_${facts.dayOfBook}`)
+      .replace(/[^A-Za-z0-9._:-]/g, '_')
+      .replace(/^[^A-Za-z0-9]+/, 'ev')
+      .slice(0, 96) || `day_${facts.dayOfBook}`
+    return coreExportVisualSnapshotV2(tablesForMoment, {
       scope: {
         world: facts.worldId,
         branch: facts.branchId,
@@ -2053,7 +2123,7 @@ export class WorldKernelEngine {
       viewMode: facts.perspective,
       ...(facts.perspective === 'first_person' ? { observer: facts.observerId as EntityId } : {}),
       intent: 'event',
-      event: facts.eventId ?? `day_${facts.dayOfBook}`,
+      event: safeEventId,
       step: Math.max(1, facts.sceneRevision),
       sceneId: facts.sceneId,
       sceneRevision: facts.sceneRevision,
@@ -2065,6 +2135,7 @@ export class WorldKernelEngine {
   listAvailableBookDays(
     branchId?: string,
     buildVisualSlot?: (facts: VisualMomentFacts) => PageVisualSlot | undefined,
+    summarizeDayVisual?: (worldId: string, branchId: string, dayOfBook: number) => { hasAdopted: boolean; hasLateCandidate: boolean } | undefined,
   ): BookPageDayIndex[] {
     const scope = this.sqlite.getScope(branchId)
     const targetBranch = scope.branch
@@ -2084,6 +2155,11 @@ export class WorldKernelEngine {
           hasLateCandidate = slot.tier1Atelier.historicalLateCount > 0 || slot.tier1Atelier.pendingCandidates.length > 0
         }
       }
+      const daySummary = summarizeDayVisual?.(scope.world, targetBranch, row.dayOfBook)
+      if (daySummary) {
+        hasVisual = hasVisual || daySummary.hasAdopted
+        hasLateCandidate = hasLateCandidate || daySummary.hasLateCandidate
+      }
       byDay.set(row.dayOfBook, {
         dayOfBook: row.dayOfBook,
         dayKey: row.dayKey,
@@ -2094,11 +2170,13 @@ export class WorldKernelEngine {
     }
     if (!byDay.has(todayOfBook)) {
       const todaySlot = buildVisualSlot ? buildVisualSlot(this.exportVisualFacts({ branchId: targetBranch, dayOfBook: todayOfBook })) : undefined
-      const hasLate = Boolean(todaySlot && (todaySlot.tier1Atelier.historicalLateCount > 0 || todaySlot.tier1Atelier.pendingCandidates.length > 0))
+      const todaySummary = summarizeDayVisual?.(scope.world, targetBranch, todayOfBook)
+      const hasVisual = Boolean(todaySlot?.tier1Atelier.adoptedCandidate) || Boolean(todaySummary?.hasAdopted)
+      const hasLate = Boolean(todaySlot && (todaySlot.tier1Atelier.historicalLateCount > 0 || todaySlot.tier1Atelier.pendingCandidates.length > 0)) || Boolean(todaySummary?.hasLateCandidate)
       byDay.set(todayOfBook, {
         dayOfBook: todayOfBook,
         dayKey: todayKey,
-        hasVisual: Boolean(todaySlot?.tier1Atelier.adoptedCandidate),
+        hasVisual,
         ...(hasLate ? { hasLateCandidate: true } : {}),
         isInterlude: false,
       })
@@ -2109,11 +2187,12 @@ export class WorldKernelEngine {
   buildBookPage(
     query: BookPageQuery = {},
     buildVisualSlot?: (facts: VisualMomentFacts) => PageVisualSlot | undefined,
+    summarizeDayVisual?: (worldId: string, branchId: string, dayOfBook: number) => { hasAdopted: boolean; hasLateCandidate: boolean } | undefined,
   ): BookPageView {
     const facts = this.exportVisualFacts(query)
     const headTables = this.getCurrentTables(facts.branchId)
     const headTick = Math.max(this.sqlite.getCursor(facts.branchId), this.getCurrentTick())
-    const availableDays = this.listAvailableBookDays(facts.branchId, buildVisualSlot)
+    const availableDays = this.listAvailableBookDays(facts.branchId, buildVisualSlot, summarizeDayVisual)
 
     const sortedDays = availableDays.map(d => d.dayOfBook).sort((a, b) => a - b)
     const pos = sortedDays.indexOf(facts.dayOfBook)
