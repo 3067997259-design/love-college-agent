@@ -184,7 +184,15 @@ export type WorldAtelierCommand =
   | { type: 'atelier.workspace.disconnect' }
   | { type: 'atelier.mode.set'; mode: AtelierMode; dailyCap?: number }
   | { type: 'atelier.external.confirm'; confirm: boolean }
-  | { type: 'atelier.slot.render'; slotId: string; dayOfBook?: number; atTick?: number }
+  | {
+      type: 'atelier.slot.render'
+      slotId: string
+      branchId?: string
+      dayOfBook?: number
+      atTick?: number
+      eventId?: string
+      observerId?: string
+    }
   | { type: 'atelier.candidate.decide'; slotId: string; candidateId: string; decision: 'adopt' | 'stash' | 'reject' }
 
 export type BookmarkPaper = 'ivory-rounded' | 'brown-pressed' | 'grey-punched'
