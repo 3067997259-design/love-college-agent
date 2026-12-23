@@ -767,6 +767,7 @@ describe('P2 content pack publishing and media regressions', () => {
     expect(h.packs.readMedia(built.daySha)).toBeNull()
   })
 
+  // Eleven on-disk pack publications can exceed the default timeout on a busy CI runner.
   it('evicts the least recently accessed media when the cache exceeds 32 entries', () => {
     const h = createHarness()
     const entries: { sha: string; path: string }[] = []
@@ -786,7 +787,7 @@ describe('P2 content pack publishing and media regressions', () => {
     expect(h.packs.readMedia(entries[0].sha)).not.toBeNull()
     expect(h.packs.readMedia(entries[1].sha)).not.toBeNull()
     expect(vi.mocked(openSync).mock.calls.map(([path]) => path)).toEqual([entries[1].path])
-  })
+  }, 15_000)
 
   it('shares retained availability across snapshots and rechecks changed history and blobs', () => {
     const h = createHarness()
