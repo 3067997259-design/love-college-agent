@@ -28,6 +28,7 @@ import { COVERED_ENOUGH, type IntroStep } from './wash/intro'
 import { FURNITURE } from './wash/furniture'
 import { WashRoom, type RoomBrush } from './wash/WashRoom'
 import { resolvePackageScene } from './characterPackage'
+import { useSafeAtelierImageUrl } from './useSafeAtelierImageUrl'
 import { SillItems } from './life/SillItems'
 import { HistoryPhoto, type PhotoOverlay } from './history/HistoryPhoto'
 import { Tier0ArtifactGraphic } from './PaperArtifacts'
@@ -170,7 +171,7 @@ export function LeftPage({
     return () => { cancelled = true }
   }, [adoptedCandidate?.viewToken, adoptedCandidate?.mediaUrl, bridge])
 
-  const adoptedImgUrl = adoptedCandidate?.mediaUrl ?? adoptedAsset?.dataUrl ?? null
+  const adoptedImgUrl = useSafeAtelierImageUrl(adoptedCandidate?.mediaUrl ?? adoptedAsset?.dataUrl ?? null)
   const herName = snapshot.onboarding?.characterName ?? '桃子'
   const seat = worldLive?.terminalSeat
   const activeChannel = seat?.channels.find((ch) => ch.channelId === seat.activeChannelId)

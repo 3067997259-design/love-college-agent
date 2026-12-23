@@ -90,6 +90,7 @@ interface PersistedConfig {
   workspacePathPlain?: string
   externalConfirmedWorkspaceId?: string | null
   lastTarget?: Rc1Target | null
+  solidifiedDebutKeys?: string[]
 }
 
 interface StoredCandidate {
@@ -203,6 +204,9 @@ export function createAtelierService(options: AtelierServiceOptions) {
   const slotState = new Map<string, SlotTransientState>()
   const activeOrders = new Map<string, ActiveOrder>()
   const pendingRecoveryOrders = new Map<string, PersistedOrderRecord>()
+  const solidifiedDebutKeys = new Set<string>()
+  const debutScopeKey = (wsScope: string, worldId: string, branchId: string, externalId: string) =>
+    `${wsScope}:${worldId}:${branchId}:${externalId}`
   let reconcilingOrders = false
   let recoveredOrderCount = 0
   let unreconciledOrderCount = 0
@@ -286,6 +290,7 @@ export function createAtelierService(options: AtelierServiceOptions) {
       workspaceLabel,
       externalConfirmedWorkspaceId,
       lastTarget: activeTarget,
+      ...(solidifiedDebutKeys.size > 0 ? { solidifiedDebutKeys: [...solidifiedDebutKeys] } : {}),
     }
     if (workspacePath) {
       if (options.crypto?.isAvailable()) {
@@ -330,6 +335,11 @@ export function createAtelierService(options: AtelierServiceOptions) {
       workspaceLabel = saved.workspaceLabel ?? null
       externalConfirmedWorkspaceId = saved.externalConfirmedWorkspaceId ?? null
       activeTarget = saved.lastTarget ?? null
+      if (Array.isArray(saved.solidifiedDebutKeys)) {
+        for (const k of saved.solidifiedDebutKeys) {
+          if (typeof k === 'string' && k.length > 0) solidifiedDebutKeys.add(k)
+        }
+      }
       if (saved.workspacePathEnc && options.crypto?.isAvailable()) {
         try { workspacePath = options.crypto.decrypt(saved.workspacePathEnc) } catch { workspacePath = null }
       } else if (saved.workspacePathPlain) {
@@ -700,13 +710,23 @@ export function createAtelierService(options: AtelierServiceOptions) {
       if (!res.ok) {
         // A lookup timeout can report definiteNotSent about the read itself.
         // It does not prove that the original submission was absent.
-        if (res.http === 404 || res.http === 409) {
+        if (res.http === 404 || res.http === 409 || res.category === 'terminal_no_image') {
           pendingRecoveryOrders.delete(rec.orderId)
           unreconciledOrderCount = Math.max(0, unreconciledOrderCount - 1)
-          persistOrder({ ...rec, state: 'failed' })
-          const prior = slotState.get(rec.slotId)
-          if (prior && (prior.status === 'queued' || prior.status === 'rendering')) {
-            slotState.delete(rec.slotId)
+          const terminalNoImage = res.category === 'terminal_no_image'
+          persistOrder({ ...rec, state: terminalNoImage ? 'rejected' : 'failed' })
+          if (terminalNoImage) {
+            const err = recordError('画室评审未通过或任务终态失败，已保留离线纸面。', 'unavailable', {
+              httpStatus: res.http,
+              providerCode: res.cause ?? res.category,
+            })
+            lastError = err
+            slotState.set(rec.slotId, { status: 'failed', intentGen: rec.intentGen, error: err })
+          } else {
+            const prior = slotState.get(rec.slotId)
+            if (prior && (prior.status === 'queued' || prior.status === 'rendering')) {
+              slotState.delete(rec.slotId)
+            }
           }
         }
         continue
@@ -799,14 +819,19 @@ export function createAtelierService(options: AtelierServiceOptions) {
     const statusRes = await client.status(order.runId, order.target, order.abort.signal)
     if (closed || order.abort.signal.aborted) return
     if (!statusRes.ok) {
-      settlePersistedOrder(order, 'awaiting_lookup')
+      const terminalNoImage = statusRes.category === 'terminal_no_image'
+      settlePersistedOrder(order, terminalNoImage ? 'rejected' : 'awaiting_lookup')
       slotState.set(order.slotId, {
         status: 'failed',
         intentGen: order.intentGen,
-        error: recordError('查询画室任务状态失败，已保留离线纸面。', 'unavailable', {
-          httpStatus: statusRes.http,
-          providerCode: statusRes.cause ?? statusRes.category,
-        }),
+        error: recordError(
+          terminalNoImage ? '画室评审未通过或任务终态失败，已保留离线纸面。' : '查询画室任务状态失败，已保留离线纸面。',
+          'unavailable',
+          {
+            httpStatus: statusRes.http,
+            providerCode: statusRes.cause ?? statusRes.category,
+          },
+        ),
       })
       activeOrders.delete(order.orderId)
       options.changed()
@@ -1192,16 +1217,19 @@ export function createAtelierService(options: AtelierServiceOptions) {
           }
           target.status = 'adopted'
           const adoptionClient = client
-          if (target.debutAnchors?.length) {
+          const wsScope = activeTarget?.workspace_id ?? adoptionClient?.identity ?? 'default'
+          const pendingAnchors = (target.debutAnchors ?? []).filter(
+            anchor => !solidifiedDebutKeys.has(debutScopeKey(wsScope, target.worldId, target.branchId, anchor.externalId)),
+          )
+          if (pendingAnchors.length > 0) {
             if (!adoptionClient?.adoptDebut) {
               lastError = recordError('已采纳图片，但当前画室不支持保存定妆。', 'unavailable', { providerCode: 'adopt_debut_unsupported' })
             } else {
               lastError = undefined
-              const anchors = target.debutAnchors
               // Image selection is local. Do not claim the separate Atelier write succeeded
               // unless its receipt confirms it, and never retry that write automatically.
               void (async () => {
-                const attempts = await Promise.allSettled(anchors.map(async anchor => adoptionClient.adoptDebut!(target.runId, {
+                const attempts = await Promise.allSettled(pendingAnchors.map(async anchor => adoptionClient.adoptDebut!(target.runId, {
                   adopted: true,
                   candidate_id: target.candidateId,
                   candidate_sha256: target.sha256,
@@ -1211,6 +1239,17 @@ export function createAtelierService(options: AtelierServiceOptions) {
                   name: anchor.name,
                   visualIdentityAnchor: anchor.visualAnchor,
                 }, new AbortController().signal)))
+                let anyConfirmed = false
+                attempts.forEach((attempt, idx) => {
+                  if (attempt.status === 'fulfilled' && attempt.value.ok) {
+                    const anchor = pendingAnchors[idx]
+                    if (anchor) {
+                      solidifiedDebutKeys.add(debutScopeKey(wsScope, target.worldId, target.branchId, anchor.externalId))
+                      anyConfirmed = true
+                    }
+                  }
+                })
+                if (anyConfirmed) persistConfig()
                 if (closed || client !== adoptionClient || target.status !== 'adopted') return
                 if (attempts.some(attempt => attempt.status === 'rejected' || !attempt.value.ok)) {
                   lastError = recordError('已采纳图片，但未能确认所有定妆参考已保存。', 'unavailable', { providerCode: 'adopt_debut_unconfirmed' })

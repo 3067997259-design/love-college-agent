@@ -13,6 +13,7 @@ import type { AtelierAdoptDebutRequest, AtelierClient } from '../../src/main/wor
 import { validateRc1RequestRaw, verifyRc1Png } from '../../src/main/world/atelier/rc1-wire'
 import { verifyAtelierInstallRoot } from '../../src/main/world/atelier/render-cli'
 import { createAtelierService } from '../../src/main/world/atelier/service'
+import { INLINE_DATA_URL_MAX_CHARS, base64DataUrlToBlob } from '../../src/renderer/src/book/useSafeAtelierImageUrl'
 import {
   buildSlotId,
   buildTier0Paper,
@@ -1148,5 +1149,196 @@ describe('Phase 3 Product AtelierService (off / manual_stamp / external escalati
     await restarted.resumePendingOrders()
     expect(restarted.view().connected).toBe(true)
     expect(restarted.view().status).toBe('ready_local')
+  })
+
+  it('converts oversized >2 MiB PNG data URLs to exact Blobs and settles terminal_no_image + debut-once across scenes and restarts', async () => {
+    // 1. Oversized data URL (>1.5M chars / >2 MiB Mojo GURL limit) round-trips bytes losslessly into a Blob
+    const bigPayload = Buffer.alloc(1_200_000, 0x5a)
+    const bigDataUrl = `data:image/png;base64,${bigPayload.toString('base64')}`
+    expect(bigDataUrl.length).toBeGreaterThan(INLINE_DATA_URL_MAX_CHARS)
+    const blob = base64DataUrlToBlob(bigDataUrl)
+    expect(blob).not.toBeNull()
+    expect(blob!.type).toBe('image/png')
+    expect(blob!.size).toBe(bigPayload.length)
+    expect(Buffer.from(await blob!.arrayBuffer()).equals(bigPayload)).toBe(true)
+    expect(base64DataUrlToBlob('https://example.invalid/not-data.png')).toBeNull()
+
+    // 2. terminal_no_image settles cleanly as rejected (0 unreconciled orders) in both pollOrder and reconcileOrders,
+    //    and adoptDebut solidifies an emerged resident once per (workspace, world, branch, externalId) across scenes/restarts.
+    const worldDir = makeTempDir('lca-s3b-world-')
+    const atelierRoot = makeTempDir('lca-s3b-atelier-')
+    const clock = createManualClock(Date.parse('2026-10-18T08:00:00+08:00'))
+    const sqlite = BetterSqliteWorldAdapter.open(join(worldDir, 'world.sqlite'), {
+      worldId: 'local',
+      initialWallMs: clock.nowMs(),
+    })
+    cleanups.push(() => sqlite.close())
+
+    const engine = new WorldKernelEngine({ sqlite, clock, scenarioCartridge: 'minimal' })
+    clock.advanceBy(6 * 3_600_000)
+    const eco = await engine.advanceEcologyIfDue({
+      nowTick: engine.getCurrentTick(),
+      dayOfBook: engine.getCurrentDayOfBook(),
+      dayKey: '2026-10-18',
+    })
+    const residentId = eco.syncedActors[0]!
+    const resident = engine.getResident(residentId)!
+    engine.updateTaoziState(
+      { placeId: resident.placeId, activitySummary: '初遇新涌现居民' },
+      { atTick: engine.getCurrentTick(), dayOfBook: 1, dayKey: '2026-10-18', reason: 'debut_meet', recordEvent: true },
+    )
+    const debutFacts = engine.exportVisualFacts({})
+
+    const png = makeValidPng([58, 122, 160])
+    const sha256 = createHash('sha256').update(png).digest('hex')
+    let modeBehavior: 'poll_terminal_no_image' | 'deliver_debut' | 'deliver_reunion' = 'poll_terminal_no_image'
+    const adoptedRuns: string[] = []
+
+    const makeClient = (): AtelierClient => ({
+      kind: 'memory-mock',
+      identity: 'mock-stage3b:1',
+      capabilities: async () => ({
+        ok: true,
+        http: 200,
+        exitCode: 0,
+        value: {
+          protocol: RC1_PROTOCOL,
+          workflow: RC1_WORKFLOW,
+          schemas: [RC1_SCHEMA, SNAPSHOT_V2_SCHEMA],
+          target: LOCAL_TARGET,
+        },
+      }),
+      submit: async () => {
+        const rid =
+          modeBehavior === 'poll_terminal_no_image'
+            ? 'aaaa0000111122223333444455556666'
+            : modeBehavior === 'deliver_debut'
+              ? 'bbbb0000111122223333444455556666'
+              : 'cccc0000111122223333444455556666'
+        const pending = modeBehavior === 'poll_terminal_no_image'
+        return {
+          ok: true,
+          http: 202,
+          exitCode: 0,
+          value: {
+            http: 202,
+            job: {
+              schema: SNAPSHOT_V2_SCHEMA,
+              target: LOCAL_TARGET,
+              id: rid,
+              release: LOCAL_TARGET.release,
+              state: pending ? 'running' : 'delivered',
+              status_url: `/v1/renders/${rid}`,
+              ...(pending ? {} : { image_url: `/v1/renders/${rid}/image` }),
+              pending,
+              ready: !pending,
+              can_retry: false,
+              created: '2026-10-18T14:00:00Z',
+              updated: '2026-10-18T14:00:01Z',
+              ...(pending ? {} : { width: 2, height: 2, bytes: png.length, sha256 }),
+            },
+          },
+        }
+      },
+      lookup: async () => ({ ok: false, http: 200, exitCode: 5, category: 'terminal_no_image', cause: 'rejected', definiteNotSent: false }),
+      status: async () => ({ ok: false, http: 200, exitCode: 5, category: 'terminal_no_image', cause: 'rejected', definiteNotSent: false }),
+      image: async (_id, _job, outPath) => {
+        writeFileSync(outPath, png)
+        return { ok: true, http: 200, exitCode: 0, value: { path: outPath, width: 2, height: 2, bytes: png.length, sha256 } }
+      },
+      adoptDebut: async (rid) => {
+        adoptedRuns.push(rid)
+        return {
+          ok: true,
+          http: 200,
+          exitCode: 0,
+          value: {
+            ok: true,
+            run: rid,
+            candidateId: 'cand_1',
+            worldId: 'local',
+            branchId: 'main',
+            externalId: residentId,
+            entityId: `char_${residentId}`,
+            bindingId: 'bind_1',
+            materialId: `debut_${rid.slice(0, 8)}`,
+            materialVersion: 1,
+            sha256,
+            scopeMode: 'world_branch',
+          },
+        }
+      },
+    })
+
+    let activeFacts = debutFacts
+    const createSvc = () =>
+      createAtelierService({
+        root: atelierRoot,
+        clock,
+        pollIntervalMs: 50,
+        readLiveFacts: () => activeFacts,
+        readFactsForQuery: () => activeFacts,
+        readSnapshotV2ForFacts: (f) =>
+          engine.exportVisualSnapshotV2({
+            branchId: f.branchId,
+            dayOfBook: f.dayOfBook,
+            atTick: f.atTick,
+            ...(f.eventId ? { eventId: f.eventId } : {}),
+            observerId: f.observerId,
+          }),
+        createClient: () => ({ ok: true, client: makeClient(), label: 'Stage3BMock' }),
+        changed: () => {},
+      })
+
+    const svc = createSvc()
+    cleanups.push(() => svc.close())
+    await svc.connectWorkspace('/mock/stage3b-atelier')
+    svc.dispatch({ type: 'atelier.mode.set', mode: 'manual_stamp', dailyCap: 8 })
+
+    // 2a. pollOrder sees terminal_no_image -> settles directly as rejected without incrementing unreconciledOrderCount
+    const failSubmit = await svc.requestRenderForFacts(debutFacts)
+    expect(failSubmit.ok).toBe(true)
+    clock.advanceBy(60)
+    await vi.waitFor(() => expect(svc.buildVisualSlot(debutFacts).tier1Atelier.status).toBe('failed'))
+    expect(svc.view().unreconciledOrderCount).toBe(0)
+
+    // 2b. Deliver & adopt Debut -> adoptDebut called once
+    modeBehavior = 'deliver_debut'
+    const debutSubmit = await svc.requestRenderForFacts(debutFacts)
+    expect(debutSubmit.ok).toBe(true)
+    const debutSlot = svc.buildVisualSlot(debutFacts)
+    const debutCand = debutSlot.tier1Atelier.pendingCandidates[0]!
+    expect(svc.dispatch({ type: 'atelier.candidate.decide', slotId: debutSlot.slotId, candidateId: debutCand.candidateId, decision: 'adopt' })).toBeUndefined()
+    await vi.waitFor(() => {
+      expect(adoptedRuns).toEqual(['bbbb0000111122223333444455556666'])
+      expect(readFileSync(join(atelierRoot, 'atelier-config.json'), 'utf8')).toContain(residentId)
+    })
+
+    // 2c. Restart service, move resident + Taozi to another scene (Reunion), deliver & adopt Reunion -> adoptDebut NOT re-fired!
+    svc.close()
+    const reunionPlace = resident.placeId === 'coast' ? 'swing' : 'coast'
+    clock.advanceBy(3_600_000)
+    engine.coreWorld.mutate('move-resident-reunion', (d) => {
+      d.unlink('at', residentId, null)
+      d.link('at', residentId, reunionPlace)
+    })
+    engine.updateTaoziState(
+      { placeId: reunionPlace, activitySummary: '在另一处地点重逢该居民' },
+      { atTick: engine.getCurrentTick(), dayOfBook: 1, dayKey: '2026-10-18', reason: 'reunion_meet', recordEvent: true },
+    )
+    activeFacts = engine.exportVisualFacts({})
+    modeBehavior = 'deliver_reunion'
+
+    const svc2 = createSvc()
+    cleanups.push(() => svc2.close())
+    await svc2.resumePendingOrders()
+    expect(svc2.view().connected).toBe(true)
+    const reunionSubmit = await svc2.requestRenderForFacts(activeFacts)
+    expect(reunionSubmit.ok).toBe(true)
+    const reunionSlot = svc2.buildVisualSlot(activeFacts)
+    const reunionCand = reunionSlot.tier1Atelier.pendingCandidates[0]!
+    expect(svc2.dispatch({ type: 'atelier.candidate.decide', slotId: reunionSlot.slotId, candidateId: reunionCand.candidateId, decision: 'adopt' })).toBeUndefined()
+    await new Promise((r) => setTimeout(r, 50))
+    expect(adoptedRuns).toEqual(['bbbb0000111122223333444455556666'])
   })
 })

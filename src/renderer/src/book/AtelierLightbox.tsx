@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import type { AppBridge, AtelierAssetRead, LightboxOpenPayload } from '../../../shared'
 import { Tier0ArtifactGraphic } from './PaperArtifacts'
+import { useSafeAtelierImageUrl } from './useSafeAtelierImageUrl'
 
 /**
  * Four-purpose spoiler-free Lightbox (fixes U1 permanently):
@@ -64,6 +65,15 @@ export function AtelierLightbox({
     return () => { cancelled = true }
   }, [payload, bridge])
 
+  const rawImgUrl = !payload
+    ? null
+    : payload.purpose === 'review_candidate'
+      ? (payload.candidate.mediaUrl ?? asset?.dataUrl ?? null)
+      : payload.purpose === 'inspect_original' || payload.purpose === 'receive_gift'
+        ? (payload.mediaUrl ?? null)
+        : null
+  const imgUrl = useSafeAtelierImageUrl(rawImgUrl)
+
   if (!payload) return null
 
   const titleByPurpose = {
@@ -72,12 +82,6 @@ export function AtelierLightbox({
     receive_gift: '书内信物与礼物',
     propose_world_detail: '细节提案（首版未开放）',
   }[payload.purpose]
-
-  const imgUrl = payload.purpose === 'review_candidate'
-    ? (payload.candidate.mediaUrl ?? asset?.dataUrl ?? null)
-    : payload.purpose === 'inspect_original' || payload.purpose === 'receive_gift'
-      ? (payload.mediaUrl ?? null)
-      : null
 
   return (
     <div
