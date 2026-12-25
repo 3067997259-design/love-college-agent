@@ -20,13 +20,13 @@ const settle = () => new Promise<void>((resolve) => { setImmediate(resolve) })
  * keeps that turn open for 20 s of probe time. What she was given is kept, with the references beside it.
  */
 function scriptedDsh(clock: ReturnType<typeof createManualClock>) {
-  const sent: { text: string; reference: string | null }[] = []
+  const sent: { text: string; reference: string | null; liveContext?: unknown }[] = []
   let host: DshHostOptions | undefined; let turns = Promise.resolve(); let opened = 0; let calls = 0
   const launch = ((options: DshHostOptions) => {
     host = options
     return { started: Promise.resolve(), open: async (_cwd: string, sessionId?: string) => sessionId ?? 'memory-probe-dsh-' + ++opened,
-      send: (sessionId: string, text: string, mode = 'followup', reference: string | null = null) => {
-        sent.push({ text, reference })
+      send: (sessionId: string, text: string, mode = 'followup', reference: string | null = null, ...rest: unknown[]) => {
+        sent.push({ text, reference, ...(rest[6] !== undefined ? { liveContext: rest[6] } : {}) })
         const emit = (event: Omit<DshEvent, 'sessionId'>) => host!.onEvent({ sessionId, ...event } as DshEvent)
         if (mode === 'steer') { emit({ t: 'user-message' }); return }
         turns = turns.then(async () => {
