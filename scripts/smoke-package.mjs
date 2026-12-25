@@ -24,6 +24,13 @@ assert.equal(buildReceipt.version, 1); assert.match(buildReceipt.sourceRevision,
 const digest = (bytes) => createHash('sha256').update(bytes).digest('hex')
 assert.equal(digest(await readFile(installer)), buildReceipt.installerSha256)
 assert.equal(digest(await readFile(join(release, 'win-unpacked/resources/app.asar'))), buildReceipt.asarSha256)
+if (buildReceipt.atelierSeedManifestSha256) {
+  assert.equal(
+    digest(await readFile(join(release, 'win-unpacked/resources/atelier-runtime/seed/seed-manifest.json'))),
+    buildReceipt.atelierSeedManifestSha256,
+  )
+  assert.ok((await stat(join(release, 'win-unpacked/resources/atelier-runtime/atelier-edition.json'))).isFile())
+}
 const builderRequire = createRequire(await realpath(join(root, 'node_modules/electron-builder/package.json')))
 const libRequire = createRequire(builderRequire.resolve('app-builder-lib/package.json'))
 const { listPackage } = libRequire('@electron/asar')
@@ -110,13 +117,13 @@ try {
     assert.equal(occupied.trim(), 'free', 'Existing user installation detected; test refuses to upgrade or uninstall it.')
   }
   const unpacked = join(release, 'win-unpacked/LoveCollegeAgent.exe')
-  for (const name of ['sqlite', 'journal', 'pomodoro', 'backup', 'memory', 'life', 'documents', 'questions', 'dsh-spike']) { stage = 'unpacked-probe:' + name; await probe(unpacked, name) }
+  for (const name of ['sqlite', 'journal', 'pomodoro', 'backup', 'memory', 'life', 'documents', 'questions', 'dsh-spike', 'atelier-triparty']) { stage = 'unpacked-probe:' + name; await probe(unpacked, name) }
   const exe = unpackedOnly ? unpacked : join(installDir, 'LoveCollegeAgent.exe')
   if (!unpackedOnly) {
     stage = 'install'
     await installFresh(exe)
     installedChecks.push('registry-version-and-installed-binary-and-bridge-hashes')
-    for (const name of ['sqlite', 'journal', 'pomodoro', 'backup', 'memory', 'life', 'documents', 'questions', 'dsh-spike']) { stage = 'installed-probe:' + name; await probe(exe, name) }
+    for (const name of ['sqlite', 'journal', 'pomodoro', 'backup', 'memory', 'life', 'documents', 'questions', 'dsh-spike', 'atelier-triparty']) { stage = 'installed-probe:' + name; await probe(exe, name) }
   }
   stage = unpackedOnly ? 'unpacked-ui-restart' : 'installed-ui-restart'
   env.LCA_DATA_DIR = join(dataRoot, `installed-ui-${randomUUID()}`)

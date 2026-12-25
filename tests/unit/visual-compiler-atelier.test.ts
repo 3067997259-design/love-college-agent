@@ -1229,7 +1229,7 @@ describe('Phase 3 Product AtelierService (off / manual_stamp / external escalati
               release: LOCAL_TARGET.release,
               state: pending ? 'running' : 'delivered',
               status_url: `/v1/renders/${rid}`,
-              ...(pending ? {} : { image_url: `/v1/renders/${rid}/image` }),
+              image_url: `/v1/renders/${rid}/image`,
               pending,
               ready: !pending,
               can_retry: false,
@@ -1253,7 +1253,8 @@ describe('Phase 3 Product AtelierService (off / manual_stamp / external escalati
           http: 200,
           exitCode: 0,
           value: {
-            ok: true,
+            http: 200 as const,
+            ok: true as const,
             run: rid,
             candidateId: 'cand_1',
             worldId: 'local',

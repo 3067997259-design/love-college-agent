@@ -16,6 +16,8 @@ references/hackathon official/
 node_modules/
 # 打包时由 scripts/prepare-dsh-runtime.mjs 生成
 dsh/runtime/THIRD_PARTY_NOTICES.txt
+# 打包时由 scripts/prepare-atelier-runtime.mjs 生成（含裁剪后的嵌入式 Python 与脱敏 V3 种子包）
+atelier/runtime/
 .pnpm-store/
 out/
 dist/

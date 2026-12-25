@@ -26,6 +26,28 @@ extraResources:
       - '**/*'
   - from: dsh/lca-bridge
     to: lca-bridge
+  # Bundled LCA-Atelier runtime (isolated Python + locked NodeTool + sanitized zero-secret V3 seed pack)
+  - from: atelier/runtime
+    to: atelier-runtime
+    filter:
+      - atelier-edition.json
+      - THIRD_PARTY_NOTICES.txt
+      - seed/**
+      - v2-p07/v2/**
+  # Dot-prefixed .local and node_modules are mapped explicitly so electron-builder preserves every locked file.
+  - from: atelier/runtime/v2-p07/.local/atelier-v2/runtime/python
+    to: atelier-runtime/v2-p07/.local/atelier-v2/runtime/python
+    filter:
+      - '**/*'
+  - from: atelier/runtime/v2-p07/.local/atelier-v2/runtime/nodetool
+    to: atelier-runtime/v2-p07/.local/atelier-v2/runtime/nodetool
+    filter:
+      - node.exe
+      - LICENSE.node.txt
+  - from: atelier/runtime/v2-p07/.local/atelier-v2/runtime/nodetool/node_modules
+    to: atelier-runtime/v2-p07/.local/atelier-v2/runtime/nodetool/node_modules
+    filter:
+      - '**/*'
 asarUnpack:
   - '**/*.node'
   - '**/@duckdb/node-bindings-win32-x64/**'

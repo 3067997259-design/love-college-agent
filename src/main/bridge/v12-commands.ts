@@ -56,6 +56,7 @@ export function v12CommandSchemas(envelope: { protocolVersion: z.ZodLiteral<1>; 
     z.strictObject({ ...envelope, type: z.literal('world.break_slip.dismiss'), slipId: id }),
     z.strictObject({ ...envelope, type: z.literal('world.attendance.invite'), placeId: id }),
     z.strictObject({ ...envelope, type: z.literal('world.attendance.leave') }),
+    z.strictObject({ ...envelope, type: z.literal('world.builtin_seeds.set'), enabled: z.boolean() }),
     z.strictObject({
       ...envelope,
       type: z.literal('message.send.scoped'),
@@ -76,7 +77,9 @@ export function v12CommandSchemas(envelope: { protocolVersion: z.ZodLiteral<1>; 
       channelId: id.optional(),
     }),
     z.strictObject({ ...envelope, type: z.literal('atelier.workspace.pick') }),
+    z.strictObject({ ...envelope, type: z.literal('atelier.workspace.use_builtin') }),
     z.strictObject({ ...envelope, type: z.literal('atelier.workspace.disconnect') }),
+    z.strictObject({ ...envelope, type: z.literal('atelier.studio.open') }),
     z.strictObject({ ...envelope, type: z.literal('atelier.mode.set'), mode: z.enum(['off', 'manual_stamp', 'daily_budget_auto']), dailyCap: z.number().int().min(1).max(100).optional() }),
     z.strictObject({ ...envelope, type: z.literal('atelier.external.confirm'), confirm: z.boolean() }),
     z.strictObject({
@@ -89,6 +92,13 @@ export function v12CommandSchemas(envelope: { protocolVersion: z.ZodLiteral<1>; 
       eventId: id.optional(),
       observerId: id.optional(),
     }),
-    z.strictObject({ ...envelope, type: z.literal('atelier.candidate.decide'), slotId: id, candidateId: id, decision: z.enum(['adopt', 'stash', 'reject']) }),
+    z.strictObject({
+      ...envelope,
+      type: z.literal('atelier.candidate.decide'),
+      slotId: id,
+      candidateId: id,
+      decision: z.enum(['adopt', 'stash', 'reject']),
+      solidifyDebut: z.boolean().optional(),
+    }),
   ]
 }

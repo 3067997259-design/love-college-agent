@@ -210,8 +210,19 @@ export function Stage({
   const ribbonKey = !onboarding && latest?.unlocked && !opened.has(latest.id) ? latest : null
   const keyArriving = useLiveFlip(snapshot.epoch, ribbonKey?.id ?? '')
 
-  const handleDecideCandidate = (slotId: string, candidateId: string, decision: 'adopt' | 'stash' | 'reject') => {
-    void sendCommand(bridge, snapshot.epoch, { type: 'atelier.candidate.decide', slotId, candidateId, decision })
+  const handleDecideCandidate = (
+    slotId: string,
+    candidateId: string,
+    decision: 'adopt' | 'stash' | 'reject',
+    opts?: { solidifyDebut?: boolean },
+  ) => {
+    void sendCommand(bridge, snapshot.epoch, {
+      type: 'atelier.candidate.decide',
+      slotId,
+      candidateId,
+      decision,
+      ...(opts?.solidifyDebut !== undefined ? { solidifyDebut: opts.solidifyDebut } : {}),
+    })
   }
 
   const livePlaceLabel = snapshot.worldLive?.taozi.placeLabel ?? (companion.locationId === 'room' ? '书房' : companion.locationId)

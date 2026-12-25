@@ -23,11 +23,17 @@ export function AtelierLightbox({
   payload: LightboxOpenPayload | null
   bridge?: Pick<AppBridge, 'readAtelierAsset'>
   onClose: () => void
-  onDecideCandidate?: (slotId: string, candidateId: string, decision: 'adopt' | 'stash' | 'reject') => void
+  onDecideCandidate?: (
+    slotId: string,
+    candidateId: string,
+    decision: 'adopt' | 'stash' | 'reject',
+    options?: { solidifyDebut?: boolean },
+  ) => void
 }): React.JSX.Element | null {
   const [zoom, setZoom] = useState<1 | 1.45>(1)
   const [asset, setAsset] = useState<AtelierAssetRead | null>(null)
   const [decisionNote, setDecisionNote] = useState('')
+  const [solidifyDebut, setSolidifyDebut] = useState<boolean>(true)
   const prevFocusRef = useRef<HTMLElement | null>(null)
   const closeBtnRef = useRef<HTMLButtonElement>(null)
 
@@ -37,6 +43,11 @@ export function AtelierLightbox({
     setZoom(1)
     setDecisionNote('')
     setAsset(null)
+    if (payload.purpose === 'review_candidate') {
+      setSolidifyDebut(payload.candidate.defaultSolidifyDebut ?? true)
+    } else {
+      setSolidifyDebut(true)
+    }
     closeBtnRef.current?.focus()
 
     const onKey = (e: KeyboardEvent) => {
@@ -209,8 +220,8 @@ export function AtelierLightbox({
                   <dt>归属校验</dt>
                   <dd>
                     {payload.candidate.placement === 'historical-late'
-                      ? `◇ 历史迟到候选（${payload.candidate.lateReason ?? 'event-advanced'}，不会抢占当前页）`
-                      : '✓ 当前页候选（尺寸 ' + payload.candidate.width + '×' + payload.candidate.height + '）'}
+                      ? `◇ 历史迟到候选（${payload.candidate.lateReason ?? 'event-advanced'}，保留在历史候选栏）`
+                      : '✓ 本页候选（尺寸 ' + payload.candidate.width + '×' + payload.candidate.height + '）'}
                   </dd>
                 </div>
                 <div>
@@ -220,6 +231,26 @@ export function AtelierLightbox({
                   </dd>
                 </div>
               </dl>
+              {payload.candidate.debutCharacters && payload.candidate.debutCharacters.length > 0 && (
+                <label className="lightbox-debut-toggle" data-debut-solidify-box>
+                  <input
+                    type="checkbox"
+                    checked={solidifyDebut}
+                    onChange={(e) => setSolidifyDebut(e.target.checked)}
+                  />
+                  <span>
+                    <strong>
+                      {solidifyDebut ? '✓ ' : '☐ '}
+                      同时存为新登场居民（{payload.candidate.debutCharacters.map((d) => d.label).join('、')}）的常驻定妆参考
+                    </strong>
+                    <small>
+                      {payload.candidate.defaultSolidifyDebut === false
+                        ? '本图景别偏远景或局部特写，默认不锁定五官参考；若画面正脸清晰可手动勾选。'
+                        : '勾选后，后续书页再画到该居民时自动沿用此图的五官与造型。'}
+                    </small>
+                  </span>
+                </label>
+              )}
               <div className="lightbox-decision-bar">
                 {decisionNote ? (
                   <span className="decision-receipt" role="status">{decisionNote}</span>
@@ -229,8 +260,18 @@ export function AtelierLightbox({
                       type="button"
                       className="btn-paper-primary"
                       onClick={() => {
-                        onDecideCandidate?.(payload.slotId, payload.candidate.candidateId, 'adopt')
-                        setDecisionNote('✓ 已用作本页插画')
+                        const hasDebut = Boolean(payload.candidate.debutCharacters && payload.candidate.debutCharacters.length > 0)
+                        onDecideCandidate?.(
+                          payload.slotId,
+                          payload.candidate.candidateId,
+                          'adopt',
+                          hasDebut ? { solidifyDebut } : undefined,
+                        )
+                        setDecisionNote(
+                          hasDebut
+                            ? (solidifyDebut ? '✓ 已用作本页插画并保存新居民定妆参考' : '✓ 已仅用作本页插画（未锁定定妆）')
+                            : '✓ 已用作本页插画',
+                        )
                       }}
                     >
                       ✓ 用作本页插画

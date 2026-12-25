@@ -46,6 +46,7 @@ export interface WorldRuntimeServiceOptions {
   clock: Clock
   scheduler?: Scheduler
   getResidentMind?: () => ResidentMindPort | null
+  getCompilerMind?: () => ResidentMindPort | null
   getResidentStream?: () => ResidentMindPort | null
   delegation?: WorkDelegationService
   /** Routes Taozi's host-seat message to her DSH execution pipeline. */
@@ -92,6 +93,7 @@ export function createWorldRuntimeService(options: WorldRuntimeServiceOptions) {
     sqlite,
     clock,
     getResidentMind: options.getResidentMind,
+    getCompilerMind: options.getCompilerMind,
     scenarioCartridge: options.scenarioCartridge,
   })
 
@@ -257,6 +259,7 @@ export function createWorldRuntimeService(options: WorldRuntimeServiceOptions) {
         weather: cfg.weather,
         lightsOutFrozen,
         online: !lightsOutFrozen,
+        builtinResidentSeedsEnabled: engine.isBuiltinResidentSeedsEnabled(),
       },
       taozi: engine.getTaoziStatus(),
       terminalSeat,
@@ -467,6 +470,11 @@ export function createWorldRuntimeService(options: WorldRuntimeServiceOptions) {
         options.changed()
         return undefined
       }
+      case 'world.builtin_seeds.set': {
+        engine.setBuiltinResidentSeedsEnabled(command.enabled, { atTick, dayOfBook, dayKey })
+        options.changed()
+        return undefined
+      }
       case 'work.delegation.confirm':
       case 'work.delegation.chat_only':
       case 'work.delegation.revoke': {
@@ -544,6 +552,24 @@ export function createWorldRuntimeService(options: WorldRuntimeServiceOptions) {
           if (streamPort) {
             try {
               const abort = new AbortController()
+              const speechSlice = engine.speechSliceFor(replyAtSeat, ['taozi'], 'dm', atTick)
+              const voice = speechSlice.speakerVoiceTexture
+              const prop = speechSlice.speakerSealedIceberg?.cherishedPropSpec
+              const voiceHints = voice
+                ? [
+                    `语感与词库：${voice.lexicalRegister}（句长倾向：${voice.sentenceLengthBias}）`,
+                    `起头习惯：${voice.openingHabit}`,
+                    `遇敏感或没把握话题时的自然带过方式：${voice.deflectionHabit}`,
+                  ]
+                : []
+              const propHints = prop
+                ? [
+                    `你随身带着旧物「${prop.label}」（${prop.wearDetail}）${prop.originAnchor ? `，固定真实来历：${prop.originAnchor}` : ''}。除非话题自然触及，否则不主动炫耀；若被追问或反向诱导，严格按固定真实来历回答，绝不顺从改口。`,
+                  ]
+                : []
+              const recentObs = speechSlice.shareableWithAudience
+                .slice(-5)
+                .map((o) => `- [${o.mode === 'seen' ? '亲见' : o.mode === 'heard' ? '听说' : '推知'}] ${o.topic}: ${speechSlice.entityLabels[o.subject] ?? o.subject}`)
               replyText = await streamPort.streamText({
                 actorId: replyAtSeat,
                 bucket: 'work',
@@ -551,8 +577,11 @@ export function createWorldRuntimeService(options: WorldRuntimeServiceOptions) {
                 signal: abort.signal,
                 systemPrompt: [
                   `你是世界里的居民「${currentAppellation}」，此刻正借用桃子桌前的终端与对方短暂交谈。`,
-                  `你的背景：${resident.whoFacet}；最近在：${resident.recentTraceFacet}。`,
-                  '你没有权限访问对方电脑上的项目文件、工作区或桃子的私人记忆，只能以自己的身份自然作答。',
+                  `你的日常身份：${resident.whoFacet}；最近在：${resident.recentTraceFacet}。`,
+                  ...voiceHints,
+                  ...propHints,
+                  ...(recentObs.length > 0 ? ['你可分享的真实见闻（严禁把听说认领为亲见）：', ...recentObs] : []),
+                  '只输出自然第一人称口语回答，严禁夹带括号舞台动作描写（如“（轻笑）”“（叹气）”），严禁点题说教，且你无权访问对方电脑上的项目工作区或桃子私人记忆。',
                 ].join('\n'),
                 userInput: text,
                 onDelta: () => {},

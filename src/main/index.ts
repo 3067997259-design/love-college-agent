@@ -148,6 +148,7 @@ import { migrateLegacyLifeToWorldSqlite } from './world/storage/migrate-legacy-l
 import { consumeRestoredWorldMinEpoch, exportWorldSqliteSnapshot, worldOwnerKey } from './world/storage/world-backup'
 import { createWorldRuntimeService, defaultWorldSqlitePath, type WorldRuntimeService } from './world/runtime-service'
 import { createAtelierService, type AtelierService } from './world/atelier/service'
+import { createManagedAtelierDaemon, resolveBuiltinAtelierLocation } from './world/atelier/managed-daemon'
 
 initializeBuiltinWorldRegistry(app.isPackaged
   ? { mode: 'skip-invalid', onRejected: (rejection) => console.error(JSON.stringify({ event: 'world/pack-rejected', ...rejection })) }
@@ -344,6 +345,28 @@ void app.whenReady().then(async () => {
   if (process.argv.includes('--lca-probe=continuity')) {
     try { const { probeContinuityRecovery } = await import('./validation/continuity-recovery'); const report = await probeContinuityRecovery(join(dataDir, 'continuity-probe')); console.log('LCA_PROBE:' + JSON.stringify(report)); app.exit(report.ok ? 0 : 1) }
     catch { console.log('LCA_PROBE:{"ok":false,"probe":"continuity","error":"CONTINUITY_RECOVERY_PROBE_FAILED"}'); app.exit(1) }
+    return
+  }
+  if (process.argv.includes('--lca-probe=atelier-triparty')) {
+    try {
+      const { probeAtelierTriparty } = await import('./validation/atelier-triparty')
+      const report = await probeAtelierTriparty({
+        dataDir,
+        isPackaged: app.isPackaged,
+        resourcesPath: process.resourcesPath,
+        appRoot: app.getAppPath(),
+        clock: systemClock,
+      })
+      console.log('LCA_PROBE:' + JSON.stringify(report))
+      app.exit(report.ok ? 0 : 1)
+    } catch (err) {
+      console.log('LCA_PROBE:' + JSON.stringify({
+        ok: false,
+        probe: 'atelier-triparty',
+        error: err instanceof Error ? err.message : 'ATELIER_TRIPARTY_PROBE_FAILED',
+      }))
+      app.exit(1)
+    }
     return
   }
   if (process.argv.includes('--lca-probe=documents')) {
@@ -706,6 +729,7 @@ void app.whenReady().then(async () => {
       clock,
       scheduler,
       getResidentMind: () => taskModels.residentMind,
+      getCompilerMind: () => taskModels.compilerMind,
       getResidentStream: () => taskModels.residentStream,
       delegation: workDelegation,
       sendToDsh: ({ text, requestId, commandHash }) => {
@@ -716,10 +740,27 @@ void app.whenReady().then(async () => {
     })
     if (store.projection().lightsOut) worldRuntime.setLightsOut(true)
     worldRuntime.syncPomodoro(pomodoro.read())
+    const builtinAtelierLocation = resolveBuiltinAtelierLocation({
+      isPackaged: app.isPackaged,
+      resourcesPath: process.resourcesPath,
+      appRoot: app.getAppPath(),
+    })
+    const managedAtelierDaemon = createManagedAtelierDaemon({
+      location: builtinAtelierLocation,
+      managedHomePath: process.env.LCA_ATELIER_V2_HOME ?? join(dataDir, 'world', worldOwnerKey(owner), 'atelier-home'),
+      clock,
+      hasActiveWork: () => (atelierService?.view().inFlightCount ?? 0) > 0,
+      openEntryFile: async (entryPath) => {
+        const openErr = await shell.openPath(entryPath)
+        if (openErr) throw new Error(openErr)
+      },
+      onStateChanged: () => controller?.refresh('connection'),
+    })
     atelierService = createAtelierService({
       root: join(dataDir, 'world', worldOwnerKey(owner), 'atelier'),
       clock,
       restoredFromBackup: restoreReceipt?.status === 'restored',
+      managedDaemon: managedAtelierDaemon,
       ...(process.env.LCA_ATELIER_V2_HOME ? { atelierHomePath: process.env.LCA_ATELIER_V2_HOME } : {}),
       readLiveFacts: () => worldRuntime!.engine.exportVisualFacts({}),
       readFactsForQuery: (query) => worldRuntime!.engine.exportVisualFacts(query),
@@ -1322,7 +1363,7 @@ app.on('before-quit', (event) => {
     companionWindows?.dispose()
     sleep?.close()
     life?.close()
-    atelierService?.close()
+    const closeAtelier = atelierService?.close()
     worldRuntime?.close()
     notifications?.close()
     const closeCampus = campus?.close()
@@ -1333,6 +1374,6 @@ app.on('before-quit', (event) => {
     // All provider admissions have already closed synchronously; the private byte channel cannot spend after this.
     artifactMutex?.close(); artifactMutex = undefined
     // Keep the development clock alive until every service has finished its cancellation/release RPCs.
-    void Promise.all([closeExecution, closeCampus, closeDocuments, closeMemory, closeGame, gifts?.close(), backup?.close(), modelSettings?.close(), diary?.close(), character?.close(), photos?.close(), lifeWork?.close(), worldReading?.close(), optical?.close(), voice?.close()]).then(() => runtime?.close()).then(() => mcpFixture?.close()).then(() => scriptedEndpoint?.close()).catch(() => { console.error('Shutdown interrupted; durable data preserved.') }).finally(() => { controller?.dispose(); bridge?.dispose(); memoryRepository?.close(); documentVault?.close(); vault?.close(); store?.close(); resourceBudget?.close(); storageClosed = true; app.quit() })
-  } else if (!storageClosed) { contentPacks?.close(); worldScenes?.close(); atelierService?.close(); worldRuntime?.close(); artifactHub?.close(); artifactMutex?.close(); artifactMutex = undefined; scheduler?.dispose(); controller?.dispose(); bridge?.dispose(); store?.close(); resourceBudget?.close(); storageClosed = true }
+    void Promise.all([closeExecution, closeAtelier, closeCampus, closeDocuments, closeMemory, closeGame, gifts?.close(), backup?.close(), modelSettings?.close(), diary?.close(), character?.close(), photos?.close(), lifeWork?.close(), worldReading?.close(), optical?.close(), voice?.close()]).then(() => runtime?.close()).then(() => mcpFixture?.close()).then(() => scriptedEndpoint?.close()).catch(() => { console.error('Shutdown interrupted; durable data preserved.') }).finally(() => { controller?.dispose(); bridge?.dispose(); memoryRepository?.close(); documentVault?.close(); vault?.close(); store?.close(); resourceBudget?.close(); storageClosed = true; app.quit() })
+  } else if (!storageClosed) { contentPacks?.close(); worldScenes?.close(); void atelierService?.close(); worldRuntime?.close(); artifactHub?.close(); artifactMutex?.close(); artifactMutex = undefined; scheduler?.dispose(); controller?.dispose(); bridge?.dispose(); store?.close(); resourceBudget?.close(); storageClosed = true }
 })

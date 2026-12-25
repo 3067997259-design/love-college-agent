@@ -580,6 +580,10 @@ export function createFakeBridge(initial: ScenarioId = DEFAULT_SCENARIO): FakeBr
         commit({}, 'mode')
         return ack(command)
       }
+      if (command.type === 'world.builtin_seeds.set' || command.type === 'atelier.studio.open' || command.type === 'atelier.workspace.use_builtin') {
+        commit({}, 'mode')
+        return ack(command)
+      }
       if (command.type === 'atelier.candidate.decide') {
         fakeCandidateStatus = command.decision === 'adopt' ? 'adopted' : command.decision === 'stash' ? 'stashed' : 'rejected'
         commit({}, 'task')

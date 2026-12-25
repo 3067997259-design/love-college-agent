@@ -234,6 +234,7 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
     view(): AtelierSettingsView
     dispatch(command: WorldAtelierCommand): PublicErrorCode | undefined
     readAsset(viewToken: string): AtelierAssetRead | null
+    setLightsOut?(lightsOut: boolean): void
   } | undefined
   let windows: CompanionWindows | undefined
   let gifts: GiftService | undefined
@@ -511,6 +512,7 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
       lifeWork?.foreground()
       if (command.lightsOut) { worldReading?.retireConversation(); delegation?.invalidateAll() } else worldReading?.foreground()
       worldRuntime?.setLightsOut(command.lightsOut)
+      atelierService?.setLightsOut?.(command.lightsOut)
       life?.reconcile()
       gifts?.stateChanged()
       diary?.foreground()
@@ -599,7 +601,7 @@ export function createAppController(clock: Clock, daypartSchedule?: DaypartSched
       } catch {
         ack = reject(command.requestId, 'internal')
       }
-    } else if (worldRuntime && (command.type.startsWith('world.draft.') || command.type.startsWith('world.seat.') || command.type.startsWith('world.channel.') || command.type.startsWith('world.break_slip.') || command.type.startsWith('world.attendance.') || command.type === 'message.send.scoped')) {
+    } else if (worldRuntime && (command.type.startsWith('world.draft.') || command.type.startsWith('world.seat.') || command.type.startsWith('world.channel.') || command.type.startsWith('world.break_slip.') || command.type.startsWith('world.attendance.') || command.type === 'world.builtin_seeds.set' || command.type === 'message.send.scoped')) {
       try {
         const error = worldRuntime.dispatch(command as WorldRuntimeCommand, { requestId: command.requestId, commandHash: signature })
         ack = error ? reject(command.requestId, error) : { protocolVersion: PROTOCOL_VERSION, requestId: command.requestId, epoch: snapshot.epoch, status: 'accepted' }

@@ -70,16 +70,18 @@ export function SettingsSpread({
   ]
 
   const atelierStatusBadge = !atelier || atelier.status === 'disconnected'
-    ? { label: '○ 未连接', state: 'idle' }
+    ? atelier?.source === 'builtin'
+      ? { label: '◇ 内置待命（按需唤醒）', state: 'idle' }
+      : { label: '○ 未连接', state: 'idle' }
     : atelier.status === 'connecting'
-      ? { label: '测试中…', state: 'testing' }
+      ? { label: '唤醒中…', state: 'testing' }
       : atelier.status === 'paused_external_escalation'
         ? { label: '⚠ 需确认外发预算', state: 'failed' }
         : atelier.status === 'error'
           ? { label: '⚠ 连接未通过', state: 'failed' }
           : atelier.status === 'ready_external'
             ? { label: '✓ 已连通（外发模式）', state: 'ok' }
-            : { label: '✓ 已连通（本机模式）', state: 'ok' }
+            : { label: '✓ 已连通（本机预览）', state: 'ok' }
 
   const activeExt = activeKey.startsWith('ext:')
     ? enabledExtensions.find((e) => `ext:${e.id}` === activeKey)
@@ -248,13 +250,17 @@ export function SettingsSpread({
             <span>每日 04:00 重置额度（世界自主占比 25%）</span>
           </header>
 
-          {/* Product-grade local Atelier RC1 connection card */}
+          {/* Product-grade local Atelier RC1 / V3 connection card */}
           <section className="clean-setting-card" data-settings-card="atelier">
             <div className="setting-card-top">
               <div>
-                <span className="slot-label">本机画室连接（LCA-Atelier · lca.scene/1）</span>
+                <span className="slot-label">本机画室连接（LCA-Atelier V3 · visual-snapshot/2）</span>
                 <strong className="slot-summary">
-                  {atelier?.workspaceLabel ? `已选目录：${atelier.workspaceLabel}` : '未选择本机画室目录（默认离线纸面可完整阅读）'}
+                  {atelier?.source === 'builtin'
+                    ? `${atelier.workspaceLabel ?? '内置画室 V3'}${atelier.daemonRunning ? ' · 运行中' : ' · 休眠零内存'}`
+                    : atelier?.workspaceLabel
+                      ? `外部目录：${atelier.workspaceLabel}`
+                      : '未选择本机画室目录（离线纸面可完整阅读）'}
                 </strong>
               </div>
               <span className="conn-status-pill" data-state={atelierStatusBadge.state}>
@@ -277,14 +283,34 @@ export function SettingsSpread({
 
             <div className="compact-inline-row">
               <div className="inline-btn-group">
-                <button
-                  type="button"
-                  className="btn-paper-primary"
-                  onClick={() => { void dispatchCmd({ type: 'atelier.workspace.pick' }) }}
-                >
-                  选择本机 Atelier 目录…
-                </button>
-                {atelier?.connected && (
+                {atelier?.builtinAvailable ? (
+                  <button
+                    type="button"
+                    className="btn-paper-primary"
+                    data-action="open-builtin-atelier-studio"
+                    onClick={() => { void dispatchCmd({ type: 'atelier.studio.open' }) }}
+                  >
+                    打开内置画室工作台（配 Key / 编排工作流）
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn-paper-primary"
+                    onClick={() => { void dispatchCmd({ type: 'atelier.workspace.pick' }) }}
+                  >
+                    选择本机 Atelier 目录…
+                  </button>
+                )}
+                {atelier?.source === 'external' && atelier?.builtinAvailable && (
+                  <button
+                    type="button"
+                    className="btn-paper-ghost"
+                    onClick={() => { void dispatchCmd({ type: 'atelier.workspace.use_builtin' }) }}
+                  >
+                    切回内置画室
+                  </button>
+                )}
+                {atelier?.connected && !atelier?.builtinAvailable && (
                   <button
                     type="button"
                     className="btn-paper-ghost"
@@ -329,6 +355,30 @@ export function SettingsSpread({
                 />
               </label>
             </div>
+
+            {atelier?.builtinAvailable && (
+              <details className="clean-sub-details">
+                <summary>高级：改挂外部自定义画室目录</summary>
+                <div className="inline-btn-group top-gap">
+                  <button
+                    type="button"
+                    className="btn-paper-ghost"
+                    onClick={() => { void dispatchCmd({ type: 'atelier.workspace.pick' }) }}
+                  >
+                    选择外部 Atelier 目录…
+                  </button>
+                  {atelier.source === 'external' && (
+                    <button
+                      type="button"
+                      className="btn-paper-primary"
+                      onClick={() => { void dispatchCmd({ type: 'atelier.workspace.use_builtin' }) }}
+                    >
+                      ✓ 恢复使用内置画室
+                    </button>
+                  )}
+                </div>
+              </details>
+            )}
 
             {atelier?.status === 'paused_external_escalation' && (
               <div className="atelier-external-gate" role="alert">
@@ -396,6 +446,24 @@ export function SettingsSpread({
           <details className="clean-sub-details">
             <summary>高级与开发调试选项</summary>
             <div className="top-gap">
+              {snapshot.worldLive && (
+                <div className="compact-route-row" data-setting="builtin-resident-seeds">
+                  <div>
+                    <strong>载入内置常驻角色种子（晴汐）</strong>
+                    <small>开局保持纯桃子极简海岸；旧书店或河湾上游走通后，晴汐按自身作息自然出没</small>
+                  </div>
+                  <label className="paper-toggle">
+                    <input
+                      type="checkbox"
+                      checked={snapshot.worldLive.worldNow.builtinResidentSeedsEnabled !== false}
+                      onChange={(e) => {
+                        void dispatchCmd({ type: 'world.builtin_seeds.set', enabled: e.target.checked })
+                      }}
+                    />
+                    <span>{snapshot.worldLive.worldNow.builtinResidentSeedsEnabled !== false ? '✓ 已启用' : '○ 已关闭'}</span>
+                  </label>
+                </div>
+              )}
               <OpticalControls bridge={bridge} snapshot={snapshot} />
               {snapshot.runtime && (
                 <div className="compact-route-row top-gap">

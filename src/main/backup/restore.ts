@@ -12,7 +12,14 @@ import { extensionPortsRuntimePath, managedArtifactsRuntimePath, retiredLegacyRu
 import { worldReadingRuntimePath, readingHistoryPath, validReadingHistoryPath } from '../world/reading-history'
 import { worldScenesRuntimePath, scenesHistoryPath, validScenesHistoryPath } from '../world/scenes-history'
 import { contentPackHistoryPath, contentPacksRuntimePath, validContentPackHistoryPath } from '../world/content-pack-history'
-import { readWorldSqliteEpoch, recordRestoredWorldMinEpoch, worldRuntimeSqlitePath, worldRuntimeWalPaths } from '../world/storage/world-backup'
+import {
+  readWorldSqliteEpoch,
+  recordRestoredWorldMinEpoch,
+  validWorldAtelierCandidatePngPath,
+  worldAtelierCandidatesIndexPath,
+  worldRuntimeSqlitePath,
+  worldRuntimeWalPaths,
+} from '../world/storage/world-backup'
 
 const pendingSchema = z.strictObject({ restoreId: z.string().uuid(), manifestHash: z.string().regex(/^[a-f0-9]{64}$/), safetyBackupId: z.string().uuid() })
 const transactionSchema = z.strictObject({ phase: z.enum(['applying', 'committed', 'rolled-back']), targets: z.array(z.string().max(240)).max(MAX_BOOK_FILES + 100), previous: z.array(z.string().max(240)).max(MAX_BOOK_FILES + 100) })
@@ -81,14 +88,18 @@ async function applyPendingRestoreUnchecked(root: string, owner: SaveManifest['o
   const legacySharedContentPacksTargets = [...oldTargets, ...preContentPacksRuntimeTargets, 'content-packs']
   const legacyScopedContentPacksTargets = [...oldTargets, ...preContentPacksRuntimeTargets, contentPacksRuntimePath(owner)]
   const preWorldTargets = [...oldTargets, ...runtimeTargets]
-  const worldSqliteTargets = [...worldRuntimeWalPaths(owner)]
-  const targets = [...preWorldTargets, ...worldSqliteTargets]
+  const worldSqliteOnlyTargets = [...preWorldTargets, ...worldRuntimeWalPaths(owner)]
+  const worldAtelierTargets = [
+    worldAtelierCandidatesIndexPath(owner),
+    ...manifest.files.filter(file => validWorldAtelierCandidatePngPath(file.path, owner)).map(file => file.path),
+  ]
+  const targets = [...worldSqliteOnlyTargets, ...worldAtelierTargets]
   const targetSet = new Set(targets)
   const ledgerPath = join(stage, 'transaction.json')
   let transaction: z.infer<typeof transactionSchema> | undefined
   if (existsSync(ledgerPath)) {
     transaction = transactionSchema.parse(JSON.parse(readFileSync(regular(root, ledgerPath, MAX_INDEX_BYTES), 'utf8')))
-    const bases = [targets, preWorldTargets, legacyScopedContentPacksTargets, legacySharedContentPacksTargets, oldTargets, sessionTargets,
+    const bases = [targets, worldSqliteOnlyTargets, preWorldTargets, legacyScopedContentPacksTargets, legacySharedContentPacksTargets, oldTargets, sessionTargets,
       preContentPacksTargets, preContentPacksOldTargets, preContentPacksSessionTargets, preScenesTargets, preScenesOldTargets,
       preScenesSessionTargets, preReadingTargets, preReadingOldTargets, preReadingSessionTargets, legacyTargets, oldSessionTargets,
       [...oldSessionTargets, ...continuity]]

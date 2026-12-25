@@ -11,10 +11,11 @@ pnpm install --frozen-lockfile
 pnpm setup:electron
 pnpm rebuild:native
 node scripts/prepare-dsh-runtime.mjs
+node scripts/prepare-atelier-runtime.mjs
 pnpm dev
 ```
 
-`setup:electron` 确认 Electron 二进制，`rebuild:native` 为当前 Electron 重编译 better-sqlite3。仅安装 npm 包不能证明 ABI 匹配。无需运行 `playwright install`。`prepare-dsh-runtime.mjs` 把固定版本的 DSH 运行时装进 `dsh/runtime`：她的每一轮（包括开发者模式的脚本回复）都在 DSH 上跑，源码目录没有运行时就只能看书、不能聊天。
+`setup:electron` 确认 Electron 二进制，`rebuild:native` 为当前 Electron 重编译 better-sqlite3。仅安装 npm 包不能证明 ABI 匹配。无需运行 `playwright install`。`prepare-dsh-runtime.mjs` 把固定版本的 DSH 运行时装进 `dsh/runtime`；`prepare-atelier-runtime.mjs` 将隔离 Python 解释器、锁定树哈希的 NodeTool 运行时与零密钥脱敏 `V3` 种子包装进 `atelier/runtime`（出厂绝不含任何 `.dpapi`、个人 `atelier.sqlite` 或服务商密钥，首次唤醒时在用户的 `userData` 下独立生成 DPAPI 凭据并导入种子）。
 
 ```powershell
 pnpm build

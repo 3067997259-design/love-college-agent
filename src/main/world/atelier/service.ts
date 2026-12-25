@@ -36,6 +36,7 @@ import {
 import type { AtelierClient } from './rc1-client'
 import { sameRc1Target, verifyRc1Png } from './rc1-wire'
 import { createRenderCliClient, verifyAtelierInstallRoot, type VerifiedInstallRoot } from './render-cli'
+import type { ManagedAtelierDaemon } from './managed-daemon'
 
 export interface AtelierCryptoPort {
   isAvailable(): boolean
@@ -68,6 +69,8 @@ export interface AtelierServiceOptions {
   createClient?: (workspacePath: string) => { ok: true; client: AtelierClient; label: string } | { ok: false; message: string; cause: string }
   /** Optional explicit ATELIER_V2_HOME override (used by isolated tri-party debug runs). */
   atelierHomePath?: string
+  /** Optional lazy managed built-in Atelier daemon shipped in the 3-in-1 installer. */
+  managedDaemon?: ManagedAtelierDaemon
   /** True when starting after a `.lca-save` backup restore; pre-restore orders are fenced off. */
   restoredFromBackup?: boolean
   /** Optional lights-out / busy guard. */
@@ -86,6 +89,7 @@ interface PersistedConfig {
   usedDayKey: string
   usedToday: number
   workspaceLabel: string | null
+  useExternalOverride?: boolean
   workspacePathEnc?: string
   workspacePathPlain?: string
   externalConfirmedWorkspaceId?: string | null
@@ -112,6 +116,7 @@ interface StoredCandidate {
   placement: 'current-candidate' | 'historical-late'
   lateReason?: VisualLateReason
   debutAnchors?: DebutCharacterAnchor[]
+  defaultSolidifyDebut?: boolean
   status: 'pending_review' | 'adopted' | 'stashed' | 'rejected'
   createdAtMs: number
 }
@@ -135,6 +140,7 @@ interface PersistedOrderRecord {
   intentGen: number
   runId: string | null
   debutAnchors?: DebutCharacterAnchor[]
+  defaultSolidifyDebut?: boolean
   state: 'pending_send' | 'awaiting_lookup' | 'queued' | 'running' | 'awaiting_image' | 'delivered' | 'failed' | 'rejected' | 'unknown' | 'rejected_scope'
   createdAtMs: number
 }
@@ -150,9 +156,37 @@ interface ActiveOrder {
   intentGen: number
   runId: string | null
   debutAnchors?: DebutCharacterAnchor[]
+  defaultSolidifyDebut?: boolean
   recoveredAcrossRestart?: boolean
   abort: AbortController
   cancelPoll?: () => void
+}
+
+const DISTANT_OR_HEADLESS_SHOT_RE =
+  /\b(?:ELS|LS|ECU|extreme_long|long_shot|insert_closeup|hands_only|acg_face_skip)\b|极远景|大远景|远景|背影|剪影|手部特写|指尖特写|局部特写|道具特写|脚部特写|无头特写|不露脸/i
+
+export function computeDefaultSolidifyDebut(
+  facts: VisualMomentFacts,
+  snapshotV2?: VisualSnapshotV2 | null,
+  canonicalBody?: string,
+): boolean {
+  const probes: string[] = []
+  const latestSummary = facts.entries.at(-1)?.summary
+  if (latestSummary) probes.push(latestSummary)
+  if (snapshotV2 && typeof snapshotV2 === 'object') {
+    const shot = (snapshotV2 as unknown as { shot?: Record<string, unknown> }).shot
+    if (shot && typeof shot === 'object') {
+      for (const k of ['framing', 'camera_preset', 'cameraPreset', 'request_summary', 'requestSummary', 'notes']) {
+        const v = shot[k]
+        if (typeof v === 'string') probes.push(v)
+        else if (Array.isArray(v)) probes.push(v.map(String).join(' '))
+      }
+    }
+  }
+  if (canonicalBody && canonicalBody.length <= 16_384) {
+    probes.push(canonicalBody)
+  }
+  return !probes.some((text) => DISTANT_OR_HEADLESS_SHOT_RE.test(text))
 }
 
 const DEFAULT_DAILY_CAP = 6
@@ -191,6 +225,7 @@ export function createAtelierService(options: AtelierServiceOptions) {
   let usedToday = 0
   let workspacePath: string | null = null
   let workspaceLabel: string | null = null
+  let useExternalOverride = false
   let connectionStatus: AtelierConnectionStatus = 'disconnected'
   let activeTarget: Rc1Target | null = null
   let supportsSnapshotV2 = false
@@ -243,6 +278,7 @@ export function createAtelierService(options: AtelierServiceOptions) {
       intentGen: order.intentGen,
       runId: order.runId,
       ...(order.debutAnchors && order.debutAnchors.length > 0 ? { debutAnchors: order.debutAnchors } : {}),
+      ...(order.defaultSolidifyDebut !== undefined ? { defaultSolidifyDebut: order.defaultSolidifyDebut } : {}),
       state,
       createdAtMs: clock.nowMs(),
     }
@@ -288,11 +324,18 @@ export function createAtelierService(options: AtelierServiceOptions) {
       usedDayKey,
       usedToday,
       workspaceLabel,
+      ...(useExternalOverride ? { useExternalOverride: true } : {}),
       externalConfirmedWorkspaceId,
       lastTarget: activeTarget,
       ...(solidifiedDebutKeys.size > 0 ? { solidifiedDebutKeys: [...solidifiedDebutKeys] } : {}),
     }
-    if (workspacePath) {
+    if (workspacePath && useExternalOverride) {
+      if (options.crypto?.isAvailable()) {
+        payload.workspacePathEnc = options.crypto.encrypt(workspacePath)
+      } else {
+        payload.workspacePathPlain = workspacePath
+      }
+    } else if (workspacePath && !options.managedDaemon?.isAvailable()) {
       if (options.crypto?.isAvailable()) {
         payload.workspacePathEnc = options.crypto.encrypt(workspacePath)
       } else {
@@ -333,6 +376,7 @@ export function createAtelierService(options: AtelierServiceOptions) {
       usedDayKey = saved.usedDayKey || dayKeyOf(clock)
       usedToday = Math.max(0, saved.usedToday || 0)
       workspaceLabel = saved.workspaceLabel ?? null
+      useExternalOverride = Boolean(saved.useExternalOverride)
       externalConfirmedWorkspaceId = saved.externalConfirmedWorkspaceId ?? null
       activeTarget = saved.lastTarget ?? null
       if (Array.isArray(saved.solidifiedDebutKeys)) {
@@ -345,7 +389,14 @@ export function createAtelierService(options: AtelierServiceOptions) {
       } else if (saved.workspacePathPlain) {
         workspacePath = saved.workspacePathPlain
       }
+      if (!options.managedDaemon?.isAvailable() && workspacePath) {
+        useExternalOverride = true
+      }
       refreshDailyCounter()
+    }
+    if (options.managedDaemon?.isAvailable() && !useExternalOverride) {
+      workspacePath = null
+      workspaceLabel = '内置画室 V3（按需唤醒）'
     }
     const savedCandidates = readJsonSafe<StoredCandidate[]>(candidatesPath)
     if (Array.isArray(savedCandidates)) {
@@ -388,20 +439,32 @@ export function createAtelierService(options: AtelierServiceOptions) {
 
   loadPersisted()
 
-  const toCandidateView = (c: StoredCandidate): Tier1CandidateView => ({
-    candidateId: c.candidateId,
-    runId: c.runId,
-    viewToken: c.viewToken,
-    width: c.width,
-    height: c.height,
-    sceneId: c.sceneId,
-    sceneRevision: c.sceneRevision,
-    intentGen: c.intentGen,
-    placement: c.placement,
-    ...(c.lateReason ? { lateReason: c.lateReason } : {}),
-    status: c.status,
-    createdAtMs: c.createdAtMs,
-  })
+  const toCandidateView = (c: StoredCandidate): Tier1CandidateView => {
+    const wsScope = activeTarget?.workspace_id ?? client?.identity ?? 'default'
+    const pendingDebuts = (c.debutAnchors ?? []).filter(
+      (anchor) => !solidifiedDebutKeys.has(debutScopeKey(wsScope, c.worldId, c.branchId, anchor.externalId)),
+    )
+    return {
+      candidateId: c.candidateId,
+      runId: c.runId,
+      viewToken: c.viewToken,
+      width: c.width,
+      height: c.height,
+      sceneId: c.sceneId,
+      sceneRevision: c.sceneRevision,
+      intentGen: c.intentGen,
+      placement: c.placement,
+      ...(c.lateReason ? { lateReason: c.lateReason } : {}),
+      ...(pendingDebuts.length > 0
+        ? {
+            debutCharacters: pendingDebuts.map((a) => ({ externalId: a.externalId, label: a.name })),
+            defaultSolidifyDebut: c.defaultSolidifyDebut ?? true,
+          }
+        : {}),
+      status: c.status,
+      createdAtMs: c.createdAtMs,
+    }
+  }
 
   const applyCapabilities = (caps: Rc1Capabilities, priorMode: 'local' | 'external' | null): AtelierConnectionStatus => {
     if (!caps.schemas.includes(RC1_SCHEMA) && !caps.schemas.includes(SNAPSHOT_V2_SCHEMA)) {
@@ -426,7 +489,12 @@ export function createAtelierService(options: AtelierServiceOptions) {
     return connectionStatus
   }
 
-  const connectWorkspace = async (dirPath: string): Promise<{ ok: boolean; error?: PublicError }> => {
+  const isUsingBuiltin = () => Boolean(options.managedDaemon?.isAvailable() && !useExternalOverride)
+
+  const connectWorkspace = async (
+    dirPath: string,
+    connectOpts?: { explicitHomePath?: string; labelOverride?: string; externalOverride?: boolean },
+  ): Promise<{ ok: boolean; error?: PublicError }> => {
     if (closed) return { ok: false, error: { code: 'unavailable', retryable: false } }
     const priorTargetMode = activeTarget?.mode ?? null
     connectionStatus = 'connecting'
@@ -444,7 +512,7 @@ export function createAtelierService(options: AtelierServiceOptions) {
         return { ok: false, error: lastError }
       }
       builtClient = built.client
-      displayLabel = built.label
+      displayLabel = connectOpts?.labelOverride ?? built.label
     } else {
       const verified = verifyAtelierInstallRoot(dirPath)
       if (!verified.ok) {
@@ -454,12 +522,13 @@ export function createAtelierService(options: AtelierServiceOptions) {
         return { ok: false, error: lastError }
       }
       verifiedRoot = verified.root
+      const effectiveHome = connectOpts?.explicitHomePath ?? options.atelierHomePath
       builtClient = createRenderCliClient({
         root: verified.root,
         clock,
-        ...(options.atelierHomePath ? { workspacePath: options.atelierHomePath } : {}),
+        ...(effectiveHome ? { workspacePath: effectiveHome } : {}),
       })
-      displayLabel = basename(verified.root.rootPath) || 'Atelier'
+      displayLabel = connectOpts?.labelOverride ?? (basename(verified.root.rootPath) || 'Atelier')
     }
 
     const abort = new AbortController()
@@ -477,7 +546,10 @@ export function createAtelierService(options: AtelierServiceOptions) {
     }
 
     client = builtClient
-    workspacePath = dirPath
+    if (connectOpts?.externalOverride !== undefined) {
+      useExternalOverride = connectOpts.externalOverride
+    }
+    workspacePath = useExternalOverride || !options.managedDaemon?.isAvailable() ? dirPath : null
     workspaceLabel = displayLabel
     const nextStatus = applyCapabilities(capsRes.value, priorTargetMode)
     persistConfig()
@@ -486,6 +558,39 @@ export function createAtelierService(options: AtelierServiceOptions) {
       await reconcilePersistedOrders()
     }
     return { ok: nextStatus === 'ready_local' || nextStatus === 'ready_external' || nextStatus === 'paused_external_escalation' }
+  }
+
+  const ensureBuiltinConnected = async (): Promise<boolean> => {
+    if (!isUsingBuiltin() || !options.managedDaemon) return false
+    options.managedDaemon.touchActivity()
+    if (client && options.managedDaemon.isRunning()) {
+      const abort = new AbortController()
+      const capsRes = await client.capabilities(abort.signal)
+      if (capsRes.ok) {
+        const priorMode = activeTarget?.mode ?? null
+        applyCapabilities(capsRes.value, priorMode)
+        workspaceLabel = '内置画室 V3'
+        persistConfig()
+        options.changed()
+        return connectionStatus === 'ready_local' || connectionStatus === 'ready_external'
+      }
+    }
+    connectionStatus = 'connecting'
+    options.changed()
+    const woke = await options.managedDaemon.ensureAwake()
+    if (!woke.ok) {
+      connectionStatus = 'error'
+      lastError = recordError(woke.message, 'unavailable', { providerCode: woke.cause })
+      options.changed()
+      return false
+    }
+    const conn = await connectWorkspace(woke.bundleRoot, {
+      explicitHomePath: woke.homePath,
+      labelOverride: '内置画室 V3',
+      externalOverride: false,
+    })
+    const statusAfter = connectionStatus as AtelierConnectionStatus
+    return conn.ok && (statusAfter === 'ready_local' || statusAfter === 'ready_external')
   }
 
   const disconnectWorkspace = () => {
@@ -497,7 +602,13 @@ export function createAtelierService(options: AtelierServiceOptions) {
     client = null
     verifiedRoot = null
     workspacePath = null
-    workspaceLabel = null
+    if (options.managedDaemon?.isAvailable()) {
+      useExternalOverride = false
+      workspaceLabel = '内置画室 V3（按需唤醒）'
+      void options.managedDaemon.reap('mode_off')
+    } else {
+      workspaceLabel = null
+    }
     activeTarget = null
     supportsSnapshotV2 = false
     externalConfirmedWorkspaceId = null
@@ -509,9 +620,12 @@ export function createAtelierService(options: AtelierServiceOptions) {
   }
 
   const refreshCapabilitiesIfConnected = async (): Promise<boolean> => {
+    if (isUsingBuiltin()) {
+      return ensureBuiltinConnected()
+    }
     if (!client) {
       if (!workspacePath) return false
-      const res = await connectWorkspace(workspacePath)
+      const res = await connectWorkspace(workspacePath, { externalOverride: useExternalOverride })
       return res.ok
     }
     const priorMode = activeTarget?.mode ?? null
@@ -648,6 +762,7 @@ export function createAtelierService(options: AtelierServiceOptions) {
       placement: placement.outcome,
       ...(placement.outcome === 'historical-late' ? { lateReason: placement.lateReason } : {}),
       ...(order.debutAnchors && order.debutAnchors.length > 0 ? { debutAnchors: order.debutAnchors } : {}),
+      ...(order.defaultSolidifyDebut !== undefined ? { defaultSolidifyDebut: order.defaultSolidifyDebut } : {}),
       status: 'pending_review',
       createdAtMs: clock.nowMs(),
     }
@@ -761,6 +876,7 @@ export function createAtelierService(options: AtelierServiceOptions) {
         intentGen: rec.intentGen,
         runId: job.id,
         ...(rec.debutAnchors && rec.debutAnchors.length > 0 ? { debutAnchors: rec.debutAnchors } : {}),
+        ...(rec.defaultSolidifyDebut !== undefined ? { defaultSolidifyDebut: rec.defaultSolidifyDebut } : {}),
         recoveredAcrossRestart: true,
         abort,
       }
@@ -891,12 +1007,14 @@ export function createAtelierService(options: AtelierServiceOptions) {
       return { ok: false, status: 'failed', error: err }
     }
 
-    // Refresh capabilities to catch release/epoch updates or local->external escalation
-    if (client) {
+    // Refresh capabilities (or lazily wake built-in managed daemon) to catch release/epoch updates
+    if (isUsingBuiltin()) {
+      await ensureBuiltinConnected()
+    } else if (client) {
       await refreshCapabilitiesIfConnected()
     }
     if (!client || !activeTarget) {
-      const err = recordError('尚未连接本机画室目录，请先在设置页选择画室目录。', 'not-configured')
+      const err = lastError ?? recordError('尚未连接本机画室目录，请先在设置页检查画室连接。', 'not-configured')
       slotState.set(slotId, { status: 'failed', intentGen: nextGen, error: err })
       options.changed()
       return { ok: false, status: 'failed', error: err }
@@ -911,8 +1029,10 @@ export function createAtelierService(options: AtelierServiceOptions) {
     let compiledBody: string
     let compiledSha256: string
     let debutAnchors: DebutCharacterAnchor[] = []
+    let snapshotForFraming: VisualSnapshotV2 | null = null
     if (supportsSnapshotV2 && options.readSnapshotV2ForFacts) {
       const snapshotV2 = options.readSnapshotV2ForFacts(facts)
+      snapshotForFraming = snapshotV2
       const compiledV2 = compileVisualToSnapshotV2Order(facts, snapshotV2, activeTarget, {
         externalAuthorized: activeTarget.mode === 'local' || externalConfirmedWorkspaceId === activeTarget.workspace_id,
         requiresUnsupportedHardConstraint: opts?.requiresUnsupportedHardConstraint,
@@ -949,6 +1069,9 @@ export function createAtelierService(options: AtelierServiceOptions) {
     }
 
     // Fail-closed write-before-send order journal for idempotency & crash safety
+    const defaultSolidifyDebut = debutAnchors.length > 0
+      ? computeDefaultSolidifyDebut(facts, snapshotForFraming, compiledBody)
+      : undefined
     const orderId = `ord_${randomUUID().slice(0, 12)}`
     const idempotencyKey = `lca_${createHash('sha256').update(`${slotId}:${nextGen}:${compiledSha256}`).digest('hex').slice(0, 24)}`
     const pendingRec: PersistedOrderRecord = {
@@ -961,7 +1084,7 @@ export function createAtelierService(options: AtelierServiceOptions) {
       facts,
       intentGen: nextGen,
       runId: null,
-      ...(debutAnchors.length > 0 ? { debutAnchors } : {}),
+      ...(debutAnchors.length > 0 ? { debutAnchors, defaultSolidifyDebut } : {}),
       state: 'pending_send',
       createdAtMs: clock.nowMs(),
     }
@@ -985,7 +1108,7 @@ export function createAtelierService(options: AtelierServiceOptions) {
       facts,
       intentGen: nextGen,
       runId: null,
-      ...(debutAnchors.length > 0 ? { debutAnchors } : {}),
+      ...(debutAnchors.length > 0 ? { debutAnchors, defaultSolidifyDebut } : {}),
       abort,
     }
     activeOrders.set(orderId, order)
@@ -1125,7 +1248,11 @@ export function createAtelierService(options: AtelierServiceOptions) {
     }
 
     const canRequestRender = mode !== 'off'
-      && (connectionStatus === 'ready_local' || connectionStatus === 'ready_external')
+      && (
+        connectionStatus === 'ready_local'
+        || connectionStatus === 'ready_external'
+        || (isUsingBuiltin() && connectionStatus !== 'paused_external_escalation')
+      )
       && usedToday < dailyCap
       && status !== 'queued'
       && status !== 'rendering'
@@ -1156,13 +1283,55 @@ export function createAtelierService(options: AtelierServiceOptions) {
     switch (command.type) {
       case 'atelier.workspace.pick': {
         if (!options.chooseWorkspace) return 'unavailable'
-        void options.chooseWorkspace().then(dir => {
-          if (dir) void connectWorkspace(dir)
+        void options.chooseWorkspace().then(async dir => {
+          if (!dir) return
+          if (options.managedDaemon?.isRunning()) {
+            await options.managedDaemon.reap('switch_external')
+          }
+          await connectWorkspace(dir, { externalOverride: true })
         })
+        return undefined
+      }
+      case 'atelier.workspace.use_builtin': {
+        if (!options.managedDaemon?.isAvailable()) return 'unavailable'
+        for (const order of activeOrders.values()) {
+          order.abort.abort()
+          order.cancelPoll?.()
+        }
+        activeOrders.clear()
+        useExternalOverride = false
+        workspacePath = null
+        workspaceLabel = '内置画室 V3（按需唤醒）'
+        client = null
+        verifiedRoot = null
+        activeTarget = null
+        connectionStatus = 'disconnected'
+        lastError = undefined
+        persistConfig()
+        options.changed()
+        if (mode !== 'off' && !options.isBlocked?.()) {
+          void ensureBuiltinConnected()
+        }
         return undefined
       }
       case 'atelier.workspace.disconnect': {
         disconnectWorkspace()
+        return undefined
+      }
+      case 'atelier.studio.open': {
+        if (!options.managedDaemon?.isAvailable()) return 'unavailable'
+        void (async () => {
+          const opened = await options.managedDaemon!.openStudio()
+          if (!opened.ok) {
+            lastError = recordError(opened.message, 'unavailable', { providerCode: opened.cause })
+            options.changed()
+            return
+          }
+          if (isUsingBuiltin()) {
+            await ensureBuiltinConnected()
+          }
+          options.changed()
+        })()
         return undefined
       }
       case 'atelier.mode.set': {
@@ -1172,6 +1341,14 @@ export function createAtelierService(options: AtelierServiceOptions) {
             return 'invalid-command'
           }
           dailyCap = command.dailyCap
+        }
+        if (mode === 'off' && isUsingBuiltin() && activeOrders.size === 0) {
+          client = null
+          connectionStatus = 'disconnected'
+          workspaceLabel = '内置画室 V3（按需唤醒）'
+          void options.managedDaemon?.reap('mode_off')
+        } else if (mode !== 'off' && isUsingBuiltin() && !options.isBlocked?.()) {
+          void ensureBuiltinConnected()
         }
         persistConfig()
         options.changed()
@@ -1216,47 +1393,58 @@ export function createAtelierService(options: AtelierServiceOptions) {
             }
           }
           target.status = 'adopted'
-          const adoptionClient = client
-          const wsScope = activeTarget?.workspace_id ?? adoptionClient?.identity ?? 'default'
-          const pendingAnchors = (target.debutAnchors ?? []).filter(
-            anchor => !solidifiedDebutKeys.has(debutScopeKey(wsScope, target.worldId, target.branchId, anchor.externalId)),
-          )
+          const shouldSolidify = command.solidifyDebut ?? target.defaultSolidifyDebut ?? true
+          const wsScope = activeTarget?.workspace_id ?? client?.identity ?? 'default'
+          const pendingAnchors = shouldSolidify
+            ? (target.debutAnchors ?? []).filter(
+                anchor => !solidifiedDebutKeys.has(debutScopeKey(wsScope, target.worldId, target.branchId, anchor.externalId)),
+              )
+            : []
           if (pendingAnchors.length > 0) {
-            if (!adoptionClient?.adoptDebut) {
-              lastError = recordError('已采纳图片，但当前画室不支持保存定妆。', 'unavailable', { providerCode: 'adopt_debut_unsupported' })
-            } else {
+            void (async () => {
+              if (!client && isUsingBuiltin()) {
+                await ensureBuiltinConnected()
+              }
+              const adoptionClient = client
+              const resolvedScope = activeTarget?.workspace_id ?? adoptionClient?.identity ?? wsScope
+              if (!adoptionClient?.adoptDebut) {
+                lastError = recordError('已采纳图片，但当前画室不支持保存定妆。', 'unavailable', { providerCode: 'adopt_debut_unsupported' })
+                options.changed()
+                return
+              }
               lastError = undefined
               // Image selection is local. Do not claim the separate Atelier write succeeded
               // unless its receipt confirms it, and never retry that write automatically.
-              void (async () => {
-                const attempts = await Promise.allSettled(pendingAnchors.map(async anchor => adoptionClient.adoptDebut!(target.runId, {
-                  adopted: true,
-                  candidate_id: target.candidateId,
-                  candidate_sha256: target.sha256,
-                  world_id: target.worldId,
-                  branch_id: target.branchId,
-                  external_id: anchor.externalId,
-                  name: anchor.name,
-                  visualIdentityAnchor: anchor.visualAnchor,
-                }, new AbortController().signal)))
-                let anyConfirmed = false
-                attempts.forEach((attempt, idx) => {
-                  if (attempt.status === 'fulfilled' && attempt.value.ok) {
-                    const anchor = pendingAnchors[idx]
-                    if (anchor) {
-                      solidifiedDebutKeys.add(debutScopeKey(wsScope, target.worldId, target.branchId, anchor.externalId))
-                      anyConfirmed = true
-                    }
+              const attempts = await Promise.allSettled(pendingAnchors.map(async anchor => adoptionClient.adoptDebut!(target.runId, {
+                adopted: true,
+                candidate_id: target.candidateId,
+                candidate_sha256: target.sha256,
+                world_id: target.worldId,
+                branch_id: target.branchId,
+                external_id: anchor.externalId,
+                name: anchor.name,
+                visualIdentityAnchor: anchor.visualAnchor,
+              }, new AbortController().signal)))
+              let anyConfirmed = false
+              attempts.forEach((attempt, idx) => {
+                if (attempt.status === 'fulfilled' && attempt.value.ok) {
+                  const anchor = pendingAnchors[idx]
+                  if (anchor) {
+                    solidifiedDebutKeys.add(debutScopeKey(resolvedScope, target.worldId, target.branchId, anchor.externalId))
+                    anyConfirmed = true
                   }
-                })
-                if (anyConfirmed) persistConfig()
-                if (closed || client !== adoptionClient || target.status !== 'adopted') return
-                if (attempts.some(attempt => attempt.status === 'rejected' || !attempt.value.ok)) {
-                  lastError = recordError('已采纳图片，但未能确认所有定妆参考已保存。', 'unavailable', { providerCode: 'adopt_debut_unconfirmed' })
-                  options.changed()
                 }
-              })()
-            }
+              })
+              if (anyConfirmed) {
+                persistConfig()
+                options.changed()
+              }
+              if (closed || client !== adoptionClient || target.status !== 'adopted') return
+              if (attempts.some(attempt => attempt.status === 'rejected' || !attempt.value.ok)) {
+                lastError = recordError('已采纳图片，但未能确认所有定妆参考已保存。', 'unavailable', { providerCode: 'adopt_debut_unconfirmed' })
+                options.changed()
+              }
+            })()
           }
         } else if (command.decision === 'stash') {
           target.status = 'stashed'
@@ -1295,9 +1483,20 @@ export function createAtelierService(options: AtelierServiceOptions) {
   const view = (): AtelierSettingsView => {
     refreshDailyCounter()
     const pendingReviewCount = [...candidates.values()].filter(c => c.status === 'pending_review').length
+    const builtinAvail = Boolean(options.managedDaemon?.isAvailable())
+    const activeSource: AtelierSettingsView['source'] = isUsingBuiltin()
+      ? 'builtin'
+      : workspacePath
+        ? 'external'
+        : 'none'
+    const connected = connectionStatus === 'ready_local' || connectionStatus === 'ready_external' || connectionStatus === 'paused_external_escalation'
+    const canRequestWhenBuiltinLazy = isUsingBuiltin() && mode !== 'off' && connectionStatus !== 'paused_external_escalation'
     return {
       workspaceLabel,
-      connected: connectionStatus === 'ready_local' || connectionStatus === 'ready_external' || connectionStatus === 'paused_external_escalation',
+      source: activeSource,
+      builtinAvailable: builtinAvail,
+      daemonRunning: isUsingBuiltin() ? Boolean(options.managedDaemon?.isRunning()) : connected,
+      connected: connected || canRequestWhenBuiltinLazy,
       status: connectionStatus,
       mode,
       targetMode: activeTarget?.mode ?? null,
@@ -1314,11 +1513,42 @@ export function createAtelierService(options: AtelierServiceOptions) {
   }
 
   const resumePendingOrders = async () => {
-    if (closed || mode === 'off' || !workspacePath) return
+    if (closed || mode === 'off') return
+    if (isUsingBuiltin()) {
+      if (pendingRecoveryOrders.size > 0 || mode === 'daily_budget_auto') {
+        await ensureBuiltinConnected()
+      }
+      return
+    }
+    if (!workspacePath) return
     if (!client) {
-      await connectWorkspace(workspacePath)
+      await connectWorkspace(workspacePath, { externalOverride: useExternalOverride })
     } else if (pendingRecoveryOrders.size > 0 && (connectionStatus === 'ready_local' || connectionStatus === 'ready_external')) {
       await reconcilePersistedOrders()
+    }
+  }
+
+  const setLightsOut = (lightsOut: boolean) => {
+    if (closed) return
+    if (lightsOut) {
+      for (const order of activeOrders.values()) {
+        order.abort.abort()
+        order.cancelPoll?.()
+      }
+      activeOrders.clear()
+      if (isUsingBuiltin()) {
+        client = null
+        connectionStatus = 'disconnected'
+        workspaceLabel = '内置画室 V3（已随熄灯休眠）'
+        void options.managedDaemon?.reap('lights_out')
+        options.changed()
+      }
+    } else if (isUsingBuiltin()) {
+      workspaceLabel = '内置画室 V3（按需唤醒）'
+      options.changed()
+      if (mode !== 'off' && pendingRecoveryOrders.size > 0) {
+        void resumePendingOrders()
+      }
     }
   }
 
@@ -1334,14 +1564,18 @@ export function createAtelierService(options: AtelierServiceOptions) {
     buildVisualSlot,
     summarizeDayActivity,
     readAsset,
+    setLightsOut,
     verifiedRoot: () => verifiedRoot,
-    close: () => {
+    close: async () => {
       closed = true
       for (const order of activeOrders.values()) {
         order.abort.abort()
         order.cancelPoll?.()
       }
       activeOrders.clear()
+      if (options.managedDaemon) {
+        await options.managedDaemon.reap('app_quit')
+      }
     },
   }
 }

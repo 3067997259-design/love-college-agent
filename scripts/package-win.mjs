@@ -35,12 +35,21 @@ try {
     const child = spawn(process.execPath, [join(root, 'scripts', 'prepare-dsh-runtime.mjs'), ...(reusePreparedRuntime ? ['--skip-install'] : [])], { cwd: root, env, stdio: 'inherit', windowsHide: true })
     child.on('error', reject); child.on('exit', (code) => code === 0 ? resolve() : reject(new Error('DSH_RUNTIME_FAILED')))
   })
+  // Bundled LCA-Atelier runtime + sanitized zero-secret V3 seed pack shipped beside the asar.
+  await new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [join(root, 'scripts', 'prepare-atelier-runtime.mjs'), ...(reusePreparedRuntime ? ['--reuse-if-present'] : [])], { cwd: root, env, stdio: 'inherit', windowsHide: true })
+    child.on('error', reject); child.on('exit', (code) => code === 0 ? resolve() : reject(new Error('ATELIER_RUNTIME_FAILED')))
+  })
   await run('electron-vite/bin/electron-vite.js', ['build', '--logLevel', 'warn'])
   await run('electron-builder/cli.js', ['--win', 'nsis', '--x64', '--publish', 'never', '--config', 'electron-builder.yml', `--config.directories.output=${output}`, `--config.extraMetadata.version=${appVersion}`])
   if (revision() !== sourceRevision || trackedDiff() !== sourceDiff) throw new Error('PACKAGE_SOURCE_CHANGED')
   const sha = async (path) => createHash('sha256').update(await readFile(join(output, path))).digest('hex')
+  const atelierSeedManifestSha256 = createHash('sha256').update(await readFile(join(root, 'atelier/runtime/seed/seed-manifest.json'))).digest('hex')
+  const unpackedManifestSha = await sha('win-unpacked/resources/atelier-runtime/seed/seed-manifest.json')
+  if (unpackedManifestSha !== atelierSeedManifestSha256) throw new Error('ATELIER_SEED_MANIFEST_MISMATCH')
   const receipt = { version: 1, appVersion, installerFileName, sourceRevision, trackedDirty: !!sourceDiff,
     runtimePreparation: reusePreparedRuntime ? 'reused-prepared-tree' : 'installed-from-lock', runtimeLockSha256: createHash('sha256').update(await readFile(join(root, 'dsh/runtime/package-lock.json'))).digest('hex'),
+    atelierSeedManifestSha256,
     builtAtIso: new Date().toISOString(), installerBytes: (await stat(join(output, installerFileName))).size, installerSha256: await sha(installerFileName),
     asarSha256: await sha('win-unpacked/resources/app.asar') }
   if (staged) {

@@ -1,22 +1,28 @@
 import { createHash } from 'node:crypto'
 import {
+  advanceBlindClimateSoil,
   connectPlaces,
   Draft,
   ECOLOGY_HEARTBEAT_INTERVAL,
   ECOLOGY_HEARTBEAT_KEY,
   ensurePlace,
   exportVisualSnapshotV2 as coreExportVisualSnapshotV2,
+  initActorScarcities,
   LcaHostBridge,
   MINIMAL_FRONTIER_SEEDS,
   PotentialCompiler,
+  setBondEdge,
   setConsequencePolicy,
   setWeather,
   sliceForSpeech as coreSliceForSpeech,
   stepAutonomousEcology as coreStepAutonomousEcology,
+  syncLivingAppellation,
   Tables,
   TAOZI_BASELINE_ANCHOR,
+  upgradeBondBySharedExperience,
   WallClockMapper,
   World,
+  type AppellationRecord as CoreAppellationRecord,
   type AutonomousEcologyOptions,
   type AutonomousEcologyStepReport,
   type CompilerModelGateway,
@@ -30,6 +36,7 @@ import {
   type WorldPersistenceAdapter as CoreWorldPersistenceAdapter,
   type WorldScope,
 } from 'lca-entelecheia'
+import { materializeEligibleBuiltinResidentSeeds } from './builtin-resident-seeds'
 import {
   normalizeWorldEntityId,
   type BookPageDayIndex,
@@ -72,6 +79,7 @@ export interface WorldConfigRecord {
   bookStartMs: number
   season: string
   weather: string
+  builtinResidentSeedsEnabled?: boolean
 }
 
 export interface WorldPlaceRecord {
@@ -399,6 +407,7 @@ export class WorldKernelEngine {
   private readonly coreStore: CoreWorldPersistenceAdapter
   private readonly clock: Clock
   private readonly getResidentMind: () => ResidentMindPort | null
+  private readonly getCompilerMind: () => ResidentMindPort | null
   private readonly compiler: PotentialCompiler
   readonly scenarioCartridge: WorldScenarioCartridge
   readonly coreTables: Tables
@@ -411,20 +420,23 @@ export class WorldKernelEngine {
     sqlite: BetterSqliteWorldAdapter
     clock: Clock
     getResidentMind?: () => ResidentMindPort | null
+    getCompilerMind?: () => ResidentMindPort | null
     scenarioCartridge?: WorldScenarioCartridge
   }) {
     this.sqlite = options.sqlite
     this.clock = options.clock
     this.getResidentMind = options.getResidentMind ?? (() => null)
+    this.getCompilerMind = options.getCompilerMind ?? this.getResidentMind
     const compilerGateway: CompilerModelGateway = {
       mode: 'delegate',
       callJson: async <T = Record<string, unknown>>(req: Parameters<CompilerModelGateway['callJson']>[0]) => {
-        const mind = this.getResidentMind()
+        const mind = this.getCompilerMind() ?? this.getResidentMind()
         if (!mind) throw new Error('COMPILER_MIND_UNAVAILABLE')
         const startedAt = this.clock.nowMs()
         const raw = await mind.completeJson({
           actorId: 'compiler',
-          bucket: 'work',
+          // Meter spontaneous ecology compilation under autonomous budget unless user-confirmed
+          bucket: req.confirmedByUser ? 'work' : 'autonomous',
           maxOutputTokens: req.maxOutputTokens ?? 4096,
           signal: req.signal ?? new AbortController().signal,
           systemPrompt: req.systemPrompt,
@@ -577,6 +589,7 @@ export class WorldKernelEngine {
       bookStartMs: nowMs,
       season: 'spring',
       weather: 'clear',
+      builtinResidentSeedsEnabled: true,
     } satisfies WorldConfigRecord)
 
     const genesisPlaces = isHanaikada ? DEFAULT_PLACES : MINIMAL_PLACES
@@ -764,20 +777,36 @@ export class WorldKernelEngine {
         }
       }
 
+      const worldSeed = this.sqlite.getWorldSeed()
+      const taoziInit = initActorScarcities(worldSeed, 'taozi', TAOZI_BASELINE_ANCHOR)
       if (!d.entity('taozi')) {
         d.spawnEntity({
           id: 'taozi',
           label: '桃子',
           kind: 'resident',
-          caps: ['person'],
+          caps: ['person', 'routine'],
           precision: 'P3',
           tags: ['bonded'],
-          v: { stateRevision: 1, dshManaged: true },
+          v: {
+            stateRevision: 1,
+            dshManaged: true,
+            mood: '平静',
+            time_slack: taoziInit.scarcities.timeSlack,
+            money: taoziInit.scarcities.money,
+            stamina: taoziInit.scarcities.stamina,
+            mental_energy: taoziInit.scarcities.mentalEnergy,
+            currentActivity: taoziInit.currentActivity,
+          },
+          limits: { time_slack: 100, money: 500, stamina: 100, mental_energy: 100 },
           profile: { standingHeightCm: 161, reachCm: 196 },
           identityAnchor: structuredClone(TAOZI_BASELINE_ANCHOR),
         })
         d.link('at', 'taozi', 'room')
       }
+      setBondEdge(d, 'taozi', 'room', { tier: 'R3', targetKind: 'place', weight: 95, note: '日常起居房间' })
+      setBondEdge(d, 'taozi', 'coast', { tier: 'R1', targetKind: 'place', weight: 32, note: '常去散步的海堤' })
+      setBondEdge(d, 'taozi', 'swing', { tier: 'R1', targetKind: 'place', weight: 28, note: '河湾秋千' })
+      advanceBlindClimateSoil(d, worldSeed, { at: atTick })
       setConsequencePolicy(d, {
         ceiling: 'L2',
         bondedEntities: ['taozi'],
@@ -785,6 +814,7 @@ export class WorldKernelEngine {
         offlineCatchupSafe: true,
         l4Confirmed: false,
       })
+      d.write('meta:ecologyMode', 'living_v2')
       d.write('meta:ecologyLastSeason', 'spring')
       d.write('meta:ecologyCycleCount', 0)
       d.write('meta:scenarioCartridge', 'minimal')
@@ -880,7 +910,41 @@ export class WorldKernelEngine {
   getConfig(tables?: ReconstructedWorldTables): WorldConfigRecord {
     const state = tables ?? this.getCurrentTables()
     const cfg = state.records.get('world:config') as WorldConfigRecord | undefined
-    return cfg ?? { bookStartMs: this.clock.nowMs(), season: 'spring', weather: 'clear' }
+    return cfg ?? { bookStartMs: this.clock.nowMs(), season: 'spring', weather: 'clear', builtinResidentSeedsEnabled: true }
+  }
+
+  isBuiltinResidentSeedsEnabled(tables?: ReconstructedWorldTables): boolean {
+    const cfg = this.getConfig(tables)
+    return cfg.builtinResidentSeedsEnabled !== false
+  }
+
+  setBuiltinResidentSeedsEnabled(
+    enabled: boolean,
+    options?: { atTick?: number; dayOfBook?: number; dayKey?: string },
+  ): boolean {
+    const nowMs = this.clock.nowMs()
+    const atTick = options?.atTick ?? this.getCurrentTick(nowMs)
+    const dayOfBook = options?.dayOfBook ?? this.getCurrentDayOfBook(nowMs)
+    const dayKey = options?.dayKey ?? calendarDayKey(this.clock, nowMs)
+    this.commitAtomic({
+      id: `world.config.builtin_seeds.${atTick}.${this.sqlite.getLatestSeq() + 1}`,
+      atTick,
+      dayOfBook,
+      dayKey,
+      domain: 'world_config',
+      actor: 'user',
+      summary: enabled ? '启用内置常驻角色种子' : '关闭内置常驻角色种子',
+      mutate: (state) => {
+        const cur = (state.records.get('world:config') as WorldConfigRecord | undefined) ?? this.getConfig(state)
+        if ((cur.builtinResidentSeedsEnabled !== false) === enabled) return []
+        const next: WorldConfigRecord = { ...cur, builtinResidentSeedsEnabled: enabled }
+        return [['world:config', cur, next]]
+      },
+    })
+    if (enabled && this.scenarioCartridge === 'minimal') {
+      this.syncCoreEmergenceToHostRecords({ atTick, dayOfBook, dayKey })
+    }
+    return this.isBuiltinResidentSeedsEnabled()
   }
 
   getCurrentTick(nowMs = this.clock.nowMs()): number {
@@ -1129,11 +1193,28 @@ export class WorldKernelEngine {
             [actorKey, current, nextActor],
             [`event:${eventId}`, null, ev],
           ]
-          // Keep Core v1 spatial edge (`r:at:*`) aligned for snapshot/epistemic slicing.
+          // Keep Core v1 spatial edge (`r:at:*`) and living_v2 relational appellation growth aligned.
           const d = new Draft(this.coreTables, options.nowTick, eventId)
           if (d.entity(cleanActorId) && d.entity(place.id)) {
             d.unlink('at', cleanActorId, null)
             d.link('at', cleanActorId, place.id)
+            if (taoziCoPresent && this.coreTables.getRecord<string>('meta:ecologyMode') === 'living_v2') {
+              const cfgNow = (state.records.get('world:config') as WorldConfigRecord | undefined) ?? this.getConfig(state)
+              if (current.firstMetDay === null) {
+                syncLivingAppellation(d, 'taozi', cleanActorId, {
+                  eventBasis: eventId,
+                  placeId: place.id,
+                  weather: cfgNow.weather,
+                })
+              } else {
+                upgradeBondBySharedExperience(d, 'taozi', cleanActorId, 'person', 14, 'shared_town_encounter')
+                syncLivingAppellation(d, 'taozi', cleanActorId, {
+                  eventBasis: eventId,
+                  placeId: place.id,
+                  weather: cfgNow.weather,
+                })
+              }
+            }
             const edgeRow = d.toJournalRow(this.sqlite.getLatestSeq() + 1, 'resident_step', cleanActorId, prop.summary)
             for (const c of edgeRow.changes) changes.push(c)
           }
@@ -1161,8 +1242,71 @@ export class WorldKernelEngine {
     const syncedPlaces: string[] = []
     const syncedActors: string[] = []
 
-    const coreEntities = this.coreTables.listGroup<EntityState>('entities:all')
+    let coreEntities = this.coreTables.listGroup<EntityState>('entities:all')
     if (coreEntities.length === 0) return { syncedPlaces, syncedActors }
+
+    // Materialize eligible built-in resident seeds (e.g. Qingxi far-neighbor seed) once matching town venues expand
+    if (
+      this.scenarioCartridge === 'minimal'
+      && this.isBuiltinResidentSeedsEnabled()
+    ) {
+      const activePlaces = coreEntities.filter((e) => e.lifecycle === 'active' && e.caps.includes('place'))
+      const seedDraft = new Draft(this.coreTables, atTick, `builtin-seeds:${atTick}`)
+      const newlySpawned = materializeEligibleBuiltinResidentSeeds({
+        draft: seedDraft,
+        worldSeed: this.sqlite.getWorldSeed(),
+        places: activePlaces,
+      })
+      if (newlySpawned.length > 0) {
+        this.commitAtomic({
+          id: `sync.builtin_seeds.${atTick}.${this.sqlite.getLatestSeq() + 1}`,
+          atTick,
+          dayOfBook,
+          dayKey,
+          domain: 'ecology_builtin_seed',
+          actor: 'ecology',
+          summary: `远邻自然入驻：${newlySpawned.map((s) => `${s.firstSightLabel} @ ${s.place.label}`).join('、')}`,
+          mutate: (state) => {
+            const changes: WorldJournalChange[] = []
+            const draftRow = seedDraft.toJournalRow(
+              this.sqlite.getLatestSeq() + 1,
+              'ecology_builtin_seed',
+              'ecology',
+              '内置常驻角色种子自然入驻',
+            )
+            for (const c of draftRow.changes) changes.push(c)
+            for (const item of newlySpawned) {
+              const aKey = `actor:${item.seed.id}`
+              if (!state.records.has(aKey)) {
+                const actorRec: WorldActorRecord = {
+                  id: item.seed.id,
+                  defaultLabel: item.firstSightLabel,
+                  dshManaged: false,
+                  placeId: item.place.id,
+                  occupation: 'idle',
+                  attendance: 'none',
+                  lockAutonomousMove: false,
+                  expectedReturnAtMs: null,
+                  activitySummary: item.seed.initialActivitySummary(item.place),
+                  whoFacet: item.seed.initialWhoFacet(item.place),
+                  familiarPlacesFacet: [item.place.label],
+                  recentTraceFacet: `曾在${item.place.label}安静翻看速写本与图鉴。`,
+                  sharedHistoryFacet: [],
+                  firstMetDay: null,
+                  canBorrowTerminal: false,
+                  terminalGrantedAtTick: null,
+                  lastStepTick: atTick,
+                }
+                changes.push([aKey, null, actorRec])
+                syncedActors.push(item.seed.id)
+              }
+            }
+            return changes
+          },
+        })
+        coreEntities = this.coreTables.listGroup<EntityState>('entities:all')
+      }
+    }
 
     const probe = new Draft(this.coreTables, atTick, `sync-emergence-probe:${atTick}`)
 
@@ -1208,7 +1352,13 @@ export class WorldKernelEngine {
           const locEdge = probe.links('at', ent.id, null)[0]
           const placeId = locEdge?.to ?? 'coast'
           const placeEnt = probe.entity(placeId)
-          const neutralLabel = ent.identityAnchor?.livelihoodLabel ?? ent.label
+          const coreAppRec = state.records.get(`appellation:taozi:${ent.id}`) as
+            | WorldAppellationRecord
+            | CoreAppellationRecord
+            | undefined
+          const extractedHist = this.extractAppellationHistory(coreAppRec)
+          const coreFirstLabel = extractedHist[0]?.label
+          const neutralLabel = coreFirstLabel ?? ent.identityAnchor?.livelihoodLabel ?? ent.label
           const actorRec: WorldActorRecord = {
             id: ent.id,
             defaultLabel: neutralLabel,
@@ -1287,11 +1437,13 @@ export class WorldKernelEngine {
 
     let steppedCount = 0
     const maxBeats = 24
+    const canCompileWithLlm = Boolean(this.getCompilerMind() ?? this.getResidentMind())
     while (steppedCount < maxBeats && !options.signal?.aborted) {
       const pendingAt = this.coreTables.getRecord<number>('meta:ecologyHeartbeatPendingAt')
       if (typeof pendingAt === 'number') {
         await coreStepAutonomousEcology(this.coreWorld, this.compiler, {
-          allowLlmCompile: false,
+          allowLlmCompile: canCompileWithLlm,
+          fallbackToTemplateOnInvalid: true,
           signal: options.signal,
         })
         steppedCount++
@@ -1304,7 +1456,8 @@ export class WorldKernelEngine {
           isOfflineCatchup: true,
         })
         await coreStepAutonomousEcology(this.coreWorld, this.compiler, {
-          allowLlmCompile: false,
+          allowLlmCompile: canCompileWithLlm,
+          fallbackToTemplateOnInvalid: true,
           signal: options.signal,
         })
         steppedCount++
@@ -1453,19 +1606,20 @@ export class WorldKernelEngine {
       actor: obsId,
       summary: `记住称呼：${input.label}`,
       mutate: (state) => {
-        const prior = (state.records.get(key) as WorldAppellationRecord | undefined) ?? {
-          observerId: obsId,
-          actorId: actId,
-          history: [],
-        }
-        const history = [...prior.history, {
+        const rawPrior = state.records.get(key) as WorldAppellationRecord | CoreAppellationRecord | undefined
+        const existingHistory = this.extractAppellationHistory(rawPrior)
+        const history = [...existingHistory, {
           atTick: input.atTick,
           dayOfBook: input.dayOfBook,
           label: input.label,
           ...(input.sourceEventId ? { sourceEventId: input.sourceEventId } : {}),
         }].sort((a, b) => a.atTick - b.atTick)
-        const next: WorldAppellationRecord = { ...prior, history }
-        const changes: WorldJournalChange[] = [[key, prior, next]]
+        const next: WorldAppellationRecord = {
+          observerId: obsId,
+          actorId: actId,
+          history,
+        }
+        const changes: WorldJournalChange[] = [[key, rawPrior ?? null, next]]
         const actorKey = `actor:${actId}`
         const actor = state.records.get(actorKey) as WorldActorRecord | undefined
         if (actor && actor.firstMetDay === null) {
@@ -1474,6 +1628,44 @@ export class WorldKernelEngine {
         return changes
       },
     })
+  }
+
+  private extractAppellationHistory(
+    record: WorldAppellationRecord | CoreAppellationRecord | undefined,
+  ): AppellationEntry[] {
+    if (!record || typeof record !== 'object') return []
+    const out: AppellationEntry[] = []
+    const rawList = (record as { history?: unknown; entries?: unknown }).history
+      ?? (record as { entries?: unknown }).entries
+    if (Array.isArray(rawList)) {
+      for (const item of rawList) {
+        if (!item || typeof item !== 'object') continue
+        const row = item as Record<string, unknown>
+        if (typeof row.label === 'string' && typeof row.atTick === 'number') {
+          out.push({
+            atTick: row.atTick,
+            dayOfBook: typeof row.dayOfBook === 'number' ? row.dayOfBook : dayOfBookForTick(row.atTick),
+            label: row.label,
+            ...(typeof row.sourceEventId === 'string' ? { sourceEventId: row.sourceEventId } : {}),
+          })
+        } else if (typeof row.appellation === 'string' && typeof row.sinceAt === 'number') {
+          out.push({
+            atTick: row.sinceAt,
+            dayOfBook: dayOfBookForTick(row.sinceAt),
+            label: row.appellation,
+            ...(typeof row.basis === 'string' ? { sourceEventId: row.basis } : {}),
+          })
+        }
+      }
+    }
+    out.sort((a, b) => a.atTick - b.atTick)
+    const deduped: AppellationEntry[] = []
+    for (const item of out) {
+      if (deduped.length === 0 || deduped.at(-1)!.label !== item.label) {
+        deduped.push(item)
+      }
+    }
+    return deduped
   }
 
   resolveAppellationAt(
@@ -1485,16 +1677,20 @@ export class WorldKernelEngine {
     const obsId = normalizeWorldEntityId(observerId)
     const actId = normalizeWorldEntityId(actorId)
     const latestState = headTables ?? this.getCurrentTables()
-    const record = latestState.records.get(`appellation:${obsId}:${actId}`) as WorldAppellationRecord | undefined
+    const record = latestState.records.get(`appellation:${obsId}:${actId}`) as
+      | WorldAppellationRecord
+      | CoreAppellationRecord
+      | undefined
+    const history = this.extractAppellationHistory(record)
     const actor = latestState.records.get(`actor:${actId}`) as WorldActorRecord | undefined
     const fallbackLabel = actor?.defaultLabel ?? actId
-    if (!record || record.history.length === 0) {
+    if (history.length === 0) {
       return { appellationAtPage: fallbackLabel }
     }
-    const validAtPage = record.history.filter(entry => entry.atTick <= atTick)
+    const validAtPage = history.filter(entry => entry.atTick <= atTick)
     const atPage = validAtPage.at(-1)
-    const latest = record.history.at(-1)!
-    const appellationAtPage = atPage?.label ?? record.history[0].label ?? fallbackLabel
+    const latest = history.at(-1)!
+    const appellationAtPage = atPage?.label ?? history[0].label ?? fallbackLabel
     const todayMarginalia = latest.atTick > atTick && latest.label !== appellationAtPage
       ? { recognizedLabel: latest.label, recognizedDay: latest.dayOfBook }
       : undefined

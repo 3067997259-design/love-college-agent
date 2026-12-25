@@ -3,7 +3,7 @@ import tseslint from 'typescript-eslint'
 import globals from 'globals'
 
 export default tseslint.config(
-  { ignores: ['node_modules/**', 'out/**', 'dist/**', 'release/**', '.local-data/**', '.cache/**', '.pnpm-store/**', 'test-results/**', 'playwright-report/**', 'vendor/airi-memory/baseline/**', 'vendor/airi-memory/increment/**',
+  { ignores: ['node_modules/**', 'out/**', 'dist/**', 'release/**', 'atelier/runtime/**', '.local-data/**', '.cache/**', '.pnpm-store/**', 'test-results/**', 'playwright-report/**', 'vendor/airi-memory/baseline/**', 'vendor/airi-memory/increment/**',
     // 定稿时留下的美术处理脚本是当时的记录，不再改动；仍在用的工具放在 art/tools
     'art/retouch/**', 'art/film-frozen/**'] },
   js.configs.recommended,
