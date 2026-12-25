@@ -35,4 +35,21 @@ describe('one context reference budget', () => {
   it('never drops a source restriction silently to make an undersized model fit', () => {
     expect(() => composeContext({ ...input, capabilities: { contextWindow: 2048, maxOutputTokens: 1024 }, reference: { ignoredCandidateIds: ['restricted'] } })).toThrow('CONTEXT_REFERENCE_BUDGET_EXCEEDED')
   })
+  it('preserves compact previousDaysReference summaries ahead of bulky recentPreviousDay verbatim carryover', () => {
+    const result = composeContext({
+      ...input,
+      reference: {
+        currentTime: 'now',
+        previousDaysReference: [{ dayKey: '2026-10-15', summary: '昨天在书桌上折了周五桥。' }],
+        recentPreviousDay: Array.from({ length: 4 }, (_, index) => ({
+          who: 'user',
+          text: `合成上下文 ${index} ` + '这是用于验证整回合压缩的可见对话。'.repeat(100),
+        })),
+      },
+    })
+    const parsed = JSON.parse(result.text)
+    expect(parsed.previousDaysReference).toHaveLength(1)
+    expect(parsed.recentPreviousDay.length).toBeGreaterThan(0)
+    expect(result.bytes).toBeLessThanOrEqual(result.budget)
+  })
 })
