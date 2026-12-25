@@ -150,6 +150,7 @@
     "test:optical": "pnpm build && node scripts/smoke-optical.mjs",
     "test:living-world": "vitest run tests/unit/living-world-phase1.test.ts tests/unit/living-world-l3-hanaikada-footpath.test.ts",
     "test:triparty:hanaikada": "node scripts/triparty-hanaikada-joint.mjs",
+    "probe:atelier-triparty": "pnpm build && node scripts/probe-electron.mjs atelier-triparty",
     "test:privacy-inspect": "node scripts/smoke-privacy-inspect.mjs"
   },
   "dependencies": {
