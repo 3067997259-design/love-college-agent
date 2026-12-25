@@ -25,6 +25,8 @@ export interface WorldNowView {
   weather?: string
   lightsOutFrozen: boolean
   online: boolean
+  /** Whether built-in resident seeds (e.g. Qingxi far-neighbor seed) are enabled for unexpanded town frontiers. */
+  builtinResidentSeedsEnabled?: boolean
 }
 
 export interface TaoziLiveStatus {
@@ -381,6 +383,7 @@ export type WorldRuntimeCommand =
   | { type: 'world.break_slip.dismiss'; slipId: string }
   | { type: 'world.attendance.invite'; placeId: string }
   | { type: 'world.attendance.leave' }
+  | { type: 'world.builtin_seeds.set'; enabled: boolean }
   | { type: 'work.delegation.confirm'; promptId: string }
   | { type: 'work.delegation.chat_only'; promptId: string }
   | { type: 'work.delegation.revoke'; grantId?: string }

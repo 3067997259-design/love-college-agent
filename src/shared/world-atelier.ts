@@ -45,6 +45,10 @@ export interface Tier1CandidateView {
   lateReason?: VisualLateReason
   status: 'pending_review' | 'adopted' | 'stashed' | 'rejected'
   createdAtMs: number
+  /** Pending first-appearance residents in this candidate eligible for reference solidification. */
+  debutCharacters?: readonly { externalId: string; label: string }[]
+  /** Smart framing default: true for clear face/portrait shots, false for distant ELS/LS or headless CU shots. */
+  defaultSolidifyDebut?: boolean
 }
 
 export type Tier1AtelierStatus =
@@ -156,6 +160,12 @@ export interface VisualSnapshotV2Summary {
 export interface AtelierSettingsView {
   /** Safe display folder label only; never exposes DPAPI tokens or full secret paths. */
   workspaceLabel: string | null
+  /** Active installation source: built-in packaged runtime vs user-picked external folder. */
+  source?: 'builtin' | 'external' | 'none'
+  /** True when bundled/staged built-in Atelier runtime is available on disk. */
+  builtinAvailable?: boolean
+  /** True when the managed built-in Atelier Python daemon is currently awake on loopback. */
+  daemonRunning?: boolean
   connected: boolean
   status: AtelierConnectionStatus
   mode: AtelierMode
@@ -181,7 +191,9 @@ export interface AtelierAssetRead {
 
 export type WorldAtelierCommand =
   | { type: 'atelier.workspace.pick' }
+  | { type: 'atelier.workspace.use_builtin' }
   | { type: 'atelier.workspace.disconnect' }
+  | { type: 'atelier.studio.open' }
   | { type: 'atelier.mode.set'; mode: AtelierMode; dailyCap?: number }
   | { type: 'atelier.external.confirm'; confirm: boolean }
   | {
@@ -193,7 +205,14 @@ export type WorldAtelierCommand =
       eventId?: string
       observerId?: string
     }
-  | { type: 'atelier.candidate.decide'; slotId: string; candidateId: string; decision: 'adopt' | 'stash' | 'reject' }
+  | {
+      type: 'atelier.candidate.decide'
+      slotId: string
+      candidateId: string
+      decision: 'adopt' | 'stash' | 'reject'
+      /** Explicit user override on whether adopting this candidate also solidifies debut character sheets. */
+      solidifyDebut?: boolean
+    }
 
 export type BookmarkPaper = 'ivory-rounded' | 'brown-pressed' | 'grey-punched'
 
